@@ -339,11 +339,11 @@ public final class AppModel {
     }
   }
 
-  /// The account changed or nobody is signed in: nothing of one account is drawn, sent or merged under another.
-  /// A signed-in state has reached `receive`: an account's copy is drawn, and `receive` forgot what an account change
-  /// before it needed forgetting.
+  /// A signed-in state has reached `receive`: an account's copy is drawn, and `receive` already forgot what the
+  /// account change before it needed forgetting (on the signed-out state, or on the owner changing).
   private var receivedSignedIn: Bool { state.phase == .ready && state.owner != nil }
 
+  /// The account changed or nobody is signed in: nothing of one account is drawn, sent or merged under another.
   private func forgetTicks() {
     if !records.isEmpty { records = [] }
     lastTicks = [:]
