@@ -124,15 +124,28 @@ public final class AppModel {
   /// How an ask waits out `DraftAsk.lostAfter`.
   @ObservationIgnored let draftSleep: @Sendable (Duration) async throws -> Void
 
-  /// Set by the day screen: true while an action is out, or while the notice offers an `Undo` that the server's slot
-  /// holds. While true, an answer's `set-draft` waits (§13.3); it goes as soon as this is false.
-  public var holdsUndoSlot = false {
-    didSet {
-      guard !holdsUndoSlot, !undoSlotWaits.isEmpty else { return }
-      let waiting = undoSlotWaits
-      undoSlotWaits = []
-      for wait in waiting { wait.resume() }
+  /// True while any day screen holds the server's Undo slot (`holdUndoSlot`): an action of its is out, or its notice
+  /// offers an `Undo` that the slot holds. While true, an answer's `set-draft` waits (§13.3); it goes as soon as this
+  /// is false.
+  public private(set) var holdsUndoSlot = false
+  /// The screens holding the slot, each by its own identity: one letting go never lets go of another's hold.
+  @ObservationIgnored private var undoSlotHolders: Set<ObjectIdentifier> = []
+
+  /// `holder` holds the server's Undo slot, or lets go of its own hold. A screen lets go before it is gone (its
+  /// deinit), so an identity in the set is never one a new object has taken.
+  public func holdUndoSlot(_ holds: Bool, for holder: AnyObject) {
+    if holds {
+      undoSlotHolders.insert(ObjectIdentifier(holder))
+    } else {
+      undoSlotHolders.remove(ObjectIdentifier(holder))
     }
+    let held = !undoSlotHolders.isEmpty
+    guard held != holdsUndoSlot else { return }
+    holdsUndoSlot = held
+    guard !held, !undoSlotWaits.isEmpty else { return }
+    let waiting = undoSlotWaits
+    undoSlotWaits = []
+    for wait in waiting { wait.resume() }
   }
 
   /// The web drops a second tap on the same to-do this soon after the first.

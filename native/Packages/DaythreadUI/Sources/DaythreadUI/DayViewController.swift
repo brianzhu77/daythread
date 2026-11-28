@@ -187,7 +187,7 @@
     private var noticeOf: Acted? {
       didSet { noteUndoSlot() }
     }
-    /// What this screen last told the model of the server's Undo slot (`AppModel.holdsUndoSlot`).
+    /// What this screen last told the model of its own hold of the server's Undo slot (`AppModel.holdUndoSlot`).
     private var holdsUndoSlot = false
     /// The action or Undo out on the screen, and where it came from: no other runs until it is answered (§12.4, one
     /// at a time for the whole screen). Setting it dims its row (of the page, or of the strip), disables the strip and
@@ -239,7 +239,7 @@
       dayTimer?.invalidate()
       if let openPage { model.closed(openPage.id) }
       // A screen gone holds no Undo slot: a `set-draft` waiting on it goes.
-      if holdsUndoSlot { model.holdsUndoSlot = false }
+      if holdsUndoSlot { model.holdUndoSlot(false, for: self) }
     }
 
     override func viewDidLoad() {
@@ -969,7 +969,7 @@
         actionOut != nil || noticeOf.map { $0.undo.holdsUndoSlot && notice.shown?.undoing == $0.operationId } ?? false
       guard holds != holdsUndoSlot else { return }
       holdsUndoSlot = holds
-      model.holdsUndoSlot = holds
+      model.holdUndoSlot(holds, for: self)
     }
 
     /// `Undo` runs like an action: its row is dimmed while it is out, when it is still on the page.
