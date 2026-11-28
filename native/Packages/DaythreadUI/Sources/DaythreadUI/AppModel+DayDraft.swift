@@ -24,9 +24,12 @@ extension AppModel {
     askForDraft(of: page)
   }
 
-  /// `Retry`: asks, unless an ask for the page is in flight.
+  /// `Retry`: asks, unless an ask for the page is in flight, or the app is offline or signed out (an ask would fail at
+  /// once and count as a failure).
   public func retryDraft(_ page: Page) {
-    guard page.date != nil, !(draftAsk(of: page.id)?.inFlight(at: now()) ?? false) else { return }
+    guard state.phase == .ready, state.owner != nil, !state.offline, page.date != nil,
+      !(draftAsk(of: page.id)?.inFlight(at: now()) ?? false)
+    else { return }
     askForDraft(of: page)
   }
 
