@@ -28,9 +28,11 @@ what must stay possible. The builder's check with the rulings already made is
 `.superpowers/sdd/native-phase-1/web-facts-1d.md` §1 to §3 and §6 to §8. Where either disagrees with the code, the code
 wins.
 
-**Status (2026-11-27):** Not started. The spike on guest rows in the list has reported
-(`.superpowers/sdd/native-phase-1d2a/spike-report.md`; its code on the never-merged branch
-`spike/native-1d2-guest-rows`); Tasks 11 and 12 are written from it and the controller's rulings on what it left open.
+**Status (2026-11-28):** Tasks 1 to 14 built. The slice was seen on the simulator against seeded local servers (Task 14:
+`native/UITests/DraftUITests.swift` on a fourth server, 3744, and a proxy holding commands, 3745; the morning server's
+failed draft in `MorningUITests`; screenshots in `tests/evidence/native-phase-1d2a/`); its check on his own data
+(Task 15) is to come. The spike on guest rows (`.superpowers/sdd/native-phase-1d2a/spike-report.md`; its code on the
+never-merged branch `spike/native-1d2-guest-rows`) is what Tasks 11 and 12 were written from.
 
 ## Questions the plan raised, answered (2026-11-27)
 
@@ -174,6 +176,15 @@ The middle dot is U+00B7 everywhere. `Skipped` stays 10 seconds; `Applied` 8, `U
   made inside a pass and holds none, but the session it found refused is ended by a pass's own path.
 - **The word VoiceOver reads before a guest row's words comes from the host** (`GuestRow.spokenKind`), so the list has
   no word of its own for a suggestion (§13.5: the editor knows nothing of drafts).
+- **The draft server's suggestion with no anchor is drawn first, not third** (Task 14): the brief listed `Water the
+  ferns` (no anchor) third, after the two anchored on the template's empty to-do. The web's `placeItem` puts an item
+  with no anchor at the planning end, after the planning heading and the to-do rows directly under it, and an empty
+  editor row is not one of them, so on the template's page it is right after `TODO`, before the empty to-do. The test
+  asserts the web's order. Applied with `Apply all`, the server places it again at the planning end as it then is, so
+  its row lands after the others (the web does the same).
+- **A fifth port, 3745** (Task 14): a proxy in front of 3744 holding each command 3 seconds, so the UI tests can see an
+  action while it is out (the dimmed row, the other suggestions held). The brief named four servers; the proxy is not a
+  server of its own and holds no data.
 - A correction found while building is written here with its reason before the code that follows it.
 
 ## Review Focus
