@@ -249,6 +249,25 @@ private struct DraftScreen {
     day.close()
   }
 
+  @Test func retry_offline_or_signed_out_asks_nothing_and_counts_no_failure() async throws {
+    let offline = try await harness()
+    await offline.model.refresh()
+    try await soon { offline.model.state.offline }
+    offline.model.retryDraft(try todays(offline))
+    try await turns()
+    #expect(await offline.server.draftDates.isEmpty, "offline")
+    #expect(offline.model.draftAsk(of: todayId) == nil, "offline")
+
+    let signedOut = try await harness()
+    let page = try todays(signedOut)
+    await signedOut.server.add([.done])
+    #expect(await signedOut.model.signOut(discardingUnsent: true) == .signedOut)
+    signedOut.model.retryDraft(page)
+    try await turns()
+    #expect(await signedOut.server.draftDates.isEmpty, "signed out")
+    #expect(signedOut.model.draftAsk(of: todayId) == nil, "signed out")
+  }
+
   @Test func an_ask_with_no_answer_in_sixty_seconds_is_lost() async throws {
     let waits = Waits()
     let h = try await harness(draftSleep: { try await waits.wait($0) })
