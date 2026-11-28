@@ -39,21 +39,22 @@
 
     /// The row an action is out for: drawn dimmed (its words and marks in `.tertiaryLabel`), and every row's actions
     /// report nothing until it is nil again. Typing and ticking go on. A guest's id dims that guest (its words, small
-    /// text, mark and buttons), and while it is set every guest's actions report nothing too; a guest dimmed is still
-    /// no line of the page.
+    /// text, mark and buttons), and while it is set every guest's actions report nothing too, and their buttons are
+    /// disabled; a guest dimmed is still no line of the page.
     public var actingRow: String? {
       didSet {
         guard actingRow != oldValue else { return }
+        let heldChanged = (oldValue != nil || pausesRowActions) != actionsHeld
         let changed = [oldValue, actingRow].compactMap { $0 }
         let ids = changed.filter { rowsByID[$0] != nil }
         // A row being composed in is never reconfigured from outside: its cell takes the look in place, and its words
         // are drawn in it once the composition ends (`applyWords` leaves marked text alone).
         for id in ids where id == composingRow { (cell(for: id) as? TodoBlockCell)?.setDimmed(id == actingRow) }
         // The others are reconfigured, which keeps each cell (and its caret and keyboard), and reaches a cell the list
-        // made ahead of time off screen, which `cellForItem` does not return.
-        let reconfigured =
-          ids.filter { $0 != composingRow }.map(ListItem.line)
-          + changed.filter { guestsByID[$0] != nil }.map(ListItem.guest)
+        // made ahead of time off screen, which `cellForItem` does not return. Every guest when the actions are held or
+        // let go (its buttons), else the guest that is dimmed or no longer is.
+        let guestIDs = heldChanged ? guests.map(\.id) : changed.filter { guestsByID[$0] != nil }
+        let reconfigured = ids.filter { $0 != composingRow }.map(ListItem.line) + guestIDs.map(ListItem.guest)
         var snapshot = dataSource.snapshot()
         let listed = reconfigured.filter { snapshot.indexOfItem($0) != nil }
         guard !listed.isEmpty else { return }
@@ -142,8 +143,26 @@
 
     /// While true (the host has an action out that is not a row's), no row offers its swipe and no row's action is
     /// reported, as while `actingRow` is set; no row is dimmed. Typing and ticking go on. Setting it reconfigures no
-    /// cell: the swipe is asked for when it begins, and a row being composed in must not be touched.
-    public var pausesRowActions = false
+    /// line: the swipe is asked for when it begins, and a row being composed in must not be touched. The guests are
+    /// reconfigured, so that their buttons are disabled while it holds them.
+    public var pausesRowActions = false {
+      didSet {
+        guard pausesRowActions != oldValue, actingRow == nil else { return }
+        reconfigureGuests()
+      }
+    }
+
+    /// Every guest the list holds draws again whether the actions are held. A snapshot that reconfigures them alone
+    /// (never a line): it reaches the cells the list made ahead of time off screen too, which `cellForItem` does not
+    /// return, and it keeps each cell.
+    private func reconfigureGuests() {
+      guard !guests.isEmpty else { return }
+      var snapshot = dataSource.snapshot()
+      let listed = guests.map { ListItem.guest($0.id) }.filter { snapshot.indexOfItem($0) != nil }
+      guard !listed.isEmpty else { return }
+      snapshot.reconfigureItems(listed)
+      dataSource.apply(snapshot, animatingDifferences: false)
+    }
 
     /// Every row's actions are held: one is out for a row, or the host paused them.
     private var actionsHeld: Bool { actingRow != nil || pausesRowActions }
@@ -794,7 +813,7 @@
       }
       let guest = UICollectionView.CellRegistration<GuestRowCell, String> { [weak self] cell, _, id in
         guard let self, let guest = self.guestsByID[id] else { return }
-        cell.configure(guest, dimmed: id == self.actingRow) { [weak self] action in
+        cell.configure(guest, dimmed: id == self.actingRow, held: self.actionsHeld) { [weak self] action in
           self?.reportGuestAction(action, of: id) ?? false
         }
       }
