@@ -119,6 +119,8 @@ public final class AppModel {
   @ObservationIgnored var draftAskRun = 0
   /// The answers whose `set-draft` waits for the Undo slot to be let go.
   @ObservationIgnored var undoSlotWaits: [CheckedContinuation<Void, Never>] = []
+  /// The drafts the last skip's ticket's index parsed rather than reused (tests read it).
+  @ObservationIgnored var skipTicketDraftsParsed: Int?
   /// False in hosted tests that do not script an ask: the model then never asks by itself.
   @ObservationIgnored let asksForDayDrafts: Bool
   /// How an ask waits out `DraftAsk.lostAfter`.
