@@ -540,6 +540,40 @@ private let setDraftText =
     day.close()
   }
 
+  /// The skip's ticket is read with an index that lends the drafts whose pages did not change: a year of drafts is not
+  /// parsed again on every skip.
+  @Test func a_skips_ticket_parses_only_the_draft_the_skip_changed() async throws {
+    let yesterdaysDraft: JSONValue = .object([
+      "id": .string("draft:day:2026-11-25"), "type": .string("draft"), "parentId": .string("day:2026-11-25"),
+      "title": .string(""),
+      "document": .string(#"{"status":"ready","recipe":\#(DayDraft.currentRecipe),"moreOpen":[],"items":[]}"#),
+    ])
+    let h = try await Harness(
+      copy: try copy(pages: [todayPage(), yesterdayPage, draftPage(), yesterdaysDraft], tasks: tasks),
+      clock: thursday, sleep: neverEnding, asksForDayDrafts: false, draftSleep: neverEnding)
+    let day = try RowScreen(h.model)
+    try await settled(day)
+
+    await h.server.hold()
+    day.screen.suggestionTapped("i2", .skip)
+    let skip = try await answerHeld(h) { operationId in
+      applied(
+        try changes(from: 1, to: 2, pages: [draftPage(["i2": "skipped"])], undo: operationId), receipt: said("Skipped"))
+    }
+    try await soon { day.notice != nil }
+    #expect(day.notice?.undoing == skip)
+    #expect(h.model.skipTicketDraftsParsed == 1, "only today's draft changed")
+
+    await h.server.add([applied(try changes(from: 2, to: 3, pages: [draftPage()]))])
+    try day.undo()
+    try await soon { day.notice?.text == "Undone" }
+    let reopen = try JSON.parse(
+      #"{"type":"reopen-draft","pageId":"day:2026-11-26","itemIds":["i2"],"skippedBy":"\#(skip)","seen":{"i2":"2026-11-25"}}"#
+    )
+    #expect(await h.server.sent.last == reopen)
+    day.close()
+  }
+
   @Test(arguments: [DraftDecision.apply, .skip])
   func no_draft_for_this_day_says_changed_elsewhere(_ decision: DraftDecision) async throws {
     let h = try await harness()
