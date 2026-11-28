@@ -460,7 +460,8 @@ private func settled(_ day: RowScreen) async throws {
   @Test func a_wait_that_ran_out_as_the_answer_came_marks_nothing_failed() async throws {
     let gate = Gate()
     let h = try await harness(draftSleep: { _ in await gate.wait() })
-    h.model.holdsUndoSlot = true
+    let holder = NSObject()
+    h.model.holdUndoSlot(true, for: holder)
     await h.server.addDrafts([reply(setDraft: draftText)])
     let page = try #require(h.model.workspace?.dayPage(today))
     h.model.todayDrawn(page)
@@ -474,7 +475,7 @@ private func settled(_ day: RowScreen) async throws {
     await h.server.add([
       applied(try changes(from: 1, to: 2, pages: [draftPage(items: three)], undo: "op-draft"))
     ])
-    h.model.holdsUndoSlot = false
+    h.model.holdUndoSlot(false, for: holder)
     try await soon { h.model.draftAsk(of: todayId) == .done }
   }
 

@@ -502,6 +502,32 @@ private struct DraftScreen {
     day.close()
   }
 
+  /// Each day screen holds the slot for itself: one letting go does not let go of another's hold.
+  @Test func set_draft_waits_until_every_holder_lets_go_of_the_slot() async throws {
+    let h = try await harness()
+    let one = NSObject()
+    let two = NSObject()
+    h.model.holdUndoSlot(true, for: one)
+    h.model.holdUndoSlot(true, for: two)
+    await h.server.add([try drafted()])
+    await h.server.addDrafts([reply()])
+    h.model.todayDrawn(try todays(h))
+    try await soon { h.model.sendsWaitingForUndoSlot == 1 }
+
+    h.model.holdUndoSlot(false, for: one)
+    // Letting go twice (a screen's change, then its deinit) is still only its own hold.
+    h.model.holdUndoSlot(false, for: one)
+    try await turns()
+    #expect(h.model.holdsUndoSlot, "the other screen still holds it")
+    #expect(h.model.sendsWaitingForUndoSlot == 1)
+    #expect(await setDrafts(h).isEmpty)
+
+    h.model.holdUndoSlot(false, for: two)
+    #expect(!h.model.holdsUndoSlot)
+    try await soon { h.model.draftAsk(of: todayId) == .done }
+    #expect(await setDrafts(h) == [try JSON.parse(setDraft)])
+  }
+
   @Test func a_skips_notice_does_not_hold_set_draft() async throws {
     // A stale draft (an older recipe) with one open suggestion of a to-do not on the page: shown, and asked for again.
     let call = task("t2", "Call mum")
@@ -553,7 +579,8 @@ private struct DraftScreen {
 
   @Test func an_account_change_while_set_draft_waits_sends_nothing() async throws {
     let h = try await harness()
-    h.model.holdsUndoSlot = true
+    let holder = NSObject()
+    h.model.holdUndoSlot(true, for: holder)
     await h.server.addDrafts([reply()])
     h.model.todayDrawn(try todays(h))
     try await soon { h.model.sendsWaitingForUndoSlot == 1 }
@@ -564,7 +591,7 @@ private struct DraftScreen {
     ])
     await h.model.refresh()
     try await soon { h.model.state.owner == "two" }
-    h.model.holdsUndoSlot = false
+    h.model.holdUndoSlot(false, for: holder)
     try await soon { h.model.sendsWaitingForUndoSlot == 0 }
     try await turns()
     #expect(await h.server.sent.isEmpty, "nothing of the first account's goes into the second's")
@@ -572,7 +599,8 @@ private struct DraftScreen {
 
   @Test func an_ask_of_a_forgotten_run_sends_nothing() async throws {
     let h = try await harness()
-    h.model.holdsUndoSlot = true
+    let holder = NSObject()
+    h.model.holdUndoSlot(true, for: holder)
     await h.server.addDrafts([reply()])
     h.model.todayDrawn(try todays(h))
     try await soon { h.model.sendsWaitingForUndoSlot == 1 }
@@ -588,7 +616,7 @@ private struct DraftScreen {
     try await soon { h.model.state.phase == .ready && h.model.state.owner == "one" }
     #expect(h.model.draftAsk(of: todayId) == nil)
 
-    h.model.holdsUndoSlot = false
+    h.model.holdUndoSlot(false, for: holder)
     try await soon { h.model.sendsWaitingForUndoSlot == 0 }
     try await turns()
     #expect(await setDrafts(h).isEmpty, "the owner matches, but the ask is of a run forgotten")
