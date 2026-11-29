@@ -445,11 +445,15 @@ private func expectError(_ expected: TransportError, _ call: () async throws -> 
     #expect(request.bodyText == #"{"date":"2026-11-26","operationId":"op"}"#)
   }
 
-  @Test func a_day_draft_waits_sixty_seconds_for_its_answer() async throws {
+  @Test func a_day_draft_waits_as_long_as_the_transport_is_told() async throws {
     let server = StubServer()
     server.answer(status: 200, json: #"{"setDraft":null,"owner":"user-1","modelOn":false,"remakeFailed":false}"#)
-    _ = try await ask(server)
-    #expect(try #require(server.requests.first).timeout == 60)
+    _ = try await server.transport(dayDraftTimeout: 61).dayDraft(token: "tok-1", date: date, operationId: "op")
+    #expect(try #require(server.requests.first).timeout == 61)
+  }
+
+  @Test func the_day_drafts_timeout_is_the_lost_asks_time() {
+    #expect(URLSessionTransport.dayDraftTimeout == DraftAsk.lostAfter)
   }
 
   @Test func day_draft_reads_the_reply() async throws {
