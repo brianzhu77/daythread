@@ -17,11 +17,18 @@ extension Workspace {
     let pageDate = page.type == "daily" ? page.date : nil
     let buried = Set(
       json().objectValue?["deletedTasks"]?.arrayValue?.compactMap { $0.objectValue?["id"]?.stringValue } ?? [])
+    // The ids the workspace holds, by code units, made once: a search of `tasks` per row costs a state 50 ms.
+    var known = Set(copy.tasks.lazy.map { CodeUnitKey($0.id) })
     for row in Self.todoRows(in: Document.blocks(document)) {
       let words = InlineText.plain(row.content, pageDate: pageDate)
       // The server brings a deleted to-do back from its row instead of making a new one.
-      guard copy.task(row.id) == nil, !buried.contains(row.id), !Self.isBlankInJavaScript(words) else { continue }
-      if let task = TodoTask(Self.newTask(id: row.id, words: words, page: page)) { copy.tasks.append(task) }
+      guard !known.contains(CodeUnitKey(row.id)), !buried.contains(row.id), !Self.isBlankInJavaScript(words) else {
+        continue
+      }
+      if let task = TodoTask(Self.newTask(id: row.id, words: words, page: page)) {
+        copy.tasks.append(task)
+        known.insert(CodeUnitKey(row.id))
+      }
     }
     return copy
   }

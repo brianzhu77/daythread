@@ -1045,6 +1045,15 @@ This is not fixed in this slice; it is the next piece of work (a lookup by id ma
 until it lands the 10-line limit is not safe: of the seven budgeted 10-line runs of this sitting that ran alone, one
 read over it (4.058 of 4.01).
 
+**Fixed the same day (pull request #251).** The feel test's fixture now puts the typed page's to-dos last in the
+workspace's list, as a real workspace may; with that order the code as it was read 57.4 ms a keystroke on the 300-line
+page and 5.97 on the 10-line page (limits 10.56 and 4.01), and a state drawn cost 585 ms. A to-do row now finds its
+to-do through the index the editor already holds (`TodoIndex.task(_:)`), and drawing a draft asks once per call which
+to-dos exist (`Workspace.drawing(draft:of:)`), not once per row. Budgeted, alone, on the merged head: 7.710 and 7.822 ms
+on 300 lines, 3.197 and 3.207 on 10; a state drawn 148 to 151 ms and 90 to 91 ms, the same whichever order the to-dos
+are in. The empty slot's 0.5 ms is gone with it, and the 10-line limit has room again (3.2 of 4.01). What it costs: the
+index is built about 3 ms slower (54 to 57 ms for 3,000 to-dos), once per state drawn.
+
 **A state drawn** (milliseconds per keystroke to the engine's state drawn, not budgeted):
 
 | | `placed` | `held` | `off` | the draft adds, `placed` | the draft adds, `held` |
@@ -1105,5 +1114,5 @@ hold the reasons in full; this is the list to read and overrule from.
 | A guest row shows nothing while it is pressed (the fold, a row under it); left for 1d.3 | The fold answers by its chevron turning; 1d.3 takes the guest composer out and adds more tappable guests | The fold feels inert for the instant before the chevron turns |
 | The tests' waits (`soon`, `eventually`) count the main actor's time, a turn longer than 50 ms as 50 ms, with a ceiling of 120 s by the clock; changed by the controller with no task review | CI's simulator holds the main thread 5 to 15 s in the turn after a sheet is presented | A real hang in a test takes up to two minutes to fail |
 | A draft UI test's teardown ends the app first, in a block of its own, and talks to the server off the main actor | A failed async test still held the main actor, its teardown waited on it, and the run hung (for hours once) instead of failing | After a failed async UI test the runner exits and is started again for the tests that remain |
-| The linear search for a row's to-do on every keystroke, found while measuring, is not fixed in this slice | It is 1c's code and wants its own red test and review; "Cost, measured" has the figures | Until it lands, typing on a page with to-dos costs more on his data than the feel test shows, and the 10-line budget can fail |
+| The linear search for a row's to-do on every keystroke, found while measuring, is not fixed in this slice | It is 1c's code and wants its own red test and review; "Cost, measured" has the figures | Until it lands, typing on a page with to-dos costs more on his data than the feel test shows, and the 10-line budget can fail (it landed the same day: pull request #251) |
 | `DayViewController.swift` (about 1,840 lines) is not split in this slice | Its private members would have to widen; the whole-branch review advised against | 1d.3 starts by taking a pure hold value and a guest composer out of it |

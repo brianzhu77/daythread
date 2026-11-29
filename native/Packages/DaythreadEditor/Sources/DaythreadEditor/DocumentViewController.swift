@@ -462,6 +462,15 @@
       if let index { factsIndex = (workspace, index) }
     }
 
+    /// The index of `workspace` the list holds, if it holds one: a keystroke finds each row's to-do through it. Nil when
+    /// the host handed none of this workspace and nothing has drawn facts for it yet (no today, or a workspace value
+    /// the last draw did not see); the rows then search the workspace's list, as they did, since a keystroke must not
+    /// build an index.
+    private func heldIndex(of workspace: Workspace) -> TodoIndex? {
+      guard let cached = factsIndex, cached.workspace == workspace else { return nil }
+      return cached.index
+    }
+
     /// What the rows' facts are read with now: nil without a today. An index is built only for a workspace the host
     /// handed none of; a workspace value handed on unchanged compares by its storage, at no cost.
     private func factsSource(in workspace: Workspace, pageDate: LocalDate?) -> BlockRows.FactsSource? {
@@ -1088,9 +1097,11 @@
       from line: LineTextView, caret: EditablePage.Caret, selectionLength: Int, pageID: String, workspace: Workspace
     ) {
       let selection = NSRange(location: caret.offset, length: selectionLength)
+      let held = heldIndex(of: workspace)
       let leaving =
         line.rowID.map { id in
-          editedPage.map { page in BlockRows.rows(for: page.blocks, in: workspace).contains { $0.id == id } } == false
+          editedPage.map { page in BlockRows.rows(for: page.blocks, in: workspace, index: held).contains { $0.id == id } }
+            == false
         } ?? false
       if caret.block != line.rowID, let target = lineView(for: caret.block), target.isEditable {
         target.becomeFirstResponder()
@@ -1323,7 +1334,7 @@
       guard let page = editedPage, let workspace, let id = line.rowID, let pageID = shownPageID else { return }
       // Without facts: they are read from the rows' to-dos and the workspace, which a keystroke does not change, so a
       // keystroke reads no to-do's facts and the rows keep theirs.
-      let rows = BlockRows.rows(for: page.blocks, in: workspace)
+      let rows = BlockRows.rows(for: page.blocks, in: workspace, index: heldIndex(of: workspace))
       let onlyItsWords =
         caret.block == id && rows.map(\.id) == orderedIDs
         && rows.allSatisfy { row in

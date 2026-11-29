@@ -29,7 +29,7 @@ struct ListReading: Equatable {
     while let block = stack.popLast() {
       if block.type == "task" {
         let id = block.props["taskId"]?.stringValue ?? ""
-        todos[id] = workspace.task(id).map { Todo(status: $0.status, paused: $0.paused) }
+        todos[id] = index.task(id).map { Todo(status: $0.status, paused: $0.paused) }
         facts[block.id] = RowFacts.of(row: block, pageDate: pageDate, in: workspace, index: index, today: today)
       }
       readPageRefs(in: block.content, from: workspace)

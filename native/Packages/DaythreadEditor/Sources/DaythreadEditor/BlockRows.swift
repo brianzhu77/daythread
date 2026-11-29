@@ -25,8 +25,12 @@ public enum BlockRows {
   }
 
   /// The rows of a page's blocks, as `rows(for:in:today:)` gives them: the page being edited is drawn from its blocks.
-  /// `facts` nil draws no facts.
-  static func rows(for blocks: [Block], in workspace: Workspace, facts: FactsSource? = nil) -> [BlockRow] {
+  /// `facts` nil draws no facts. `index`, of `workspace`, finds each to-do row's to-do at once; without one each is
+  /// searched for in the workspace's list, from its first. The facts' own index serves when `index` is nil.
+  static func rows(
+    for blocks: [Block], in workspace: Workspace, facts: FactsSource? = nil, index: TodoIndex? = nil
+  ) -> [BlockRow] {
+    let index = index ?? facts?.index
     var ids = RowIDs(blocks)
     var rows: [BlockRow] = []
 
@@ -41,7 +45,7 @@ public enum BlockRows {
       let block = item.block
       rows.append(
         BlockRow(
-          id: ids.unique(block.id), kind: kind(of: block, number: item.number, in: workspace, facts: facts),
+          id: ids.unique(block.id), kind: kind(of: block, number: item.number, in: workspace, facts: facts, index: index),
           depth: item.depth, content: hasInlineContent(block) ? block.content : nil))
       if hasChildren(block) {
         for child in numbered(block.children).reversed() {
@@ -79,7 +83,9 @@ public enum BlockRows {
     }
   }
 
-  private static func kind(of block: Block, number: Int, in workspace: Workspace, facts: FactsSource?) -> BlockRow.Kind {
+  private static func kind(
+    of block: Block, number: Int, in workspace: Workspace, facts: FactsSource?, index: TodoIndex?
+  ) -> BlockRow.Kind {
     switch block.type {
     case "paragraph": .text(style: .paragraph)
     case "heading": .text(style: .heading(level: level(of: block)))
@@ -88,7 +94,7 @@ public enum BlockRows {
     case "quote": .text(style: .quote)
     case "divider": .separator
     case "task":
-      todo(of: block, in: workspace, facts: facts)
+      todo(of: block, in: workspace, facts: facts, index: index)
     default: .placeholder(name: placeholderName(for: block.type))
     }
   }
@@ -99,12 +105,21 @@ public enum BlockRows {
   }
 
   /// The status is the task's, never the block's own.
-  private static func todo(of block: Block, in workspace: Workspace, facts source: FactsSource?) -> BlockRow.Kind {
+  private static func todo(
+    of block: Block, in workspace: Workspace, facts source: FactsSource?, index: TodoIndex?
+  ) -> BlockRow.Kind {
     let id = block.props["taskId"]?.stringValue ?? ""
     let facts = source.flatMap {
       RowFacts.of(row: block, pageDate: $0.pageDate, in: workspace, index: $0.index, today: $0.today)
     }
-    guard let task = workspace.task(id) else {
+    let task: TodoTask?
+    if let index {
+      // The index is of the whole workspace: a to-do it does not have is not there, so it is not searched for.
+      task = index.task(id)
+    } else {
+      task = workspace.task(id)
+    }
+    guard let task else {
       return .todo(taskId: id, status: nil, paused: false, facts: facts)
     }
     return .todo(taskId: id, status: task.status, paused: task.paused, facts: facts)

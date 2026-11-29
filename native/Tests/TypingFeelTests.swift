@@ -997,7 +997,7 @@ final class TypingFeelTests: XCTestCase {
   /// a date chip, spread over the past pages, the first `chipsToday` dated today.
   private static func workspace(
     todayLines: [String], todayTasks: [JSONValue], pastRows: Int, chips: Int, chipsToday: Int,
-    drafts: DraftFixture? = nil
+    drafts: DraftFixture? = nil, todayTasksLast: Bool = false
   ) throws -> Workspace {
     var tasks = todayTasks
     var past: [(day: LocalDate, lines: [String])] = []
@@ -1019,6 +1019,10 @@ final class TypingFeelTests: XCTestCase {
       }
       past.append((day, rows))
     }
+    if todayTasksLast {
+      // A real workspace gives the page's own to-dos no place at the front of its list.
+      tasks = Array(tasks.dropFirst(todayTasks.count)) + todayTasks
+    }
     for chip in 0..<chips {
       let page = chip * past.count / chips
       past[page].lines.append(chipLine(chip, on: chip < chipsToday ? today : past[page].day))
@@ -1026,7 +1030,8 @@ final class TypingFeelTests: XCTestCase {
     var pages = [dayPage(today, todayLines)] + past.map { dayPage($0.day, $0.lines) }
     if let drafts {
       // The to-dos a draft may offer: open, not set aside, and not due, so the ones past the first 200 of the past.
-      let offered = tasks.dropFirst(todayTasks.count + 200).compactMap { $0.objectValue?["id"]?.stringValue }
+      let pastTasks = todayTasksLast ? tasks.dropLast(todayTasks.count) : tasks.dropFirst(todayTasks.count)
+      let offered = pastTasks.dropFirst(200).compactMap { $0.objectValue?["id"]?.stringValue }
       pages += draftPages(drafts, offered: Array(offered))
     }
     return try XCTUnwrap(
@@ -1185,7 +1190,8 @@ final class TypingFeelTests: XCTestCase {
         todayMoreOpen: { offered in Array(offered[2..<(2 + typingMoreOpen)]) })
       : nil
     let copy = try Self.workspace(
-      todayLines: lines, todayTasks: tasks, pastRows: 100, chips: 200, chipsToday: 2, drafts: fixture)
+      todayLines: lines, todayTasks: tasks, pastRows: 100, chips: 200, chipsToday: 2, drafts: fixture,
+      todayTasksLast: true)
     Self.expectTheStrip(of: copy)
     if draft { Self.expectTheDraft(of: copy, suggestions: Self.typingSuggestions, slot: slot) }
     return copy
