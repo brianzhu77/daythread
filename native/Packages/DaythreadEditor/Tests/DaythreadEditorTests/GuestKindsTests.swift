@@ -120,11 +120,23 @@
         let cells = try ["e1", "e2", "e3"].map { try guestCell($0, in: screen) }
         let starts = cells.map { frame($0.wordsLabel, in: $0).minX }
         for start in starts { #expect(abs(start - starts[0]) <= 0.5, "\(category): titles start at \(starts)") }
+        let todo = try guestCell("s1", in: screen)
+        let column = frame(todo.wordsLabel, in: todo).minX
         for (id, cell) in zip(["e1", "e2", "e3"], cells) {
           let time = frame(cell.timeLabel, in: cell)
-          let column = widest.map { width($0, cell.timeLabel.font) }.max() ?? 0
-          let title = frame(cell.wordsLabel, in: cell).minX
-          #expect(title >= time.minX + column + 8 - 0.5, "\(category): \(id)'s title at \(title), its time at \(time)")
+          let widestTime = widest.map { width($0, cell.timeLabel.font) }.max() ?? 0
+          let title = frame(cell.wordsLabel, in: cell)
+          if category.isAccessibilityCategory {
+            // The column beside the title would leave it a letter wide: the time is on a line of its own above it, and
+            // both start where a to-do's words start.
+            #expect(abs(title.minX - column) <= 0.5, "\(category): \(id)'s title at \(title.minX), a to-do's words at \(column)")
+            #expect(abs(time.minX - title.minX) <= 0.5, "\(category): \(id)'s time at \(time.minX), its title at \(title.minX)")
+            #expect(time.maxY <= title.minY + 0.5, "\(category): \(id)'s time \(time) is not above its title \(title)")
+          } else {
+            #expect(
+              title.minX >= time.minX + widestTime + 8 - 0.5,
+              "\(category): \(id)'s title at \(title.minX), its time at \(time)")
+          }
           #expect(
             cell.timeLabel.intrinsicContentSize.width <= cell.timeLabel.bounds.width + 0.5,
             "\(category): \(id)'s time is cut (\(cell.timeLabel.intrinsicContentSize.width) in \(cell.timeLabel.bounds.width))")
@@ -140,6 +152,24 @@
         #expect(words.height >= lineHeight * 2 - 0.5, "the long title is \(words.height) tall, a line \(lineHeight)")
         #expect(abs(words.minX - frame(short.wordsLabel, in: short).minX) <= 0.5)
         #expect(words.minX > frame(long.timeLabel, in: long).maxX)
+      }
+
+      @Test func a_title_is_never_broken_inside_a_word_at_the_largest_size() throws {
+        let screen = try screen(.accessibilityExtraExtraExtraLarge)
+        let todo = try guestCell("s1", in: screen)
+        let event = try guestCell("e1", in: screen)
+        let font = event.wordsLabel.font!
+        // The lines `Standup with Lu` needs in the full words column (a to-do guest's words, which has no buttons).
+        let needed = ("Standup with Lu" as NSString).boundingRect(
+          with: CGSize(width: todo.wordsLabel.bounds.width, height: .greatestFiniteMagnitude),
+          options: .usesLineFragmentOrigin, attributes: [.font: font], context: nil
+        ).height
+        let lines = (needed / font.lineHeight).rounded(.up)
+        print("GuestKindsTests: at AX5 the words column is \(todo.wordsLabel.bounds.width) wide; `Standup with Lu` needs \(lines) lines")
+        let height = event.wordsLabel.bounds.height
+        #expect(
+          height <= lines * font.lineHeight + 0.5,
+          "the title is \(height) tall (\(height / font.lineHeight) lines), its words need \(lines)")
       }
 
       @Test func the_time_is_tabular_in_its_ink() throws {
