@@ -28,7 +28,8 @@ import { rowNotices, rowNoticeText } from '../src/components/row-notices.ts'
 import { rowMarks, sinceLabel, type RowMarks } from '../src/components/row-marks.ts'
 import { blockedByWords, blockedIn } from '../src/components/blockers-view.ts'
 import { nextDayLabel, repeatMarkName } from '../src/components/todo-repeat-view.ts'
-import { eventsHeading, eventsLine, shortTime } from '../src/components/event-words.ts'
+import { backLabel, eventsAnchor, eventsHeading, eventsLine, rowsFor, rowTime, shortTime } from '../src/components/event-words.ts'
+import { resolveLine } from '../src/domain/page-refs.ts'
 import { dayFacts } from '../src/components/day-facts.ts'
 import { planOnAction, planOnNotice } from '../src/components/plan-on.ts'
 import type { Action, Command, Page, Task, Workspace } from '../src/domain/types.ts'
@@ -1153,6 +1154,220 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
   ])
 }
 
+// events/rows.json, events/targets.json: the events rows a day page shows, and where a row's line is now (docs/design/native-phase-1.md §14.7).
+{
+  const LATER = '2026-11-27'
+  const setPage = (h: World, pageId: string, nodes: EditorNode[]) => h.save(pageId, () => nodes, { today: TODAY, at: stamped(1) })
+  const line = (id: string, ...content: unknown[]) => bullet(id, ...content)
+  const headed = (id: string, ...content: unknown[]): EditorNode => ({ ...heading(id, ''), content })
+  const handMade = (h: World, ...ids: string[]) => { h.ws = { ...h.ws, tasks: [...h.ws.tasks, ...ids.map(id => aTask({ id: taskOf(id), title: `Hand-made ${id}` }))] } }
+  const dayOf = (ws: Workspace, pageId: string) => { const p = ws.pages.find(x => x.id === pageId); return p?.type === 'daily' && p.date ? p.date : null }
+
+  // events/rows.json
+  const times = [null, '00:00', '00:15', '09:05', '10:30', '12:00', '12:01', '15:00', '23:59'].map(time => ({ time, text: rowTime(time) }))
+  expect('events/rows times', times.map(t => t.text), ['All day', '12:00 AM', '12:15 AM', '9:05 AM', '10:30 AM', '12:00 PM', '12:01 PM', '3:00 PM', '11:59 PM'])
+  const rowCases: unknown[] = []
+  /** The app's rule over the web's resolve: a tap only where the line is now on a live day page. */
+  const tapOf = (ws: Workspace, line: { pageId: string; lineId: string }) => {
+    const r = resolveLine(ws, line), page = ws.pages.find(p => p.id === r.pageId)
+    return (r.state === 'live' || r.state === 'moved') && r.blockId && page?.type === 'daily' && page.date && !page.trashedAt ? { pageId: page.id, blockId: r.blockId, date: page.date } : null
+  }
+  /** `wanted`: each row as [time, title, place, tap as "date/blockId" or null, flags], with its anchor. */
+  const rowsCase = (name: string, h: World, pageId: string, date: string, wanted: [string, string, string, string | null, string][], anchor: unknown) => {
+    const ws = forBrowser(h.ws), page = ws.pages.find(p => p.id === pageId)!
+    const rows = rowsFor(page, dayEvents(ws, date)).map(e => ({
+      eventId: e.id, time: rowTime(e.time), title: e.title || 'Untitled event', here: e.line!.pageId === page.id, untitled: !e.title,
+      place: backLabel(ws, page, e.line!), taskId: e.taskId ?? null, tap: tapOf(ws, e.line!),
+    }))
+    const flags = (r: (typeof rows)[number]) => [r.here && 'here', r.untitled && 'untitled', r.taskId && `task:${r.taskId}`].filter(Boolean).join(' ')
+    expect(`events/rows ${name}`, rows.map(r => [r.time, r.title, r.place, r.tap && `${r.tap.date}/${r.tap.blockId}`, flags(r)]), wanted)
+    const anchorOf = rows.length ? eventsAnchor(pageNodes(page), new Set(ws.tasks.map(t => t.id))) : null
+    expect(`events/rows ${name}: the anchor`, anchorOf, anchor)
+    rowCases.push({ name, workspace: ws, pageId, day: date, anchor: anchorOf, rows })
+  }
+  const yesterdayLine = '2026-11-25/y1'
+  const notes = (id: string) => heading(id, 'Notes')
+
+  { // under the Events heading
+    const h = rowsWorld(); h.day(YESTERDAY)
+    setPage(h, dayId(TODAY), [heading('h0', 'Plan'), heading('h1', 'Events'), line('own', text('Mine'))])
+    setPage(h, dayId(YESTERDAY), [notes('n1'), line('y1', text('Standup with Lu '), chip('e1', TODAY, '10:30')), line('y2', text('Dentist '), chip('e2', TODAY, '15:00'))])
+    rowsCase('under the Events heading', h, dayId(TODAY), TODAY, [['10:30 AM', 'Standup with Lu', 'Wed, Nov 25 · Notes', yesterdayLine, ''], ['3:00 PM', 'Dentist', 'Wed, Nov 25 · Notes', '2026-11-25/y2', '']], { afterId: 'h1', labelled: false })
+  }
+  { // a chip in this page's own section is left out, nested ones too
+    const h = rowsWorld(); h.day(YESTERDAY)
+    setPage(h, dayId(TODAY), [heading('h1', 'Events'), line('own1', text('Walk '), chip('e1', TODAY, '08:00')), { ...line('own2', text('Trip')), children: [line('own3', text('Flight '), chip('e2', TODAY, '07:45'))] }, notes('n1'), line('t1', text('Dentist '), chip('e3', TODAY, '15:00'))])
+    setPage(h, dayId(YESTERDAY), [line('y1', text('Standup with Lu '), chip('e4', TODAY, '10:30'))])
+    rowsCase("a chip in this page's own section is left out", h, dayId(TODAY), TODAY, [['10:30 AM', 'Standup with Lu', 'Wed, Nov 25', yesterdayLine, ''], ['3:00 PM', 'Dentist', 'in Notes', `${TODAY}/t1`, 'here']], { afterId: 'h1', labelled: false })
+  }
+  { // a chip elsewhere on this page
+    const h = rowsWorld()
+    setPage(h, dayId(TODAY), [line('t0', text('Call Mum '), chip('e1', TODAY, '09:00')), heading('h1', 'Events'), notes('n1'), line('t1', text('Dentist '), chip('e2', TODAY, '15:00'))])
+    rowsCase('a chip elsewhere on this page', h, dayId(TODAY), TODAY, [['9:00 AM', 'Call Mum', 'on this page', `${TODAY}/t0`, 'here'], ['3:00 PM', 'Dentist', 'in Notes', `${TODAY}/t1`, 'here']], { afterId: 'h1', labelled: false })
+  }
+  { // no Events heading: after the carried to-dos and brought lines, labelled
+    const h = rowsWorld(); h.day(YESTERDAY)
+    setPage(h, dayId(TODAY), [heading('h0', 'Plan'), plan('r1', 'Write the report'), plan('r2', 'Call the dentist'), line('brought:1', text('Brought from Tuesday')), notes('n1'), line('t1', text('Dentist '), chip('e1', TODAY, '15:00'))])
+    setPage(h, dayId(YESTERDAY), [line('y1', text('Standup with Lu '), chip('e2', TODAY, '10:30'))])
+    rowsCase('no Events heading: after the carried to-dos and brought lines, labelled', h, dayId(TODAY), TODAY, [['10:30 AM', 'Standup with Lu', 'Wed, Nov 25', yesterdayLine, ''], ['3:00 PM', 'Dentist', 'in Notes', `${TODAY}/t1`, 'here']], { afterId: 'brought:1', labelled: true })
+  }
+  { // no Events heading and no carried or brought to-do rows: at the start of the page
+    const h = rowsWorld(); h.day(YESTERDAY)
+    setPage(h, dayId(TODAY), [line('t1', text('A plain line')), line('t2', text('Another plain line'))])
+    setPage(h, dayId(YESTERDAY), [line('y1', text('Standup with Lu '), chip('e1', TODAY, '10:30'))])
+    rowsCase('no Events heading and no carried or brought to-do rows: at the start of the page', h, dayId(TODAY), TODAY, [['10:30 AM', 'Standup with Lu', 'Wed, Nov 25', yesterdayLine, '']], { afterId: null, labelled: true })
+  }
+  { // another day page with a section and without
+    const h = rowsWorld(); h.day(YESTERDAY)
+    setPage(h, dayId(TODAY), [heading('h1', 'Events')])
+    setPage(h, dayId(YESTERDAY), [line('y1', text('Breakfast '), chip('e1', TODAY, '08:00')), notes('n1'), line('y2', text('Dentist '), chip('e2', TODAY, '15:00'))])
+    rowsCase('another day page with a section and without', h, dayId(TODAY), TODAY, [['8:00 AM', 'Breakfast', 'Wed, Nov 25', yesterdayLine, ''], ['3:00 PM', 'Dentist', 'Wed, Nov 25 · Notes', '2026-11-25/y2', '']], { afterId: 'h1', labelled: false })
+  }
+  { // a document page
+    const h = rowsWorld()
+    h.run({ type: 'create-document', title: 'Trip notes', body: '', pageId: 'doc-trip' }, 'make-trip')
+    setDocument(h, 'doc-trip', () => [notes('n1'), line('d1', text('Flight '), chip('e1', TODAY, '07:45'))])
+    setPage(h, dayId(TODAY), [heading('h1', 'Events')])
+    rowsCase('a document page', h, dayId(TODAY), TODAY, [['7:45 AM', 'Flight', 'Trip notes', null, '']], { afterId: 'h1', labelled: false })
+  }
+  { // a document page with no title
+    const h = rowsWorld()
+    h.run({ type: 'create-document', title: '', body: '', pageId: 'doc-bare' }, 'make-bare')
+    setDocument(h, 'doc-bare', () => [line('d1', text('Flight '), chip('e1', TODAY, '07:45'))])
+    setPage(h, dayId(TODAY), [heading('h1', 'Events')])
+    rowsCase('a document page with no title', h, dayId(TODAY), TODAY, [['7:45 AM', 'Flight', 'Untitled', null, '']], { afterId: 'h1', labelled: false })
+  }
+  { // untitled: a chip alone on its line
+    const h = rowsWorld(); h.day(YESTERDAY)
+    setPage(h, dayId(TODAY), [heading('h1', 'Events')])
+    setPage(h, dayId(YESTERDAY), [line('y1', chip('e1', TODAY, '10:30'))])
+    rowsCase('untitled', h, dayId(TODAY), TODAY, [['10:30 AM', 'Untitled event', 'Wed, Nov 25', yesterdayLine, 'untitled']], { afterId: 'h1', labelled: false })
+  }
+  { // untitled on this page
+    const h = rowsWorld()
+    setPage(h, dayId(TODAY), [heading('h1', 'Events'), notes('n1'), line('t1', chip('e1', TODAY))])
+    rowsCase('untitled on this page', h, dayId(TODAY), TODAY, [['All day', 'Untitled event', 'in Notes', `${TODAY}/t1`, 'here untitled']], { afterId: 'h1', labelled: false })
+  }
+  { // all-day and timed, in the day's order
+    const h = rowsWorld(); h.day(YESTERDAY)
+    setPage(h, dayId(TODAY), [heading('h1', 'Events')])
+    setPage(h, dayId(YESTERDAY), [line('y1', text('Late call '), chip('e1', TODAY, '23:59')), line('y2', text('Lunch '), chip('e2', TODAY, '12:00')), line('y3', text('Gym '), chip('e3', TODAY, '00:15')), line('y4', text('Lunch with Kathy '), chip('e4', TODAY)), line('y5', text('Standup '), chip('e5', TODAY, '09:05'))])
+    rowsCase("all-day and timed, in the day's order", h, dayId(TODAY), TODAY, [
+      ['All day', 'Lunch with Kathy', 'Wed, Nov 25', '2026-11-25/y4', ''], ['12:15 AM', 'Gym', 'Wed, Nov 25', '2026-11-25/y3', ''], ['9:05 AM', 'Standup', 'Wed, Nov 25', '2026-11-25/y5', ''],
+      ['12:00 PM', 'Lunch', 'Wed, Nov 25', '2026-11-25/y2', ''], ['11:59 PM', 'Late call', 'Wed, Nov 25', '2026-11-25/y1', ''],
+    ], { afterId: 'h1', labelled: false })
+  }
+  { // a chip in a to-do row: the to-do open and planned today
+    const h = rowsWorld(); h.day(YESTERDAY)
+    setPage(h, dayId(TODAY), [heading('h1', 'Events'), plan('r1', 'Write the report')])
+    setPage(h, dayId(YESTERDAY), [{ ...reference('f1', taskOf('r1'), ''), content: [text('Write the report '), chip('e1', TODAY, '10:30')] }])
+    rowsCase('a chip in a to-do row', h, dayId(TODAY), TODAY, [['10:30 AM', 'Write the report', 'Wed, Nov 25', `${TODAY}/r1`, `task:${taskOf('r1')}`]], { afterId: 'h1', labelled: false })
+  }
+  { // a chip in a to-do row whose to-do is planned on another day
+    const h = rowsWorld(); h.day(YESTERDAY); h.day(LATER)
+    setPage(h, dayId(TODAY), [heading('h1', 'Events')])
+    setPage(h, dayId(LATER), [plan('r1', 'Write the report', LATER)])
+    setPage(h, dayId(YESTERDAY), [{ ...reference('f1', taskOf('r1'), ''), content: [text('Write the report '), chip('e1', TODAY, '10:30')] }])
+    rowsCase('a chip in a to-do row whose to-do is planned on another day', h, dayId(TODAY), TODAY, [['10:30 AM', 'Write the report', 'Wed, Nov 25', `${LATER}/r1`, `task:${taskOf('r1')}`]], { afterId: 'h1', labelled: false })
+  }
+  { // a chip in a heading line
+    const h = rowsWorld(); h.day(YESTERDAY)
+    setPage(h, dayId(TODAY), [heading('h1', 'Events')])
+    setPage(h, dayId(YESTERDAY), [headed('y1', text('Standup with Lu '), chip('e1', TODAY, '10:30'))])
+    rowsCase('a chip in a heading line', h, dayId(TODAY), TODAY, [['10:30 AM', 'Standup with Lu', 'Wed, Nov 25 · Standup with Lu @Nov 26, 2026 10:30am', yesterdayLine, '']], { afterId: 'h1', labelled: false })
+  }
+  { // on a later day's page
+    const h = rowsWorld(); h.day(LATER)
+    setPage(h, dayId(TODAY), [notes('n1'), line('t1', text('Pack '), chip('e1', LATER, '18:00'))])
+    setPage(h, dayId(LATER), [heading('h0', 'Plan'), line('l1', text('A line of the day'))])
+    rowsCase("on a later day's page", h, dayId(LATER), LATER, [['6:00 PM', 'Pack', 'Thu, Nov 26 · Notes', `${TODAY}/t1`, '']], { afterId: 'h0', labelled: true })
+  }
+  { // a day with no events: no rows and no anchor
+    const h = rowsWorld()
+    setPage(h, dayId(TODAY), [heading('h1', 'Events')])
+    rowsCase('a day with no events', h, dayId(TODAY), TODAY, [], null)
+  }
+  put('events/rows.json', { times, cases: rowCases })
+
+  // events/targets.json
+  const targetCases: unknown[] = []
+  const targetCase = (name: string, h: World, target: { pageId: string; lineId: string; taskId?: string }, wanted: [state: string, pageId: string, blockId: string | null, day: string | null]) => {
+    const ws = forBrowser(h.ws), r = resolveLine(ws, target)
+    const resolved = { state: r.state, pageId: r.pageId, blockId: r.blockId ?? null, day: dayOf(ws, r.pageId) }
+    expect(`events/targets ${name}`, [resolved.state, resolved.pageId, resolved.blockId, resolved.day], wanted)
+    targetCases.push({ name, workspace: ws, target, resolved })
+  }
+  const aDoc = (h: World, pageId: string, title: string, ...nodes: EditorNode[]) => { h.run({ type: 'create-document', title, body: '', pageId }, `make-${pageId}`); setDocument(h, pageId, () => nodes) }
+  const refRow = (id: string, taskId: string) => ({ ...reference(id, taskId, 'Write the report') })
+
+  { const h = rowsWorld(); aDoc(h, 'doc-a', 'Notes', line('l1', text('A plain line'))); targetCase('a plain line', h, { pageId: 'doc-a', lineId: 'l1' }, ['live', 'doc-a', 'l1', null]) }
+  {
+    const h = rowsWorld(); aDoc(h, 'doc-a', 'Notes'); setPage(h, dayId(TODAY), [line('l1', text('Cut and pasted here'))])
+    targetCase('a line moved by cut and paste', h, { pageId: 'doc-a', lineId: 'l1' }, ['moved', dayId(TODAY), 'l1', TODAY])
+  }
+  {
+    const h = rowsWorld(); aDoc(h, 'doc-a', 'Old notes', line('l1', text('A line')))
+    h.run({ type: 'delete-page', pageId: 'doc-a', at: stamped(4) }, 'trash-doc-a')
+    targetCase('a line on a page in Trash', h, { pageId: 'doc-a', lineId: 'l1' }, ['trashed', 'doc-a', 'l1', null])
+  }
+  { const h = rowsWorld(); aDoc(h, 'doc-a', 'Notes', line('l1', text('Another line'))); targetCase('a line gone', h, { pageId: 'doc-a', lineId: 'l-gone' }, ['line-not-found', 'doc-a', null, null]) }
+  { const h = rowsWorld(); targetCase('a page gone', h, { pageId: 'doc-gone', lineId: 'l1' }, ['page-not-found', 'doc-gone', null, null]) }
+  {
+    const h = rowsWorld(); h.day(YESTERDAY); h.day(LATER)
+    setPage(h, dayId(LATER), [plan('r1', 'Write the report', LATER)]); setPage(h, dayId(YESTERDAY), [refRow('f1', taskOf('r1'))])
+    targetCase('an open to-do planned on another day', h, { pageId: dayId(YESTERDAY), lineId: 'f1' }, ['moved', dayId(LATER), 'r1', LATER])
+  }
+  { // planned on LATER, done today: its row on the day it was done
+    const h = rowsWorld(); h.day(LATER)
+    setPage(h, dayId(LATER), [plan('r1', 'Write the report', LATER)]); setPage(h, dayId(TODAY), [refRow('f1', taskOf('r1'))])
+    h.run({ type: 'task-status', taskId: taskOf('r1'), status: 'done', today: TODAY }, 'tick')
+    if (h.ws.tasks.find(t => t.id === taskOf('r1'))?.doneOn !== TODAY) throw new Error('events/targets a done to-do: doneOn must be today')
+    targetCase('a done to-do', h, { pageId: dayId(LATER), lineId: 'r1' }, ['moved', dayId(TODAY), 'f1', TODAY])
+  }
+  {
+    const h = rowsWorld(); h.day(LATER)
+    setPage(h, dayId(LATER), [plan('r1', 'Write the report', LATER)]); setPage(h, dayId(TODAY), [refRow('f1', taskOf('r1'))])
+    h.run({ type: 'task-status', taskId: taskOf('r1'), status: 'done', today: TODAY }, 'tick')
+    h.ws = { ...h.ws, tasks: h.ws.tasks.map(t => { const { doneOn: _gone, ...rest } = t; return rest }) }
+    targetCase('a done to-do with no doneOn', h, { pageId: dayId(TODAY), lineId: 'f1' }, ['moved', dayId(LATER), 'r1', LATER])
+  }
+  {
+    const h = rowsWorld(); h.day(LATER)
+    setPage(h, dayId(LATER), [plan('r1', 'Write the report', LATER)]); setPage(h, dayId(TODAY), [refRow('f1', taskOf('r1'))])
+    h.run({ type: 'task-status', taskId: taskOf('r1'), status: 'cancelled', today: TODAY }, 'cancel')
+    targetCase('a cancelled to-do', h, { pageId: dayId(TODAY), lineId: 'f1' }, ['moved', dayId(LATER), 'r1', LATER])
+  }
+  { // the task has a to-do row on no page the target names
+    const h = rowsWorld()
+    setDocument(h, dayId(TODAY), () => [todo('x1', 'A to-do whose task is gone', 'plan', TODAY)])
+    if (h.ws.tasks.some(t => t.id === taskOf('x1'))) throw new Error('events/targets a to-do that is gone: its task must not exist')
+    targetCase('a to-do that is gone', h, { pageId: dayId(TODAY), lineId: 'x1' }, ['live', dayId(TODAY), 'x1', TODAY])
+  }
+  { // reference rows only, so no planned day; the pages are stored as a document, an older day, a newer day
+    const h = harness()
+    aDoc(h, 'doc-a', 'Notes', refRow('f0', taskOf('k1'))); h.day(YESTERDAY); h.day(TODAY)
+    handMade(h, 'k1')
+    setDocument(h, dayId(YESTERDAY), () => [refRow('f1', taskOf('k1'))]); setDocument(h, dayId(TODAY), () => [refRow('f2', taskOf('k1'))])
+    targetCase('a to-do with rows on several pages and none on its planned or finished day', h, { pageId: 'doc-a', lineId: 'f0' }, ['moved', dayId(TODAY), 'f2', TODAY])
+  }
+  {
+    const h = rowsWorld(); handMade(h, 'k1')
+    setDocument(h, dayId(TODAY), () => [refRow('f1', taskOf('k1')), line('between', text('Between')), refRow('f2', taskOf('k1'))])
+    targetCase('two rows of one to-do on one page', h, { pageId: dayId(TODAY), lineId: 'f2' }, ['live', dayId(TODAY), 'f1', TODAY])
+  }
+  {
+    const h = rowsWorld(); handMade(h, 'k1')
+    aDoc(h, 'doc-a', 'Old plans', refRow('f1', taskOf('k1')))
+    h.run({ type: 'delete-page', pageId: 'doc-a', at: stamped(4) }, 'trash-doc-a')
+    targetCase('a to-do whose only row is on a page in Trash', h, { pageId: 'doc-a', lineId: 'f1' }, ['trashed', 'doc-a', 'f1', null])
+  }
+  {
+    const h = rowsWorld(); aDoc(h, 'doc-x', 'Elsewhere', line('l1', text('Not the row'))); setPage(h, dayId(TODAY), [plan('r1', 'Write the report')])
+    targetCase('a target naming its to-do', h, { pageId: 'doc-x', lineId: 'l1', taskId: taskOf('r1') }, ['moved', dayId(TODAY), 'r1', TODAY])
+  }
+  put('events/targets.json', targetCases)
+}
+
 // facts/cases.json: what dayFacts gives, from the workspace as the app holds it.
 {
   const cases: unknown[] = []
@@ -2158,6 +2373,8 @@ The morning: the strip above a day's page. Today is Thu 2026-11-26 here too.
 - \`events/times.json\`: \`{ time, text }\`, \`shortTime\`, the strip's time.
 - \`events/lines.json\`: \`{ name, events, line }\`, the strip's events line (\`eventsLine\`: \`{ text, more }\`, \`null\` for no events).
 - \`events/headings.json\`: \`{ name, document, headingId }\`, the page's top-level heading titled Events (\`eventsHeading\`; \`null\` for none).
+- \`events/rows.json\`: \`{ times: [{ time, text }], cases: [{ name, workspace, pageId, day, anchor, rows }] }\`. \`times\` is \`rowTime\` (\`null\` for all day). In a case, \`rows\` is \`rowsFor(page, dayEvents(workspace, day))\`, each \`{ eventId, time, title, here, untitled, place, taskId, tap }\` (\`title\` is \`Untitled event\` for none, \`here\` is the chip being on this page, \`place\` is \`backLabel\`); \`anchor\` is \`eventsAnchor\` when there are rows, else \`null\`. \`tap\` is the app's rule over \`resolveLine\`: \`{ pageId, blockId, date }\` when the line is now (\`live\` or \`moved\`) on a day page not in Trash, else \`null\`.
+- \`events/targets.json\`: \`{ name, workspace, target: { pageId, lineId, taskId? }, resolved: { state, pageId, blockId, day } }\`, \`resolveLine\` (\`blockId\` \`null\` when absent; \`day\` the resolved page's date when it is a day page, else \`null\`).
 - \`facts/cases.json\`: \`{ name, workspace, date, today, facts }\`, what \`dayFacts\` says of a day (\`null\`: no strip): \`{ events, dueSoon, notToday }\`, each row \`{ taskId, words, tag, setAside }\` with \`tag\` \`""\` for none.
 - \`notices/strip.json\`: \`{ date, today, text }\`, the notice \`planOnNotice\` gives Bring back and Another day.
 - \`facts-actions/\`: one file per strip command. \`{ before, taskId, date, today, action, receipt, after, notice }\`: \`action\` is the web's \`planOnAction\`, \`after\` holds the Undo marker \`{ operationId: "cmd-<name>", revision }\`, \`notice\` is \`planOnNotice\`'s.
