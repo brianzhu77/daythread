@@ -31,12 +31,8 @@ private func event(_ id: String, _ words: String, _ chip: String) -> String {
   #"{"id":"\#(id)","type":"bulletListItem","props":{},"content":[{"type":"text","text":"\#(words)","styles":{}},\#(chip)],"children":[]}"#
 }
 
-/// A page that is not a day's.
 private func document(_ id: String, _ title: String, _ lines: [String]) -> JSONValue {
-  .object([
-    "id": .string(id), "type": .string("document"), "date": .null, "title": .string(title),
-    "document": .string("[\(lines.joined(separator: ","))]"),
-  ])
+  EventFixtures.document(id, title, lines)
 }
 
 private func trashed(_ page: JSONValue) -> JSONValue {
