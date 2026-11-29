@@ -170,6 +170,16 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
     it; it takes its own touches, and a touch on the
     marks line goes to the words (the caret at their end). While an action is out, its row's words and marks are
     drawn in the tertiary label colour, in place.
+- **A jump to a row** (slice 1d.3a; a line or a guest): the list scrolls, not animated, so the row's top is a third
+  of the way down what it shows (under its top inset, above its bottom safe area; the keyboard not counted), as far
+  as the content allows, as the web's `jumpToBlock`; it stays there while the header above the page changes height,
+  until he drags, a tap on the status bar takes the page to its top, a line takes the keyboard, the list scrolls by
+  itself (to his caret, or keeping his line as guests come), another scroll, another page, or the row leaves the list
+  (it is not kept again if it comes back); then a header change keeps his typed line, as before. The row is then
+  tinted: the accent colour at 0.15 opacity over the row's frame, fading out over 1.5 seconds (ease out), as the
+  web's `block-flash`; with Reduce Motion it shows for 1.5 seconds and goes, with no fade. It takes no touch, follows
+  its row when the rows above it change, and goes with its row if the row leaves the list; a redraw of the row does
+  not cut it short; a second tint replaces the first.
 - **Separator:** one hairline in the system's separator colour.
 - **Placeholder:** a `rectangle.dashed` symbol and the block's name in secondary colour.
 - **Guest row** (slice 1d.2a; today's draft's suggestions): a list cell that is no line of the page. The system's
