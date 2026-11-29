@@ -522,7 +522,7 @@
         let mine = document.document
       else {
         let previous = openPage?.id
-        let guests = self.guests(on: page.document, of: page.id, in: workspace)
+        let guests = composeGuests(on: page.document, of: page.id, in: workspace)
         // Another page: what he was composing on the one before is reported for that one, so `openPage` moves after.
         document.edit(
           page: page, in: workspace, index: todoIndex(of: workspace), afresh: openPage != nil, guests: guests.guests)
@@ -545,7 +545,7 @@
       if !ahead, draft?.state != .behind, !page.document.utf8.elementsEqual(mine.utf8) {
         replaceList(
           with: page.document, in: workspace,
-          guests: guests(on: page.document, of: page.id, in: workspace))
+          guests: composeGuests(on: page.document, of: page.id, in: workspace))
         if draft != nil { openPage?.startedFrom = page.document }
         listWorkspace = workspace
         drawnWith = workspace
@@ -556,7 +556,7 @@
         // Behind, his words are merged next, and the merge hands the guests with the rows they became: placed now on
         // his words, which do not hold those rows yet, an applied suggestion would leave before its row came.
         keepsHandedGuests = draft?.state == .behind
-        let guests = keepsHandedGuests ? handed : self.guests(on: mine, of: page.id, in: drawn)
+        let guests = keepsHandedGuests ? handed : composeGuests(on: mine, of: page.id, in: drawn)
         if reading(mine, on: page.date, in: drawn) != listWorkspace.map({ reading(mine, on: page.date, in: $0) }) {
           replaceList(with: mine, in: drawn, guests: guests)
           listWorkspace = drawn
@@ -602,9 +602,10 @@
       // Not part of the words the line keeps while it is frozen: `Retry` follows the network at every draw.
       if factsModel.canRetry != model.canRetryDraft { factsModel.canRetry = model.canRetryDraft }
       guard let page, let workspace else {
+        // Only a view read and now let go is forgotten: on another day, draw after draw, the placing's key decides.
+        if draftViewOf != nil { dayGuests.viewChanged() }
         draftView = nil
         draftViewOf = nil
-        dayGuests.viewChanged()
         factsModel.show(line: nil)
         updateStripHidden()
         return
@@ -637,7 +638,7 @@
     /// on today's, before them, the suggestions and `N more open`, as the hold lets them through. `draftView` is worked
     /// out here when the list is handed today's page (before the line reads it), so the guests come from the same
     /// reading of the same workspace. Called only when a state is drawn or a page merged.
-    private func guests(on document: String, of pageId: String, in workspace: Workspace) -> DayGuests.Handed {
+    private func composeGuests(on document: String, of pageId: String, in workspace: Workspace) -> DayGuests.Handed {
       guard let page = workspace.page(pageId), let day = page.date, day == date else { return .none }
       let events = DayGuests.EventSource(workspace: workspace, index: todoIndex(of: workspace), pageId: page.id, day: day)
       guard day == model.today else {
@@ -726,7 +727,8 @@
     /// `Show`, or the 3 seconds passed: the guests are handed alone, kept where the typed line is by the editor. While
     /// the list keeps what it was handed (his draft behind, the merge waiting), or while a merge is in flight (its
     /// hand-over not answered, a draw now finds the draft still behind and keeps what was handed), nothing could be
-    /// drawn now: the hold, and the line that says so, stay until the next draw through `guests(on:of:in:)` ends them.
+    /// drawn now: the hold, and the line that says so, stay until the next draw through `composeGuests(on:of:in:)`
+    /// ends them.
     private func releaseHold() {
       let drawNow = hold.release(listCanDrawNow: !(keepsHandedGuests || merging))
       holdChanged()
@@ -876,7 +878,7 @@
         // The suggestions are placed again on the merged page, and handed with it.
         self.replaceList(
           with: merged.document, in: drawn,
-          guests: self.guests(on: merged.document, of: pageId, in: drawn))
+          guests: self.composeGuests(on: merged.document, of: pageId, in: drawn))
         // The line follows the merged workspace on today's page, also when a draft came or went with it.
         self.keepsHandedGuests = false
         if self.date == self.model.today, let page = drawn.page(pageId), page.date == self.model.today {

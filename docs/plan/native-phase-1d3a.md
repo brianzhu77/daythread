@@ -1489,3 +1489,9 @@ Task 10 writes it.
   placing and `EventRows.of` run.
 - **Task 8: the events line's entry in `native-system.md` is unchanged**: "now a button whenever today's live page is
   drawn" is Task 9's, and so is `Couldn't find that line`.
+- **Task 8, after review: on another day the placing's key decides**: the screen's `showDraft(of: nil, …)` called
+  `viewChanged()` at every draw of another day, so the placing was parsed again whatever the key held. It now forgets
+  only a view it read and lets go (`draftViewOf != nil`); `a_new_chip_with_the_same_words_places_again` pins the key on
+  yesterday's page. The events rows' anchor is never the template's empty slot (its to-do `editor-task:…` is none of
+  the workspace's, so `EventRows` stops before it): with a fill in the slot's place, the rows come before it, after
+  `TODO` (`a_hidden_fill_slot_after_the_rows_anchor_draws_the_rows_before_it`).
