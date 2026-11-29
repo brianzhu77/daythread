@@ -80,8 +80,9 @@ of these disagrees with the code, the code wins.
   ticket kept as it is and a second notice button, which `NoticeView` can take; `Another day` on a suggestion needs a
   menu among a guest's actions, so `GuestRow.Action` stays a struct a `menu` case can join without touching
   `.replacing`; the events rows need a guest tapped as a whole, which Task 4's `GuestRow.Tap` is (with no disclosure).
-- Never start anything on, or point a test at, port 3000, and never read `.daythread-local/`. Never set or read a model
-  variable (`AI_*`, `OPENAI_*`, `ANTHROPIC_*`) for a server a test starts. Simulator: only `name=iPhone 17,OS=26.5`,
+- Never start anything on, or point a test at, port 3000, and never read `.daythread-local/`. Never set a model
+  variable (`OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_BASE_URL`) for a server a test starts: `ui-test.sh`
+  removes them from every server's environment, and that stays. Simulator: only `name=iPhone 17,OS=26.5`,
   never launched against production. Screenshots are of seeded data only. **Before each `xcodebuild` run, wait until
   `pgrep -x xcodebuild` has been empty twice, 15 seconds apart** (not `-f`, which matches the waiting command itself).
   `-project` and `-derivedDataPath` are absolute paths. **A UI test puts no wait, scroll or screenshot before a step
