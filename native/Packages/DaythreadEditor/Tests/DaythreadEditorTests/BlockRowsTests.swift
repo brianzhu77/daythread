@@ -119,6 +119,16 @@ import Testing
     ])
   }
 
+  /// The two never differ in the app: the index is of the workspace drawn. The test exists so the lookup can never
+  /// quietly become "the index, then a search of the workspace", the cost this change removed.
+  @Test func rowsMadeWithAnIndexDoNotSearchTheWorkspaceAsWell() throws {
+    let blocks = [block("t1", "task", ["taskId": .string("k1")], text: "one")]
+    let without = try makeWorkspace(tasks: [])
+    let with = try makeWorkspace(tasks: [taskJSON("k1", status: "open")])
+    let rows = BlockRows.rows(for: blocks, in: with, index: TodoIndex(without))
+    #expect(rows.map(\.kind) == [.todo(taskId: "k1", status: nil, paused: false, facts: nil)])
+  }
+
   /// Today's page holding a plan row of a to-do due tomorrow, in the workspace it is drawn from.
   private func dayDueTomorrow() throws -> (page: Page, workspace: Workspace) {
     let row = block("b1", "task", ["taskId": .string("k1"), "role": .string("plan"), "planDate": .string("2026-11-26")], text: "one")
