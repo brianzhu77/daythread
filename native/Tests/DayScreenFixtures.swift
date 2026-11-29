@@ -96,34 +96,68 @@ func words(of document: String?) -> [String] {
   return page.textBlocks.compactMap { page.content(of: $0)?.plain }
 }
 
-/// Waits, a few milliseconds at a time, for `condition`; records an issue after ten seconds. The deadline is long
-/// because the wait is not what is measured: CI's machines are several times slower than this one.
+/// How long `soon` and `eventually` wait: `patience` of the main actor's own time, a few milliseconds at a time.
+///
+/// A turn that took longer than `turn` is counted as `turn`: CI's simulator holds the main thread for 5 to 15 seconds
+/// in the turn after a sheet is presented (10.8 seconds on 2026-11-29, in one turn of a ten-second wait, with what
+/// was waited for arriving in the turn after), and that is not time the code under test had. `ceiling` by the clock
+/// ends the wait whatever the turns were.
 @MainActor
-func soon(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
-  let clock = ContinuousClock()
-  let deadline = clock.now.advanced(by: .seconds(10))
+struct Patience {
+  static let step: UInt64 = 5_000_000
+  static let turn: Duration = .milliseconds(50)
+  static let ceiling: Duration = .seconds(120)
+
+  private let clock = ContinuousClock()
+  private var left: Duration
+  private var last: ContinuousClock.Instant
+  private let end: ContinuousClock.Instant
+
+  init(_ patience: Duration) {
+    left = patience
+    last = clock.now
+    end = clock.now.advanced(by: Self.ceiling)
+  }
+
+  /// Waits one step; false, without waiting, once the patience is used up.
+  mutating func waitATurn() async throws -> Bool {
+    guard left > .zero, clock.now < end else { return false }
+    try await Task.sleep(nanoseconds: Self.step)
+    let now = clock.now
+    left -= min(now - last, Self.turn)
+    last = now
+    return true
+  }
+}
+
+/// Waits for `condition`; records an issue after ten seconds of the main actor's own time (`Patience`). The wait is
+/// long because it is not what is measured: CI's machines are several times slower than this one.
+@MainActor
+func soon(
+  within patience: Duration = .seconds(10), _ condition: () -> Bool,
+  sourceLocation: SourceLocation = #_sourceLocation
+) async throws {
+  var patience = Patience(patience)
   while !condition() {
-    guard clock.now < deadline else {
+    guard try await patience.waitATurn() else {
       Issue.record("Timed out waiting", sourceLocation: sourceLocation)
       return
     }
-    try await Task.sleep(nanoseconds: 5_000_000)
   }
 }
 
 /// `soon` for an answer only an actor can give.
 @MainActor
-func eventually(_ condition: () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation)
-  async throws
-{
-  let clock = ContinuousClock()
-  let deadline = clock.now.advanced(by: .seconds(10))
+func eventually(
+  within patience: Duration = .seconds(10), _ condition: () async -> Bool,
+  sourceLocation: SourceLocation = #_sourceLocation
+) async throws {
+  var patience = Patience(patience)
   while !(await condition()) {
-    guard clock.now < deadline else {
+    guard try await patience.waitATurn() else {
       Issue.record("Timed out waiting", sourceLocation: sourceLocation)
       return
     }
-    try await Task.sleep(nanoseconds: 5_000_000)
   }
 }
 

@@ -192,8 +192,9 @@
     private var withheld = Handed.none
     /// `N more open` was drawn when the hold began: it stays drawn, and only the suggestions wait.
     private var holdKeepsMoreOpen = false
-    /// `Show` or the wait came while the list kept what it was handed (his draft behind): the hold ends when the merge
-    /// is drawn, so that the line and what `Show` does never disagree with what the list draws.
+    /// `Show` or the wait came while the list kept what it was handed (his draft behind) or while a merge was in flight:
+    /// the hold ends at the next draw through `letThrough`, so that the line and what `Show` does never disagree with
+    /// what the list draws.
     private var releaseDue = false
     /// Waits out the 3 seconds after his last key.
     private var holdWait: Task<Void, Never>?
@@ -767,26 +768,11 @@
         let owner = model.state.owner,
         handed.guests.contains(where: { $0.id.utf8.elementsEqual(Self.moreOpenRowID(taskId).utf8) })
       else { return }
-      document.commitComposition()
-      let origin = ActionOrigin.moreOpen(taskId: taskId)
-      actionOut = origin
-      // The command about to go takes the server's slot: an Undo of the action before would be refused.
-      notice.withdrawUndo()
-      noticeOf = nil
-      Task { [weak self, model] in
-        let acted = await model.plan(
-          taskId, on: today, notOvertaking: page.id, owner: owner, notice: DraftMoreOpen.added
-        ) { [weak self] in
-          // Read once his words are handed over: the screen still shows the today he tapped on, and the draft, as the
-          // screen draws it now, still lists the to-do open.
-          guard let self else { return false }
-          return self.date == today && self.model.today == today && self.stillListsOpen(taskId, today: today)
-        }
-        guard let self else { return }
-        self.actionOut = nil
-        guard self.date == today, model.today == today, model.state.owner == owner else { return }
-        self.say(acted, of: origin, pageId: page.id, date: today, owner: owner)
-      }
+      // Once his words are handed over, the draft, as the screen draws it now, still lists the to-do open.
+      sendPlan(
+        taskId, on: today, today: today, owner: owner, notOvertaking: page.id, from: .moreOpen(taskId: taskId),
+        saying: DraftMoreOpen.added
+      ) { $0.stillListsOpen(taskId, today: today) }
     }
 
     // MARK: The hold (§13.6)
@@ -805,12 +791,12 @@
         forgetHold()
       }
       holdVisit = (model.today, model.state.owner)
-      // A hold whose time has passed, or whose release waited for this draw (the merge), ends here.
+      // A hold whose time has passed, or whose release waited for this draw (the merge, or its hand-over), ends here.
       if held && (releaseDue || holdLeft() <= 0) { endHold() }
       guard !wouldDraw.suggestionIDs.isEmpty else {
         withheld = .none
         // Something is ready but none can be placed: a hold the fold did not arrive before still keeps it back, as the
-        // line says `Suggestions ready`.
+        // line says `Suggestions ready`. No test reaches this branch while held.
         return held && !holdKeepsMoreOpen ? wouldDraw : wouldDraw.adding(moreOpen)
       }
       if !revealed && !held {
@@ -855,11 +841,12 @@
     }
 
     /// `Show`, or the 3 seconds passed: the guests are handed alone, kept where the typed line is by the editor. While
-    /// the list keeps what it was handed (his draft behind, the merge waiting), nothing could be drawn now: the hold,
-    /// and the line that says so, stay until the merge's draw ends them (`letThrough`).
+    /// the list keeps what it was handed (his draft behind, the merge waiting), or while a merge is in flight (its
+    /// hand-over not answered, a draw now finds the draft still behind and keeps what was handed), nothing could be
+    /// drawn now: the hold, and the line that says so, stay until the next draw through `letThrough` ends them.
     private func releaseHold() {
       guard held else { return }
-      if keepsHandedGuests {
+      if keepsHandedGuests || merging {
         releaseDue = true
         return
       }
@@ -1397,21 +1384,34 @@
       case .askingForToday: return
       case .inTrash, .noPage, .notYet: pageId = nil
       }
+      // Once his words are handed over, the to-do is still a row of `Not today` as the facts are worked out from what
+      // the screen draws now.
+      sendPlan(
+        taskId, on: day, today: today, owner: owner, notOvertaking: pageId, from: .strip(taskId: taskId),
+        saying: DayFacts.planNotice(date: day, today: today)
+      ) { $0.isListedAside(taskId, afterHandOver: true) }
+    }
+
+    /// Plans `taskId` on `day`, sent and waited for as a row's action is, made on `today`'s screen under `owner`, with
+    /// `pageId` not overtaken (nil: none to wait for): what he composes is committed, `origin` is the action out, and
+    /// the notice says `text` (or that it was not done) while the screen still shows that today under that account.
+    /// `still`, read once his words are handed over, says whether what he tapped is still there; the screen showing
+    /// the today he tapped on is checked here.
+    private func sendPlan(
+      _ taskId: String, on day: LocalDate, today: LocalDate, owner: String, notOvertaking pageId: String?,
+      from origin: ActionOrigin, saying text: String, still: @escaping @MainActor (DayViewController) -> Bool
+    ) {
       document.commitComposition()
-      let origin = ActionOrigin.strip(taskId: taskId)
       actionOut = origin
       // The command about to go takes the server's slot: an Undo of the action before would be refused.
       notice.withdrawUndo()
       noticeOf = nil
       Task { [weak self, model] in
         let acted = await model.plan(
-          taskId, on: day, notOvertaking: pageId, owner: owner, notice: DayFacts.planNotice(date: day, today: today)
+          taskId, on: day, notOvertaking: pageId, owner: owner, notice: text
         ) { [weak self] in
-          // Read once his words are handed over: the screen still shows the today he tapped on, and the to-do is
-          // still a row of `Not today` as the facts are worked out from what it draws now.
           guard let self else { return false }
-          return self.date == today && self.model.today == today
-            && self.isListedAside(taskId, afterHandOver: true)
+          return self.date == today && self.model.today == today && still(self)
         }
         guard let self else { return }
         self.actionOut = nil

@@ -643,7 +643,65 @@ private let setDraftText =
     await h.server.release()
   }
 
-  /// The line keeps its words while the list keeps the guests it was handed, but `Retry` follows the network.
+  /// Held, his draft behind, and the merge drawn with its hand-over to the engine waiting in the store: a release then
+  /// (the wait's or `Show`'s) waits for the state after the hand-over. The line never says `Suggestions ready · Show`
+  /// with nothing held, and that state draws the suggestions.
+  @Test(arguments: [false, true])
+  func a_release_while_the_merge_is_handed_over_comes_with_its_state(byShow: Bool) async throws {
+    let h = try await harness()
+    let day = try await todayShown(h)
+    let walk = try day.type("!", atEndOf: "Walk")
+    try await soon { !h.model.state.drafts.isEmpty }
+    await h.server.holdSaves()
+    try await draftArrives(h, day, at: 1)
+    expectHeld(day)
+    #expect(try await requested(1) == [.seconds(2)])
+
+    // Another device edits the page while he composes: the merge waits for the composition to end.
+    walk.setMarkedText("今", selectedRange: NSRange(location: 1, length: 0))
+    await h.server.add([
+      .workspace(
+        .full(
+          try copy(
+            revision: 3, pages: [page(today, todayLines(above: [line("n1", "Pack lunch")])), yesterdayPage, draftPage()],
+            tasks: tasks), owner: "one"))
+    ])
+    await h.model.refresh()
+    try await soon { h.model.state.drafts.first?.state == .behind }
+    try await settled(day)
+    expectHeld(day)
+
+    // The composition ends: the merge is drawn, and what goes to the engine waits in the store.
+    await h.store.holdPut()
+    walk.unmarkText()
+    try await soon { day.words.contains("Pack lunch") }
+    await h.store.putHeld()
+    try await settled(day)
+    expectHeld(day)
+
+    clock.date = thursdayNoon.addingTimeInterval(5)
+    if byShow {
+      day.factsModel.showTapped()
+    } else {
+      await waits.release(0)
+    }
+    try await turns()
+    day.drawn()
+    #expect(
+      !(day.factsModel.line == .held && !day.screen.suggestionsHeld), "`Show` is never drawn with nothing held")
+    expectHeld(day)
+
+    await h.store.releasePut()
+    try await soon { !day.screen.suggestionsHeld }
+    try await settled(day)
+    expectShown(day)
+    day.close()
+    await h.server.release()
+  }
+
+  /// The line keeps its words while the list keeps the guests it was handed, but `Retry` follows the network. A guard
+  /// of what a person sees: it does not tell where `canRetry` is set (it passes with the assignment in the frozen
+  /// branch too).
   @Test func retry_follows_the_network_while_the_line_is_frozen() async throws {
     let h = try await harness()
     let day = try await todayShown(h)
@@ -738,6 +796,59 @@ private let setDraftText =
     let after = typed.convert(typed.bounds, to: nil)
     #expect(abs(after.minY - before.minY) <= 1, "the line was at \(before.minY), now \(after.minY)")
     day.close()
+  }
+
+  /// The caret in the very slot `i1` fills when the draft arrives: held, the slot stays a row; released, it stays a row
+  /// with the fill after it while he is in it; once the caret leaves it, the fill takes its place.
+  @Test func a_release_with_the_caret_in_the_slot_a_fill_names_keeps_the_slot() async throws {
+    let h = try await harness()
+    let day = try await todayShown(h)
+    // The key: the up arrow from `Water the plants`, into the slot above it.
+    let water = try day.line("Water the plants")
+    #expect(water.becomeFirstResponder())
+    water.selectedRange = NSRange(location: 0, length: 0)
+    water.perform(NSSelectorFromString("caretToRowAbove"))
+    day.drawn()
+    let slot = try #require(day.lines.first { $0.isFirstResponder }, "the caret is in a line")
+    #expect(slot.text == "", "the caret is in the slot")
+
+    try await draftArrives(h, day, at: 1)
+    expectHeld(day)
+    #expect(items(day).contains(slotId), "the slot is listed: \(items(day))")
+    #expect(day.editor.hiddenLines.isEmpty)
+    _ = try await requested(1)
+
+    clock.date = thursdayNoon.addingTimeInterval(3)
+    await waits.release(0)
+    try await soon { !day.screen.suggestionsHeld }
+    try await settled(day)
+    expectShown(day)
+    let listed = items(day)
+    let slotAt = try #require(listed.firstIndex(of: slotId), "the slot is still listed: \(listed)")
+    #expect(listed.dropFirst(slotAt + 1).first == "+i1", "the fill after the slot: \(listed)")
+    #expect(day.editor.hiddenLines.isEmpty)
+    #expect(slot.isFirstResponder, "the keyboard stays up, in the slot")
+
+    let hidingDraws = day.editor.deferredHidingDraws
+    let below = try key(day, in: slot, at: 4)
+    try await soon { day.editor.deferredHidingDraws > hidingDraws }
+    try await settled(day)
+    #expect(day.editor.hiddenLines == [slotId])
+    #expect(!items(day).contains(slotId), "the fill in the slot's place: \(items(day))")
+    expectShown(day)
+    #expect(below.text == "Water the plants", "the caret went down to the next line")
+    #expect(below.isFirstResponder, "the line he moved to keeps the keyboard")
+    day.close()
+  }
+
+  /// The list's items in order: its lines by id, its guests by id after a `+`.
+  private func items(_ day: RowScreen) -> [String] {
+    day.editor.orderedItems.map { item in
+      switch item {
+      case .line(let id): id
+      case .guest(let id): "+" + id
+      }
+    }
   }
 
   // MARK: `N more open`
