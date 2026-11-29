@@ -93,6 +93,32 @@ import Testing
     #expect(rows.map(\.kind) == [.todo(taskId: "k1", status: .open, paused: false, facts: nil)])
   }
 
+  @Test func rowsMadeWithTheIndexsLookupAreTheRowsTheWorkspaceSearchGives() throws {
+    let blocks = [
+      block("t1", "task", ["taskId": .string("k1")], text: "found"),
+      block("t2", "task", ["taskId": .string("absent")], text: "not in the workspace"),
+      block("t3", "task", ["taskId": .string("k3")], text: "done"),
+      block("t4", "task", ["taskId": .string("k4")], text: "paused"),
+      block("t5", "task", ["taskId": .string("k1")], text: "found again"),
+      block("t6", "task", ["taskId": .string("dup")], text: "one id, two to-dos"),
+    ]
+    let workspace = try makeWorkspace(tasks: [
+      taskJSON("k1", status: "open"), taskJSON("k3", status: "done"), taskJSON("k4", status: "open", paused: true),
+      taskJSON("dup", status: "cancelled"), taskJSON("dup", status: "open"),
+    ])
+    let searched = BlockRows.rows(for: blocks, in: workspace)
+    let looked = BlockRows.rows(for: blocks, in: workspace, index: TodoIndex(workspace))
+    #expect(looked == searched)
+    #expect(looked.map(\.kind) == [
+      .todo(taskId: "k1", status: .open, paused: false, facts: nil),
+      .todo(taskId: "absent", status: nil, paused: false, facts: nil),
+      .todo(taskId: "k3", status: .done, paused: false, facts: nil),
+      .todo(taskId: "k4", status: .open, paused: true, facts: nil),
+      .todo(taskId: "k1", status: .open, paused: false, facts: nil),
+      .todo(taskId: "dup", status: .cancelled, paused: false, facts: nil),
+    ])
+  }
+
   /// Today's page holding a plan row of a to-do due tomorrow, in the workspace it is drawn from.
   private func dayDueTomorrow() throws -> (page: Page, workspace: Workspace) {
     let row = block("b1", "task", ["taskId": .string("k1"), "role": .string("plan"), "planDate": .string("2026-11-26")], text: "one")
