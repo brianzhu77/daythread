@@ -102,6 +102,19 @@
         (text as NSString).size(withAttributes: [.font: font as Any]).width
       }
 
+      /// Where a label draws its first line's baseline, in the cell: both labels are as tall as their lines, their text
+      /// at their top.
+      private func firstBaseline(_ label: UILabel, in cell: UIView) -> CGFloat {
+        frame(label, in: cell).minY + label.font.ascender
+      }
+
+      /// The small text's frame as the system lays it out, in the cell.
+      private func smallTextFrame(_ cell: GuestRowCell) throws -> CGRect {
+        let content = try #require(cell.contentView as? UIListContentView)
+        let guide = try #require(content.secondaryTextLayoutGuide, "the row has no small text")
+        return content.convert(guide.layoutFrame, to: cell)
+      }
+
       // MARK: the column
 
       @Test func the_time_starts_where_a_to_dos_words_start() throws {
@@ -136,6 +149,16 @@
             #expect(
               title.minX >= time.minX + widestTime + 8 - 0.5,
               "\(category): \(id)'s title at \(title.minX), its time at \(time)")
+            // The column is the widest time, no wider, and the title 8 points after it, no further.
+            #expect(
+              title.minX <= time.minX + cell.timeLabel.bounds.width + 8 + 0.5,
+              "\(category): \(id)'s title at \(title.minX), its time's column ends at \(time.maxX)")
+            #expect(
+              abs(cell.timeLabel.bounds.width - widestTime) <= 1,
+              "\(category): \(id)'s column is \(cell.timeLabel.bounds.width) wide, the widest time \(widestTime)")
+            #expect(
+              abs(firstBaseline(cell.timeLabel, in: cell) - firstBaseline(cell.wordsLabel, in: cell)) <= 0.5,
+              "\(category): \(id)'s time and title are not on one baseline")
           }
           #expect(
             cell.timeLabel.intrinsicContentSize.width <= cell.timeLabel.bounds.width + 0.5,
@@ -152,6 +175,37 @@
         #expect(words.height >= lineHeight * 2 - 0.5, "the long title is \(words.height) tall, a line \(lineHeight)")
         #expect(abs(words.minX - frame(short.wordsLabel, in: short).minX) <= 0.5)
         #expect(words.minX > frame(long.timeLabel, in: long).maxX)
+        // The small text is laid out under the unseen words; the drawn words wrap where those do, so never over it.
+        let small = try smallTextFrame(long)
+        #expect(small.minY >= words.maxY - 0.5, "the small text at \(small.minY) is over the title, which ends at \(words.maxY)")
+      }
+
+      @Test func right_to_left_the_time_is_at_the_leading_side() throws {
+        // A view's direction follows its semantic content attribute (unspecified: the app's direction), not the trait
+        // collection's layout direction: a hosted test's views are made right to left through the appearance proxy.
+        UIView.appearance().semanticContentAttribute = .forceRightToLeft
+        defer { UIView.appearance().semanticContentAttribute = .unspecified }
+        let screen = try Screen.editing(dayBlocks(), tasks: dayTasks, height: 3200)
+        defer { screen.window.isHidden = true }
+        screen.controller.setGuestRows(guests())
+        _ = screen.list
+        for id in ["e1", "e2", "e3"] {
+          let cell = try guestCell(id, in: screen)
+          #expect(cell.effectiveUserInterfaceLayoutDirection == .rightToLeft)
+          let time = frame(cell.timeLabel, in: cell)
+          let title = frame(cell.wordsLabel, in: cell)
+          #expect(time.minX >= title.maxX, "\(id): the time \(time) is not right of the title \(title)")
+          #expect(cell.bounds.contains(time) && cell.bounds.contains(title), "\(id): cut by its row")
+          #expect(cell.timeLabel.intrinsicContentSize.width <= time.width + 0.5, "\(id): the time is cut")
+          let small = try smallTextFrame(cell)
+          #expect(small.minY >= title.maxY - 0.5, "\(id): the place is not under the title")
+          #expect(abs(small.maxX - title.maxX) <= 0.5, "\(id): the place \(small) does not start where the title does \(title)")
+        }
+        let todo = try guestCell("s1", in: screen)
+        let event = try guestCell("e1", in: screen)
+        #expect(
+          abs(frame(event.timeLabel, in: event).maxX - frame(todo.wordsLabel, in: todo).maxX) <= 0.5,
+          "right to left, the time does not start where a to-do's words start")
       }
 
       @Test func a_title_is_never_broken_inside_a_word_at_the_largest_size() throws {
