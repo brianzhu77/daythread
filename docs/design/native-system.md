@@ -192,11 +192,15 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
     a column as wide as the widest of `12:00 AM`, `12:00 PM` and `All day` at the text size, so the rows' titles line up and the
     time is never cut; the title starts 8 points after the column (the web's `column-gap`), in the label colour
     (secondary when its line is on this same page; `Untitled event` tertiary), and wraps under itself, never under the
-    time. Under the title, in its column, the place (`Thu, Oct 22 · Notes`, `in Notes`, `Trip notes`) in footnote,
+    time. From the accessibility text sizes (where a guest's buttons go under its words) the time is on a line of its
+    own above the title, starting where a to-do's words start, and the title and the place take the whole words
+    column under it: the column beside the title would leave the title one letter wide. Under the title, in its column, the place (`Thu, Oct 22 · Notes`, `in Notes`, `Trip notes`) in footnote,
     tertiary colour, led by the `arrow.turn.down.right` symbol (the web's line-link icon). A tap opens its line (a
     button to VoiceOver), read as `10:30 AM, Standup with Lu, Thu, Oct 22 · Notes`.
   - **The label row** (slice 1d.3a): `Events`, footnote in the secondary colour, starting where a to-do's words
-    start, with no mark, no tap, no highlight and no actions; VoiceOver reads it as a header.
+    start, with no mark, no tap, no highlight and no actions; VoiceOver reads it as a header. Only the to-do circle's
+    width is reserved before it, not its height, so at the accessibility sizes the row is as tall as its words and the
+    content's margins; at the smaller sizes it is the list's own minimum row height, as every line is.
 
 The strip above a day's page (`DayFactsView`, in `native/Packages/DaythreadUI`, slice 1d.1), the one SwiftUI view on
 the day screen, under the title's stack in the page's header, so it scrolls away with the title:

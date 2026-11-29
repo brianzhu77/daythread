@@ -257,6 +257,22 @@
         #expect(!ListPress.press(label), "the label row is highlighted")
       }
 
+      /// At the largest size the label row is as tall as its words and the content's own margins (no taller unseen slot),
+      /// still in a to-do's words column. At the default size every row of the list is the list's own minimum height.
+      @Test func the_label_row_is_as_short_as_its_words_at_the_largest_size() throws {
+        let screen = try screen(.accessibilityExtraExtraExtraLarge)
+        let label = try guestCell("lab", in: screen)
+        let todo = try guestCell("s1", in: screen)
+        let margins = try #require((label.contentConfiguration as? UIListContentConfiguration)?.directionalLayoutMargins)
+        let words = ceil(label.wordsLabel.font.lineHeight)
+        #expect(
+          label.bounds.height <= words + margins.top + margins.bottom + 1,
+          "the label row is \(label.bounds.height) tall, its words \(words), its margins \(margins.top) and \(margins.bottom)")
+        let start = frame(label.wordsLabel, in: label).minX
+        let column = frame(todo.wordsLabel, in: todo).minX
+        #expect(abs(start - column) <= 0.5, "the label starts at \(start), a to-do's words at \(column)")
+      }
+
       // MARK: VoiceOver
 
       @Test func voiceover_reads_the_time_first() throws {

@@ -242,9 +242,15 @@
       var disclosure: CGFloat = 0
     }
 
+    /// From the accessibility text sizes what sits beside the words goes on a line of its own (the buttons under them,
+    /// a timed guest's leading text above them): beside, it would leave the words a letter or two wide.
+    private static func stacks(_ traits: UITraitCollection) -> Bool {
+      traits.preferredContentSizeCategory.isAccessibilityCategory
+    }
+
     private func buttonRoom(traits: UITraitCollection, disclosure: CGFloat) -> ButtonRoom {
       guard !buttonSizes.isEmpty else { return ButtonRoom(disclosure: disclosure) }
-      if traits.preferredContentSizeCategory.isAccessibilityCategory {
+      if Self.stacks(traits) {
         return ButtonRoom(bottom: buttonSizes.map(\.height.constant).max() ?? 0, disclosure: disclosure)
       }
       return ButtonRoom(trailing: buttonSizes.map(\.width.constant).reduce(0, +), disclosure: disclosure)
@@ -312,9 +318,16 @@
       content.secondaryAttributedText = Self.smallText(
         guest.detail, symbol: guest.detailSymbol, ink: color(guest.detailInk), traits: traits)
       let column = drawLeadingText(guest.kind, traits: traits)
-      // The words (and the small text, in their column) start past the leading column: the system lays the row out
-      // with them there, and the words drawn over them follow.
-      if column > 0 { content.imageToTextPadding += column + Self.leadingTextSpacing }
+      let timeAbove = column > 0 && Self.stacks(traits)
+      if timeAbove {
+        // The words (and the small text under them) start a line of the leading text lower: the system lays the row
+        // out with that line above them, and the leading text is drawn there.
+        content.directionalLayoutMargins.top += ceil(timeLabel.font.lineHeight)
+      } else if column > 0 {
+        // The words (and the small text, in their column) start past the leading column: the system lays the row out
+        // with them there, and the words drawn over them follow.
+        content.imageToTextPadding += column + Self.leadingTextSpacing
+      }
       let marks = Self.marks(for: guest.kind, traits: traits)
       // The slot holds the mark his row of this kind has, so the system places the words where it places his; it is
       // not seen: the mark is drawn on the cell, on the first line.
@@ -323,6 +336,7 @@
       if let configuration = marks?.slotConfiguration {
         content.imageProperties.preferredSymbolConfiguration = configuration
       }
+      if let reserved = marks?.slotReserved { content.imageProperties.reservedLayoutSize = reserved }
       contentConfiguration = content
 
       wordsLabel.font = font
@@ -332,7 +346,7 @@
       mark.image = marks?.drawn
       mark.tintColor = ink
       markCentreInImage = marks?.centre ?? .zero
-      pin(firstLineMiddle: font.lineHeight / 2, room: room, leadingColumn: column)
+      pin(firstLineMiddle: font.lineHeight / 2, room: room, leadingColumn: column, timeAbove: timeAbove)
     }
 
     // MARK: the leading text
@@ -410,15 +424,16 @@
     private weak var buttonMargins: UILayoutGuide?
     private lazy var disclosureOnFirstLine = disclosure.centerYAnchor.constraint(equalTo: wordsLabel.topAnchor)
     private var disclosureAtEnd: NSLayoutConstraint?
-    private lazy var timeBeforeWords = timeLabel.leadingAnchor.constraint(equalTo: wordsLabel.leadingAnchor)
+    private lazy var timeLeading = timeLabel.leadingAnchor.constraint(equalTo: wordsLabel.leadingAnchor)
     private lazy var timeWidth = timeLabel.widthAnchor.constraint(equalToConstant: 0)
     private lazy var timeOnFirstLine = timeLabel.firstBaselineAnchor.constraint(equalTo: wordsLabel.firstBaselineAnchor)
+    private lazy var timeOverWords = timeLabel.bottomAnchor.constraint(equalTo: wordsLabel.topAnchor)
 
     /// The words over the content's label, across to its trailing margin so they wrap where it does (as
-    /// `LineBlockCell.pinWords`); a timed guest's leading text in the column before them, on their first line; the
-    /// mark centred across on the slot and down on the words' first line; the buttons in their room. Each remade when
-    /// the content view gives a new guide.
-    private func pin(firstLineMiddle: CGFloat, room: ButtonRoom, leadingColumn: CGFloat) {
+    /// `LineBlockCell.pinWords`); a timed guest's leading text in the column before them, on their first line (from the
+    /// accessibility sizes on the line above them, where they start); the mark centred across on the slot and down on
+    /// the words' first line; the buttons in their room. Each remade when the content view gives a new guide.
+    private func pin(firstLineMiddle: CGFloat, room: ButtonRoom, leadingColumn: CGFloat, timeAbove: Bool) {
       guard let content = contentView as? UIListContentView, let words = content.textLayoutGuide else { return }
       if words !== wordGuide {
         NSLayoutConstraint.deactivate(wordConstraints)
@@ -430,10 +445,11 @@
         NSLayoutConstraint.activate(wordConstraints)
         wordGuide = words
       }
-      let timeOffset = -(leadingColumn + Self.leadingTextSpacing)
-      if abs(timeBeforeWords.constant - timeOffset) > 0.01 { timeBeforeWords.constant = timeOffset }
+      let timeOffset = timeAbove ? 0 : -(leadingColumn + Self.leadingTextSpacing)
+      if abs(timeLeading.constant - timeOffset) > 0.01 { timeLeading.constant = timeOffset }
       if abs(timeWidth.constant - leadingColumn) > 0.01 { timeWidth.constant = leadingColumn }
-      NSLayoutConstraint.activate([timeBeforeWords, timeWidth, timeOnFirstLine])
+      NSLayoutConstraint.deactivate(timeAbove ? [timeOnFirstLine] : [timeOverWords])
+      NSLayoutConstraint.activate([timeLeading, timeWidth, timeAbove ? timeOverWords : timeOnFirstLine])
       if let slot = content.imageLayoutGuide, slot !== markSlot {
         NSLayoutConstraint.deactivate(markConstraints)
         markConstraints = [mark.centerXAnchor.constraint(equalTo: slot.centerXAnchor), markOnFirstLine]
@@ -489,27 +505,34 @@
     /// How his to-do's circle is sized in the slot.
     private static let todoSlot = UIImage.SymbolConfiguration(textStyle: .body, scale: .medium)
 
-    /// A kind's marks: the image his row of that kind puts in the slot (so the words take its column), the image drawn
-    /// on the first line (nil: none drawn), and where its circle or dot is centred in that image; nil for a line,
-    /// which has none.
+    /// A kind's marks: the image his row of that kind puts in the slot (so the words take its column), the size
+    /// reserved for it when not the system's own choice, the image drawn on the first line (nil: none drawn), and
+    /// where its circle or dot is centred in that image; nil for a line, which has none.
     private static func marks(for kind: GuestRow.Kind, traits: UITraitCollection)
-      -> (slot: UIImage?, slotConfiguration: UIImage.SymbolConfiguration?, drawn: UIImage?, centre: CGPoint)?
+      -> (
+        slot: UIImage?, slotConfiguration: UIImage.SymbolConfiguration?, slotReserved: CGSize?, drawn: UIImage?,
+        centre: CGPoint
+      )?
     {
       switch kind {
       case .todo:
         // His to-do's circle is `circle` at the body's style (`TodoBlockCell`); the guest's is the system's dashed one.
         let drawn = UIImage(systemName: "circle.dashed", withConfiguration: todoSlot.withTraitCollection(traits))
         let size = drawn?.size ?? .zero
-        return (UIImage(systemName: "circle"), todoSlot, drawn, CGPoint(x: size.width / 2, y: size.height / 2))
+        return (UIImage(systemName: "circle"), todoSlot, nil, drawn, CGPoint(x: size.width / 2, y: size.height / 2))
       case .bullet:
         let dot = dashedDot(traits: traits)
-        return (dot.image, nil, dot.image, dot.centre)
+        return (dot.image, nil, nil, dot.image, dot.centre)
       case .line:
         return nil
-      case .timed, .label:
-        // A to-do's circle in the slot, unseen, and none drawn: the leading text or the label starts where a to-do's
-        // words start.
-        return (UIImage(systemName: "circle"), todoSlot, nil, .zero)
+      case .timed:
+        // A to-do's circle in the slot, unseen, and none drawn: the leading text starts where a to-do's words start.
+        return (UIImage(systemName: "circle"), todoSlot, nil, nil, .zero)
+      case .label:
+        // The circle's width as the system reserves it, but no more height than the footnote words: the body's would
+        // make the row taller than its words at the accessibility sizes.
+        let words = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
+        return (UIImage(systemName: "circle"), todoSlot, CGSize(width: 0, height: ceil(words.lineHeight)), nil, .zero)
       }
     }
 

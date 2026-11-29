@@ -235,6 +235,9 @@ The middle dot is U+00B7 everywhere.
   the day is as wide as `12:00` of it, but `AM` is wider than `PM` in the system font (`10:30 AM` measured 76 points at
   the default size, `12:00 PM` 75), so with `12:00 PM` and `All day` alone a morning row's column widened by a point
   and its title stood out of line. Task 7's tests pass `["12:00 AM", "12:00 PM", "All day"]`; Task 8 passes the same.
+- **At the accessibility sizes the time is above the title** (the column would leave the title one letter wide; the
+  controller's ruling on Task 7): from the threshold at which a guest's buttons go under its words, the time is on a
+  line of its own, starting where a to-do's words start, and the title and the place take the whole words column.
 - **The events line is a button whenever today's live page is drawn**: the screen says so (`DayFactsModel.eventsGo`,
   Task 9), and `DayFacts` and its shared cases do not change (`eventsHeadingId` stays the fallback's target).
 - **The events line's fallback to the `Events` heading stays 1d.1's** (the heading at the top, animated), as §14.7's
