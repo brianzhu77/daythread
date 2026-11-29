@@ -1030,8 +1030,8 @@ final class TypingFeelTests: XCTestCase {
     var pages = [dayPage(today, todayLines)] + past.map { dayPage($0.day, $0.lines) }
     if let drafts {
       // The to-dos a draft may offer: open, not set aside, and not due, so the ones past the first 200 of the past.
-      let past = todayTasksLast ? tasks.dropLast(todayTasks.count) : tasks.dropFirst(todayTasks.count)
-      let offered = past.dropFirst(200).compactMap { $0.objectValue?["id"]?.stringValue }
+      let pastTasks = todayTasksLast ? tasks.dropLast(todayTasks.count) : tasks.dropFirst(todayTasks.count)
+      let offered = pastTasks.dropFirst(200).compactMap { $0.objectValue?["id"]?.stringValue }
       pages += draftPages(drafts, offered: Array(offered))
     }
     return try XCTUnwrap(

@@ -112,7 +112,14 @@ public enum BlockRows {
     let facts = source.flatMap {
       RowFacts.of(row: block, pageDate: $0.pageDate, in: workspace, index: $0.index, today: $0.today)
     }
-    guard let task = index.map({ $0.task(id) }) ?? workspace.task(id) else {
+    let task: TodoTask?
+    if let index {
+      // The index is of the whole workspace: a to-do it does not have is not there, so it is not searched for.
+      task = index.task(id)
+    } else {
+      task = workspace.task(id)
+    }
+    guard let task else {
       return .todo(taskId: id, status: nil, paused: false, facts: facts)
     }
     return .todo(taskId: id, status: task.status, paused: task.paused, facts: facts)

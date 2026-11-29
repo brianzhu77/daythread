@@ -1097,9 +1097,11 @@
       from line: LineTextView, caret: EditablePage.Caret, selectionLength: Int, pageID: String, workspace: Workspace
     ) {
       let selection = NSRange(location: caret.offset, length: selectionLength)
+      let held = heldIndex(of: workspace)
       let leaving =
         line.rowID.map { id in
-          editedPage.map { page in BlockRows.rows(for: page.blocks, in: workspace, index: heldIndex(of: workspace)).contains { $0.id == id } } == false
+          editedPage.map { page in BlockRows.rows(for: page.blocks, in: workspace, index: held).contains { $0.id == id } }
+            == false
         } ?? false
       if caret.block != line.rowID, let target = lineView(for: caret.block), target.isEditable {
         target.becomeFirstResponder()
