@@ -105,9 +105,9 @@
         screen.controller.onGuestAction = { used.append("\($0):\($1)") }
         screen.controller.onChange = { _, _ in changes += 1 }
         screen.controller.setGuestRows([fold()])
+        let line = try screen.focus(try item("p3", in: screen))
         let cell = try guestCell("f1", in: screen)
         #expect(cell.actionButtons.isEmpty, "no actions, no buttons")
-        #expect(cell.bounds.height >= 44, "the row is \(cell.bounds.height) points tall")
 
         let words = centre(of: cell.wordsLabel, in: cell)
         let hit = try #require(cell.hitTest(words, with: nil))
@@ -115,8 +115,23 @@
         #expect(tap(cell, at: words))
         _ = screen.list
         #expect(used == ["f1:toggle"])
-        #expect(!screen.holdsKeyboard, "a tap on the row made a first responder")
+        #expect(line.isFirstResponder, "a tap on the row took the keyboard from his line")
+        #expect(screen.controller.focusedLine === line)
         #expect(changes == 0)
+
+        // The list's rows are 44 points or more at every text size already (49 at the smallest, measured); a row with a
+        // tap holds that itself, so a change of the list's own height cannot take it away.
+        let small = try Screen.editing(dayBlocks(), tasks: dayTasks, category: .extraSmall)
+        small.controller.setGuestRows([
+          fold(),
+          GuestRow(
+            id: "g2", place: .after(lineID: "p1"), kind: .line, words: "2 more open", detail: "", spokenKind: "",
+            actions: []),
+        ])
+        let tapped = try guestCell("f1", in: small)
+        #expect(tapped.bounds.height >= 44, "the row with a tap is \(tapped.bounds.height) points tall")
+        #expect(tapped.holdsTouchTargetHeight)
+        #expect(!(try guestCell("g2", in: small)).holdsTouchTargetHeight, "a row with no tap holds no height")
       }
 
       @Test func a_tap_on_a_button_reports_only_the_button() throws {
@@ -254,28 +269,85 @@
         try once("Shift-Tab") { try screen.press(made, "\t", .shift) }
         let leaving = try #require(screen.controller.focusedLine)
         try once("Down") { try screen.press(leaving, UIKeyCommand.inputDownArrow) }
-        #expect(screen.controller.focusedLine?.rowID == "p4")
+        let p4 = try #require(screen.controller.focusedLine)
+        #expect(p4.rowID == "p4")
+        // Backspace at the start of p4 joins it into the paragraph above.
+        p4.selectedRange = NSRange(location: 0, length: 0)
+        let blocks = try screen.blocks().count
+        once("a joining Backspace") { p4.deleteBackward() }
+        let joined = try #require(screen.controller.focusedLine)
+        #expect(try screen.blocks().count == blocks - 1, "the Backspace joined no lines")
+        // Words with a line break come in through the delegate, are cleaned, and go in on the run loop's next turn.
+        once("a paste that needs cleaning") {
+          let offset = (joined.text as NSString).length
+          #expect(
+            joined.delegate?.textView?(joined, shouldChangeTextIn: NSRange(location: offset, length: 0), replacementText: "x\ny")
+              == false)
+          _ = screen.wait(0.2) { false }
+        }
+        #expect(joined.text.hasSuffix("x y"))
 
-        let before = typed
-        var page = try screen.blocks()
-        page[6] = block("p2", "paragraph", text: "Line 2, from elsewhere")
-        screen.controller.replace(document: Document.write(page), in: try makeWorkspace(tasks: dayTasks))
-        _ = screen.list
-        screen.controller.setGuestRows([fold()])
-        _ = screen.list
+        func never(_ name: String, _ body: () throws -> Void) rethrows {
+          let before = typed
+          try body()
+          _ = screen.wait(0.2) { false }
+          #expect(typed == before, "\(name): onTyped was called \(typed - before) times")
+        }
+
+        try never("a merge") {
+          var page = try screen.blocks()
+          page[6] = block("p2", "paragraph", text: "Line 2, from elsewhere")
+          let held = try #require(page.firstIndex { $0.id == joined.rowID })
+          page[held] = block(page[held].id, "paragraph", text: "Rewritten elsewhere")
+          screen.controller.replace(document: Document.write(page), in: try makeWorkspace(tasks: dayTasks))
+        }
+        #expect(try screen.words()[6] == "Line 2, from elsewhere")
+        #expect(screen.controller.focusedLine?.text == "Rewritten elsewhere", "the merge did not rewrite his line")
+        never("guests") { screen.controller.setGuestRows([fold()]) }
         // A tap on p5's words, as `GuestPlaceTests` puts it: the line takes the keyboard and the caret.
         let p5 = try screen.line(try item("p5", in: screen))
-        #expect(p5.becomeFirstResponder())
-        p5.selectedRange = NSRange(location: 2, length: 0)
-        _ = screen.list
+        never("a tap on p5's words") {
+          #expect(p5.becomeFirstResponder())
+          p5.selectedRange = NSRange(location: 2, length: 0)
+        }
         // A selection by touch: the selection is set as the system sets it, through the text view's selection.
-        p5.selectedRange = NSRange(location: 0, length: 4)
-        _ = screen.list
-        let row = try guestCell("f1", in: screen)
-        #expect(tap(row, at: centre(of: row.wordsLabel, in: row)))
-        _ = screen.wait(0.3) { false }
-        #expect(typed == before, "onTyped was called for something he did not type")
-        #expect(try screen.words()[6] == "Line 2, from elsewhere")
+        never("a selection by touch") { p5.selectedRange = NSRange(location: 0, length: 4) }
+        try never("a tap on the guest row") {
+          let row = try guestCell("f1", in: screen)
+          #expect(tap(row, at: centre(of: row.wordsLabel, in: row)))
+        }
+
+        // Words he composed, committed by something other than his input method: never typing.
+        func composing() throws -> LineTextView {
+          let line = try screen.focus(try item("p5", in: screen))
+          once("marked text") { line.setMarkedText("k", selectedRange: NSRange(location: 1, length: 0)) }
+          #expect(screen.controller.isComposing)
+          return line
+        }
+        _ = try composing()
+        never("commitComposition") { screen.controller.commitComposition() }
+        let resigning = try composing()
+        never("a resign") { _ = resigning.resignFirstResponder() }
+        _ = try composing()
+        try never("a tap under the last line") {
+          let last = IndexPath(item: screen.controller.orderedItems.count - 1, section: 0)
+          let end = try #require(screen.list.collectionViewLayout.layoutAttributesForItem(at: last)).frame.maxY
+          let below = CGPoint(x: 100, y: end + 40)
+          #expect(screen.controller.takesTapUnderTheLastLine(at: below))
+          screen.controller.tapUnderTheLastLine(at: below)
+        }
+        _ = try composing()
+        try never("edit of another page") {
+          screen.controller.edit(page: try makePage(paragraphs(3), id: "other"), in: try makeWorkspace())
+        }
+        #expect(!screen.controller.isComposing)
+
+        // A page only shown: its lines take no key.
+        let shown = try makePage(paragraphs(3), id: "shown")
+        screen.controller.show(page: shown, in: try makeWorkspace())
+        let still = try screen.line(1)
+        #expect(!still.isEditable)
+        never("Return on a line not editable") { still.insertText("\n") }
       }
 
       /// The fast path of `GuestRowTests.typing_with_guests_takes_the_fast_path`, with `onTyped` set: it adds a call and
