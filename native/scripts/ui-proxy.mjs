@@ -92,7 +92,7 @@ export function createProxy(target, held, late) {
     request.on('end', () => {
       if (request.method === 'POST') counts.set(url.pathname, (counts.get(url.pathname) ?? 0) + 1)
       // The client may have gone before its request ended: then nothing is open or timed, and nothing may be passed on.
-  
+      if (onHeldPath && closed) return
       const forward = () => {
         forwarding = true
         const out = http.request(
