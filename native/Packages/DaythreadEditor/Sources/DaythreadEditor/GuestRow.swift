@@ -14,7 +14,7 @@ public struct GuestRow: Hashable, Sendable {
 
   public enum Place: Hashable, Sendable {
     /// After the line (a row of the list) of that id; nil: before the page's first line. After a line that is not in
-    /// the list, it is drawn in that line's place, with those in its place, all in the order given.
+    /// the list: see `replacing`.
     case after(lineID: String?)
     /// In the place of the line (a row of the list) of that id, while that line has no words, no inline item and no
     /// row nested under it, and is not the line he is in (the line whose text view has the keyboard, the line being

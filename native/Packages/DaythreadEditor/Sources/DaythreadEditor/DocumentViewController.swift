@@ -216,7 +216,15 @@
     /// that joins lines: `line(_:didPress:)` when it is taken) or an arrow that leaves the line (`moveCaret`). Never for
     /// `show`, `edit`, `replace`, a tap or a selection made by touch. On the keystroke path: the host notes the time and
     /// does nothing more.
+    ///
+    /// A system undo or redo of his words (a shake, ⌘Z) changes a line's text, and is typing too. Marked text committed
+    /// by anything but his input method is not: `commitComposition`, a line giving up the keyboard, a tap under the last
+    /// line, another page.
     public var onTyped: (() -> Void)?
+
+    /// Set while the list commits marked text itself (`commitComposition`, a tap under the last line): what that
+    /// commits was typed before, and is not told as typing now.
+    private var committingFromOutside = false
 
     /// The page as it is on screen now; nil while a page is only shown.
     public var document: String? { editedPage?.document }
@@ -538,7 +546,9 @@
     /// merged as it would be then.
     public func commitComposition() {
       guard isComposing else { return }
+      committingFromOutside = true
       for line in lines where line.markedTextRange != nil { line.unmarkText() }
+      committingFromOutside = false
       // The marked text can end without the line being told (an edit of its text outside the input system): the
       // composing row's line is read as a commit is. With no line to read, the composition ends with nothing read,
       // as in `finishEditing`. Either way the host never sends a change over a page still composing.
@@ -1008,7 +1018,8 @@
       read(line)
       (line.superview as? LineBlockCell)?.lineTextDidChange()
       // Marked text set or committed can come here twice, as a change of the text and then as marked text: told once.
-      if !line.isMarkingText { onTyped?() }
+      // A commit made by the line's resign, by leaving the page or by the list itself is not his typing.
+      if !line.isMarkingText, !line.isGivingUpKeyboard, !leavingPage, !committingFromOutside { onTyped?() }
     }
 
     fileprivate func lineSelectionDidChange(_ line: LineTextView) {
@@ -1020,14 +1031,15 @@
     /// rows that changed are drawn again, the caret goes where the page put it, and the change is reported once. While
     /// text is marked no key is the page's: Return only commits (`LineTextView.insertText`), Backspace edits the marked
     /// text, Tab does nothing. True when the key was taken; Return and Tab always are, so neither is typed. A key taken
-    /// is typing (`onTyped`); a Backspace not taken is told as the deletion it makes.
+    /// on a line he can type in is typing (`onTyped`); a Backspace not taken is told as the deletion it makes.
     fileprivate func line(_ line: LineTextView, didPress key: EditablePage.Key) -> Bool {
-      let taken = take(key, in: line)
-      if taken { onTyped?() }
+      let typedIn = line.isEditable
+      let taken = pageTakes(key, in: line)
+      if taken, typedIn { onTyped?() }
       return taken
     }
 
-    private func take(_ key: EditablePage.Key, in line: LineTextView) -> Bool {
+    private func pageTakes(_ key: EditablePage.Key, in line: LineTextView) -> Bool {
       let taken = key != .backspace
       guard line.markedTextRange == nil, line.isEditable, let id = line.rowID, editableIDs.contains(id) else {
         return taken
@@ -1509,7 +1521,11 @@
     /// with a block that holds no words, or has no rows, an empty paragraph is made after it for the caret.
     func tapUnderTheLastLine(at point: CGPoint) {
       guard takesTapUnderTheLastLine(at: point) else { return }
-      if let composing = focusedLine, composing.markedTextRange != nil { composing.unmarkText() }
+      if let composing = focusedLine, composing.markedTextRange != nil {
+        committingFromOutside = true
+        composing.unmarkText()
+        committingFromOutside = false
+      }
       if let last = orderedIDs.last, editableIDs.contains(last) {
         place(caretIn: last, selection: NSRange(location: Int.max, length: 0))
         return
