@@ -171,6 +171,9 @@
     private var held = false
     /// The guests the hold keeps from the list: what the line counts while held.
     private var withheld = Handed.none
+    /// `Show` or the wait came while the list kept what it was handed (his draft behind): the hold ends when the merge
+    /// is drawn, so that the line and what `Show` does never disagree with what the list draws.
+    private var releaseDue = false
     /// Waits out the 3 seconds after his last key.
     private var holdWait: Task<Void, Never>?
     private let holdSleep: @Sendable (Duration) async throws -> Void
@@ -650,12 +653,13 @@
     private func suggestionGuests(on document: String, of pageId: String, in workspace: Workspace) -> Handed {
       let today = model.today
       guard date == today, let page = workspace.page(pageId), page.date == today else { return .none }
-      return letThrough(placedSuggestions(on: document, of: page, in: workspace))
+      readDraft(of: page, in: workspace)
+      return letThrough(placedSuggestions(on: document), ready: draftView?.suggestions.isEmpty == false)
     }
 
-    /// `draftView`'s suggestions placed on `document`, all of them, as `suggestionGuests` would hand them unheld.
-    private func placedSuggestions(on document: String, of page: Page, in workspace: Workspace) -> Handed {
-      readDraft(of: page, in: workspace)
+    /// `draftView`'s suggestions placed on `document`, all of them, as `suggestionGuests` would hand them unheld; a
+    /// suggestion whose anchor his typing removed is not among them until the next state.
+    private func placedSuggestions(on document: String) -> Handed {
       guard let suggestions = draftView?.suggestions, !suggestions.isEmpty else { return .none }
       if let drawn = draftGuests, drawn.document.utf8.elementsEqual(document.utf8) { return .suggestions(drawn.guests) }
       let blocks = Document.blocks(document)
@@ -670,13 +674,19 @@
     /// place the hold is decided, when a state is drawn (never on a key), so the line (which counts `withheld` while
     /// held, `drawnSuggestions` otherwise) and the rows cannot disagree. Task 7's `N more open` guests join
     /// `wouldDraw` before it comes here, so that a hold keeps them back too.
-    private func letThrough(_ wouldDraw: Handed) -> Handed {
+    ///
+    /// `ready`: the draft has open suggestions, whether or not his typing left a place for each of them now.
+    private func letThrough(_ wouldDraw: Handed, ready: Bool) -> Handed {
       let firstDraw = holdVisit == nil
-      holdVisit = (model.today, model.state.owner)
-      guard !wouldDraw.suggestionIDs.isEmpty else {
-        // The web forgets its `revealed` when nothing is ready.
+      if !ready {
+        // The web forgets its `revealed` when nothing is ready; not when what is ready cannot be placed for one state.
         forgetHold()
-        holdVisit = (model.today, model.state.owner)
+      }
+      holdVisit = (model.today, model.state.owner)
+      // A hold whose time has passed, or whose release waited for this draw (the merge), ends here.
+      if held && (releaseDue || holdLeft() <= 0) { endHold() }
+      guard !wouldDraw.suggestionIDs.isEmpty else {
+        withheld = .none
         return wouldDraw
       }
       if !revealed && !held {
@@ -694,8 +704,11 @@
 
     /// The seconds still to wait since his last key; none (zero or less) once `holdAfterTyping` have passed.
     private func holdLeft() -> TimeInterval {
-      guard let lastTyped else { return 0 }
-      return Self.holdAfterTyping - model.now().timeIntervalSince(lastTyped)
+      guard let typed = lastTyped else { return 0 }
+      let now = model.now()
+      // A clock gone back puts his last key in the future: it counts as typed now, so a hold lasts 3 seconds at most.
+      if now < typed { lastTyped = now }
+      return Self.holdAfterTyping - now.timeIntervalSince(lastTyped ?? now)
     }
 
     /// Sleeps for what is left of the 3 seconds, again for what is left while a key came meanwhile, then releases.
@@ -705,7 +718,7 @@
       holdWait = Task { [weak self] in
         var left = self?.holdLeft() ?? 0
         while left > 0 {
-          let milliseconds = Int((min(left, Self.holdAfterTyping) * 1000).rounded(.up))
+          let milliseconds = Int((left * 1000).rounded(.up))
           do { try await sleep(.milliseconds(milliseconds)) } catch { return }
           guard let self, !Task.isCancelled else { return }
           left = holdLeft()
@@ -714,15 +727,27 @@
       }
     }
 
-    /// `Show`, or the 3 seconds passed: the guests are handed alone, kept where the typed line is by the editor.
+    /// `Show`, or the 3 seconds passed: the guests are handed alone, kept where the typed line is by the editor. While
+    /// the list keeps what it was handed (his draft behind, the merge waiting), nothing could be drawn now: the hold,
+    /// and the line that says so, stay until the merge's draw ends them (`letThrough`).
     private func releaseHold() {
       guard held else { return }
+      if keepsHandedGuests {
+        releaseDue = true
+        return
+      }
+      endHold()
+      showDay()
+    }
+
+    /// The suggestions are let through from here on, on this visit.
+    private func endHold() {
       held = false
       revealed = true
       withheld = .none
+      releaseDue = false
       holdWait?.cancel()
       holdWait = nil
-      showDay()
     }
 
     /// The hold and what it let through belong to one visit to today; the next starts afresh.
@@ -730,6 +755,7 @@
       revealed = false
       held = false
       withheld = .none
+      releaseDue = false
       holdWait?.cancel()
       holdWait = nil
       holdVisit = nil
