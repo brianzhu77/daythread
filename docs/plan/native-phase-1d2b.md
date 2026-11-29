@@ -996,6 +996,32 @@ lines 0.06 to 0.29 ms (1.5 to 7 percent; `held`'s first invocation read 3.952, t
 1d.2a's, which says the 10-line limit has little room on this Mac today whether a draft is there or not; the limits
 were not changed.
 
+**Against 1d.2a, settled (2026-11-29).** The question the six runs left open was measured in one sitting, budgeted,
+each run alone: main (1d.2a, at 17bd1213), the head before this section's fixture (6c9c2685, Tasks 1 to 9 with
+1d.2a's fixture) and the slice's head, two invocations each.
+
+| ms per keystroke, 300 lines / 10 lines | with a draft | without |
+|---|---|---|
+| main (1d.2a) | 9.517 / 3.193, 9.338 / 3.249 | 9.289 / 3.204, 9.262 / 3.238 |
+| Tasks 1 to 9, 1d.2a's fixture | 9.616 / 3.302, 9.252 / 3.242 | 9.223 / 3.211, 9.230 / 3.258 |
+| the head, this section's fixture | 10.211 / 3.763, 9.725 / 3.740 (`placed`) | 9.847 / 3.858, 9.907 / 3.769 (`off`) |
+
+The slice's shipped code costs a keystroke nothing: with 1d.2a's fixture it reads as main does. The 0.5 ms the head
+reads above main, on both pages and in every variant, is the empty to-do slot this section put on the page. With one
+part of the fixture switched off per run (10 lines, `off`): as it is 4.210 and 3.772; without the slot row 3.589 and
+3.173; with the default hold wait 3.738 and 3.737; without the relay 3.748 and 4.058. And main with the same empty
+row put on its page reads 3.789 and 3.680, against 3.260 and 3.086 without it.
+
+The cause is older than this slice. On every keystroke the editor makes the page's rows again
+(`DocumentViewController.typed(in:caret:)` calls `BlockRows.rows(for:in:)`), and each to-do row finds its to-do with
+`Workspace.task(_:)`, which reads the workspace's to-dos from the first until it finds it. A row whose to-do is not in
+the workspace (the empty slot the day's template leaves, or a to-do typed and not yet saved) reads all 3,000. The
+fixture's other to-do rows are found within the first hundred, because the fixture puts the page's to-dos first; a
+real workspace gives no such order, so on his data every to-do row of the page may cost what the slot costs here.
+This is not fixed in this slice; it is the next piece of work (a lookup by id made once per workspace drawn), and
+until it lands the 10-line limit is not safe: two of the eight budgeted 10-line runs of this sitting read over it
+(4.210 and 4.058 of 4.01).
+
 **A state drawn** (milliseconds per keystroke to the engine's state drawn, not budgeted):
 
 | | `placed` | `held` | `off` | the draft adds, `placed` | the draft adds, `held` |
@@ -1044,7 +1070,7 @@ hold the reasons in full; this is the list to read and overrule from.
 | Backspace keeps the page's own rule under a hidden line: it can remove the hidden empty paragraph, and the suggestion is placed again when the next state is drawn | The editor knows nothing of drafts and adds no key rule; nothing new on the keystroke path | For about a second the line counts one more than is drawn, and `Apply all` then applies that one too (he can undo it) |
 | An empty to-do is taken out of the list whatever its facts (a deadline, an attention date, done) | The host names only a row the draft's own rule calls an empty slot | An empty to-do with a deadline is hidden behind a suggestion |
 | Once a row is nested under a slot with Tab, its suggestion is drawn after the nested rows until the next state | The editor's own guard; the next state places it by the draft's rule | An odd order for one state |
-| When the caret leaves a kept empty row at the top of the list, the line he moved to goes up by that row's height | The offset cannot be corrected at the top of the list; pinned by a test and judged on the real screen | See the simulator pass's judgment below |
+| When the caret leaves a kept empty row at the top of the list, the line he moved to goes up by that row's height | The offset cannot be corrected at the top of the list; pinned by a test and judged on the real screen (Task 11): scrolled by a row or more, the line he tapped stays and what is above it comes down one row, unanimated | A visible 52-point step; for his eye on a device |
 | The fold does not open or close while an action is out | The editor holds every guest control then, and the hold lasts about a second | A tap on the fold during an action does nothing |
 | `perform` answers `.signedOut` for a command built under another account; no new case | It is the case that already means "the account changed before it was answered" | One wasted second try of `set-draft` |
 | `Retry` offline is disabled, its words unchanged | It failed at once and used up one of the app's own asks | Less of a reason on screen than a word would give |
@@ -1053,4 +1079,8 @@ hold the reasons in full; this is the list to read and overrule from.
 | The SwiftUI `Retry` button's disabled look is proven only on the simulator | A hosted SwiftUI view gives a unit test no accessibility tree | A broken wiring shows only in the UI tests |
 | The typing budget's limits stay (10.56 / 4.01 ms) | No variant of this slice costs a keystroke anything that can be told from noise | The 10-line margin is thin (up to 3.95 of 4.01); re-basing is Brian's call |
 | The app tests' waits (`soon`, `eventually`) count a turn the main thread was held for as one turn, with a two-minute ceiling by the clock | CI's simulator holds the main thread 5 to 15 seconds after a sheet is presented; a ten-second wait by the clock ran out in one such turn and failed a check on 2026-11-29 | A real hang in a test takes up to two minutes to fail instead of ten seconds |
+| A guest row shows nothing while it is pressed (the fold, a row under it); left for 1d.3 | The fold answers by its chevron turning; 1d.3 takes the guest composer out and adds more tappable guests | The fold feels inert for the instant before the chevron turns |
+| The tests' waits (`soon`, `eventually`) count the main actor's time, a turn longer than 50 ms as 50 ms, with a ceiling of 120 s by the clock; changed by the controller with no task review | CI's simulator holds the main thread 5 to 15 s in the turn after a sheet is presented | A real hang in a test takes up to two minutes to fail |
+| The async UI tests go on after a failed assertion instead of stopping at it | Stopping left the teardown unrun and the run hung, for hours once | A failed UI test prints more failures than the first |
+| The linear search for a row's to-do on every keystroke, found while measuring, is not fixed in this slice | It is 1c's code and wants its own red test and review; "Cost, measured" has the figures | Until it lands, typing on a page with to-dos costs more on his data than the feel test shows, and the 10-line budget can fail |
 | `DayViewController.swift` (about 1,840 lines) is not split in this slice | Its private members would have to widen; the whole-branch review advised against | 1d.3 starts by taking a pure hold value and a guest composer out of it |
