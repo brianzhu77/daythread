@@ -69,6 +69,45 @@
     }
   },
   {
+    "name": "held while failed: a stored failed draft's suggestions arrived while he typed",
+    "view": {
+      "status": "failed",
+      "items": 2
+    },
+    "ask": "done",
+    "offline": false,
+    "held": true,
+    "state": "failed",
+    "words": {
+      "kind": "held"
+    }
+  },
+  {
+    "name": "held while offline with a stored draft",
+    "view": {
+      "status": "ready",
+      "items": 2
+    },
+    "ask": "done",
+    "offline": true,
+    "held": true,
+    "state": "ready",
+    "words": {
+      "kind": "held"
+    }
+  },
+  {
+    "name": "held does not hide preparing",
+    "view": null,
+    "ask": "in-flight",
+    "offline": false,
+    "held": true,
+    "state": "preparing",
+    "words": {
+      "kind": "preparing"
+    }
+  },
+  {
     "name": "open: three suggestions",
     "view": {
       "status": "ready",

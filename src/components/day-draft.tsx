@@ -12,7 +12,7 @@ import { inlineText, type EditorNode } from '../domain/editor-document'
 import type { LocalDate, Page, Workspace } from '../domain/types'
 import { Button, toast } from '@heroui/react'
 import { addDays, anotherDayOptions, shortLabel, todayIso } from './dates'
-import { appliedNotice as appliedWords, draftLineWords, draftWords, skippedLabel, skippedNotice } from './draft-words'
+import { addOpenLabel, appliedNotice as appliedWords, draftLineWords, draftWords, moreOpenWords, skippedLabel, skippedNotice } from './draft-words'
 import { NoticeRow } from './notice-row'
 import { noticeDate, pickDate } from './row-actions'
 import { useDayDraft as useRealDayDraft, type DecisionHooks, type DecisionOutcome, type DraftTicket } from './use-day-draft'
@@ -632,12 +632,12 @@ function MoreOpen({ tasks, onAdd }: { tasks: OpenTask[]; onAdd: (taskId: string)
   const [open, setOpen] = useState(false)
   return (
     <div className="draft-more">
-      <button type="button" className="draft-more-toggle" aria-expanded={open} onClick={() => setOpen(o => !o)}>{tasks.length} more open <span className="draft-chev" aria-hidden="true">▸</span></button>
+      <button type="button" className="draft-more-toggle" aria-expanded={open} onClick={() => setOpen(o => !o)}>{moreOpenWords(tasks.length)} <span className="draft-chev" aria-hidden="true">▸</span></button>
       {open && tasks.map(t => (
         <div key={t.taskId} className="draft-band is-task is-open-row">
           <span className="draft-box" aria-hidden="true" />
           <span className="draft-main"><span className="draft-text">{t.title}</span><span className="draft-since">{shortLabel(t.since)}</span></span>
-          <span className="draft-acts"><button type="button" aria-label={`Add ${t.title} to today`} title="Add to today" onClick={() => onAdd(t.taskId)}><PlusIcon /></button></span>
+          <span className="draft-acts"><button type="button" aria-label={addOpenLabel(t.title)} title={draftWords.addToday} onClick={() => onAdd(t.taskId)}><PlusIcon /></button></span>
         </div>
       ))}
     </div>

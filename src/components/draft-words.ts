@@ -25,7 +25,14 @@ export const draftWords = {
   notApplied: 'Not applied · changed elsewhere',
   notSkipped: 'Not skipped · changed elsewhere',
   cantUndo: "Can't undo · edited since",
+  added: 'Added',
+  addToday: 'Add to today',
 } as const
+
+/** "3 more open": the fold of the to-dos the draft lists but does not place (`MoreOpen`'s toggle). */
+export const moreOpenWords = (n: number): string => `${n} more open`
+/** The `+` button's accessible name on a row under the fold. */
+export const addOpenLabel = (title: string): string => `Add ${title} to today`
 
 /** The notice once an apply is stored: `Applied`, `Applied 2`. */
 export const appliedNotice = (n: number): string => (n === 1 ? 'Applied' : `Applied ${n}`)

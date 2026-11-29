@@ -17,7 +17,7 @@ import { dayEvents } from '../src/domain/chip-events.ts'
 import { writtenDays } from '../src/domain/page-tree.ts'
 import { DRAFT_RECIPE, draftOf, draftPageId, draftSettled, draftStale, draftView, moreOpenAfterIndex, planningEndIndex, planningRange, sameWords, skippedDays, type DraftItem, type DraftItemView } from '../src/domain/day-draft.ts'
 import { buildDayDraftRequest, itemsFromModel, withSkippedPlan, type ModelSuggestion } from '../src/server/model/day-draft.ts'
-import { appliedNotice, draftLineState, draftLineWords, draftWords, skippedLabel, skippedNotice, type DraftAskSummary } from '../src/components/draft-words.ts'
+import { addOpenLabel, appliedNotice, draftLineState, draftLineWords, draftWords, moreOpenWords, skippedLabel, skippedNotice, type DraftAskSummary } from '../src/components/draft-words.ts'
 import { applyDraftAction, draftTicket, reopenDraftAction, skipDraftAction, type DraftTicket } from '../src/components/draft-actions.ts'
 import { labelFor } from '../src/components/outbox.ts'
 import { carriedSince } from '../src/domain/carried.ts'
@@ -1970,6 +1970,9 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
       lineCase('preparing: an ask in flight, nothing stored', null, 'in-flight', false, false, ['preparing', { kind: 'preparing' }]),
       lineCase('preparing: an older draft with nothing to show while it is asked for again', { status: 'ready', items: 0 }, 'in-flight', false, false, ['preparing', { kind: 'preparing' }]),
       lineCase('held: suggestions arrived while he was typing', { status: 'ready', items: 3 }, 'done', false, true, ['ready', { kind: 'held' }]),
+      lineCase('held while failed: a stored failed draft\'s suggestions arrived while he typed', { status: 'failed', items: 2 }, 'done', false, true, ['failed', { kind: 'held' }]),
+      lineCase('held while offline with a stored draft', { status: 'ready', items: 2 }, 'done', true, true, ['ready', { kind: 'held' }]),
+      lineCase('held does not hide preparing', null, 'in-flight', false, true, ['preparing', { kind: 'preparing' }]),
       lineCase('open: three suggestions', { status: 'ready', items: 3 }, 'done', false, false, ['ready', segs('3 suggestions')]),
       lineCase('open: one suggestion', { status: 'ready', items: 1 }, null, false, false, ['ready', segs('1 suggestion')]),
       lineCase('open: in flight with suggestions already shown', { status: 'ready', items: 2 }, 'in-flight', false, false, ['ready', segs('2 suggestions')]),
@@ -1990,6 +1993,18 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
     const notices = { applied: [1, 2].map(n => [n, appliedNotice(n)]), skipped: [1, 3].map(n => [n, skippedNotice(n)]), notApplied: draftWords.notApplied, notSkipped: draftWords.notSkipped, cantUndo: draftWords.cantUndo }
     expect('draft/notices', notices, { applied: [[1, 'Applied'], [2, 'Applied 2']], skipped: [[1, 'Skipped'], [3, 'Skipped 3']], notApplied: 'Not applied · changed elsewhere', notSkipped: 'Not skipped · changed elsewhere', cantUndo: "Can't undo · edited since" })
     put('draft/notices.json', notices)
+  }
+
+  // draft/more-open.json: the fold of the open to-dos the draft lists but does not place, and the notice of adding one.
+  {
+    const moreOpen = {
+      words: [1, 3, 12].map(n => [n, moreOpenWords(n)]),
+      add: ['Fix the bike', 'Call “Mom”'].map(t => [t, addOpenLabel(t)]),
+      added: draftWords.added,
+      addToday: draftWords.addToday,
+    }
+    expect('draft/more-open', moreOpen, { words: [[1, '1 more open'], [3, '3 more open'], [12, '12 more open']], add: [['Fix the bike', 'Add Fix the bike to today'], ['Call “Mom”', 'Add Call “Mom” to today']], added: 'Added', addToday: 'Add to today' })
+    put('draft/more-open.json', moreOpen)
   }
 
   // draft/actions/<name>.json: the draft's commands as the server takes or refuses them.
@@ -2158,6 +2173,7 @@ The day draft. A case that mirrors a web test names it as \`test\` and is built 
 - \`draft/skipped-labels.json\`: \`{ days, on, text, full }\`, \`skippedLabel\`, a band's skipped days in words.
 - \`draft/line.json\`: \`{ name, view, ask, offline, held, state, words }\`, the line's state (\`draftLineState\`, \`view\` as \`{ status, items: <count> }\` or \`null\`, \`ask\` one of \`in-flight\`, \`lost\`, \`failed\`, \`done\` or \`null\`) and its words (\`draftLineWords\`, with the view's count shown).
 - \`draft/notices.json\`: \`{ applied, skipped, notApplied, notSkipped, cantUndo }\`, the notices' words (\`appliedNotice\`, \`skippedNotice\` as \`[n, text]\`, and \`draftWords\`).
+- \`draft/more-open.json\`: \`{ words, add, added, addToday }\`, the fold of the open to-dos below the page (\`moreOpenWords\` as \`[n, text]\`), the \`+\` button's accessible name (\`addOpenLabel\` as \`[title, text]\`), and the notice and hover of adding one (\`draftWords\`).
 - \`draft/actions/\`: one file per draft command. \`{ before, pageId, itemIds, today, action, receipt, refusal, after, ticket }\`: \`action\` is the web's builder's (\`applyDraftAction\`, \`skipDraftAction\`, \`reopenDraftAction\`, or an \`undo\`); \`receipt\` is \`null\` and \`refusal\` the server's message when it is refused, and \`after\` is then \`before\`; otherwise \`after\` holds the Undo marker \`{ operationId: "cmd-<name>", revision }\`. \`ticket\` is \`draftTicket\`'s for a skip, read from \`after\`, else \`null\`.
 
 These files are generated. Never edit them by hand; CI fails when they differ from the domain. To regenerate them:

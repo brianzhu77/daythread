@@ -49,6 +49,7 @@ The day draft. A case that mirrors a web test names it as `test` and is built on
 - `draft/skipped-labels.json`: `{ days, on, text, full }`, `skippedLabel`, a band's skipped days in words.
 - `draft/line.json`: `{ name, view, ask, offline, held, state, words }`, the line's state (`draftLineState`, `view` as `{ status, items: <count> }` or `null`, `ask` one of `in-flight`, `lost`, `failed`, `done` or `null`) and its words (`draftLineWords`, with the view's count shown).
 - `draft/notices.json`: `{ applied, skipped, notApplied, notSkipped, cantUndo }`, the notices' words (`appliedNotice`, `skippedNotice` as `[n, text]`, and `draftWords`).
+- `draft/more-open.json`: `{ words, add, added, addToday }`, the fold of the open to-dos below the page (`moreOpenWords` as `[n, text]`), the `+` button's accessible name (`addOpenLabel` as `[title, text]`), and the notice and hover of adding one (`draftWords`).
 - `draft/actions/`: one file per draft command. `{ before, pageId, itemIds, today, action, receipt, refusal, after, ticket }`: `action` is the web's builder's (`applyDraftAction`, `skipDraftAction`, `reopenDraftAction`, or an `undo`); `receipt` is `null` and `refusal` the server's message when it is refused, and `after` is then `before`; otherwise `after` holds the Undo marker `{ operationId: "cmd-<name>", revision }`. `ticket` is `draftTicket`'s for a skip, read from `after`, else `null`.
 
 These files are generated. Never edit them by hand; CI fails when they differ from the domain. To regenerate them:
