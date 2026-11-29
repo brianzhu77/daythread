@@ -32,6 +32,8 @@ public struct TaskRow: Hashable, Sendable {
 /// first sits (`decidedMatch`'s `sourceDay`). It is a value: a caller keeps it beside the workspace it was built from
 /// (for a screen, in the model that holds the workspace) and builds a new one when that workspace changes.
 public struct TodoIndex: Sendable {
+  /// By id, the first to-do of the workspace's list that has it: what `Workspace.task(_:)` answers, found at once.
+  private var tasksById: [CodeUnitKey: TodoTask] = [:]
   private var rowsByTask: [CodeUnitKey: [TaskRow]] = [:]
   private var plannedDays: [CodeUnitKey: LocalDate] = [:]
   private var repeatRules: [CodeUnitKey: RepeatRule] = [:]
@@ -58,6 +60,10 @@ public struct TodoIndex: Sendable {
   /// taken from it, so any index gives the same answers as none; one of the same workspace's line spares the most.
   public init(_ workspace: Workspace, reusing previous: TodoIndex? = nil) {
     // The drafts first, so the walk over the pages knows which lines' places to note.
+    for task in workspace.tasks {
+      let key = CodeUnitKey(task.id)
+      if tasksById[key] == nil { tasksById[key] = task }
+    }
     readDrafts(in: workspace, reusing: previous)
     sources = BlockSources(sought: Set(dayDrafts.lazy.flatMap { $0.draft.items.lazy.compactMap(\.from) }))
     var chips = EventCollector()
@@ -194,6 +200,9 @@ public struct TodoIndex: Sendable {
 
   /// `plannedOn`: the newest day page holding a plan row of it; nil when none does.
   public func plannedOn(_ taskId: String) -> LocalDate? { plannedDays[CodeUnitKey(taskId)] }
+
+  /// `Workspace.task(_:)`: the first to-do of the workspace with this id (by code units), found without a search.
+  public func task(_ id: String) -> TodoTask? { tasksById[CodeUnitKey(id)] }
 
   /// In page order, then document order.
   public func rows(of taskId: String) -> [TaskRow] { rowsByTask[CodeUnitKey(taskId)] ?? [] }
