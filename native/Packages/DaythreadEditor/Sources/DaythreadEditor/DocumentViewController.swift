@@ -1011,25 +1011,43 @@
   }
 
   /// Hears the list's own touches for the screen: a press on a guest tapped as a whole is highlighted and selected as
-  /// the system does it, then let go of at once, and is the guest's tap.
+  /// the system does it, then let go of at once, and is the guest's tap. The list's focus goes where its press goes.
   @MainActor
   private final class ListTouches: NSObject, UICollectionViewDelegate {
     weak var screen: DocumentViewController?
+    /// Where the last press came down, and the item there then: a snapshot applied before the finger lifts can put
+    /// another row at that place.
+    private var pressed: (indexPath: IndexPath, item: ListItem)?
 
     init(_ screen: DocumentViewController) {
       self.screen = screen
     }
 
     func collectionView(_ collectionView: UICollectionView, shouldHighlightItemAt indexPath: IndexPath) -> Bool {
-      screen?.takesPress(at: indexPath) ?? false
+      guard let item = screen?.listItem(at: indexPath), screen?.takesPress(item) == true else {
+        pressed = nil
+        return false
+      }
+      pressed = (indexPath, item)
+      return true
     }
 
     func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
       screen?.takesPress(at: indexPath) ?? false
     }
 
+    func collectionView(_ collectionView: UICollectionView, canFocusItemAt indexPath: IndexPath) -> Bool {
+      // A line's cell never: its text view is what takes the keyboard.
+      screen?.takesPress(at: indexPath) ?? false
+    }
+
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
       collectionView.deselectItem(at: indexPath, animated: true)
+      let began = pressed
+      pressed = nil
+      // A press that came down on another row than the one there now is nobody's. A selection with no press at that
+      // place (the keyboard's) is the row's.
+      if let began, began.indexPath == indexPath, began.item != screen?.listItem(at: indexPath) { return }
       (collectionView.cellForItem(at: indexPath) as? GuestRowCell)?.rowWasTapped()
     }
   }
@@ -1043,7 +1061,11 @@
     }
 
     fileprivate func takesPress(at indexPath: IndexPath) -> Bool {
-      dataSource.itemIdentifier(for: indexPath).map(takesPress) ?? false
+      listItem(at: indexPath).map(takesPress) ?? false
+    }
+
+    fileprivate func listItem(at indexPath: IndexPath) -> ListItem? {
+      dataSource.itemIdentifier(for: indexPath)
     }
   }
 
