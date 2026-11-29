@@ -136,7 +136,7 @@ extension AppModel {
       await undoSlotLetGo()
       // An ask of a run forgotten sends nothing, even signed in again as the same account.
       guard draftAskRun == run, state.owner == reply.owner else { return .done }
-      switch await engine.perform(action: action, notOvertaking: nil) {
+      switch await engine.perform(action: action, expectedOwner: reply.owner, notOvertaking: nil) {
       case .applied(let answer):
         // Done once the draft is drawn, so the line does not show nothing in between.
         _ = await stateHolding(answer.published, madeUnder: reply.owner)
@@ -203,7 +203,7 @@ extension AppModel {
       case .apply: Command.applyDraft(pageId: page.id, itemIds: ids, today: today)
       case .skip: Command.skipDraft(pageId: page.id, itemIds: ids)
       }
-    switch await engine.perform(action: command, notOvertaking: page.id) {
+    switch await engine.perform(action: command, expectedOwner: owner, notOvertaking: page.id) {
     case .applied(let answer):
       guard let held = await stateReached(answer.published, madeUnder: owner) else { return .notDone }
       let text = DraftNotice.text(after: decision, receipt: answer.receipt.flatMap(Receipt.init), asked: ids.count)

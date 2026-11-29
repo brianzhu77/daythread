@@ -6,10 +6,16 @@ import Foundation
 public struct URLSessionTransport: ServerTransport {
   private let baseURL: URL
   private let session: URLSession
+  private let dayDraftTimeout: TimeInterval
 
-  public init(baseURL: URL, session: URLSession = URLSessionTransport.makeSession()) {
+  /// `dayDraftTimeout`: how long a day draft's request waits for its answer; the app passes the default.
+  public init(
+    baseURL: URL, session: URLSession = URLSessionTransport.makeSession(),
+    dayDraftTimeout: TimeInterval = URLSessionTransport.dayDraftTimeout
+  ) {
     self.baseURL = baseURL
     self.session = session
+    self.dayDraftTimeout = dayDraftTimeout
   }
 
   /// A session that keeps no cookies and no cache: nothing the server sends is replayed, and a stale reply is never
@@ -117,11 +123,11 @@ public struct URLSessionTransport: ServerTransport {
   /// The server cuts its own model call at 45 seconds, so an answer comes well inside this. It is the same number as
   /// the model's "no answer in 60 seconds" (§13.3) on purpose: the request ends when the ask is counted as lost, and
   /// does not depend on the session's default.
-  static let dayDraftTimeout: TimeInterval = 60
+  public static let dayDraftTimeout: TimeInterval = DraftAsk.lostAfter
 
   public func dayDraft(token: String?, date: LocalDate, operationId: String) async throws -> DayDraftReply {
     let body: JSONValue = .object(["date": .string(date.value), "operationId": .string(operationId)])
-    let reply = try await perform(.post, "day-draft", token: token, body: body, timeout: Self.dayDraftTimeout)
+    let reply = try await perform(.post, "day-draft", token: token, body: body, timeout: dayDraftTimeout)
     guard let reply = Self.dayDraftReply(of: reply) else { throw TransportError.unreadable }
     return reply
   }
