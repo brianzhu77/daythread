@@ -141,11 +141,11 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
   }
 
   private func harness(
-    pages: [JSONValue]? = nil, asksForDayDrafts: Bool = false, relay: StateRelay? = nil
+    pages: [JSONValue]? = nil, asksForDayDrafts: Bool = false, relay: StateRelay? = nil, clock: Clock? = nil
   ) async throws -> Harness {
     try await Harness(
       copy: try copy(pages: pages ?? ([todayPage(), yesterdayPage, draftPage()] + skippedDays), tasks: tasks),
-      clock: thursday, sleep: neverEnding, relay: relay, asksForDayDrafts: asksForDayDrafts, draftSleep: neverEnding)
+      clock: clock ?? thursday, sleep: neverEnding, relay: relay, asksForDayDrafts: asksForDayDrafts, draftSleep: neverEnding)
   }
 
   /// Lets the run loop turn, so the strip's height reaches the list, then lays the screen out.
@@ -495,12 +495,13 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
     _ arrival: SuggestionArrival, composing: Bool
   ) async throws {
     let failed = draft(status: "failed", items: Array(draftItems().suffix(2)))
+    let clock = thursday
     let h = try await harness(
       pages: [
         todayPage(), yesterdayPage,
         arrival == .aStateBringsTheDraft ? nil : arrival == .retryReplacesAFailedDraft ? failed : draftPage(),
       ].compactMap { $0 } + skippedDays,
-      asksForDayDrafts: arrival == .retryReplacesAFailedDraft)
+      asksForDayDrafts: arrival == .retryReplacesAFailedDraft, clock: clock)
     let day = try RowScreen(h.model)
     try await settled(day)
     // Line 8 on screen, under the suggestions, however tall they are.
@@ -520,6 +521,9 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
     switch arrival {
     case .aStateBringsTheDraft:
       compose()
+      // Composing is typing: suggestions coming less than 3 seconds after it would be held (`DraftHoldTests`). They
+      // come later here, so they are drawn above the line he composes in.
+      clock.date = thursdayNoon.addingTimeInterval(DayViewController.holdAfterTyping)
       try await load(h, day, revision: 2, pages: [todayPage(), yesterdayPage, draftPage()] + skippedDays)
     case .anApplyBringsItsRow:
       await h.server.holdCommands()

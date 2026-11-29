@@ -30,6 +30,8 @@
     @ObservationIgnored var onApplyAll: (() -> Void)?
     @ObservationIgnored var onDismiss: (() -> Void)?
     @ObservationIgnored var onRetry: (() -> Void)?
+    /// `Show` of the held line: the suggestions held while he typed are drawn.
+    @ObservationIgnored var onShow: (() -> Void)?
     /// The line's words and each of its buttons, in the hosting view's coordinates. Not observed, as `menuFrames`:
     /// tests read them, since a hosted SwiftUI view gives a unit test no frames of its own.
     @ObservationIgnored private(set) var lineFrames: [DraftLinePart: CGRect] = [:]
@@ -60,6 +62,12 @@
     func retryTapped() {
       guard enabled else { return }
       onRetry?()
+    }
+
+    /// `Show`; reports only while `enabled`.
+    func showTapped() {
+      guard enabled else { return }
+      onShow?()
     }
 
     func recordLineFrame(_ frame: CGRect, of part: DraftLinePart) {
@@ -288,8 +296,7 @@
         case .applyAll: button(DraftLine.applyAll, part, accent: true, action: model.applyAllTapped)
         case .dismiss: button(DraftLine.dismiss, part, accent: false, action: model.dismissTapped)
         case .retry: button(DraftLine.retry, part, accent: false, action: model.retryTapped)
-        // 1d.2b gives it its action; nothing in 1d.2a shows the held line.
-        case .show: button(DraftLine.show, part, accent: true) {}
+        case .show: button(DraftLine.show, part, accent: true, action: model.showTapped)
         }
       }
     }

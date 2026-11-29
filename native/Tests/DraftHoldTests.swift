@@ -110,6 +110,8 @@ private let setDraftText =
       copy: try copy(pages: pages, tasks: tasks), clock: clock, sleep: neverEnding, asksForDayDrafts: true,
       draftSleep: neverEnding)
     await h.server.addDrafts(asks)
+    // The pass the ask's answer asks for finds the copy unchanged, so the line does not say `Offline`.
+    await h.server.add([.workspace(.unchanged(revision: 1, owner: "one"))])
     return h
   }
 
