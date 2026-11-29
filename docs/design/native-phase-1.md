@@ -1301,7 +1301,7 @@ line's buttons, the strip's controls and the rows' swipes are held.
   nothing jumps.
 - The `Skipped` notice has no `Move to` yet (1d.3).
 
-### 13.9 Moving from the draft, and the events rows (1d.3), in outline
+### 13.9 Moving from the draft, and the events rows (1d.3): the outline, designed in §14
 
 - `Move to` in the `Skipped` notice when a skipped item is a to-do: a second control in the notice that opens
   the system menu of days (`Mon 11/30`, `Pick date…`), sending `snooze-draft`; its notice `Moved to Mon, Nov
@@ -1325,3 +1325,469 @@ line's buttons, the strip's controls and the rows' swipes are held.
   web's focus hand-over between suggestions' buttons; the per-row note after a partial Apply all; the warning
   colour of `Couldn’t draft`; the two buttons hidden until hover with a pointer; the darker ink of the opened
   `N more open` rows.
+
+## 14. Slice 1d.3: moving from the draft, and the events rows
+
+Written 2026-11-29 against the web as it is (`day-draft.tsx`'s `showSkipped`, `moveTo`, `Band`, `DayChoices`,
+`moveDays`, `showMoved`; `use-day-draft.ts`'s `snooze`, `undoMove`, `move`; `workspace.ts`'s `snooze-draft` and
+`move-draft`; `event-rows.tsx`, `line-ref-chip.tsx`, `line-jump.ts`, `page-refs.ts`'s `resolveLine`;
+`tests/draft-snooze.test.ts`, `tests/draft-skipped-days.test.ts`) and the app after 1d.2b
+(`docs/plan/native-phase-1d2b.md`: its Corrections and its Decisions made while building bind here). §13.9 is the
+outline this replaces. Two things the outline did not know:
+
+- **The web has no menu of days for either.** The `Skipped` notice draws a second row under its words, `Move to  Sat
+  11/28  Mon 11/30  Pick…`, as small buttons; a suggestion's `Another day ▸` opens the same row of buttons under the
+  band. The app's notice is one line of words and its buttons (§11.5), and a list row has no room for a row of day
+  buttons that comes and goes; so the app puts the same days in the system's menu (`UIMenu` from a button), as the
+  outline said. The days, their words and what each sends are the web's.
+- **An events row is not only for a chip on another page.** The web leaves out only the events whose chip sits under
+  this same page's `Events` heading (that line already is the row); a chip elsewhere on this page has a row too, its
+  place worded `in Notes` or `on this page`. And with no `Events` heading the rows still show, after the carried
+  to-dos and brought lines, under a quiet `Events` label.
+
+### 14.1 Goals, non-goals, anti-goals
+
+**Goals.** On today's page, what the web's phone layout offers after a skip and on a suggestion skipped before: he
+moves a skipped to-do to a later day from the `Skipped` notice (`Move to`), or a carried suggestion he skipped on
+earlier days straight to a later day (`Another day`), each with the web's words and an `Undo`. On any day's page, the
+day's events are rows of the page's list under its `Events` heading, each with its time, its title and where its line
+is; a tap goes to that line. And, first, the day screen gives up two pieces it has grown (the hold of suggestions, the
+composing of the page's guest rows), and every guest row tapped whole answers a press.
+
+**Non-goals** (each in §14.11 with its reason): opening an event written on a page that is not a day page (the app
+has no document page); making, editing or moving a `@date` chip (1f); the web's screen for a later day without a
+page, and its events list; the reminders line under the rows (`RemindersStopped`); moving a line suggestion to a day
+(a line has no day, on the web too); moving from the draft offline; drawing a move ahead.
+
+**Anti-goals** (the standing ones bind): nothing new on the keystroke path (a menu's days, an events row's words and
+its place are worked out when a state is drawn, never on a key); the editor knows nothing of drafts or events (a guest
+is a row with words, a mark, buttons, a menu and a tap, and reports which was used); nothing predicted is stored; the
+server stays the authority (nothing is drawn ahead; a move's notice is worded from the state that holds its answer);
+one action out at a time for the whole screen. And for this slice: a menu that offers a day the server will refuse; an
+`Undo` the server will refuse for a reason the app knows; a row that moves under the line he is typing in; a tap on
+an events row that loses words he typed.
+
+### 14.2 First: the two pieces the day screen gives up (behaviour unchanged)
+
+`DayViewController.swift` is about 1,840 lines. Before anything of 1d.3 is added, two values are taken out of it, each
+in a file of its own in `DaythreadUI`, internal, with no UIKit (Foundation, the Core and the editor's `GuestRow`
+value), each with unit tests of its own that hold every rule the screen's tests hold today. The screen's tests pass
+unchanged; the members they read (`suggestionsHeld`, `drawnSuggestions`, `moreOpenIsOpen`) stay on the screen as
+properties that read the values. A builder moves the code as it is first, in its own commit with the tests unchanged,
+and only then writes the values' own tests.
+
+**`SuggestionHold`** (§13.6 and 1d.2b's Corrections, as built), a struct. It owns: when he last typed; the visit the
+hold belongs to (today and the account it was drawn under); whether suggestions were let through on this visit
+(`revealed`); whether they are held; whether `N more open` was on screen when the hold began (it then stays); and
+whether a release is due at the next draw. What it decides:
+
+- `typed(at:)`: the one thing a keystroke does.
+- `draw(ready:placesSuggestions:moreOpenOnScreen:visit:now:)`, the one place the hold is decided, when a state is
+  drawn: it answers what may be handed (everything; nothing; `N more open` alone), with every rule of today's
+  `letThrough` (forgotten when nothing is ready; a page he came to with its draft stored shows at once; held when
+  suggestions arrive after a draw with none on the same visit within 3 seconds of typing; a hold run out or due ends
+  here).
+- `left(now:)`: the seconds still to wait (a clock gone back counts his last key as now).
+- `release(listCanDrawNow:)`: `Show` or the wait ran out; answers whether to draw now, else marks the release due.
+- `cameBack(now:)`: back from the background, a hold whose time ran out is released.
+- `forget()`, and `visitEnded(day:owner:)` for the check `showDay` makes today (he left today, today moved on, the
+  account changed).
+
+What stays in the screen: the wait itself (the task that sleeps with the injected `holdSleep` and calls back), and
+calling `showDay` when the hold answers that a draw is due.
+
+**`DayGuests`**, a struct: the composer of the page's guest rows. It owns: the guest ids and their prefixes (the
+suggestions' item ids, `more-open`, `more-open:<taskId>`, and 1d.3's `event:<eventId>` and `events-label`); `Handed`
+(the guests handed and, of them, the suggestions' ids, which the line counts and `Apply all` and `Dismiss` name) and
+`withheld` (what the line counts while held); the placing on a page's words, kept for the words it was placed on
+(today's `draftGuests`); the fold of `N more open` (open or folded, the to-dos and the place it was drawn with;
+forgotten when its list empties or he leaves today); every `GuestRow` value the page shows (a suggestion with its
+buttons and, from 1d.3, its `Another day` menu; the fold and its rows; 1d.3's events rows); and reading a guest's
+reported action back as what it means (apply, skip, move to a day, pick a day, toggle the fold, add, open an event).
+It is handed the draft's view, the line's state, the day's events rows (§14.7), the page's words and the hold's
+answer, and gives the `Handed` to give the list.
+
+What stays in the screen: reading `draftView` (`readDraft`, `draftReads`), the draft's line (`showDraft`), handing to
+the list (`handed`, `handGuests`, `replaceList`, `keepsHandedGuests` while his draft is behind), and every action (what
+a tap sends, its notice, its Undo). So the screen keeps the questions only it can answer (what is drawn now, what is
+out), and the two values answer the rest.
+
+### 14.3 A guest row tapped whole answers a press
+
+Today a guest's tap is a tap recognizer on the cell, and nothing shows while it is pressed (1d.2b's Decisions: the fold
+`N more open` feels inert for the instant before its chevron turns). 1d.3 adds rows that are only tapped (the events
+rows). So: **every guest row with a tap, and only such a row, takes the system's own list highlight while it is
+pressed**, as a row of Settings does.
+
+- The list lets the collection view highlight and select an item (`allowsSelection` true, today false), and says yes
+  to a highlight only for a guest that has a tap while actions are not held; never for a line of the page, a guest
+  with only buttons (a suggestion, a row under `N more open`) or a held one. A selection is reported as the guest's tap
+  and taken away at once, animated, so nothing stays selected. The cell's background is the list's own
+  (`UIBackgroundConfiguration.listPlainCell()`), so the highlight is the system's colour and timing, light and dark.
+  The tap recognizer goes. VoiceOver's activation stays the cell's `accessibilityActivate`.
+- A guest's buttons keep their own pressed look (the symbol dims, as now) and their touches: a touch on a button is the
+  button's, not the row's.
+- **Checked first**, as the first task of 1d.3a, on the simulator: that selection allowed on the list changes nothing
+  for the lines (a tap in a line's words puts the caret where it lands; the tap under the last line still works; a
+  touch and hold on a line's words is still the text's; a to-do row's swipe still opens). If any of that changes, the
+  fallback is the cell's own: the guest cell tracks its touch (began, moved out, ended, cancelled) and draws the list's
+  background configuration for the highlighted state itself, the same colour. Which one was built is recorded with
+  what was seen.
+
+### 14.4 The menu of days
+
+One reading in the Core gives the days for both places, the web's (`moveDays` in `day-draft.tsx`; the notice works
+out the same list inline):
+
+- **The days**: the web's `anotherDayOptions` for today (`Tomorrow`, `This weekend` Monday to Thursday, `Next week`,
+  never two for one date), less tomorrow (a skip already means "not today": the draft offers it again tomorrow), and
+  only days after the draft's own day. On today's page (the only page with a draft) that is: Monday to Thursday, the
+  Saturday and the next Monday; Friday and Saturday, the next Monday; Sunday, none.
+- **Their words**: the web's short label, `Sat 11/28`, `Mon 11/30` (`shortLabel`), then `Pick date…`. (The web's
+  notice and band say `Pick…`; the app's other menus of days say `Pick date…`, and so does the web's row menu: one word
+  for one thing in the app.) The menu is titled as the web labels its row of buttons (§14.5, §14.6).
+- **`Pick date…`** opens the system's calendar, the one a row's `Pick date…` opens (`UICalendarView`, a popover from
+  the control on a wide screen, a sheet on the phone), nothing selected, the first day it allows the day after today
+  (the web's `pickDate(addDays(day, 1))`; on a suggestion the day after the later of today and the draft's day, the
+  web's `DayChoices`). A day chosen there is sent as a day of the menu is. Cancelling sends nothing.
+- **Today** is the app's today (the account's time zone), as everywhere in the app. A menu is made when its control is
+  drawn: the notice's when the notice is shown, a suggestion's when the page's guests are composed (each state). The
+  screen draws again at the account's midnight, so a suggestion's menu follows it; the notice's `Move to` leaves the
+  notice at that midnight (§14.5). Whatever a menu or the calendar was opened from, **a choice is sent only if the
+  app's today is still the day its menu was made for**, as a row action whose today changed is not sent (1d.2a);
+  otherwise `Not done · your text is kept`.
+- **The same control in both places**: a plain system button (`UIButton.Configuration.plain()`) with the system's
+  pop-up indicator (`indicator = .popup`) and its menu as its primary action (`showsMenuAsPrimaryAction`), the menu a
+  `UIMenu` of `UIAction`s. In the notice it is `Move to` at the notice's text size; on a suggestion `Another day` at the
+  footnote's. One builder of the menu's items in the UI, from the Core's days.
+
+### 14.5 `Move to` in the `Skipped` notice (`snooze-draft`)
+
+**When it shows.** On the `Skipped` / `Skipped N` notice of an `xmark` or of `Dismiss`, when the skip's ticket holds at
+least one to-do (`seen` is not empty: a skipped line has no day). Not on a notice of lines only. It leaves the notice
+at the account's midnight, as a withdrawn `Undo` does (the words stay for their time).
+
+**What it shows.** The notice becomes its words and two controls, in this order on one line: the words (`Skipped`),
+`Move to` (with the pop-up indicator), `Undo`. `Undo` keeps the trailing end it has in every notice. From the
+accessibility text sizes the three go one under the other, each at the leading edge, each control at least 44 points
+tall. Its menu:
+
+- titled as the web labels the row (`showSkipped`): `Move to` when every skipped item is a to-do, `Move the to-do to`
+  when one of several is, `Move 2 to-dos to` when some are;
+- the days of §14.4, then `Pick date…`. With no day (on a Sunday) the menu holds `Pick date…` alone.
+
+**How long it stays.** 10 seconds, as `Skipped` does now. While its menu is open or the calendar it opened is up, it
+does not leave (the web sets the notice's time to none while its picker is open); when the menu or the calendar closes
+with nothing chosen, it has its 10 seconds again from then. With VoiceOver running it does not leave on a timer, as any
+notice with a button.
+
+**VoiceOver.** The words are announced when the notice shows, as now. The elements, in order: the words, carrying the
+custom actions `Undo`, then one per day with the web's accessible names, `Move to Sat, Nov 28` (or `Move the to-do to
+Sat, Nov 28`, `Move 2 to-dos to Sat, Nov 28`), then `Move to another day` (the label, then `another day`), which opens
+the calendar; the `Move to` button (the system reads a menu button as a pop-up button); the `Undo` button.
+
+**A day chosen.** The `Skipped` notice leaves at once, its `Undo` with it (the web closes it too); the action is out
+(its origin the notice: nothing on the page is dimmed, as the skipped rows are gone; the strip, the line, every guest's
+controls and every row's actions are held, as for any action); and, once his words on today's page are handed over and
+saved, as for every draft action (§13.8), the app sends:
+
+```json
+{ "type": "snooze-draft", "pageId": "<today's page>", "itemIds": ["<the ticket's items>"], "date": "2026-11-30",
+  "today": "<the app's today>", "skippedBy": "<the skip's operation id>",
+  "seen": { "<item id>": "2026-11-20", "<item id>": null } }
+```
+
+`itemIds`, `skippedBy` and `seen` are the ticket's, exactly as the skip's `Undo` sends them (`seen` in the draft's item
+order, `null` for a to-do that was not planned); `readsBeyond: true`, on the copy's revision, never while today's page
+has a draft.
+
+**What the server does** (`workspace.ts`): each item of the ticket that is a to-do, still skipped by that skip, not
+moved since and whose to-do is still planned as `seen` says, is planned on the date (`planOn` with `from` today, as a
+row's move) and stays skipped here, now with `until` the date and `by` this operation; lines are left as they are. Its
+receipt reads `Moved to 2026-11-30` or `Moved 2 to 2026-11-30`. It takes the server's one Undo slot.
+
+**What the page shows.** Nothing on today's page moves: the skipped suggestions were already gone. The strip's facts
+follow the state as always (a to-do due today and moved stays in `Due soon`, by the web's rule). The draft's line
+counts what is shown, unchanged.
+
+**The notice after it**, worded from the state that holds the answer, as the web words it (`moveTo`): `moved` is how
+many of the ticket's items that state shows with `until` the date and `by` this operation; `left` is the ticket's
+to-dos less `moved`.
+
+| Moved | Notice |
+|---|---|
+| one | `Moved to Mon, Nov 30` |
+| several | `Moved 2 to Mon, Nov 30` |
+| fewer than the ticket's to-dos | then ` · 1 changed elsewhere` |
+
+The date is the long form (`Mon, Nov 30`: the web's `noticeDate`, the app's `DayWords.longLabel`, no year). With
+`Undo`, 8 seconds, under §11.5's rule (the server's slot), so it holds back a waiting `set-draft` as an apply's does.
+
+**Its `Undo`** sends `{ "type": "undo", "targetOperationId": "<the move's operation id>" }`, waited for. Done: the
+`Skipped` notice comes back with the same ticket and words, its own `Undo` (`reopen-draft`, which works again: the undo
+put each item back to `by` the skip) and `Move to`, for its full 10 seconds, as the web shows it again
+(`showSkipped(draft, ticket)`); no `Undone`. Refused: `Can't undo · edited since`. Failed: `Couldn't undo · your text is
+kept`. Withdrawn under §11.5 (he types, the slot moves): the move stands, and the `Skipped` notice cannot come back.
+
+**Refusals and failures**, each with no `Undo`; the `Skipped` notice is not brought back (the skip stands, as on the
+web):
+
+| Case | What happens |
+|---|---|
+| the server's `Pick a later day` | `Not moved · pick a later day` (the menu cannot offer such a day; kept for a race the app did not catch) |
+| `Nothing to move`, `Changed elsewhere since; nothing moved`, `No draft for this day`, `Not a day page` | `Not moved · changed elsewhere` |
+| offline, a failure, the account changed (`perform` answers `.signedOut`), today's page has a draft that cannot be saved | `Not done · your text is kept` (the web says nothing for a failure, its save bar does; the app's rule for every action) |
+| the app's today changed since the menu was made | not sent; `Not done · your text is kept` |
+| an action already out | `Move to` is disabled (the system's disabled look) and its menu does not open; in practice another action's notice replaces this one first |
+
+The refusal's reason reaches the screen as 1d.2a's decisions' does.
+
+### 14.6 `Another day` on a suggestion (`move-draft`)
+
+**Which suggestions.** A carried to-do he skipped on earlier days: those whose small text is `skipped Sat, Sun`
+(`skippedDays` not empty), the web's rule (`skips` in `Band`). Not a new to-do, a bullet or a line; none while
+suggestions are held (none is drawn). On a Sunday it still shows, its menu holding `Pick date…` alone, as the web's
+row then shows `Pick…` alone.
+
+**What it shows.** In the small text's line, after the skipped days and ` · `: `skipped Sat, Sun · Another day`, with
+`Another day` the menu button of §14.4 (footnote, the secondary colour, the pop-up indicator), as the web's phone band
+puts `Another day ▸` at the end of its meta line; `checkmark` and `xmark` stay where they are. When the small text and
+the button do not fit on one line, the button goes under the small text, never cut, as a tag goes under a row's words
+(§12.3). Its touch target is at least 44 points tall without making the row taller (a larger hit area, not a larger
+frame). The menu is titled `Move to` (the web's row of choices), with the days of §14.4 and `Pick date…`.
+
+- **In the editor** this is a general thing: a guest's small text may end in one menu button, given as a title, an
+  accessible label, and the menu's title and items (each an id and a title); the list reports `(guestID, itemID)` as it
+  reports a button, and gives its host the button's frame to anchor the calendar (`sourceRect(ofGuest:)`). The menu
+  does not open while actions are held (the button is disabled), and an item chosen for a guest no longer drawn is
+  reported as nothing, as a button's tap is today.
+- **VoiceOver**: the row stays one element, read as now (`Suggestion, Buy paint, skipped Sat 11/21, Sun 11/22`), with
+  the custom actions `Apply`, `Skip`, then one per day, `Move to Sat, Nov 28` (the web's accessible name, `Move <title>
+  to Sat, Nov 28`, less the title the row already reads), then `Move to another day`, which opens the calendar anchored
+  on the row. The button's own label, for Voice Control and Full Keyboard Access, is `Another day`.
+
+**A day chosen.** Sent as the suggestion's `checkmark` is (§13.8): the row dimmed while it is out, his words handed over
+and saved first, then, if the suggestion is still shown in the draft as the screen draws it after the hand-over:
+
+```json
+{ "type": "move-draft", "pageId": "<today's page>", "itemId": "<the item>", "date": "2026-11-30", "today": "<the app's today>" }
+```
+
+The server (`workspace.ts`) plans the to-do on that day (`from` today) and marks the item skipped with `until` the date
+and `via: "row"`, in one write, so one `Undo` takes back both. Receipt `Moved to 2026-11-30`; it takes the server's
+Undo slot.
+
+**What the page shows.** The suggestion leaves with the state that holds the answer (nothing drawn ahead: no `moved to
+Sat 11/28` held for a second, as the web draws it), and the line's count drops by one. The notice: `Moved to Mon, Nov
+30` (the long form), `Undo`, 8 seconds, §11.5's rule. Its `Undo` is the server's `undo` of the move: done, `Undone`, and
+the suggestion comes back (held like any suggestion that returns within 3 seconds of a key, 1d.2b); refused `Can't undo
+· edited since`; failed `Couldn't undo · your text is kept`.
+
+**Refusals and failures.** None of the item still shown after the hand-over (the suggestion gone while the menu or the
+calendar was open: decided elsewhere, applied, the draft remade): nothing is sent, `Not moved · changed elsewhere`, as
+1d.2a says `Not applied · changed elsewhere` there. The server's refusals, offline, a failure, the account changed and
+today changed: as §14.5's table.
+
+### 14.7 The events rows
+
+**Which events** (the web's `rowsFor`, exactly): on a day page the app draws (today, a past day, a later day with a
+page; not a page in Trash, which the app does not draw), the day's events (`dayEvents`: the chips of every live page
+that is not a template or a draft, one per event id, from the newest day page holding it, else the first in the
+workspace's page order; the Core already reads them, §12.2), less those whose chip is in a line of **this page's own**
+`Events` section: the lines under its top-level heading titled `Events` (trimmed, any case), nested lines included, to
+the next heading of the same level or higher. Those lines already are the rows.
+
+**Their order**: the day's (all-day first, then by the time's text; ties in the order each event was first met).
+
+**Where.** Rows of the page's list, guests of the editor like suggestions (a row with words, a mark of its own, a small
+line, a tap; the editor knows nothing of events). The web's `eventsAnchor`:
+
+- With a top-level `Events` heading: right after that heading's whole block (the heading and anything nested in it),
+  so the rows sit above his own lines of that section.
+- With none: after the block just before the web's `broughtInsertIndex` (after the carried to-dos and the lines brought
+  from other days, where a new row would go, never under a heading of his own), or before the page's first line when
+  that is the start; and the rows are led by a label row, `Events`.
+- On a line that the draft's guests follow too (a suggestion with no anchor and the rows both after the planning part's
+  to-dos), the events rows come first, then the suggestions, then `N more open`: the order the web's two widgets take
+  at one position (its events plugin is registered before the draft's). Confirmed on the web's phone layout in the web
+  task, and recorded if it differs.
+- Placed on the page's words when a state is drawn (never on a key), as suggestions are: when his typing takes the
+  anchor away (he renames or removes the heading), the rows are drawn nowhere until the next state places them again.
+
+**What a row shows** (the web's `EventRows` on the phone):
+
+- **The time**, in a column of its own where his rows' words start (the web indents the rows by its rows' text
+  column), as wide as the widest time at the text size (`12:00 PM`, tabular figures), in the secondary colour: the
+  web's `rowTime`, `10:30 AM`, `3:00 PM` (always with the minutes, unlike the strip's `3 PM`). No time: `All day`, in
+  the tertiary colour.
+- **The title**, body text after the time column, wrapping: in the label colour; `Untitled event` in the tertiary
+  colour when it has no words; in the secondary colour when its chip is on this same page (the web's `is-here`).
+- **Where the line is**, the small line under the title (the app puts what the web sets at a line's end on a line
+  under the words, §11.2; the web lets it wrap under the title on a narrow phone anyway): the `arrow.up.right` symbol
+  (the web's line-link mark), then the web's `backLabel`:
+  - a chip on another day page: that day, long form, then ` · ` and the section when the line is under a heading:
+    `Thu, Oct 22 · Notes`, or `Thu, Oct 22`;
+  - a chip on a page that is not a day page: its title (`Trip notes`; `Untitled` for none), never a section;
+  - a chip on this page: `in Notes` (its section), or `on this page` under no heading.
+  The section is the nearest top-level heading above the line, its words trimmed; none when it has none.
+- **The label row** (no `Events` heading): `Events`, footnote, the secondary colour (the web's `event-rows-label`);
+  VoiceOver reads it as a header. No tap.
+- **VoiceOver**: one element per row, `10:30 AM, Standup with Lu, Thu, Oct 22 · Notes`, a button when it has a tap, no
+  word before it (the web gives the rows none).
+- In the editor these are two more guest kinds, kept general: a row with a leading text column (`timed`: its text, and
+  whether it is quiet), and a label row; a guest's words and small text gain an ink (the label colour, secondary,
+  tertiary), and the small text an optional leading symbol. A suggestion's look does not change.
+
+**A tap** (the web's `LineRefChip`) goes to the line where it is now, as the web's `resolveLine` says, read on the
+workspace drawn when he taps:
+
+- a chip in a to-do's row follows its to-do: an open one to its row on the day it is planned for, a done one to its
+  row on the day it was done (else planned), else its first row on a live page; any other line is on its own page (or,
+  moved by cut and paste, wherever a live page holds its id).
+- **On the day shown**: what he is composing is committed, the keyboard goes down (the web leaves nothing focused after
+  a jump), the list scrolls so the row is a third of the way down what the list shows (the web's `jumpToBlock`), and the
+  row is tinted for 1.5 seconds: its background the accent colour at low opacity, fading out (with Reduce Motion,
+  shown for 1.5 seconds and gone, no fade). The caret goes nowhere.
+- **On another day's page**: the screen shows that day in place, as the day picker does (no Back; the Today tab
+  returns), and when that day's page is first drawn the row is scrolled to and tinted as above. If that page, as
+  drawn, has no such row (it changed meanwhile), the page stays at its top and the notice says `Couldn't find that line`
+  for 4 seconds, with no button (the web's words and time). If that day has no live page by then, its empty state
+  shows and nothing more happens. The jump waits for that one draw only: leaving the day first forgets it.
+- **On a page that is not a day page**: the app has no such screen, so the row has no tap: it shows its place, takes no
+  press and has no button trait (as the events line is words when there is nowhere to go, §12.4).
+- A tap while an action is out does nothing (a guest's tap is held, as the fold's is). A tap while a merge is being
+  handed over is answered on the page drawn after it.
+
+**While suggestions are held** (1d.2b) the events rows are drawn: the hold is the draft's (the web holds only its
+bands). **While he types next to them**: they are guests, so when they come, go or change while a line holds the
+keyboard that line stays where it is on the screen and a composition is not touched (§13.6); they change only when a
+state is drawn, never on a key.
+
+**The strip's events line** (§12.4) now goes to the rows: a tap scrolls to the first events guest (the label row or
+the first row) a third of the way down and tints it, as the web's `TodayEvents` jumps to its rows, else to the
+`Events` heading as now. Today with events always has one or the other, so the line is a button whenever today's page
+is drawn (still words above "No page for …" and above a page in Trash).
+
+### 14.8 What is built
+
+- **Web (its own pull request, merged first)**: nothing it shows changes. Out of React files into `.ts` files beside
+  them, which the components then call: `rowsFor`, `eventsAnchor`, `rowTime`, `backLabel` and `sectionTitleOf` (into
+  `event-words.ts`); the Move to words (`moveLabel`: `Move to` / `Move the to-do to` / `Move N to-dos to`), the moved
+  notice (`movedNotice(moved, date, left)`), `Not moved · pick a later day`, `Not moved · changed elsewhere`, the
+  accessible names, and `moveDays` with the notice's list and the pickers' first day (into `draft-words.ts`).
+  `scripts/export-core-fixtures.ts` gains the cases of §14.10.
+- **Core**: the move days and the pickers' first day; the words of §14.9;
+  `Command.snoozeDraft(ticket:pageId:date:today:)` and `Command.moveDraft(pageId:itemId:date:today:)`, written as the
+  web writes them; the moved notice read from the state that holds the answer (`until`, `by`); the events rows of a day
+  page (`EventRows.of(page:in:index:)`: each row's words, ink and target, and the anchor with whether it is labelled),
+  from the events the index already collects; the web's `broughtInsertIndex` (with `dayRowInsertIndex` under it);
+  `LineTarget.resolve`, the web's `resolveLine`, over the index's rows of a to-do and the live pages.
+- **Editor**: the press of §14.3; the menu button at the end of a guest's small text, its reports and
+  `sourceRect(ofGuest:)`; the `timed` and label guest kinds, the ink and the small text's symbol; `scroll(toRow:)` with
+  a third-down position, and the tint.
+- **UI**: `SuggestionHold` and `DayGuests` (§14.2), first; the notice's second control (`Notice` gains its choices: a
+  button title, a menu title, items with their accessible names; `NoticeView` lays it out, reports the choice and pauses
+  while a menu or the calendar is open); `Move to` and `Another day` sent, worded and undone (`AppModel` gains `snooze`
+  and `move` beside `decide`, with the hand-over, the today check and the refusal's reason); the `Skipped` notice
+  brought back by the move's `Undo`; `ActionOrigin` gains the notice; the events rows composed by `DayGuests`; the tap's
+  target, the jump, and the jump that waits for another day's draw; the events line pointing at the rows.
+
+### 14.9 Every string the slice shows
+
+The middle dot is U+00B7 and the ellipsis U+2026 everywhere.
+
+| Words | Where | Source |
+|---|---|---|
+| `Move to` | the `Skipped` notice's second control; its menu's title when every skipped item is a to-do; a suggestion's menu's title | `day-draft.tsx` (`showSkipped`'s label, `DayChoices`' label) |
+| `Move the to-do to`, `Move 2 to-dos to` | the title of the notice's menu after a mixed skip | `showSkipped` |
+| `Sat 11/28`, `Mon 11/30` | the days of both menus | `shortLabel`, `moveDays` |
+| `Pick date…` | the last item of both menus | the app's menus of days (1c, 1d.1) and the web's row menu; the web's notice and band say `Pick…` |
+| `Move to Sat, Nov 28`, `Move the to-do to Sat, Nov 28`, `Move 2 to-dos to Sat, Nov 28`, `Move to another day` | VoiceOver custom actions of the notice | the web's `aria-label`s in `showSkipped` |
+| `Move to Sat, Nov 28`, `Move to another day` | VoiceOver custom actions of a suggestion | the web's `aria-label`s in `DayChoices`, less the title |
+| `Another day` | the menu button in a skipped suggestion's small text, and its label | `Band` |
+| `Moved to Mon, Nov 30`, `Moved 2 to Mon, Nov 30`, then ` · 1 changed elsewhere` | the notice after `Move to`, with `Undo`, 8 s | `moveTo` |
+| `Moved to Mon, Nov 30` | the notice after a suggestion's `Another day`, with `Undo`, 8 s | `showMoved` |
+| `Not moved · pick a later day`, `Not moved · changed elsewhere` | refusals, 6 s | `moveTo`, `moveAndTell` |
+| `Skipped`, `Skipped N`, `Undone`, `Can't undo · edited since`, `Couldn't undo · your text is kept`, `Not done · your text is kept` | as in 1d.2a | 1d.2a |
+| `Events` | the label row when the page has no `Events` heading | `EventRows` (`event-rows-label`) |
+| `10:30 AM`, `3:00 PM`, `All day` | an events row's time | `rowTime` |
+| `Untitled event` | an events row with no title | `EventRows` |
+| `Thu, Oct 22 · Notes`, `Thu, Oct 22`, `Trip notes`, `Untitled`, `in Notes`, `on this page`, after the `arrow.up.right` symbol | an events row's place | `backLabel`, `displayPageTitle` |
+| `Couldn't find that line` | the notice when the line is not on the page opened, 4 s, no button | `line-ref-chip.tsx` |
+
+`docs/design/native-system.md` gets these, the notice's second control, the guest's menu button, the press and the
+events rows' kinds, in the same change as the code; `docs/plan/native-parity.md` its rows.
+
+### 14.10 How 1d.3 is checked
+
+- **The Core, against the web** (shared cases, generated by the web's own functions; none of these exists yet):
+  `draft/move-days.json` (each weekday, with `on` today and before it: the days and the pickers' first day);
+  `draft/move-words.json` (the menu's title for all to-dos, one of several, some of several; the moved notice for one,
+  several, some changed elsewhere; the refusals; the accessible names); `draft/actions/` gains `snooze-one`,
+  `snooze-a-mix` (lines left as they are), `snooze-some-changed` (one moved, one planned elsewhere since),
+  `snooze-planned-elsewhere-since` (refused `Changed elsewhere`), `snooze-not-later` (refused `Pick a later day`),
+  `snooze-nothing-to-move`, `undo-a-snooze-then-reopen` (the reopen accepted after the undo), `move-one`,
+  `move-not-offered` (decided, or planned elsewhere since), `move-not-later`, `undo-a-move`, each applied by the
+  server's own code with the Undo marker in `after`; `events/rows.json` (under a heading, with none, at the start of
+  the page; a chip in this page's own section left out, one elsewhere on the page kept as `in Notes` and as `on this
+  page`; a nested line in the section; another day page with and without a section; a document page; untitled;
+  all-day and timed; the order; the anchor beside carried and brought lines); `events/targets.json` (`resolveLine`: a
+  plain line, a line moved by cut and paste, an open to-do planned on another day, a done one, one whose to-do is gone).
+- **The values** (§14.2): `SuggestionHold` and `DayGuests` hold, in unit tests of their own, every rule the screen's
+  hold and guest tests hold today, and the screen's tests pass unchanged.
+- **The editor**: a guest with a tap is highlighted while pressed and nothing stays selected; a line, a guest with only
+  buttons and a held guest are never highlighted; a touch on a guest's button is the button's; the menu button reports
+  its items, is disabled while held, goes under the small text when the two do not fit, at the largest text size and
+  in landscape; the `timed` column lines its rows' titles up at every text size; the label row; the third-down scroll
+  and the tint (with Reduce Motion, no fade).
+- **The screen** (hosted, the test server): `Move to` shows only with to-dos in the ticket, its menu's title and days
+  per weekday; a day sends `snooze-draft` with the ticket after his words are saved and says `Moved to …`; its `Undo`
+  brings `Skipped` back with its `Undo` and `Move to`, and that `Undo` then reopens; each refusal's words; nothing sent
+  across midnight; the notice stays while its menu or calendar is open; `Another day` only on skipped carried
+  suggestions, `move-draft` sent, the row leaving with the answer, `Undo` bringing it back; a choice for a suggestion
+  gone meanwhile sends nothing; the events rows on today, a past and a later day, their place with and without a
+  heading and beside suggestions, their words; a tap on the same page, to another day (the jump after its draw, and
+  `Couldn't find that line`), none for a document page; the rows drawn while suggestions are held; the typed line kept
+  in place when they come; the events line jumping to the rows.
+- **On the simulator** (the seeded servers): the draft's server (3744) gains a carried to-do skipped on two earlier
+  days, so `Another day` and `Move to` are seen (both menus, and the calendar from each); events: one on another day
+  page under a heading, one on a document page, one on today's page outside `Events`, one all-day, one under today's
+  `Events` heading (no row); and a day page with no `Events` heading for the label row; placed so the earlier tests do
+  not meet them. Light and dark, the largest text size (the notice with two controls at it), the press of the fold and
+  of an events row, VoiceOver's custom actions in the accessibility inspector.
+- **The typing budget**, run with a page holding twenty events rows and a skipped suggestion with `Another day`: no
+  variant may cost a keystroke anything that can be told from noise.
+- **His data**, by him: `Move to` and `Another day` on his real draft, seen on the web after; his events rows against
+  the web's.
+
+### 14.11 What 1d.3 leaves out, and how it is cut
+
+Left out, recorded:
+
+- **Opening an event written on a page that is not a day page**: the app has no document page (Pages is absent); the
+  row shows its place and has no tap. It gets one with Pages.
+- **The web's row of day buttons** in the notice and under a band: the app uses the system's menu (the preface); the
+  days, words and commands are the web's.
+- **Drawing a move ahead**: the web strikes the band and holds `moved to Sat 11/28` for a second; the app waits for the
+  server, as for every draft decision.
+- **Moving from the draft offline**: waited for, like every action (`Not done · your text is kept`).
+- **The `Skipped` notice after a failed move** is not brought back, as on the web: the skip stands, and tomorrow's
+  draft offers the to-do again.
+- **A notice left up after a cancelled calendar**: the web's stays until closed; the app's has its 10 seconds again.
+- **`RemindersStopped`** under the events rows: the app has no reminders.
+- **The web's screen for a later day without a page**, with its events (as in 1d.1).
+- **A note in the band's place after a refused move** (the web's `noteFor`): the notice says it.
+- **The focus hand-over** between suggestions' controls after a move (the web's `handFocusOn`).
+
+**The cut.** This is more than one pull request should carry: a change to the list's selection that every line's tap
+passes through, three new guest looks, a notice with two controls, two commands with their undos, and a navigation
+that waits for another day's draw. It is built and merged in two parts, each of which he can use:
+
+- **1d.3a, the screen made smaller, and the events rows**: §14.2 (first, behaviour unchanged), §14.3 (its check
+  first), §14.7 with the events line, the events half of the web pull request and its cases (`events/rows.json`,
+  `events/targets.json`), and the seeded events.
+- **1d.3b, moving from the draft**: §14.4 to §14.6, the draft half of the web pull request and its cases, the notice's
+  second control, the guest's menu button, and the seeded skipped to-do.
+
+1d.3b depends on 1d.3a only through `DayGuests`; the web change may be one pull request or two, as the plan finds
+easier.
