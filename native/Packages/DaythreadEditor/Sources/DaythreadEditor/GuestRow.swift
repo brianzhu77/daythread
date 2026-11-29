@@ -13,7 +13,8 @@ public struct GuestRow: Hashable, Sendable {
   }
 
   public enum Place: Hashable, Sendable {
-    /// After the line (a row of the list) of that id; nil: before the page's first line.
+    /// After the line (a row of the list) of that id; nil: before the page's first line. After a line that is not in
+    /// the list: see `replacing`.
     case after(lineID: String?)
     /// In the place of the line (a row of the list) of that id, while that line has no words, no inline item and no
     /// row nested under it, and is not the line he is in (the line whose text view has the keyboard, the line being
@@ -29,7 +30,7 @@ public struct GuestRow: Hashable, Sendable {
   }
 
   /// A trailing button: a system symbol, its label (`Apply Buy milk`, for Voice Control and Full Keyboard Access),
-  /// and the name of the row's custom action for VoiceOver (`Apply`). 1d.3 adds a menu, and a tap on the row.
+  /// and the name of the row's custom action for VoiceOver (`Apply`). 1d.3 adds a menu.
   public struct Action: Hashable, Sendable {
     public let id: String
     public let symbol: String
@@ -43,6 +44,21 @@ public struct GuestRow: Hashable, Sendable {
       self.spokenName = spokenName
     }
   }
+
+  /// What a tap on the row itself does (its buttons excepted), and VoiceOver's activation: reported through
+  /// `onGuestAction(guestID, tap.id)`. 1d.2b's fold; 1d.3's events rows.
+  public struct Tap: Hashable, Sendable {
+    public let id: String
+    /// A fold's state, drawn as the system's disclosure chevron at the row's trailing end; nil: no chevron.
+    public let disclosure: Disclosure?
+
+    public init(id: String, disclosure: Disclosure? = nil) {
+      self.id = id
+      self.disclosure = disclosure
+    }
+  }
+
+  public enum Disclosure: Hashable, Sendable { case folded, open }
 
   public let id: String
   public let place: Place
@@ -58,10 +74,12 @@ public struct GuestRow: Hashable, Sendable {
   /// none of its own for a guest.
   public let spokenKind: String
   public let actions: [Action]
+  /// Nil: a tap on the row does nothing.
+  public let tap: Tap?
 
   public init(
     id: String, place: Place, kind: Kind, depth: Int = 0, words: String, detail: String,
-    spokenDetail: String? = nil, spokenKind: String, actions: [Action]
+    spokenDetail: String? = nil, spokenKind: String, actions: [Action], tap: Tap? = nil
   ) {
     self.id = id
     self.place = place
@@ -72,12 +90,14 @@ public struct GuestRow: Hashable, Sendable {
     self.spokenDetail = spokenDetail
     self.spokenKind = spokenKind
     self.actions = actions
+    self.tap = tap
   }
 
-  /// How VoiceOver reads the row: `<spokenKind>, <words>, <small text>`, the small text left out when there is none.
+  /// How VoiceOver reads the row: `<spokenKind>, <words>, <small text>`, an empty `spokenKind` or small text left out
+  /// (`Fix the bike, Thu 11/19`).
   var spokenLabel: String {
     let small = spokenDetail ?? detail
-    return ([spokenKind, words] + (small.isEmpty ? [] : [small])).joined(separator: ", ")
+    return ((spokenKind.isEmpty ? [] : [spokenKind]) + [words] + (small.isEmpty ? [] : [small])).joined(separator: ", ")
   }
 }
 

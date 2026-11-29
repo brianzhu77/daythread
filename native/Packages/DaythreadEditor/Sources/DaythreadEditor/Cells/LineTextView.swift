@@ -241,13 +241,26 @@
 
     // MARK: marked text and keys
 
+    /// True while marked text is set or committed: the text view may report that as a change of its text as well, and
+    /// the line reports it after (`lineTextViewMarkedTextDidChange`), so a listener told once per change can tell.
+    private(set) var isMarkingText = false
+
+    // The flag is put back to what it was before the line reports, not after: the report is the one a listener takes,
+    // and an `unmarkText` called from inside `super.setMarkedText` must leave it set for the rest of the outer call.
+
     override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+      let was = isMarkingText
+      isMarkingText = true
       super.setMarkedText(markedText, selectedRange: selectedRange)
+      isMarkingText = was
       lineDelegate?.lineTextViewMarkedTextDidChange(self)
     }
 
     override func unmarkText() {
+      let was = isMarkingText
+      isMarkingText = true
       super.unmarkText()
+      isMarkingText = was
       lineDelegate?.lineTextViewMarkedTextDidChange(self)
     }
 
