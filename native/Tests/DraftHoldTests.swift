@@ -796,6 +796,59 @@ private let setDraftText =
     day.close()
   }
 
+  /// The caret in the very slot `i1` fills when the draft arrives: held, the slot stays a row; released, it stays a row
+  /// with the fill after it while he is in it; once the caret leaves it, the fill takes its place.
+  @Test func a_release_with_the_caret_in_the_slot_a_fill_names_keeps_the_slot() async throws {
+    let h = try await harness()
+    let day = try await todayShown(h)
+    // The key: the up arrow from `Water the plants`, into the slot above it.
+    let water = try day.line("Water the plants")
+    #expect(water.becomeFirstResponder())
+    water.selectedRange = NSRange(location: 0, length: 0)
+    water.perform(NSSelectorFromString("caretToRowAbove"))
+    day.drawn()
+    let slot = try #require(day.lines.first { $0.isFirstResponder }, "the caret is in a line")
+    #expect(slot.text == "", "the caret is in the slot")
+
+    try await draftArrives(h, day, at: 1)
+    expectHeld(day)
+    #expect(items(day).contains(slotId), "the slot is listed: \(items(day))")
+    #expect(day.editor.hiddenLines.isEmpty)
+    _ = try await requested(1)
+
+    clock.date = thursdayNoon.addingTimeInterval(3)
+    await waits.release(0)
+    try await soon { !day.screen.suggestionsHeld }
+    try await settled(day)
+    expectShown(day)
+    let listed = items(day)
+    let slotAt = try #require(listed.firstIndex(of: slotId), "the slot is still listed: \(listed)")
+    #expect(listed.dropFirst(slotAt + 1).first == "+i1", "the fill after the slot: \(listed)")
+    #expect(day.editor.hiddenLines.isEmpty)
+    #expect(slot.isFirstResponder, "the keyboard stays up, in the slot")
+
+    let hidingDraws = day.editor.deferredHidingDraws
+    let below = try key(day, in: slot, at: 4)
+    try await soon { day.editor.deferredHidingDraws > hidingDraws }
+    try await settled(day)
+    #expect(day.editor.hiddenLines == [slotId])
+    #expect(!items(day).contains(slotId), "the fill in the slot's place: \(items(day))")
+    expectShown(day)
+    #expect(below.text == "Water the plants", "the caret went down to the next line")
+    #expect(below.isFirstResponder, "the line he moved to keeps the keyboard")
+    day.close()
+  }
+
+  /// The list's items in order: its lines by id, its guests by id after a `+`.
+  private func items(_ day: RowScreen) -> [String] {
+    day.editor.orderedItems.map { item in
+      switch item {
+      case .line(let id): id
+      case .guest(let id): "+" + id
+      }
+    }
+  }
+
   // MARK: `N more open`
 
   /// A draft that lists to-dos open and places nothing: nothing to hold.
