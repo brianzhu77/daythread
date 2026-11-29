@@ -150,12 +150,18 @@ private actor NoticeWaits {
     let day = try screen(h)
     try await settled(day)
     let water = try day.line("Water the plants")
+    // An input view of a known height stands for the keyboard, whatever the simulator's keyboard setting is.
+    water.inputView = UIView(frame: CGRect(x: 0, y: 0, width: 402, height: 300))
+    defer { water.inputView = nil }
     #expect(water.becomeFirstResponder())
     water.selectedRange = NSRange(location: (water.text as NSString).length, length: 0)
     water.setMarkedText("jin", selectedRange: NSRange(location: 3, length: 0))
+    try await soon { (try? list(day).contentInset.bottom) ?? 0 > 0 }
+    #expect(try list(day).contentInset.bottom > 0, "the keyboard is up before the tap")
 
     try guestCell(day, DayGuests.eventRowID("e-notes")).rowWasTapped()
     try await settled(day)
+    #expect(try list(day).contentInset.bottom == 0, "the keyboard is down")
     #expect(words(of: day.editor.document).contains("Water the plantsjin"), "the composition committed")
     #expect(!day.lines.contains { $0.isFirstResponder }, "the keyboard is put away")
     try expectJumped(day, to: .line("n1"))
@@ -347,6 +353,122 @@ private actor NoticeWaits {
     try await soon { day.screen.pendingJump == nil }
     try await settled(day)
     try expectJumped(day, to: .line("n1"))
+    day.close()
+    await h.server.release()
+  }
+
+  /// He types in `Plan 1`, then composes while another device adds a line: the merge waits for the composition, and
+  /// once it ends its hand-over to the engine waits in the store (`releasePut` lets it go). `pages` are the copy's.
+  private func mergeHandedOver(_ h: Harness, _ day: RowScreen, pages: [JSONValue]) async throws {
+    let plan = try day.type("!", atEndOf: "Plan 1")
+    try await soon { !h.model.state.drafts.isEmpty }
+    await h.server.holdSaves()
+    plan.setMarkedText("今", selectedRange: NSRange(location: 1, length: 0))
+    await h.server.add([.workspace(.full(try copy(revision: 2, pages: pages, tasks: tasks), owner: "one"))])
+    await h.model.refresh()
+    try await soon { h.model.state.drafts.first?.state == .behind }
+    try await settled(day)
+    await h.store.holdPut()
+    plan.unmarkText()
+    try await soon { words(of: day.editor.document).contains("More notes") }
+    await h.store.putHeld()
+    try await settled(day)
+  }
+
+  private func theirs(_ also: [JSONValue] = []) -> [JSONValue] {
+    [page(today, todayLines + [line("more", "More notes")]), page(yesterday, yesterdayLines), trip] + also
+  }
+
+  // MARK: A deferred jump lives until the first draw after the hand-over
+
+  @Test func a_deferred_jump_is_dropped_when_another_day_is_drawn_first() async throws {
+    let fridayPage = page(friday, [line("fr1", "Friday")] + filler("fr", 1...40))
+    let h = try await harness(pages + [fridayPage])
+    let day = try screen(h)
+    try await settled(day)
+    try await mergeHandedOver(h, day, pages: theirs([fridayPage]))
+    day.screen.openEvent("e-notes")
+    #expect(day.screen.pendingJump?.day == today)
+
+    // Midnight while the hand-over waits: the screen follows today to Friday, not through `open`.
+    clock.date = Date(timeIntervalSince1970: 1_795_737_601)  // 2026-11-27T00:00:01Z
+    h.model.checkToday()
+    try await soon { day.screen.date == friday }
+    await h.store.releasePut()
+    // Dropped at the first draw after the hand-over.
+    try await soon { day.screen.pendingJump == nil }
+    try await settled(day)
+    #expect(day.editor.tintView == nil)
+    #expect(try atItsTop(day))
+
+    day.screen.open(today)
+    try await soon { day.screen.date == today }
+    try await settled(day)
+    #expect(day.editor.tintView == nil, "coming back to Thursday does not jump")
+    #expect(try atItsTop(day))
+    #expect(day.notice == nil)
+    day.close()
+    await h.server.release()
+  }
+
+  @Test func a_deferred_jump_is_dropped_when_no_copy_is_shown() async throws {
+    let h = try await harness()
+    let day = try screen(h)
+    try await settled(day)
+    // Deferred: the next draw is the one with no copy shown.
+    day.screen.pendingJump = (today, "n1")
+    await h.server.add([.done])
+    #expect(await h.model.signOut(discardingUnsent: true) == .signedOut)
+    try await soon { h.model.workspace == nil }
+    day.drawn()
+    #expect(day.screen.pendingJump == nil, "dropped with the copy")
+
+    await h.server.add([.session(one), .workspace(.full(try copy(revision: 1, pages: pages, tasks: tasks), owner: "one"))])
+    #expect(await h.model.signIn(email: "one@example.com", password: "secret") == nil)
+    try await soon { h.model.state.phase == .ready && h.model.workspace != nil }
+    try await settled(day)
+    #expect(day.editor.tintView == nil, "a copy again: nothing jumps")
+    #expect(try atItsTop(day))
+    #expect(day.notice == nil)
+    day.close()
+  }
+
+  @Test func a_deferred_jump_is_dropped_when_the_screen_goes_away() async throws {
+    let h = try await harness()
+    let day = try screen(h)
+    try await settled(day)
+    day.screen.pendingJump = (today, "n1")
+    day.screen.beginAppearanceTransition(false, animated: false)
+    day.screen.endAppearanceTransition()
+    #expect(day.screen.pendingJump == nil, "dropped as the screen goes")
+
+    day.screen.beginAppearanceTransition(true, animated: false)
+    day.screen.endAppearanceTransition()
+    day.screen.setNeedsUpdateProperties()
+    try await settled(day)
+    #expect(day.editor.tintView == nil, "back on screen: nothing jumps")
+    #expect(try atItsTop(day))
+    day.close()
+  }
+
+  @Test func a_deferred_jump_is_dropped_when_he_takes_the_keyboard_meanwhile() async throws {
+    let h = try await harness()
+    let day = try screen(h)
+    try await settled(day)
+    try await mergeHandedOver(h, day, pages: theirs())
+    day.screen.openEvent("e-notes")
+    #expect(day.screen.pendingJump?.day == today)
+    let before = try list(day).contentOffset
+
+    // He goes on writing before the hand-over ends.
+    let plan = try day.line("Plan 2")
+    #expect(plan.becomeFirstResponder())
+    await h.store.releasePut()
+    try await soon { day.screen.pendingJump == nil }
+    try await settled(day)
+    #expect(day.editor.tintView == nil, "he started doing something else: no jump")
+    #expect(abs(try list(day).contentOffset.y - before.y) <= 1, "the list stays where he is")
+    #expect(plan.isFirstResponder)
     day.close()
     await h.server.release()
   }
