@@ -103,9 +103,19 @@
         return worst
       }
 
-      /// One turn of the run loop.
-      private func oneTurn() {
-        RunLoop.current.run(until: Date().addingTimeInterval(1.0 / 120))
+      /// Lets the run loop turn, 1/120 s at a time, until the draw deferred after the caret left a line a guest names has
+      /// run once more than `count` times, or 2 s pass: "the next turn" comes late on a loaded machine, so the test waits
+      /// for the draw itself, not for a fixed time. `sample` is called after each turn, so a place drawn meanwhile is
+      /// seen. True when it ran.
+      private func waitForTheDeferredDraw(
+        in screen: Screen, after count: Int, sampling sample: () -> Void = {}
+      ) -> Bool {
+        let end = Date().addingTimeInterval(2)
+        while screen.controller.deferredHidingDraws <= count, Date() < end {
+          RunLoop.current.run(until: Date().addingTimeInterval(1.0 / 120))
+          sample()
+        }
+        return screen.controller.deferredHidingDraws == count + 1
       }
 
       /// The day's page with the caret in the empty `t2`, scrolled so `t2` is at the top of what the list shows (the
@@ -200,10 +210,13 @@
         #expect(screen.controller.orderedItems.contains(.line("t2")), "taken out inside the resign")
         #expect(screen.controller.hiddenLines.isEmpty)
 
-        oneTurn()
+        var first: CGFloat = 0
+        let ran = waitForTheDeferredDraw(in: screen, after: deferred) {
+          let deviation = drawnY(of: cell, in: list) - before
+          if abs(deviation) > abs(first) { first = deviation }
+        }
+        #expect(ran, "the deferred draw did not run")
         #expect(screen.controller.hiddenLines == ["t2"])
-        #expect(screen.controller.deferredHidingDraws == deferred + 1)
-        let first = drawnY(of: cell, in: list) - before
         let worst = worstDeviation(of: cell, in: list, from: before, for: 0.6)
 
         #expect(head(screen) == ["h1", "t1", "n1", "guest:g1", "b1"])
@@ -230,21 +243,26 @@
         #expect(abs(list.contentOffset.y - top) < 0.5, "the list is at its top")
         let removed = try #require(line.superview).frame.height
         let snapshots = screen.controller.appliedSnapshots
+        let deferred = screen.controller.deferredHidingDraws
 
         let target = try lineView("p2", in: screen)
         #expect(target.becomeFirstResponder())
         let cell = try #require(target.superview)
         let before = drawnY(of: cell, in: list)
-        oneTurn()
-        #expect(screen.controller.hiddenLines == ["t2"])
         var highest: CGFloat = 0
         var lowest: CGFloat = 0
-        let end = Date().addingTimeInterval(0.6)
-        while Date() < end {
-          RunLoop.current.run(until: Date().addingTimeInterval(1.0 / 120))
+        // Sampled from the moment he moved, through the deferred draw and 0.6 s after it.
+        func sample() {
           let moved = drawnY(of: cell, in: list) - before
           highest = min(highest, moved)
           lowest = max(lowest, moved)
+        }
+        #expect(waitForTheDeferredDraw(in: screen, after: deferred, sampling: sample), "the deferred draw did not run")
+        #expect(screen.controller.hiddenLines == ["t2"])
+        let end = Date().addingTimeInterval(0.6)
+        while Date() < end {
+          RunLoop.current.run(until: Date().addingTimeInterval(1.0 / 120))
+          sample()
         }
         let moved = drawnY(of: cell, in: list) - before
 
@@ -259,9 +277,10 @@
 
       @Test func when_the_keyboard_goes_down_the_line_is_taken_out_with_an_animation() throws {
         let (screen, line, _) = try keptInT2()
+        let deferred = screen.controller.deferredHidingDraws
         #expect(line.resignFirstResponder())
         #expect(screen.controller.orderedItems.contains(.line("t2")), "taken out inside the resign")
-        oneTurn()
+        #expect(waitForTheDeferredDraw(in: screen, after: deferred), "the deferred draw did not run")
         #expect(screen.controller.hiddenLines == ["t2"])
         #expect(head(screen) == ["h1", "t1", "n1", "guest:g1", "b1"])
         #expect(screen.controller.appliedAnimated.last == true)
@@ -530,8 +549,10 @@
         line.unmarkText()
         _ = screen.wait(0.2) { false }
         #expect(try #require(screen.controller.document).contains("今"))
+        let deferred = screen.controller.deferredHidingDraws
         #expect(try lineView("p5", in: screen).becomeFirstResponder())
-        _ = screen.wait(0.3) { false }
+        // The deferred draw runs, and leaves `t2`, which now holds words, listed.
+        #expect(waitForTheDeferredDraw(in: screen, after: deferred), "the deferred draw did not run")
         #expect(head(screen) == ["h1", "t1", "n1", "t2", "guest:g1", "b1"])
         #expect(screen.controller.hiddenLines.isEmpty)
       }
@@ -543,9 +564,10 @@
         screen.window.layoutIfNeeded()
         #expect(screen.controller.appliedSnapshots == snapshots, "a keystroke applied a snapshot")
 
+        let deferred = screen.controller.deferredHidingDraws
         #expect(try lineView("p5", in: screen).becomeFirstResponder())
-        oneTurn()
-        _ = screen.wait(0.3) { false }
+        // The deferred draw runs, and leaves `t2`, which now holds words, listed.
+        #expect(waitForTheDeferredDraw(in: screen, after: deferred), "the deferred draw did not run")
         #expect(head(screen) == ["h1", "t1", "n1", "t2", "guest:g1", "b1"])
         #expect(screen.controller.hiddenLines.isEmpty)
         #expect(try lineView("t2", in: screen).text == "x")
@@ -612,7 +634,8 @@
         #expect(screen.controller.hiddenLines == ["t2"])
         let snapshots = screen.controller.appliedSnapshots
         defer { #expect(screen.controller.deferredHidingDraws == deferred, "the old page's deferred draw ran") }
-        oneTurn()
+        // Nothing to wait for: the deferred draw must not come. 0.3 s is long past the next turn, though a short wait
+        // cannot prove a negative on a slow machine; the caret-leaves tests show the same draw does come when asked.
         _ = screen.wait(0.3) { false }
         #expect(screen.controller.appliedSnapshots == snapshots)
         #expect(screen.controller.focusedLine == nil)
