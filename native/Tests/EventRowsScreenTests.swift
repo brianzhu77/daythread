@@ -131,6 +131,13 @@ private func pageHolding(_ document: String) -> JSONValue {
     return Array(all[(at + 1)...].prefix(count))
   }
 
+  /// `Line 5` of today's page on screen, under the rows and the `Notes` heading.
+  private func lineFive(_ day: RowScreen) async throws -> UITextView {
+    #expect(day.editor.scroll(toRow: "f5", animated: false))
+    try await settled(day)
+    return try day.line("Line 5")
+  }
+
   /// The cell the list draws guest `id` in.
   private func guestCell(_ day: RowScreen, _ id: String) throws -> GuestRowCell {
     day.drawn()
@@ -356,7 +363,10 @@ private func pageHolding(_ document: String) -> JSONValue {
     let h = try await harness()
     let day = try RowScreen(h.model)
     try await settled(day)
-    let typed = try day.type("!", atEndOf: "Line 5")
+    let typed = try await lineFive(day)
+    #expect(typed.becomeFirstResponder())
+    typed.selectedRange = NSRange(location: (typed.text as NSString).length, length: 0)
+    typed.insertText("!")
     day.drawn()
     let before = typed.convert(typed.bounds, to: nil)
 
@@ -364,8 +374,8 @@ private func pageHolding(_ document: String) -> JSONValue {
     try await load(h, day, revision: 2, pages: pages(yesterday: yesterdayLines(more: one)))
     #expect(guests(day).contains("event:e-new"), "a new row above the line he types in")
     #expect(typed.isFirstResponder, "the keyboard stays up")
-    let after = typed.convert(typed.bounds, to: nil)
-    #expect(abs(after.minY - before.minY) <= 1, "the line was at \(before.minY), now \(after.minY)")
+    let moved = typed.convert(typed.bounds, to: nil)
+    #expect(abs(moved.minY - before.minY) <= 1, "the line was at \(before.minY), now \(moved.minY)")
 
     // Composing: the marked text stays as it is.
     typed.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0))
@@ -398,11 +408,10 @@ private func pageHolding(_ document: String) -> JSONValue {
     let h = try await harness()
     let day = try RowScreen(h.model)
     try await settled(day)
+    let line = try await lineFive(day)
     let reads = day.screen.eventRowsReads
     let draftReads = day.screen.draftReads
     let snapshots = day.editor.appliedSnapshots
-
-    let line = try day.line("Line 5")
     #expect(line.becomeFirstResponder())
     line.selectedRange = NSRange(location: (line.text as NSString).length, length: 0)
     for _ in 0..<20 { line.insertText("x") }

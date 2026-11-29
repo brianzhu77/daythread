@@ -217,10 +217,10 @@ private func fold(_ handed: DayGuests.Handed) -> GuestRow? {
     let theEvents = [DayGuests.eventsLabelID, DayGuests.eventRowID("e-lunch")]
     #expect(placed.events.map(\.id) == theEvents)
 
-    let everything = guests.compose(placed, view: view, preparing: false, answer: .everything)
-    #expect(ids(everything.handed) == everyItem + [DayGuests.moreOpenID] + theEvents)
-    #expect(everything.handed.suggestionIDs == everyItem)
-    #expect(everything.withheld == .none)
+    let whole = guests.compose(placed, view: view, preparing: false, answer: .everything)
+    #expect(ids(whole.handed) == everyItem + [DayGuests.moreOpenID] + theEvents)
+    #expect(whole.handed.suggestionIDs == everyItem)
+    #expect(whole.withheld == .none)
 
     let keepingTheFold = guests.compose(placed, view: view, preparing: false, answer: .held(keepingMoreOpen: true))
     #expect(ids(keepingTheFold.handed) == [DayGuests.moreOpenID] + theEvents)
@@ -233,7 +233,7 @@ private func fold(_ handed: DayGuests.Handed) -> GuestRow? {
     #expect(ids(held.withheld) == everyItem)
 
     // The fold opened: its rows go before the events, as the fold does.
-    let opened = guests.toggleFold(in: everything.handed)
+    let opened = guests.toggleFold(in: whole.handed)
     let open = try #require(opened)
     #expect(
       ids(open) == everyItem + [DayGuests.moreOpenID, "more-open:t-fix", "more-open:t-water"] + theEvents)

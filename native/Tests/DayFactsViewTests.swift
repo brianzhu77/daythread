@@ -128,6 +128,15 @@ private func settled(_ day: RowScreen) async throws {
 
   private func header(_ day: RowScreen) -> DayHeaderView { day.screen.headerView }
 
+  /// `Notes` brought on screen, the list scrolled no further than it takes (to its bottom): the day's events row
+  /// (`Lunch with Kathy`, from yesterday's page) puts it under the window's bottom, and the strip stays above it.
+  private func notesOnScreen(_ day: RowScreen) throws {
+    let list = try #require(day.screen.list)
+    let item = try #require(day.editor.orderedItems.firstIndex(of: .line("notes")), "Notes is not listed")
+    list.scrollToItem(at: IndexPath(item: item, section: 0), at: .bottom, animated: false)
+    day.drawn()
+  }
+
   /// The strip's frame in the header's coordinates.
   private func strip(_ day: RowScreen) -> CGRect {
     day.factsView.convert(day.factsView.bounds, to: header(day))
@@ -256,6 +265,7 @@ private func settled(_ day: RowScreen) async throws {
     let reads = day.screen.factsReads
     let published = h.model.state.published
 
+    try notesOnScreen(day)
     try day.type("!", atEndOf: "Notes")
     day.drawn()
     #expect(h.model.state.published == published, "no state has arrived")
@@ -324,6 +334,7 @@ private func settled(_ day: RowScreen) async throws {
     let listBuilt = day.editor.indexesBuilt
     let published = h.model.state.published
 
+    try notesOnScreen(day)
     try day.type("!", atEndOf: "Notes")
     day.drawn()
     #expect(h.model.state.published == published, "no state has arrived")
@@ -352,6 +363,7 @@ private func settled(_ day: RowScreen) async throws {
     await h.model.refresh()
     try await soon { !relay.kept.isEmpty }
     await h.store.holdPut()
+    try notesOnScreen(day)
     try day.type("!", atEndOf: "Notes")
     await h.store.putHeld()
     let screenBuilt = day.screen.indexesBuilt
@@ -377,6 +389,7 @@ private func settled(_ day: RowScreen) async throws {
     let h = try await harness()
     let day = try RowScreen(h.model)
     try await settled(day)
+    try notesOnScreen(day)
     try day.type("!", atEndOf: "Notes")
     try await soon { !h.model.state.drafts.isEmpty }
     try await settled(day)
@@ -471,6 +484,7 @@ private func settled(_ day: RowScreen) async throws {
     #expect(abs(strip.minX - margins.minX) <= 0.5, "at \(width): starts at \(strip.minX), margin \(margins.minX)")
     #expect(abs(strip.maxX - margins.maxX) <= 0.5, "at \(width): ends at \(strip.maxX), margin \(margins.maxX)")
     // The page's own lines start where the strip does.
+    try notesOnScreen(day)
     let notes = try day.line("Notes")
     let lineStart = notes.convert(notes.bounds, to: nil).minX
     let stripStart = day.factsView.convert(day.factsView.bounds, to: nil).minX
@@ -527,6 +541,7 @@ private func settled(_ day: RowScreen) async throws {
     let h = try await harness(pages: pages)
     let day = try RowScreen(h.model)
     try await settled(day)
+    try notesOnScreen(day)
     let notes = try day.line("Notes")
     #expect(notes.becomeFirstResponder())
     try await settled(day)
@@ -602,6 +617,7 @@ private func settled(_ day: RowScreen) async throws {
     let day = try RowScreen(h.model)
     try await settled(day)
     // On screen under the strip, as when he opens the fold while typing a little further down.
+    try notesOnScreen(day)
     let notes = try day.line("Notes")
     #expect(notes.becomeFirstResponder())
     try await settled(day)

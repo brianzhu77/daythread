@@ -3,13 +3,36 @@ import DaythreadEditor
 
 /// The composer of the page's guest rows: their ids, where they go on a page's words, every `GuestRow` the page shows,
 /// and what a guest's reported action means. Handed what the screen reads (the draft's view, the line's state, the
-/// page's words, the hold's answer); the screen keeps handing to the list and every action.
+/// page's words, the hold's answer, the workspace drawn); the screen keeps handing to the list and every action.
 struct DayGuests {
   /// The fold's guest id; its rows' are `more-open:<taskId>`.
   static let moreOpenID = "more-open"
   private static let moreOpenRowPrefix = "more-open:"
 
   static func moreOpenRowID(_ taskId: String) -> String { moreOpenRowPrefix + taskId }
+
+  /// The label row before the events rows on a page with no `Events` heading; the rows' ids are `event:<eventId>`.
+  static let eventsLabelID = "events-label"
+  private static let eventRowPrefix = "event:"
+
+  static func eventRowID(_ eventId: String) -> String { eventRowPrefix + eventId }
+
+  /// The time column's width samples handed to the editor: with tabular figures every time of one half of the day is
+  /// as wide as `12:00` of it, and `AM` is wider than `PM`.
+  static let timeColumn = ["12:00 AM", "12:00 PM", "All day"]
+
+  /// What the events rows are read from: the workspace drawn, its index, and the page and day shown.
+  struct EventSource: Equatable {
+    let workspace: Workspace
+    /// Compared through `workspace` only: the index is of it.
+    let index: TodoIndex
+    let pageId: String
+    let day: LocalDate
+
+    static func == (a: EventSource, b: EventSource) -> Bool {
+      a.day == b.day && a.pageId.utf8.elementsEqual(b.pageId.utf8) && a.workspace == b.workspace
+    }
+  }
 
   /// The guests handed, and of them the suggestions' item ids in order: what the line counts and what `Apply all` and
   /// `Dismiss` name, so the line and the rows cannot disagree. `N more open`'s fold and rows are guests, never
@@ -31,61 +54,82 @@ struct DayGuests {
     }
   }
 
-  /// The suggestions and where `N more open` goes, placed on one page's words.
+  /// The suggestions, where `N more open` goes and the events rows, placed on one page's words.
   struct Placed: Equatable {
     let suggestions: [GuestRow]
     /// Nil: not drawn, the line it follows gone with his typing until the next state.
     let moreOpenAt: GuestRow.Place?
+    /// The label, when labelled, then the rows; none when the words do not hold their anchor.
+    let events: [GuestRow]
     var placesSuggestions: Bool { !suggestions.isEmpty }
 
-    static let nothing = Placed(suggestions: [], moreOpenAt: nil)
+    static let nothing = Placed(suggestions: [], moreOpenAt: nil, events: [])
   }
 
-  enum Meaning: Equatable { case apply(itemId: String), skip(itemId: String), toggleFold, add(taskId: String), nothing }
+  enum Meaning: Equatable {
+    case apply(itemId: String), skip(itemId: String), toggleFold, add(taskId: String), openEvent(eventId: String)
+    case nothing
+  }
 
   /// The fold of `N more open`: folded at first, forgotten when its list empties or the visit ends.
   private(set) var moreOpenIsOpen = false
   /// How many times `place` parsed a page's words (tests read it, as `draftReads`).
   private(set) var placings = 0
-  /// What was placed last, and the words it was placed on: worked out again only for other words or another view.
-  private var placedOn: (document: String, placed: Placed)?
+  /// How many times `place` read the events rows (`EventRows.of`; tests read it).
+  private(set) var eventRowsReads = 0
+  /// What was placed last, and what it was placed from: its key (the words, the view, the events' source) and value.
+  private var placedOn: (document: String, view: DraftView?, events: EventSource?, placed: Placed)?
   /// The to-dos the fold was last worked out with, and where: its tap hands the guests again from these, with no read
   /// of the draft.
   private var drawnMoreOpen: (tasks: [DraftView.OpenTask], place: GuestRow.Place)?
 
-  /// `view`'s suggestions and `N more open`'s place on `document`'s words; kept for the same words and view, so a draw
-  /// that changes neither parses no page again. A suggestion whose anchor his typing removed is not among them until
-  /// the next state, nor is `N more open` when the line it follows is gone. (Task 8 changes this signature; see there.)
-  mutating func place(on document: String, view: DraftView?) -> Placed {
-    guard let view, !view.suggestions.isEmpty || !view.moreOpen.isEmpty else { return .nothing }
-    if let drawn = placedOn, drawn.document.utf8.elementsEqual(document.utf8) { return drawn.placed }
+  /// The suggestions, `N more open`'s place and the events rows on `document`'s words. The words are parsed once
+  /// (`Document.blocks`), and those blocks are handed to `EventRows.of`; kept while the words (code units), `view` and
+  /// `events` are all the same, so a state with the same words and a new chip places again. `view` nil and `events`
+  /// nil place nothing of theirs. A suggestion or the rows whose anchor his typing removed are not among them until the
+  /// next state, nor is `N more open` when the line it follows is gone.
+  mutating func place(on document: String, view: DraftView?, events: EventSource?) -> Placed {
+    let drafted = view.map { !$0.suggestions.isEmpty || !$0.moreOpen.isEmpty } ?? false
+    guard drafted || events != nil else { return .nothing }
+    if let drawn = placedOn, drawn.document.utf8.elementsEqual(document.utf8), drawn.view == view,
+      drawn.events == events
+    {
+      return drawn.placed
+    }
     placings += 1
     let blocks = Document.blocks(document)
     let placed = Placed(
-      suggestions: view.suggestions.compactMap { $0.guest(on: blocks) },
-      moreOpenAt: view.moreOpen.isEmpty ? nil : view.moreOpenPlace(on: blocks))
-    placedOn = (document, placed)
+      suggestions: view?.suggestions.compactMap { $0.guest(on: blocks) } ?? [],
+      moreOpenAt: view.flatMap { $0.moreOpen.isEmpty ? nil : $0.moreOpenPlace(on: blocks) },
+      events: events.map { eventGuests(of: $0, on: blocks) } ?? [])
+    placedOn = (document, view, events, placed)
     return placed
   }
 
-  /// A new draft view was read: what was placed on the last one is forgotten.
+  /// A new draft view was read, or the screen let its view go: what was placed is forgotten. The key holds the view, so
+  /// no placing would be kept wrongly without this; it lets a page's words and rows go with the view they were placed
+  /// for, and makes the next `place` parse afresh (the screen reads a view only for a new workspace or page).
   mutating func viewChanged() {
     placedOn = nil
   }
 
   /// From the hold's answer: what is handed (the suggestions, then `N more open`'s fold and, open, its rows; `N more
-  /// open` only while not `preparing`) and what is withheld (what the line counts while held). `N more open` alone is
-  /// never held: it is kept back with the suggestions unless the hold began with it on screen.
+  /// open` only while not `preparing`; then the events rows, in every answer) and what is withheld (what the line counts
+  /// while held). `N more open` alone is never held: it is kept back with the suggestions unless the hold began with it
+  /// on screen. The events are never held or withheld; at one position they come after the draft's rows, as the web
+  /// draws them.
   mutating func compose(_ placed: Placed, view: DraftView?, preparing: Bool, answer: SuggestionHold.Answer)
     -> (handed: Handed, withheld: Handed)
   {
     let wouldDraw = Handed.suggestions(placed.suggestions)
     let moreOpen = moreOpenGuests(at: placed.moreOpenAt, tasks: view?.moreOpen ?? [], preparing: preparing)
-    switch answer {
-    case .everything: return (wouldDraw.adding(moreOpen), .none)
-    case .held(keepingMoreOpen: true): return (Handed.none.adding(moreOpen), wouldDraw)
-    case .held(keepingMoreOpen: false): return (.none, wouldDraw)
-    }
+    let (drafted, withheld): (Handed, Handed) =
+      switch answer {
+      case .everything: (wouldDraw.adding(moreOpen), .none)
+      case .held(keepingMoreOpen: true): (Handed.none.adding(moreOpen), wouldDraw)
+      case .held(keepingMoreOpen: false): (.none, wouldDraw)
+      }
+    return (drafted.adding(placed.events), withheld)
   }
 
   /// The fold's tap: `handed` again with the fold flipped, from what it was last drawn with; nil when it is not handed.
@@ -94,8 +138,9 @@ struct DayGuests {
     else { return nil }
     moreOpenIsOpen.toggle()
     let others = handed.guests.filter { !Self.isMoreOpen($0) }
-    return Handed(guests: others, suggestionIDs: handed.suggestionIDs)
-      .adding(moreOpenGuests(drawn.tasks, at: drawn.place))
+    // The fold and its rows go where they were, after the suggestions and before the events.
+    return Handed(guests: others.filter { !Self.isEvents($0) }, suggestionIDs: handed.suggestionIDs)
+      .adding(moreOpenGuests(drawn.tasks, at: drawn.place)).adding(others.filter(Self.isEvents))
   }
 
   /// The fold is of the visit: folded again when he comes back.
@@ -112,8 +157,52 @@ struct DayGuests {
       return actionID == "toggle" ? .toggleFold : .nothing
     } else if guestID.utf8.starts(with: Self.moreOpenRowPrefix.utf8), actionID == "add" {
       return .add(taskId: String(guestID.dropFirst(Self.moreOpenRowPrefix.count)))
+    } else if guestID.utf8.starts(with: Self.eventRowPrefix.utf8), actionID == "open" {
+      return .openEvent(eventId: String(guestID.dropFirst(Self.eventRowPrefix.count)))
     }
     return .nothing
+  }
+
+  // MARK: The events rows (§14.7)
+
+  /// The day's events rows on a page of `blocks`, all at their anchor: after the last row of its whole block (none when
+  /// `blocks` do not hold it), or before the first line.
+  private mutating func eventGuests(of source: EventSource, on blocks: [Block]) -> [GuestRow] {
+    eventRowsReads += 1
+    guard let rows = EventRows.of(blocks: blocks, pageId: source.pageId, day: source.day, index: source.index) else {
+      return []
+    }
+    let place: GuestRow.Place
+    if let afterId = rows.anchor.afterId {
+      guard let last = BlockRows.lastRowID(ofBlock: afterId, in: blocks) else { return [] }
+      place = .after(lineID: last)
+    } else {
+      place = .after(lineID: nil)
+    }
+    let label = GuestRow(
+      id: Self.eventsLabelID, place: place, kind: .label, words: "Events", detail: "", spokenKind: "", actions: [],
+      wordsInk: .secondary)
+    return (rows.anchor.labelled ? [label] : [])
+      + rows.rows.map { row in
+        GuestRow(
+          id: Self.eventRowID(row.eventId), place: place,
+          kind: .timed(GuestRow.LeadingText(text: row.time, quiet: row.timeIsQuiet, widest: Self.timeColumn)),
+          words: row.title, detail: row.place, spokenKind: "", actions: [],
+          tap: row.target == nil ? nil : GuestRow.Tap(id: "open"), wordsInk: Self.ink(row.titleInk),
+          detailInk: .tertiary, detailSymbol: "arrow.turn.down.right")
+      }
+  }
+
+  private static func ink(_ ink: EventRows.Row.Ink) -> GuestRow.Ink {
+    switch ink {
+    case .label: .primary
+    case .secondary: .secondary
+    case .tertiary: .tertiary
+    }
+  }
+
+  private static func isEvents(_ guest: GuestRow) -> Bool {
+    guest.id.utf8.elementsEqual(eventsLabelID.utf8) || guest.id.utf8.starts(with: eventRowPrefix.utf8)
   }
 
   // MARK: N more open (§13.5)

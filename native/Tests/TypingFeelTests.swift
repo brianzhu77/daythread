@@ -512,7 +512,8 @@ final class TypingFeelTests: XCTestCase {
     } else {
       XCTAssertTrue(editor.hiddenLines.isEmpty, "no line is taken out of the list")
       XCTAssertFalse(screen.suggestionsHeld)
-      XCTAssertTrue(Self.guestIDs(of: editor).isEmpty, "no guest on the page: \(Self.guestIDs(of: editor))")
+      XCTAssertTrue(Self.draftsGuests(of: editor).isEmpty, "no suggestion and no fold: \(Self.guestIDs(of: editor))")
+      XCTAssertEqual(Self.eventsGuests(of: editor).count, Self.eventsRowsOfTheFixture, "today's events, rows of its page")
     }
     print(
       "TypingFeel: \(count) lines, first state drawn \(Self.shown([firstDraw / .milliseconds(1)])) ms,",
@@ -554,7 +555,10 @@ final class TypingFeelTests: XCTestCase {
       XCTAssertTrue(screen.suggestionsHeld, "the suggestions are held while he types")
       XCTAssertEqual(screen.draftView?.suggestions.count, Self.typingSuggestions, "ready, and held")
       XCTAssertTrue(editor.hiddenLines.isEmpty, "the slot is not hidden while they are held")
-      XCTAssertTrue(Self.guestIDs(of: editor).isEmpty, "no suggestion and no fold drawn: \(Self.guestIDs(of: editor))")
+      XCTAssertTrue(
+        Self.draftsGuests(of: editor).isEmpty, "no suggestion and no fold drawn: \(Self.guestIDs(of: editor))")
+      XCTAssertEqual(
+        Self.eventsGuests(of: editor).count, Self.eventsRowsOfTheFixture, "today's events, drawn while they are held")
       print("TypingFeel: \(count) lines, the draft's state drawn after the first keystroke, suggestions held")
     }
     for runIndex in 0..<Self.runs {
@@ -620,6 +624,19 @@ final class TypingFeelTests: XCTestCase {
       "median \(Self.shown([Self.median(drawnRuns)]))")
     window.endEditing(true)
     return median
+  }
+
+  /// The typing fixture's events rows on today's page: its label, then its two chips dated today.
+  private static let eventsRowsOfTheFixture = 3
+
+  /// The events rows the list draws (their label and rows), in order.
+  private static func eventsGuests(of editor: DocumentViewController) -> [String] {
+    guestIDs(of: editor).filter { $0 == DayGuests.eventsLabelID || $0.hasPrefix("event:") }
+  }
+
+  /// The draft's guests the list draws (the suggestions and `N more open`): every guest but the events rows.
+  private static func draftsGuests(of editor: DocumentViewController) -> [String] {
+    guestIDs(of: editor).filter { $0 != DayGuests.eventsLabelID && !$0.hasPrefix("event:") }
   }
 
   /// The ids of the guests the list draws, in order.
