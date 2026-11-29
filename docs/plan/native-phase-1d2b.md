@@ -1025,3 +1025,32 @@ keystroke: every budgeted run held its limit, and the differences between the va
 inside one invocation (`held` is the variant that sits closest to the 10-line limit in both). They cost what a draft costs a state drawn (about 20 ms on the 10-line page and 27 to 29 on
 the 300-line one, as in 1d.2a) and nothing more, and a draft shown at the first state costs the launch's first state
 what 1d.2a's did.
+
+## Decisions made while building (2026-11-28 to 2026-11-29)
+
+The calls I made on Brian's behalf while the plan ran, each with what it costs if it is wrong. The Corrections above
+hold the reasons in full; this is the list to read and overrule from.
+
+| Decision | Why | If it is wrong |
+|---|---|---|
+| A line that holds words, an inline item or nested rows is never taken out of the list, whatever the host says | The host's guests lag his typing by one save; the editor checks the page it holds | A suggestion is drawn after a slot instead of in it for one state |
+| "Typing" for the hold is a text change in a line or a key the page takes; an arrow inside a line does not count | iOS tells an app nothing of a software keyboard's keys (the web counts every `keydown`) | Suggestions appear during a pause in which he only moved the caret |
+| A system undo or redo of his text counts as typing; a composition committed from outside does not | The hold exists so that rows do not move under his hands, and an undo is his hands | Suggestions wait 3 seconds after an undo |
+| The hold lives on the day screen and is forgotten on leaving today, on an account change and at midnight | The web keeps it for the tab; the app's screen is rebuilt | A rebuilt screen shows suggestions at once |
+| The held line has only `Show`; nothing can be decided while suggestions are held | The web's held line | None found |
+| A draft with to-dos under `N more open` and no open suggestion is never held, and a fold already drawn stays drawn when suggestions are held later | The hold is about rows appearing under his hands; one folded row is the least of that | One row appears while he types |
+| A suggestion that comes back by Undo within 3 seconds of a key is held | The web's rule: it is a draw with suggestions after a draw with none | An un-skipped suggestion waits up to 3 seconds behind `Show` |
+| While his draft is behind and the list keeps the rows it was handed, the line keeps its words, and a release of the hold takes effect when the merge is drawn | One moment for the rows and their count | The line lags by one merge during a composition |
+| Backspace keeps the page's own rule under a hidden line: it can remove the hidden empty paragraph, and the suggestion is placed again when the next state is drawn | The editor knows nothing of drafts and adds no key rule; nothing new on the keystroke path | For about a second the line counts one more than is drawn, and `Apply all` then applies that one too (he can undo it) |
+| An empty to-do is taken out of the list whatever its facts (a deadline, an attention date, done) | The host names only a row the draft's own rule calls an empty slot | An empty to-do with a deadline is hidden behind a suggestion |
+| Once a row is nested under a slot with Tab, its suggestion is drawn after the nested rows until the next state | The editor's own guard; the next state places it by the draft's rule | An odd order for one state |
+| When the caret leaves a kept empty row at the top of the list, the line he moved to goes up by that row's height | The offset cannot be corrected at the top of the list; pinned by a test and judged on the real screen | See the simulator pass's judgment below |
+| The fold does not open or close while an action is out | The editor holds every guest control then, and the hold lasts about a second | A tap on the fold during an action does nothing |
+| `perform` answers `.signedOut` for a command built under another account; no new case | It is the case that already means "the account changed before it was answered" | One wasted second try of `set-draft` |
+| `Retry` offline is disabled, its words unchanged | It failed at once and used up one of the app's own asks | Less of a reason on screen than a word would give |
+| `N more open` for VoiceOver: the fold is one button read collapsed or expanded; a row is `<title>, <age>` with the custom action `Add to today`; a refused undo of `Added` reads `Can't undo · edited since` | The design is silent | Words |
+| The UI tests' proxy drops a held request whose client has gone, and answers `idle` only after a quiet second | A command must not land after a test's teardown restored the draft | One more test |
+| The SwiftUI `Retry` button's disabled look is proven only on the simulator | A hosted SwiftUI view gives a unit test no accessibility tree | A broken wiring shows only in the UI tests |
+| The typing budget's limits stay (10.56 / 4.01 ms) | No variant of this slice costs a keystroke anything that can be told from noise | The 10-line margin is thin (up to 3.95 of 4.01); re-basing is Brian's call |
+| The app tests' waits (`soon`, `eventually`) count a turn the main thread was held for as one turn, with a two-minute ceiling by the clock | CI's simulator holds the main thread 5 to 15 seconds after a sheet is presented; a ten-second wait by the clock ran out in one such turn and failed a check on 2026-11-29 | A real hang in a test takes up to two minutes to fail instead of ten seconds |
+| `DayViewController.swift` (about 1,840 lines) is not split in this slice | Its private members would have to widen; the whole-branch review advised against | 1d.3 starts by taking a pure hold value and a guest composer out of it |
