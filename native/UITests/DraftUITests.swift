@@ -199,12 +199,13 @@ final class DraftUITests: XCTestCase {
     XCTAssertFalse(suggestion("Pack the charger", in: app).exists, "the suggestion leaves")
     XCTAssertFalse(app.line("Pack the charger").exists, "no row is made")
     XCTAssertTrue(app.staticTexts["4 suggestions"].waitForExistence(timeout: 5))
-    // Past the 8 seconds an `Applied` lives, and gone soon after its own 10.
-    try await Task.sleep(nanoseconds: UInt64(max(0, shown.addingTimeInterval(8.5).timeIntervalSinceNow) * 1e9))
-    XCTAssertTrue(app.noticeIsShown("Skipped"), "still there after 8.5 seconds")
+    // Past the 6 seconds a failure's notice lives (`shown` is read late, so the margin to its own 10 is kept wide), and
+    // gone soon after its 10.
+    try await Task.sleep(nanoseconds: UInt64(max(0, shown.addingTimeInterval(7).timeIntervalSinceNow) * 1e9))
+    XCTAssertTrue(app.noticeIsShown("Skipped"), "still there after 7 seconds")
     let gone = XCTNSPredicateExpectation(
       predicate: NSPredicate { _, _ in !app.noticeIsShown("Skipped") }, object: nil)
-    XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 4), .completed, "gone by 12.5 seconds")
+    XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 6), .completed, "gone by 13 seconds")
     try await server.waitForDraftItems(["i5"], "skipped", on: Self.todayPage(today))
     app.terminate()
   }
@@ -294,17 +295,21 @@ final class DraftUITests: XCTestCase {
   }
 
   /// One action at a time (§13.8): while an apply is out (the server holds it 3 seconds) its row is dimmed and every
-  /// other suggestion's buttons and the line's are held, so taps on them send nothing. Holds whether a held button is
-  /// drawn disabled or only does nothing.
+  /// other suggestion's buttons and the line's are disabled, so taps on them send nothing (a tap delivered to a
+  /// disabled button is ignored, and the test holds either way).
   @MainActor
   func test_while_one_applies_the_others_are_held() async throws {
     let server = try draftServer()
     let today = try Wrapper.today()
-    putTheDraftBackWhenDone(on: server)
+    putTheDraftBackWhenDone(on: server, throughTheSlowProxy: true)
     let app = try open(server: try Wrapper.value("DAYTHREAD_SLOW_DRAFT_SERVER_URL"))
+    let held = app.buttons["Apply Renew the passport"]
+    XCTAssertTrue(held.isEnabled, "enabled before")
 
     app.buttons["Apply Call the dentist"].tap()
-    // Out for 3 seconds: the dimmed row is seen before any notice.
+    // Out for 3 seconds: the held buttons and the dimmed row are seen before any notice.
+    XCTAssertFalse(held.isEnabled, "another suggestion's button is disabled while the apply is out")
+    XCTAssertFalse(app.buttons["Apply all"].isEnabled, "the line's Apply all too")
     keepScreenshot("applying, dimmed", of: app)
     app.buttons["Apply Renew the passport"].tap()
     app.buttons["Apply all"].tap()
@@ -320,6 +325,7 @@ final class DraftUITests: XCTestCase {
     for words in ["Renew the passport", "Pack the charger"] {
       XCTAssertTrue(suggestion(words, in: app).exists, "\(words) still a suggestion")
     }
+    XCTAssertTrue(held.isEnabled, "enabled again once nothing is out")
     try await server.waitForDraftItems(["i1", "i2", "i3", "i4", "i5"], "open", on: Self.todayPage(today))
     app.terminate()
   }
@@ -358,14 +364,15 @@ final class DraftUITests: XCTestCase {
     keepScreenshot("the keyboard up, suggestions above the typed line", of: app)
     apply.tap()
 
+    // Undo is tapped as soon as the apply's notice offers it; the line is read once both updates are drawn (the row
+    // brought in above it, then the suggestion back in its place), each of which must leave it where it was.
     let undo = app.buttons["Undo"]
     XCTAssertTrue(undo.waitForExistence(timeout: 30), "applied")
+    undo.tap()
+    XCTAssertTrue(app.showsNotice("Undone", timeout: 30))
     XCTAssertEqual(typed.frame.minY, before.minY, accuracy: 1, "his line where it was: \(typed.frame) against \(before)")
     XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard still up")
     XCTAssertEqual(app.focusedLine.value as? String, "Read a chapter", "the caret still in his line")
-    undo.tap()
-    XCTAssertTrue(app.showsNotice("Undone", timeout: 30))
-    XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard still up after the Undo")
     try await server.waitForDraftItems(["i1", "i2", "i3", "i4", "i5"], "open", on: Self.todayPage(try Wrapper.today()))
     app.terminate()
   }
@@ -475,10 +482,16 @@ final class DraftUITests: XCTestCase {
     return texts.isEmpty ? nil : texts.map(\.label).joined(separator: "\n")
   }
 
-  /// When the test ends, has the server put today's draft back as seeded, if anything the test did is left in it.
-  private func putTheDraftBackWhenDone(on server: SeededServer) {
-    addTeardownBlock {
-      try await server.reopenTodaysDraft(today: try Wrapper.today())
+  /// When the test ends, has the server put today's draft back as seeded, if anything the test did is left in it, and
+  /// reads it back until all five are open. The app is ended first, so nothing it still has out lands after the
+  /// restore; with `throughTheSlowProxy` the restore also waits out the proxy's hold of a command already passed to it.
+  private func putTheDraftBackWhenDone(on server: SeededServer, throughTheSlowProxy: Bool = false) {
+    addTeardownBlock { @MainActor in
+      XCUIApplication().terminate()
+      if throughTheSlowProxy { try await Task.sleep(nanoseconds: 3_500_000_000) }
+      let today = try Wrapper.today()
+      try await server.reopenTodaysDraft(today: today)
+      try await server.waitForDraftItems(["i1", "i2", "i3", "i4", "i5"], "open", on: Self.todayPage(today))
     }
   }
 

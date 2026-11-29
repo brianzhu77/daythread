@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs the app's tests (unit and UI) on the one simulator this machine gives to this work, against four throwaway
-# servers started from this checkout, and a proxy in front of one of them:
+# servers started from this checkout, and two proxies in front of two of them:
 #   3741  sign-in off, seeded with today's page and its to-dos: "Water the plants", which tests only read, and one for
 #         each test that ticks ("Tick me", "Tick me offline", "Tick me twice"); for the to-do row, rows with each
 #         kind of mark and one to-do for each test that acts on a row ("Move me", "Set me aside", …)
@@ -14,6 +14,8 @@
 #         ever configured): five open suggestions under TODO
 #   3745  the same world as 3744, through a proxy that holds each command (POST /api/v1/commands) 3 seconds before
 #         passing it on, so a test sees an action while it is out: its row dimmed, the other suggestions held
+#   3746  the same world as 3743, through a proxy that counts the app's asks for a day draft (POST /api/v1/day-draft)
+#         and answers the count (GET /proxy/count?path=…), so a test sees that Retry asked again
 # 3741 holds a hand-written empty draft for today, so its tests meet no draft line.
 # Each server keeps its SQLite file in a directory under the system temp directory; all are stopped and their
 # directories removed on exit, however the run ends, and so are the stores the UI tests made in the app's container.
@@ -23,7 +25,7 @@
 # DAYTHREAD_SIMULATOR_OS. Its UDID is looked up only to find the app's container when cleaning up.
 #
 #   native/scripts/ui-test.sh [extra xcodebuild arguments, e.g. -only-testing:DaythreadUITests]
-#   native/scripts/ui-test.sh --serve   # the same four servers, seeded, until Ctrl-C; no tests (for looking by hand)
+#   native/scripts/ui-test.sh --serve   # the same four servers and proxies, seeded, until Ctrl-C; no tests (for looking by hand)
 set -eu
 
 native=$(cd "$(dirname "$0")/.." && pwd)
@@ -36,6 +38,7 @@ sign_in_port=3742
 morning_port=3743
 draft_port=3744
 slow_draft_port=3745
+counted_morning_port=3746
 
 # The UDID of the named simulator on that iOS, from simctl; empty when there is none.
 simulator_udid() {
@@ -48,7 +51,7 @@ simulator_udid() {
   " "$simulator_os" "$simulator_name"
 }
 
-for port in $today_port $sign_in_port $morning_port $draft_port $slow_draft_port; do
+for port in $today_port $sign_in_port $morning_port $draft_port $slow_draft_port $counted_morning_port; do
   if lsof -nP -iTCP:$port -sTCP:LISTEN >/dev/null 2>&1; then
     echo "ui-test: port $port is in use; stop what is listening there first" >&2
     exit 1
@@ -86,14 +89,16 @@ trap 'exit 130' INT TERM
   process.stdout.write(JSON.stringify(createEmptyWorkspace()))
 ") >"$work/empty.json"
 
-# start <name> <port> <environment...>: the dev server from this checkout, its own process (no npx in between).
+# start <name> <port> <environment...>: the dev server from this checkout, its own process (no npx in between). Every
+# variable the server's model reads (`modelConfig`, `modelBaseUrl` in src/server/model/openrouter.ts) is removed, so no
+# server here can call a model whatever the caller's shell exports: an ask for a day draft is answered without one.
 start() {
   name=$1 port=$2
   shift 2
   mkdir -p "$work/$name"
   (
     cd "$repo"
-    exec env -u DAYTHREAD_AUTH DAYTHREAD_STORAGE=sqlite DAYTHREAD_SQLITE_PATH="$work/$name/workspace.sqlite" \
+    exec env -u DAYTHREAD_AUTH -u OPENROUTER_API_KEY -u OPENROUTER_MODEL -u OPENROUTER_BASE_URL DAYTHREAD_STORAGE=sqlite DAYTHREAD_SQLITE_PATH="$work/$name/workspace.sqlite" \
       DAYTHREAD_LOCAL_DATA_PATH="$work/empty.json" "$@" \
       node node_modules/vite/bin/vite.js --host 127.0.0.1 --port "$port" --strictPort
   ) >"$work/$name.log" 2>&1 &
@@ -118,16 +123,29 @@ start today $today_port DAYTHREAD_AUTH=off
 start sign-in $sign_in_port SUPABASE_URL=http://127.0.0.1:9 SUPABASE_PUBLISHABLE_KEY=unused
 start morning $morning_port DAYTHREAD_AUTH=off
 start draft $draft_port DAYTHREAD_AUTH=off
-# The proxy in front of the draft's server: everything passed on as it comes, a command 3 seconds late.
-(
-  cd "$repo"
-  exec node --no-warnings --input-type=module - "$slow_draft_port" "$draft_port" <<'SLOW'
+# proxy <name> <listen port> <target port> <held path> <milliseconds>: a proxy in front of one of these servers, on
+# 127.0.0.1 only. It passes everything on to 127.0.0.1:<target port>, a POST whose path starts with <held path> that
+# many milliseconds late (0: at once), and counts each POST by its path; `GET /proxy/count?path=<path>` answers that
+# count as text and is not passed on.
+proxy() {
+  name=$1
+  (
+    cd "$repo"
+    exec node --no-warnings --input-type=module - "$2" "$3" "$4" "$5" <<'PROXY'
 import http from 'node:http'
-const [port, target] = [Number(process.argv[2]), Number(process.argv[3])]
+const [port, target, held, late] = [Number(process.argv[2]), Number(process.argv[3]), process.argv[4], Number(process.argv[5])]
+const counts = new Map()
 http.createServer((request, reply) => {
+  const url = new URL(request.url, 'http://127.0.0.1')
+  if (request.method === 'GET' && url.pathname === '/proxy/count') {
+    reply.writeHead(200, { 'content-type': 'text/plain' })
+    reply.end(String(counts.get(url.searchParams.get('path')) ?? 0))
+    return
+  }
   const chunks = []
   request.on('data', chunk => chunks.push(chunk))
   request.on('end', () => {
+    if (request.method === 'POST') counts.set(url.pathname, (counts.get(url.pathname) ?? 0) + 1)
     const forward = () => {
       const out = http.request(
         { host: '127.0.0.1', port: target, path: request.url, method: request.method, headers: request.headers },
@@ -135,18 +153,25 @@ http.createServer((request, reply) => {
       out.on('error', () => { reply.writeHead(502); reply.end() })
       out.end(Buffer.concat(chunks))
     }
-    if (request.method === 'POST' && request.url.startsWith('/api/v1/commands')) setTimeout(forward, 3000)
+    if (request.method === 'POST' && late > 0 && url.pathname.startsWith(held)) setTimeout(forward, late)
     else forward()
   })
 }).listen(port, '127.0.0.1')
-SLOW
-) >"$work/slow-draft.log" 2>&1 &
-pids="$pids $!"
+PROXY
+  ) >"$work/$name.log" 2>&1 &
+  pids="$pids $!"
+}
+
+# In front of the draft's server, each command 3 seconds late; in front of the morning's, nothing held, its asks for a
+# day draft counted.
+proxy slow-draft $slow_draft_port $draft_port /api/v1/commands 3000
+proxy counted-morning $counted_morning_port $morning_port /api/v1/day-draft 0
 wait_for $today_port 200
 wait_for $sign_in_port 401
 wait_for $morning_port 200
 wait_for $draft_port 200
 wait_for $slow_draft_port 200
+wait_for $counted_morning_port 200
 
 # Today's page in the workspace's own zone, and its to-dos; prints the day, a tab, and the title the app shows for it.
 seeded=$(node --no-warnings --input-type=module - "http://127.0.0.1:$today_port" <<'EOF'
@@ -445,7 +470,8 @@ echo "ui-test: seeded the day draft on $draft_port"
 
 if [ "${1:-}" = --serve ]; then
   echo "ui-test: serving on $today_port (sign-in off), $sign_in_port (sign-in on), $morning_port (the morning)," \
-    "$draft_port (the day draft) and $slow_draft_port (the day draft, commands 3 seconds late); Ctrl-C stops them"
+    "$draft_port (the day draft), $slow_draft_port (the day draft, commands 3 seconds late) and" \
+    "$counted_morning_port (the morning, its asks counted); Ctrl-C stops them"
   wait
   exit 0
 fi
@@ -456,5 +482,6 @@ TEST_RUNNER_DAYTHREAD_SIGN_IN_SERVER_URL="http://127.0.0.1:$sign_in_port" \
 TEST_RUNNER_DAYTHREAD_MORNING_SERVER_URL="http://127.0.0.1:$morning_port" \
 TEST_RUNNER_DAYTHREAD_DRAFT_SERVER_URL="http://127.0.0.1:$draft_port" \
 TEST_RUNNER_DAYTHREAD_SLOW_DRAFT_SERVER_URL="http://127.0.0.1:$slow_draft_port" \
+TEST_RUNNER_DAYTHREAD_COUNTED_MORNING_SERVER_URL="http://127.0.0.1:$counted_morning_port" \
   xcodebuild test -project "$native/Daythread.xcodeproj" -scheme Daythread \
   -destination "$destination" -derivedDataPath "$native/DerivedData" "$@"
