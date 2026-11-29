@@ -87,6 +87,23 @@
         screen.wait { ((try? onScreen(item, in: screen)).map { abs($0 - place) < 0.5 }) ?? false }
       }
 
+      /// Puts the caret in the line and waits for it to hold the keyboard, for the keyboard's inset on the list, and
+      /// for the list's scroll to the caret (the line wholly in what the list shows above the keyboard).
+      private func type(in name: String, on screen: Screen) throws -> LineTextView {
+        let line = try screen.focus(try index(.line(name), in: screen).item)
+        _ = screen.wait {
+          let list = screen.list
+          let shown = list.bounds.inset(by: list.adjustedContentInset)
+          return line.isFirstResponder && list.contentInset.bottom > 0
+            && shown.contains(line.convert(line.bounds, to: list))
+        }
+        return line
+      }
+
+      private func frameInWindow(_ view: UIView) -> CGRect {
+        view.convert(view.bounds, to: nil)
+      }
+
       // MARK: the scroll
 
       @Test func with_no_position_the_row_is_at_the_top() throws {
@@ -101,10 +118,8 @@
         #expect(settles(.line("p40"), at: thirdDown(screen.list), in: screen), "at \(String(describing: try? onScreen(.line("p40"), in: screen)))")
 
         // With a line holding the keyboard: the keyboard is not counted.
-        let typed = try index(.line("p20"), in: screen)
         _ = screen.controller.scroll(toRow: "p20", animated: false)
-        let line = try screen.focus(typed.item)
-        _ = screen.wait(1) { false }
+        let line = try type(in: "p20", on: screen)
         #expect(line.isFirstResponder)
         #expect(screen.controller.scroll(toRow: "p45", animated: false, position: .thirdDown))
         #expect(settles(.line("p45"), at: thirdDown(screen.list), in: screen), "at \(String(describing: try? onScreen(.line("p45"), in: screen)))")
@@ -170,6 +185,91 @@
           "at \(String(describing: try? onScreen(.line("p2"), in: screen))), put at \(near)")
       }
 
+      /// After a jump he puts the caret in a line low on the screen: the keyboard rises and the list scrolls to the
+      /// caret. A later change of the header keeps his line where it is, not the row jumped to.
+      @Test func a_kept_jump_gives_way_to_the_line_he_types_in() throws {
+        let (screen, header, _) = try page()
+        #expect(screen.controller.scroll(toRow: "p40", animated: false, position: .thirdDown))
+        #expect(settles(.line("p40"), at: thirdDown(screen.list), in: screen))
+        let jumpedTo = screen.list.contentOffset.y
+        let line = try type(in: "p49", on: screen)
+        #expect(screen.list.contentInset.bottom > 0, "the keyboard is up")
+        #expect(abs(screen.list.contentOffset.y - jumpedTo) > 0.5, "the list scrolled to the caret")
+        let before = frameInWindow(line)
+
+        header.constant = 320
+        screen.controller.headerDidChange()
+        #expect(screen.wait { abs(frameInWindow(line).minY - before.minY) < 0.5 }, "\(frameInWindow(line)) was \(before)")
+        #expect(line.isFirstResponder)
+      }
+
+      /// He types while a jump is kept, and guests arrive above his line: the list keeps his line where it is, and a
+      /// later change of the header does too.
+      @Test func guests_arriving_after_a_jump_leave_the_typed_line_where_it_is() throws {
+        let (screen, header, _) = try page()
+        _ = screen.controller.scroll(toRow: "p40", animated: false)
+        let line = try type(in: "p45", on: screen)
+        #expect(screen.controller.scroll(toRow: "p40", animated: false, position: .thirdDown))
+        _ = screen.wait { abs(((try? onScreen(.line("p40"), in: screen)) ?? 0) - thirdDown(screen.list)) < 0.5 }
+        let before = frameInWindow(line)
+
+        screen.controller.setGuestRows([
+          GuestRow(
+            id: "g1", place: .after(lineID: "p50"), kind: .line, words: "A guest", detail: "", spokenKind: "",
+            actions: []),
+          GuestRow(
+            id: "a1", place: .after(lineID: "p41"), kind: .line, words: "Above", detail: "", spokenKind: "", actions: []),
+          GuestRow(
+            id: "a2", place: .after(lineID: "p42"), kind: .line, words: "Above too", detail: "", spokenKind: "",
+            actions: []),
+        ])
+        #expect(screen.wait { abs(frameInWindow(line).minY - before.minY) < 0.5 }, "the guests moved his line")
+
+        header.constant = 320
+        screen.controller.headerDidChange()
+        _ = screen.wait(0.3) { false }
+        #expect(abs(frameInWindow(line).minY - before.minY) < 0.5, "\(frameInWindow(line)) was \(before)")
+        #expect(line.isFirstResponder)
+      }
+
+      /// A tap on the status bar scrolls the list to its top: the jump is no longer kept.
+      @Test func a_scroll_to_the_top_ends_the_keep() throws {
+        let (screen, header, _) = try page()
+        #expect(screen.controller.scroll(toRow: "p2", animated: false, position: .thirdDown))
+        let list = screen.list
+        #expect(screen.wait { abs(list.contentOffset.y + list.adjustedContentInset.top) < 0.5 }, "at its top")
+        let put = try onScreen(.line("p2"), in: screen)
+        list.delegate?.scrollViewDidScrollToTop?(list)
+
+        header.constant = 320
+        screen.controller.headerDidChange()
+        #expect(settles(.line("p2"), at: put + 200, in: screen), "kept after the scroll to the top")
+      }
+
+      /// The row jumped to is no longer listed when the header changes: the keep ends, and does not come back when the
+      /// row is listed again.
+      @Test func a_keep_whose_row_is_gone_does_not_come_back() throws {
+        let (screen, header, _) = try page()
+        let early = GuestRow(
+          id: "g1", place: .after(lineID: "p1"), kind: .line, words: "A guest", detail: "", spokenKind: "", actions: [])
+        screen.controller.setGuestRows([early])
+        #expect(screen.controller.scroll(toGuest: "g1", animated: false, position: .thirdDown))
+        let list = screen.list
+        #expect(screen.wait { abs(list.contentOffset.y + list.adjustedContentInset.top) < 0.5 }, "at its top")
+
+        screen.controller.setGuestRows([])
+        header.constant = 320
+        screen.controller.headerDidChange()
+        _ = screen.wait(0.3) { false }
+        screen.controller.setGuestRows([early])
+        _ = screen.wait(0.3) { false }
+        let back = try onScreen(.guest("g1"), in: screen)
+
+        header.constant = 520
+        screen.controller.headerDidChange()
+        #expect(settles(.guest("g1"), at: back + 200, in: screen), "the keep came back with its row")
+      }
+
       // MARK: the tint
 
       /// The tint's view: over the row's frame, the accent colour at 0.15, taking no touch.
@@ -190,6 +290,7 @@
 
       @Test func a_tint_lies_over_the_row_until_its_time_is_up() throws {
         let (screen, _, sleep) = try page()
+        defer { sleep.release() }
         _ = screen.controller.scroll(toRow: "p40", animated: false, position: .thirdDown)
         #expect(screen.controller.tint(row: "p40"))
         _ = try expectTint(over: .line("p40"), in: screen)
@@ -203,6 +304,7 @@
 
       @Test func with_reduce_motion_the_tint_is_shown_and_then_gone() throws {
         let (screen, _, sleep) = try page()
+        defer { sleep.release() }
         screen.controller.reducesMotion = { true }
         #expect(screen.controller.tint(row: "p3"))
         let tint = try expectTint(over: .line("p3"), in: screen)
@@ -216,6 +318,7 @@
 
       @Test func a_reconfigure_does_not_cut_the_tint_short() throws {
         let (screen, _, sleep) = try page()
+        defer { sleep.release() }
         #expect(screen.controller.tint(row: "p3"))
         let tint = try #require(screen.controller.tintView)
         #expect(screen.wait { sleep.asked.count == 1 })
@@ -239,8 +342,29 @@
         #expect(screen.wait { screen.controller.tintView == nil })
       }
 
+      /// The tint goes with its row when a row above it changes height, and goes away when its row leaves the list.
+      @Test func the_tint_follows_its_row() throws {
+        let (screen, _, sleep) = try page()
+        defer { sleep.release() }
+        _ = screen.controller.scroll(toRow: "p40", animated: false, position: .thirdDown)
+        #expect(screen.controller.tint(row: "p40"))
+        let before = try #require(screen.controller.tintView).frame
+
+        var blocks = try screen.blocks()
+        let p38 = try #require(blocks.firstIndex { $0.id == "p38" })
+        blocks[p38] = block("p38", "paragraph", text: String(repeating: "A line long enough to wrap. ", count: 8))
+        screen.controller.replace(document: Document.write(blocks), in: try makeWorkspace())
+        #expect(screen.wait { (screen.controller.tintView?.frame.minY ?? 0) > before.minY + 20 }, "the tint stayed put")
+        _ = try expectTint(over: .line("p40"), in: screen)
+
+        #expect(screen.controller.tint(guest: "g1"))
+        screen.controller.setGuestRows([])
+        #expect(screen.wait { screen.controller.tintView == nil }, "a tint over a row no longer listed")
+      }
+
       @Test func a_guest_is_tinted_by_its_id() throws {
         let (screen, _, sleep) = try page()
+        defer { sleep.release() }
         _ = screen.controller.scroll(toGuest: "g1", animated: false, position: .thirdDown)
         #expect(screen.controller.tint(guest: "g1"))
         _ = try expectTint(over: .guest("g1"), in: screen)
@@ -251,6 +375,7 @@
 
       @Test func a_second_tint_replaces_the_first() throws {
         let (screen, _, sleep) = try page()
+        defer { sleep.release() }
         #expect(screen.controller.tint(row: "p3"))
         let first = try #require(screen.controller.tintView)
         #expect(screen.controller.tint(row: "p5"))
