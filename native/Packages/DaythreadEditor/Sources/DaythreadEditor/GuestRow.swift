@@ -19,6 +19,12 @@ public struct GuestRow: Hashable, Sendable {
     /// row nested under it, and is not the line he is in (the line whose text view has the keyboard, the line being
     /// composed in, or the line the caret is being put in): the line is then not in the list, though it stays a line
     /// of the page, in its document and saved as it is. Otherwise drawn after that line and the rows nested under it.
+    /// A key does to that line what the page does (`EditablePage.press`), the list adds no rule: Backspace under an
+    /// empty paragraph moves the line up into its place, so the line leaves the page and the guest is drawn nowhere
+    /// until the host hands guests again.
+    ///
+    /// A guest placed `after` a line that is not in the list is drawn in that line's place too, with those in its
+    /// place, all in the order given.
     case replacing(lineID: String)
   }
 

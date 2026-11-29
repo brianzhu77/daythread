@@ -82,6 +82,8 @@
     private(set) var hiddenLines: Set<String> = []
     /// A line a guest is in the place of, listed for the draw that lists it again to take the caret.
     private var revealedLine: String?
+    /// How many times the draw deferred after the caret left a line a guest names has run (tests read it).
+    private(set) var deferredHidingDraws = 0
 
     /// Only the guests changed; the page's lines are not touched.
     public func setGuestRows(_ guests: [GuestRow]) {
@@ -1065,7 +1067,11 @@
       } else if leaving {
         holdKeyboard(from: line)
       }
+      // The caret's line is listed in this draw, though a guest is in its place (no line holds the keyboard while it
+      // is held): leaving it out would take a second draw to put it back.
+      revealedLine = caret.block
       redraw(pageID: pageID, pageDate: pageDate, in: workspace)
+      revealedLine = nil
       place(caretIn: caret.block, selection: selection)
       releaseKeyboardHold()
       line.undoManager?.removeAllActions()
@@ -1106,6 +1112,7 @@
     /// that holds the keyboard now stays where it is on the screen (`draw`). Not while he composes or a resign's draw is
     /// pending, which draws it then.
     @objc private func hideLinesTheCaretLeft() {
+      deferredHidingDraws += 1
       guard !isComposing, redrawAfterResign == nil, editedPage != nil, let workspace, let pageID = shownPageID else {
         return
       }
