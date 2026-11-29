@@ -102,6 +102,32 @@ final class MorningUITests: XCTestCase {
     app.terminate()
   }
 
+  /// The morning's server has no model: the app's ask is answered with a failed draft, which it stores, and the draft's
+  /// line says so above the strip (§13.10). `Retry` asks again; the line says `Preparing…` while it is out (too short to
+  /// see against a server that answers at once; the app's unit tests hold it) and `Couldn’t draft` again after.
+  @MainActor
+  func test_a_failed_draft_says_couldnt_draft_with_retry() throws {
+    let app = try open()
+    let couldNot = app.staticTexts["Couldn’t draft"]
+    let retry = app.buttons["Retry"]
+    XCTAssertTrue(couldNot.waitForExistence(timeout: 30), "the line's words")
+    XCTAssertTrue(retry.exists, "with Retry")
+    XCTAssertLessThan(couldNot.frame.maxY, app.buttons[Self.eventsLine].frame.minY, "above the strip")
+    keepScreenshot("couldn't draft, retry", of: app)
+
+    retry.tap()
+    let again = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in app.staticTexts["Preparing…"].exists || (couldNot.exists && retry.exists) },
+      object: nil)
+    XCTAssertEqual(XCTWaiter.wait(for: [again], timeout: 30), .completed, "Preparing… or Couldn’t draft again")
+    XCTAssertTrue(couldNot.waitForExistence(timeout: 60), "the second ask failed too")
+    XCTAssertTrue(retry.exists)
+    XCTAssertTrue(app.buttons[Self.eventsLine].exists, "the events line still there")
+    XCTAssertTrue(app.staticTexts["Due soon"].exists || app.staticTexts["DUE SOON"].exists, "Due soon still there")
+    XCTAssertTrue(app.buttons["Not today · 3"].exists, "Not today still there")
+    app.terminate()
+  }
+
   // MARK: The actions
 
   @MainActor

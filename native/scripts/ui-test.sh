@@ -1,13 +1,20 @@
 #!/bin/sh
-# Runs the app's tests (unit and UI) on the one simulator this machine gives to this work, against three throwaway
-# servers started from this checkout:
+# Runs the app's tests (unit and UI) on the one simulator this machine gives to this work, against four throwaway
+# servers started from this checkout, and a proxy in front of one of them:
 #   3741  sign-in off, seeded with today's page and its to-dos: "Water the plants", which tests only read, and one for
 #         each test that ticks ("Tick me", "Tick me offline", "Tick me twice"); for the to-do row, rows with each
 #         kind of mark and one to-do for each test that acts on a row ("Move me", "Set me aside", …)
 #   3742  sign-in on (no Supabase behind it: only "who is this?" is asked, and it answers 401)
 #   3743  sign-in off, seeded for the strip above the page (slice 1d.1): events on today, to-dos due and started
 #         today on yesterday's page, three to-dos set aside; a server of its own, so the rows the tests of 3741 reach
-#         do not move down by the strip's height
+#         do not move down by the strip's height. No draft is seeded: the app asks for one, the server (no model)
+#         answers a failed one, and the draft's line reads "Couldn’t draft · Retry" above the strip
+#   3744  sign-in off, seeded for the day draft (slice 1d.2a): three to-dos made eight days ago and planned then, one
+#         of them skipped in the drafts of four and three days ago, and today's draft written by hand (no model is
+#         ever configured): five open suggestions under TODO
+#   3745  the same world as 3744, through a proxy that holds each command (POST /api/v1/commands) 3 seconds before
+#         passing it on, so a test sees an action while it is out: its row dimmed, the other suggestions held
+# 3741 holds a hand-written empty draft for today, so its tests meet no draft line.
 # Each server keeps its SQLite file in a directory under the system temp directory; all are stopped and their
 # directories removed on exit, however the run ends, and so are the stores the UI tests made in the app's container.
 # Never uses port 3000 or .daythread-local/.
@@ -16,7 +23,7 @@
 # DAYTHREAD_SIMULATOR_OS. Its UDID is looked up only to find the app's container when cleaning up.
 #
 #   native/scripts/ui-test.sh [extra xcodebuild arguments, e.g. -only-testing:DaythreadUITests]
-#   native/scripts/ui-test.sh --serve   # the same three servers, seeded, until Ctrl-C; no tests (for looking by hand)
+#   native/scripts/ui-test.sh --serve   # the same four servers, seeded, until Ctrl-C; no tests (for looking by hand)
 set -eu
 
 native=$(cd "$(dirname "$0")/.." && pwd)
@@ -27,6 +34,8 @@ destination="platform=iOS Simulator,name=$simulator_name,OS=$simulator_os"
 today_port=3741
 sign_in_port=3742
 morning_port=3743
+draft_port=3744
+slow_draft_port=3745
 
 # The UDID of the named simulator on that iOS, from simctl; empty when there is none.
 simulator_udid() {
@@ -39,7 +48,7 @@ simulator_udid() {
   " "$simulator_os" "$simulator_name"
 }
 
-for port in $today_port $sign_in_port $morning_port; do
+for port in $today_port $sign_in_port $morning_port $draft_port $slow_draft_port; do
   if lsof -nP -iTCP:$port -sTCP:LISTEN >/dev/null 2>&1; then
     echo "ui-test: port $port is in use; stop what is listening there first" >&2
     exit 1
@@ -108,9 +117,36 @@ wait_for() {
 start today $today_port DAYTHREAD_AUTH=off
 start sign-in $sign_in_port SUPABASE_URL=http://127.0.0.1:9 SUPABASE_PUBLISHABLE_KEY=unused
 start morning $morning_port DAYTHREAD_AUTH=off
+start draft $draft_port DAYTHREAD_AUTH=off
+# The proxy in front of the draft's server: everything passed on as it comes, a command 3 seconds late.
+(
+  cd "$repo"
+  exec node --no-warnings --input-type=module - "$slow_draft_port" "$draft_port" <<'SLOW'
+import http from 'node:http'
+const [port, target] = [Number(process.argv[2]), Number(process.argv[3])]
+http.createServer((request, reply) => {
+  const chunks = []
+  request.on('data', chunk => chunks.push(chunk))
+  request.on('end', () => {
+    const forward = () => {
+      const out = http.request(
+        { host: '127.0.0.1', port: target, path: request.url, method: request.method, headers: request.headers },
+        answer => { reply.writeHead(answer.statusCode, answer.headers); answer.pipe(reply) })
+      out.on('error', () => { reply.writeHead(502); reply.end() })
+      out.end(Buffer.concat(chunks))
+    }
+    if (request.method === 'POST' && request.url.startsWith('/api/v1/commands')) setTimeout(forward, 3000)
+    else forward()
+  })
+}).listen(port, '127.0.0.1')
+SLOW
+) >"$work/slow-draft.log" 2>&1 &
+pids="$pids $!"
 wait_for $today_port 200
 wait_for $sign_in_port 401
 wait_for $morning_port 200
+wait_for $draft_port 200
+wait_for $slow_draft_port 200
 
 # Today's page in the workspace's own zone, and its to-dos; prints the day, a tab, and the title the app shows for it.
 seeded=$(node --no-warnings --input-type=module - "http://127.0.0.1:$today_port" <<'EOF'
@@ -199,6 +235,13 @@ await send('ui-test-carry', { type: 'apply-draft', pageId: todayPage, itemIds: [
 for (const [index, title] of ['Move me', 'Set me aside', 'Cancel me', 'Undo me', 'Pick a day for me'].entries()) {
   await send(`ui-test-act-${index}`, planned(title))
 }
+
+// Slice 1d.2a: today's draft, made by hand, ready and empty, so the app asks for none and draws no draft line: the
+// rows these tests reach do not move down by the line's height. It replaces the carrying draft above (settled, of an
+// older recipe) and keeps its applied item.
+await send('ui-test-empty-draft', {
+  type: 'set-draft', pageId: todayPage, status: 'ready', items: [], moreOpen: [], allowedTaskIds: [], recipe: 5,
+})
 const title = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric',
 }).format(new Date(`${today}T00:00:00Z`))
@@ -301,9 +344,108 @@ MORNING
 )
 echo "ui-test: seeded the morning on $morning_port"
 
+# The day draft (slice 1d.2a) on its own server, through the server's own commands and a save, from the repository root
+# (it imports `pageContentKey`). Today's draft is a hand-written `set-draft`: no model is ever configured here.
+(cd "$repo" && node --no-warnings --input-type=module - "http://127.0.0.1:$draft_port" <<'DRAFT'
+const { pageContentKey } = await import('./src/domain/editor-document.ts')
+const base = process.argv[2]
+const read = async () => {
+  const reply = await fetch(`${base}/api/v1/workspace`)
+  if (!reply.ok) throw new Error(`workspace: ${reply.status}`)
+  return reply.json()
+}
+const post = async (route, operationId, action) => {
+  const { workspace, owner } = await read()
+  const body = { operationId, expectedRevision: workspace.revision, action, expectedOwner: owner }
+  if (route === 'commands') body.basis = { baseRevision: workspace.revision, ownRevisions: [], readsBeyond: false }
+  const reply = await fetch(`${base}/api/v1/${route}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  })
+  const outcome = await reply.json()
+  if (!reply.ok || (outcome.status !== undefined && outcome.status !== 'applied')) {
+    throw new Error(`${action.type}: ${reply.status} ${JSON.stringify(outcome)}`)
+  }
+}
+const send = (operationId, action) => post('commands', operationId, action)
+const taskId = async title => {
+  const { workspace } = await read()
+  const task = workspace.tasks.find(task => task.title === title)
+  if (!task) throw new Error(`no to-do "${title}"`)
+  return task.id
+}
+const { workspace } = await read()
+const today = new Intl.DateTimeFormat('en-CA', {
+  timeZone: workspace.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date())
+const addDays = (day, days) => {
+  const date = new Date(`${day}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+const todayPage = `day:${today}`
+for (const days of [-8, -4, -3, 0]) await send(`draft-day${days}`, { type: 'ensure-day', date: addDays(today, days) })
+
+// Made eight days ago and planned then: each suggestion's age is that day's short label, `Since` that day once applied,
+// and the plan row there is before the skips, so both skips count (`skippedDays` starts again after a plan row).
+const made = addDays(today, -8)
+for (const [index, title] of ['Call the dentist', 'Book the flights', 'Water the ferns'].entries()) {
+  await send(`draft-task-${index}`, { type: 'add-task', pageId: `day:${made}`, title, plannedOn: made })
+}
+const dentist = await taskId('Call the dentist'), flights = await taskId('Book the flights')
+const ferns = await taskId('Water the ferns')
+
+// Skipped in the drafts of four and three days ago: `skipped <weekday>, <weekday>`.
+for (const days of [-4, -3]) {
+  const pageId = `day:${addDays(today, days)}`
+  await send(`draft-skipped-set${days}`, {
+    type: 'set-draft', pageId, status: 'ready', moreOpen: [], allowedTaskIds: [ferns], recipe: 5,
+    items: [{ id: 's1', anchor: '', place: 'after', taskId: ferns, source: 'model', state: 'open' }],
+  })
+  await send(`draft-skipped${days}`, { type: 'skip-draft', pageId, itemIds: ['s1'] })
+}
+
+// A line of his own under Notes, at the end of the page, for the test that types there: the template's empty bullet
+// under that heading, given words.
+{
+  const { workspace } = await read()
+  const page = workspace.pages.find(page => page.id === todayPage)
+  const blocks = JSON.parse(page.document)
+  const notes = blocks.findIndex(block => block.type === 'heading' && block.content?.[0]?.text === 'Notes')
+  if (notes < 0 || blocks[notes + 1]?.type !== 'bulletListItem') throw new Error("today's template has no Notes line")
+  blocks[notes + 1] = { ...blocks[notes + 1], content: [{ type: 'text', text: 'Read a chapter', styles: {} }] }
+  await post('saves', 'draft-notes', {
+    type: 'save-editor', pageId: todayPage, expectedContent: pageContentKey(page), document: JSON.stringify(blocks),
+  })
+}
+
+// Today's draft: i1 fills the template's empty to-do (in 1d.2a drawn after it), i2 after that slot, i3 with no anchor
+// (after the planning heading's run of to-dos: the slot), i4 a new to-do and i5 a bullet after the slot.
+const slot = `${todayPage}:r0`
+const words = text => [{ type: 'text', text, styles: {} }]
+await send('draft-today', {
+  type: 'set-draft', pageId: todayPage, status: 'ready', moreOpen: [], allowedTaskIds: [dentist, flights, ferns],
+  recipe: 5,
+  items: [
+    { id: 'i1', anchor: slot, place: 'fill', taskId: flights, source: 'model', state: 'open' },
+    { id: 'i2', anchor: slot, place: 'after', taskId: dentist, source: 'model', state: 'open' },
+    { id: 'i3', anchor: '', place: 'after', taskId: ferns, source: 'model', state: 'open' },
+    {
+      id: 'i4', anchor: slot, place: 'after', source: 'model', state: 'open',
+      block: { id: 'draft-new-todo', type: 'task', props: {}, content: words('Renew the passport'), children: [] },
+    },
+    {
+      id: 'i5', anchor: slot, place: 'after', source: 'model', state: 'open',
+      block: { id: 'draft-bullet', type: 'bulletListItem', props: {}, content: words('Pack the charger'), children: [] },
+    },
+  ],
+})
+DRAFT
+)
+echo "ui-test: seeded the day draft on $draft_port"
+
 if [ "${1:-}" = --serve ]; then
-  echo "ui-test: serving on $today_port (sign-in off), $sign_in_port (sign-in on) and $morning_port (the morning);" \
-    "Ctrl-C stops them"
+  echo "ui-test: serving on $today_port (sign-in off), $sign_in_port (sign-in on), $morning_port (the morning)," \
+    "$draft_port (the day draft) and $slow_draft_port (the day draft, commands 3 seconds late); Ctrl-C stops them"
   wait
   exit 0
 fi
@@ -312,5 +454,7 @@ TEST_RUNNER_DAYTHREAD_SERVER_URL="http://127.0.0.1:$today_port" \
 TEST_RUNNER_DAYTHREAD_TODAY="$today" \
 TEST_RUNNER_DAYTHREAD_SIGN_IN_SERVER_URL="http://127.0.0.1:$sign_in_port" \
 TEST_RUNNER_DAYTHREAD_MORNING_SERVER_URL="http://127.0.0.1:$morning_port" \
+TEST_RUNNER_DAYTHREAD_DRAFT_SERVER_URL="http://127.0.0.1:$draft_port" \
+TEST_RUNNER_DAYTHREAD_SLOW_DRAFT_SERVER_URL="http://127.0.0.1:$slow_draft_port" \
   xcodebuild test -project "$native/Daythread.xcodeproj" -scheme Daythread \
   -destination "$destination" -derivedDataPath "$native/DerivedData" "$@"
