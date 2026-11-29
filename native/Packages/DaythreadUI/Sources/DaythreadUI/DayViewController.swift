@@ -192,8 +192,9 @@
     private var withheld = Handed.none
     /// `N more open` was drawn when the hold began: it stays drawn, and only the suggestions wait.
     private var holdKeepsMoreOpen = false
-    /// `Show` or the wait came while the list kept what it was handed (his draft behind): the hold ends when the merge
-    /// is drawn, so that the line and what `Show` does never disagree with what the list draws.
+    /// `Show` or the wait came while the list kept what it was handed (his draft behind) or while a merge was in flight:
+    /// the hold ends at the next draw through `letThrough`, so that the line and what `Show` does never disagree with
+    /// what the list draws.
     private var releaseDue = false
     /// Waits out the 3 seconds after his last key.
     private var holdWait: Task<Void, Never>?
@@ -855,11 +856,12 @@
     }
 
     /// `Show`, or the 3 seconds passed: the guests are handed alone, kept where the typed line is by the editor. While
-    /// the list keeps what it was handed (his draft behind, the merge waiting), nothing could be drawn now: the hold,
-    /// and the line that says so, stay until the merge's draw ends them (`letThrough`).
+    /// the list keeps what it was handed (his draft behind, the merge waiting), or while a merge is in flight (its
+    /// hand-over not answered, a draw now finds the draft still behind and keeps what was handed), nothing could be
+    /// drawn now: the hold, and the line that says so, stay until the next draw through `letThrough` ends them.
     private func releaseHold() {
       guard held else { return }
-      if keepsHandedGuests {
+      if keepsHandedGuests || merging {
         releaseDue = true
         return
       }
