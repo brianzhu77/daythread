@@ -30,11 +30,14 @@ private func bullet(_ id: String, _ words: String) -> String {
 private func type(of action: JSONValue) -> String? { action.objectValue?["type"]?.stringValue }
 
 /// Today's page: `TODO`, its empty slot, `Water the plants`, `Notes`, a line reading `Walk`, then filler, so the page
-/// scrolls.
-private let todayPage = page(
-  today,
-  [heading("h0", "TODO"), row(slotId, "editor-task:\(slotId)", ""), row("w1", "t5", "Water the plants"),
-    heading("h3", "Notes"), line("a", "Walk")] + (1...30).map { line("f\($0)", "Line \($0)") })
+/// scrolls. `above`: lines another device put above the slot; `slot: false`, the slot gone.
+private func todayLines(above: [String] = [], slot: Bool = true) -> [String] {
+  [heading("h0", "TODO")] + above + (slot ? [row(slotId, "editor-task:\(slotId)", "")] : [])
+    + [row("w1", "t5", "Water the plants"), heading("h3", "Notes"), line("a", "Walk")]
+    + (1...30).map { line("f\($0)", "Line \($0)") }
+}
+
+private let todayPage = page(today, todayLines())
 
 /// Yesterday's page: two lines, so an arrow key can leave the first.
 private let yesterdayPage = page(yesterday, [line("y1", "Yesterday's line"), line("y2", "Another line")])
@@ -499,13 +502,32 @@ private let setDraftText =
 
   // MARK: The keystroke
 
-  @Test func a_keystroke_only_notes_the_time() async throws {
+  /// Where the 20 keys of `a_keystroke_only_notes_the_time` are typed from.
+  enum Before: String, CaseIterable, Sendable {
+    case noDraft, shown, held
+  }
+
+  @Test(arguments: Before.allCases)
+  func a_keystroke_only_notes_the_time(_ before: Before) async throws {
     let h = try await harness()
-    let day = try await held(h)
-    _ = try await requested(1)
+    let day: RowScreen
+    switch before {
+    case .noDraft:
+      day = try await todayShown(h)
+    case .shown:
+      day = try await todayShown(h)
+      try await draftArrives(h, day, at: 0)
+      expectShown(day)
+    case .held:
+      day = try await held(h)
+      _ = try await requested(1)
+    }
     let reads = day.screen.draftReads
     let snapshots = day.editor.appliedSnapshots
     let published = h.model.state.published
+    let wasHeld = day.screen.suggestionsHeld
+    let line = day.factsModel.line
+    let waitsBefore = await waits.requested.count
 
     let walk = try day.line("Walk")
     #expect(walk.becomeFirstResponder())
@@ -514,8 +536,165 @@ private let setDraftText =
     #expect(h.model.state.published == published, "no state has arrived")
     #expect(day.screen.draftReads == reads)
     #expect(day.editor.appliedSnapshots == snapshots)
+    #expect(day.screen.suggestionsHeld == wasHeld, "no hold is decided on a key")
+    #expect(day.factsModel.line == line)
+    #expect(await waits.requested.count == waitsBefore, "no wait asked for by a key")
+    day.close()
+  }
+
+  // MARK: Fix round 1
+
+  /// Suggestions once shown stay shown on that visit while the draft has open suggestions, also through a state that
+  /// cannot place one: his Backspace took away the slot they all hang off, and the next states place them again.
+  @Test func suggestions_shown_stay_shown_when_their_anchor_goes() async throws {
+    // Every suggestion hangs off an empty line above `Pack lunch`, which `i6` fills.
+    let emptyLine = #"{"id":"e1","type":"paragraph","props":{},"content":[],"children":[]}"#
+    let lunch = line("p1", "Pack lunch")
+    let onTheLine = [
+      #"{"id":"i6","anchor":"e1","place":"fill","block":\#(line("b-i6", "Buy bread")),"source":"model","state":"open"}"#,
+      #"{"id":"i7","anchor":"e1","place":"after","block":\#(bullet("b-i7", "Buy milk")),"source":"model","state":"open"}"#,
+    ]
+    let withLine = page(today, todayLines(above: [emptyLine, lunch]))
+    let h = try await harness(pages: [withLine, yesterdayPage])
+    let day = try await todayShown(h)
+    clock.date = thursdayNoon
+    try await load(h, day, revision: 2, pages: [withLine, yesterdayPage, draft(items: onTheLine)])
+    expectShown(day, ["i6", "i7"])
+    #expect(day.editor.hiddenLines.contains("e1"))
+
+    await h.server.holdSaves()
+    clock.date = thursdayNoon.addingTimeInterval(1)
+    let published = h.model.state.published
+    let packLunch = try day.line("Pack lunch")
+    #expect(packLunch.becomeFirstResponder())
+    packLunch.selectedRange = NSRange(location: 0, length: 0)
+    packLunch.deleteBackward()
+    day.drawn()
+    #expect(!Document.blocks(try #require(day.editor.document)).contains { $0.id == "e1" }, "the line left the page")
+    // A state while his save is out.
+    try await soon { h.model.state.published != published }
+    try await settled(day)
+    #expect(!day.screen.suggestionsHeld, "shown on this visit: not held again")
+
+    // The save's answer, within 3 seconds of his key.
+    clock.date = thursdayNoon.addingTimeInterval(2)
+    await h.server.add([savedAs(try changes(from: 2, to: 3, pages: [page(today, todayLines(above: [lunch]))]))])
+    await h.server.release()
+    h.model.saveNow()
+    try await soon { h.model.state.workspace?.revision == 3 }
+    try await settled(day)
+    #expect(!day.screen.suggestionsHeld)
+    #expect(!guests(day).isEmpty, "drawn: \(guests(day))")
+    #expect(day.factsModel.line == .segments(count: DraftLine.count(guests(day).count), failed: false, offline: false))
+    day.close()
+  }
+
+  /// Held, then another device edits today's page while he composes: his draft is behind and the list keeps what it
+  /// was handed until the merge. A release then (the wait's or `Show`'s) waits for the merge: the line and the hold
+  /// never disagree, and the merge draws the suggestions.
+  @Test(arguments: [false, true])
+  func a_release_while_his_draft_is_behind_comes_with_the_merge(byShow: Bool) async throws {
+    let h = try await harness()
+    let day = try await todayShown(h)
+    let walk = try day.type("!", atEndOf: "Walk")
+    try await soon { !h.model.state.drafts.isEmpty }
+    await h.server.holdSaves()
+    try await draftArrives(h, day, at: 1)
+    expectHeld(day)
+    #expect(try await requested(1) == [.seconds(2)])
+
+    walk.setMarkedText("今", selectedRange: NSRange(location: 1, length: 0))
+    await h.server.add([
+      .workspace(
+        .full(
+          try copy(
+            revision: 3, pages: [page(today, todayLines(above: [line("n1", "Pack lunch")])), yesterdayPage, draftPage()],
+            tasks: tasks), owner: "one"))
+    ])
+    await h.model.refresh()
+    try await soon { h.model.state.drafts.first?.state == .behind }
+    try await settled(day)
+    expectHeld(day)
+
+    clock.date = thursdayNoon.addingTimeInterval(4)
+    if byShow {
+      day.factsModel.showTapped()
+    } else {
+      await waits.release(0)
+    }
     try await turns()
-    #expect(await waits.requested.count == 1, "no wait asked for by a key")
+    day.drawn()
+    #expect(day.screen.suggestionsHeld == (day.factsModel.line == .held), "the line says what the hold is")
+    #expect(walk.markedTextRange != nil, "the composition goes on")
+
+    walk.unmarkText()
+    try await soon { day.words.contains("Pack lunch") }
+    try await settled(day)
+    #expect(!day.screen.suggestionsHeld)
+    #expect(guests(day) == everyItem, "\(guests(day))")
+    #expect(day.factsModel.line == .segments(count: "4 suggestions", failed: false, offline: false))
+    day.close()
+    await h.server.release()
+  }
+
+  @Test func a_clock_gone_back_holds_at_most_three_seconds() async throws {
+    let h = try await harness()
+    let day = try await todayShown(h)
+    try key(day, in: try day.line("Walk"), at: 10)
+    try await draftArrives(h, day, at: 1)
+    expectHeld(day)
+    #expect(try await requested(1) == [.seconds(3)], "the key counts as typed now")
+
+    clock.date = thursdayNoon.addingTimeInterval(4)
+    await waits.release(0)
+    try await soon { !day.screen.suggestionsHeld }
+    try await settled(day)
+    expectShown(day)
+    day.close()
+  }
+
+  @Test func a_typed_character_holds_them() async throws {
+    let h = try await harness()
+    let day = try await todayShown(h)
+    try day.type("!", atEndOf: "Walk")
+    try await soon { !h.model.state.drafts.isEmpty }
+    await h.server.holdSaves()
+    try await draftArrives(h, day, at: 1)
+    expectHeld(day)
+    #expect(day.words.contains("Walk!"))
+    day.close()
+    await h.server.release()
+  }
+
+  /// A release in the middle of a composition with no merge waiting: the suggestions are drawn above it, and the
+  /// composition, its line's place and the keyboard stay. `Show` sends nothing, so it commits nothing.
+  @Test(arguments: [false, true])
+  func a_release_during_a_composition_keeps_it(byShow: Bool) async throws {
+    let h = try await harness()
+    let day = try await todayShown(h)
+    let typed = try await lineEight(day)
+    #expect(typed.becomeFirstResponder())
+    typed.selectedRange = NSRange(location: (typed.text as NSString).length, length: 0)
+    typed.setMarkedText("今", selectedRange: NSRange(location: 1, length: 0))
+    try await draftArrives(h, day, at: 1)
+    expectHeld(day)
+    _ = try await requested(1)
+    let before = typed.convert(typed.bounds, to: nil)
+
+    clock.date = thursdayNoon.addingTimeInterval(3)
+    if byShow {
+      day.factsModel.showTapped()
+    } else {
+      await waits.release(0)
+      try await soon { !day.screen.suggestionsHeld }
+    }
+    try await settled(day)
+    expectShown(day)
+    #expect(typed.markedTextRange != nil, "the composition goes on")
+    #expect(typed.text == "Line 8今")
+    #expect(typed.isFirstResponder, "the keyboard stays up")
+    let after = typed.convert(typed.bounds, to: nil)
+    #expect(abs(after.minY - before.minY) <= 1, "the line was at \(before.minY), now \(after.minY)")
     day.close()
   }
 }
