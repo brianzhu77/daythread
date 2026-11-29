@@ -165,7 +165,8 @@ The middle dot is U+00B7 everywhere. `Added` stays 8 seconds, as `Applied`.
   web gives it none) and the custom action `Add to today`.
 - **A refused undo of `Added` reads `Can't undo · edited since`** (§13.8 lists the add beside the apply; the web's
   `write` path has no words of its own for it).
-- **The fold toggles while an action is out** (it sends nothing); only its rows' `plus` is held.
+- **The fold does not open or close while an action is out** (corrected while building: the editor holds every guest
+  control then, a row's tap with its buttons, and the hold lasts about a second); `plus` is held with it.
 - **`Retry` offline is disabled** (the brief's F): with a stored failed draft and no network the line keeps `Couldn’t
   draft · Retry` with `Retry` in the system's disabled look; `retryDraft` asks nothing then, as it already does. The web
   has no offline state for it.
@@ -193,6 +194,12 @@ The middle dot is U+00B7 everywhere. `Added` stays 8 seconds, as `Applied`.
 - **Once a row is nested under a slot (Tab), its suggestion is drawn after the nested rows until the next state**, when
   the draft no longer calls the slot empty and places the suggestion after that row: an odd order for one state, nothing
   hidden and no action misnamed.
+- **A draft with to-dos under `N more open` and no open suggestion is never held**: its fold is drawn when the state
+  is drawn, and the line shows nothing for it. When suggestions arrive later while he types, they are held and a fold
+  already drawn stays drawn.
+- **While his draft is behind and the list keeps what it was handed, the line keeps its words too** (`Offline` and a
+  Retry's `Preparing…` included), and a release of the hold, by the 3 seconds or by `Show`, takes effect when the merge
+  is drawn: `Show` then stays `Suggestions ready · Show` until the composition ends.
 - A correction found while building is written here with its reason before the code that follows it.
 
 ## Review Focus
