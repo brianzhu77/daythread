@@ -1,0 +1,1051 @@
+{
+  "times": [
+    {
+      "time": null,
+      "text": "All day"
+    },
+    {
+      "time": "00:00",
+      "text": "12:00 AM"
+    },
+    {
+      "time": "00:15",
+      "text": "12:15 AM"
+    },
+    {
+      "time": "09:05",
+      "text": "9:05 AM"
+    },
+    {
+      "time": "10:30",
+      "text": "10:30 AM"
+    },
+    {
+      "time": "12:00",
+      "text": "12:00 PM"
+    },
+    {
+      "time": "12:01",
+      "text": "12:01 PM"
+    },
+    {
+      "time": "15:00",
+      "text": "3:00 PM"
+    },
+    {
+      "time": "23:59",
+      "text": "11:59 PM"
+    }
+  ],
+  "cases": [
+    {
+      "name": "under the Events heading",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 4,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Plan\",\"styles\":{}}],\"children\":[]},{\"id\":\"h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"own\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Mine\",\"styles\":{}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          },
+          {
+            "id": "day:2026-11-25",
+            "type": "daily",
+            "date": "2026-11-25",
+            "title": "2026-11-25",
+            "document": "[{\"id\":\"n1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"y1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Standup with Lu \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-26\",\"time\":\"10:30\"}}],\"children\":[]},{\"id\":\"y2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Dentist \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e2\",\"date\":\"2026-11-26\",\"time\":\"15:00\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          }
+        ],
+        "tasks": [],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-4",
+          "revision": 4
+        }
+      },
+      "pageId": "day:2026-11-26",
+      "day": "2026-11-26",
+      "anchor": {
+        "afterId": "h1",
+        "labelled": false
+      },
+      "rows": [
+        {
+          "eventId": "e1",
+          "time": "10:30 AM",
+          "title": "Standup with Lu",
+          "here": false,
+          "untitled": false,
+          "place": "Wed, Nov 25 · Notes",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-25",
+            "blockId": "y1",
+            "date": "2026-11-25"
+          }
+        },
+        {
+          "eventId": "e2",
+          "time": "3:00 PM",
+          "title": "Dentist",
+          "here": false,
+          "untitled": false,
+          "place": "Wed, Nov 25 · Notes",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-25",
+            "blockId": "y2",
+            "date": "2026-11-25"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a chip in this page's own section is left out",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 4,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"own1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Walk \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-26\",\"time\":\"08:00\"}}],\"children\":[]},{\"id\":\"own2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Trip\",\"styles\":{}}],\"children\":[{\"id\":\"own3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Flight \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e2\",\"date\":\"2026-11-26\",\"time\":\"07:45\"}}],\"children\":[]}]},{\"id\":\"n1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"t1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Dentist \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e3\",\"date\":\"2026-11-26\",\"time\":\"15:00\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          },
+          {
+            "id": "day:2026-11-25",
+            "type": "daily",
+            "date": "2026-11-25",
+            "title": "2026-11-25",
+            "document": "[{\"id\":\"y1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Standup with Lu \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e4\",\"date\":\"2026-11-26\",\"time\":\"10:30\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          }
+        ],
+        "tasks": [],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-4",
+          "revision": 4
+        }
+      },
+      "pageId": "day:2026-11-26",
+      "day": "2026-11-26",
+      "anchor": {
+        "afterId": "h1",
+        "labelled": false
+      },
+      "rows": [
+        {
+          "eventId": "e4",
+          "time": "10:30 AM",
+          "title": "Standup with Lu",
+          "here": false,
+          "untitled": false,
+          "place": "Wed, Nov 25",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-25",
+            "blockId": "y1",
+            "date": "2026-11-25"
+          }
+        },
+        {
+          "eventId": "e3",
+          "time": "3:00 PM",
+          "title": "Dentist",
+          "here": true,
+          "untitled": false,
+          "place": "in Notes",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-26",
+            "blockId": "t1",
+            "date": "2026-11-26"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a chip elsewhere on this page",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 2,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"t0\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Call Mum \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-26\",\"time\":\"09:00\"}}],\"children\":[]},{\"id\":\"h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"n1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"t1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Dentist \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e2\",\"date\":\"2026-11-26\",\"time\":\"15:00\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          }
+        ],
+        "tasks": [],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-2",
+          "revision": 2
+        }
+      },
+      "pageId": "day:2026-11-26",
+      "day": "2026-11-26",
+      "anchor": {
+        "afterId": "h1",
+        "labelled": false
+      },
+      "rows": [
+        {
+          "eventId": "e1",
+          "time": "9:00 AM",
+          "title": "Call Mum",
+          "here": true,
+          "untitled": false,
+          "place": "on this page",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-26",
+            "blockId": "t0",
+            "date": "2026-11-26"
+          }
+        },
+        {
+          "eventId": "e2",
+          "time": "3:00 PM",
+          "title": "Dentist",
+          "here": true,
+          "untitled": false,
+          "place": "in Notes",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-26",
+            "blockId": "t1",
+            "date": "2026-11-26"
+          }
+        }
+      ]
+    },
+    {
+      "name": "no Events heading: after the carried to-dos and brought lines, labelled",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 4,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Plan\",\"styles\":{}}],\"children\":[]},{\"id\":\"r1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]},{\"id\":\"r2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the dentist\",\"styles\":{}}],\"children\":[]},{\"id\":\"brought:1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Brought from Tuesday\",\"styles\":{}}],\"children\":[]},{\"id\":\"n1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"t1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Dentist \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-26\",\"time\":\"15:00\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          },
+          {
+            "id": "day:2026-11-25",
+            "type": "daily",
+            "date": "2026-11-25",
+            "title": "2026-11-25",
+            "document": "[{\"id\":\"y1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Standup with Lu \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e2\",\"date\":\"2026-11-26\",\"time\":\"10:30\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          }
+        ],
+        "tasks": [
+          {
+            "id": "editor-task:r1",
+            "title": "Write the report",
+            "status": "open",
+            "version": 1,
+            "paused": false,
+            "deadlineOn": null,
+            "attentionOn": null,
+            "createdOn": "2026-11-26",
+            "sourcePageId": "day:2026-11-26"
+          },
+          {
+            "id": "editor-task:r2",
+            "title": "Call the dentist",
+            "status": "open",
+            "version": 1,
+            "paused": false,
+            "deadlineOn": null,
+            "attentionOn": null,
+            "createdOn": "2026-11-26",
+            "sourcePageId": "day:2026-11-26"
+          }
+        ],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-4",
+          "revision": 4
+        }
+      },
+      "pageId": "day:2026-11-26",
+      "day": "2026-11-26",
+      "anchor": {
+        "afterId": "brought:1",
+        "labelled": true
+      },
+      "rows": [
+        {
+          "eventId": "e2",
+          "time": "10:30 AM",
+          "title": "Standup with Lu",
+          "here": false,
+          "untitled": false,
+          "place": "Wed, Nov 25",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-25",
+            "blockId": "y1",
+            "date": "2026-11-25"
+          }
+        },
+        {
+          "eventId": "e1",
+          "time": "3:00 PM",
+          "title": "Dentist",
+          "here": true,
+          "untitled": false,
+          "place": "in Notes",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-26",
+            "blockId": "t1",
+            "date": "2026-11-26"
+          }
+        }
+      ]
+    },
+    {
+      "name": "no Events heading and no carried or brought to-do rows: at the start of the page",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 4,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"t1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"A plain line\",\"styles\":{}}],\"children\":[]},{\"id\":\"t2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Another plain line\",\"styles\":{}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          },
+          {
+            "id": "day:2026-11-25",
+            "type": "daily",
+            "date": "2026-11-25",
+            "title": "2026-11-25",
+            "document": "[{\"id\":\"y1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Standup with Lu \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-26\",\"time\":\"10:30\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          }
+        ],
+        "tasks": [],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-4",
+          "revision": 4
+        }
+      },
+      "pageId": "day:2026-11-26",
+      "day": "2026-11-26",
+      "anchor": {
+        "afterId": null,
+        "labelled": true
+      },
+      "rows": [
+        {
+          "eventId": "e1",
+          "time": "10:30 AM",
+          "title": "Standup with Lu",
+          "here": false,
+          "untitled": false,
+          "place": "Wed, Nov 25",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-25",
+            "blockId": "y1",
+            "date": "2026-11-25"
+          }
+        }
+      ]
+    },
+    {
+      "name": "another day page with a section and without",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 4,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          },
+          {
+            "id": "day:2026-11-25",
+            "type": "daily",
+            "date": "2026-11-25",
+            "title": "2026-11-25",
+            "document": "[{\"id\":\"y1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Breakfast \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-26\",\"time\":\"08:00\"}}],\"children\":[]},{\"id\":\"n1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"y2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Dentist \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e2\",\"date\":\"2026-11-26\",\"time\":\"15:00\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          }
+        ],
+        "tasks": [],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-4",
+          "revision": 4
+        }
+      },
+      "pageId": "day:2026-11-26",
+      "day": "2026-11-26",
+      "anchor": {
+        "afterId": "h1",
+        "labelled": false
+      },
+      "rows": [
+        {
+          "eventId": "e1",
+          "time": "8:00 AM",
+          "title": "Breakfast",
+          "here": false,
+          "untitled": false,
+          "place": "Wed, Nov 25",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-25",
+            "blockId": "y1",
+            "date": "2026-11-25"
+          }
+        },
+        {
+          "eventId": "e2",
+          "time": "3:00 PM",
+          "title": "Dentist",
+          "here": false,
+          "untitled": false,
+          "place": "Wed, Nov 25 · Notes",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-25",
+            "blockId": "y2",
+            "date": "2026-11-25"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a document page",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 3,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          },
+          {
+            "id": "doc-trip",
+            "type": "document",
+            "date": null,
+            "title": "Trip notes",
+            "document": "[{\"id\":\"n1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"d1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Flight \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-26\",\"time\":\"07:45\"}}],\"children\":[]}]"
+          }
+        ],
+        "tasks": [],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-2",
+          "revision": 3
+        }
+      },
+      "pageId": "day:2026-11-26",
+      "day": "2026-11-26",
+      "anchor": {
+        "afterId": "h1",
+        "labelled": false
+      },
+      "rows": [
+        {
+          "eventId": "e1",
+          "time": "7:45 AM",
+          "title": "Flight",
+          "here": false,
+          "untitled": false,
+          "place": "Trip notes",
+          "taskId": null,
+          "tap": null
+        }
+      ]
+    },
+    {
+      "name": "a document page with no title",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 3,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          },
+          {
+            "id": "doc-bare",
+            "type": "document",
+            "date": null,
+            "title": "",
+            "document": "[{\"id\":\"d1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Flight \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-26\",\"time\":\"07:45\"}}],\"children\":[]}]"
+          }
+        ],
+        "tasks": [],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-2",
+          "revision": 3
+        }
+      },
+      "pageId": "day:2026-11-26",
+      "day": "2026-11-26",
+      "anchor": {
+        "afterId": "h1",
+        "labelled": false
+      },
+      "rows": [
+        {
+          "eventId": "e1",
+          "time": "7:45 AM",
+          "title": "Flight",
+          "here": false,
+          "untitled": false,
+          "place": "Untitled",
+          "taskId": null,
+          "tap": null
+        }
+      ]
+    },
+    {
+      "name": "untitled",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 4,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          },
+          {
+            "id": "day:2026-11-25",
+            "type": "daily",
+            "date": "2026-11-25",
+            "title": "2026-11-25",
+            "document": "[{\"id\":\"y1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-26\",\"time\":\"10:30\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          }
+        ],
+        "tasks": [],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-4",
+          "revision": 4
+        }
+      },
+      "pageId": "day:2026-11-26",
+      "day": "2026-11-26",
+      "anchor": {
+        "afterId": "h1",
+        "labelled": false
+      },
+      "rows": [
+        {
+          "eventId": "e1",
+          "time": "10:30 AM",
+          "title": "Untitled event",
+          "here": false,
+          "untitled": true,
+          "place": "Wed, Nov 25",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-25",
+            "blockId": "y1",
+            "date": "2026-11-25"
+          }
+        }
+      ]
+    },
+    {
+      "name": "untitled on this page",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 2,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"n1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"t1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-26\",\"time\":\"\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          }
+        ],
+        "tasks": [],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-2",
+          "revision": 2
+        }
+      },
+      "pageId": "day:2026-11-26",
+      "day": "2026-11-26",
+      "anchor": {
+        "afterId": "h1",
+        "labelled": false
+      },
+      "rows": [
+        {
+          "eventId": "e1",
+          "time": "All day",
+          "title": "Untitled event",
+          "here": true,
+          "untitled": true,
+          "place": "in Notes",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-26",
+            "blockId": "t1",
+            "date": "2026-11-26"
+          }
+        }
+      ]
+    },
+    {
+      "name": "all-day and timed, in the day's order",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 4,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          },
+          {
+            "id": "day:2026-11-25",
+            "type": "daily",
+            "date": "2026-11-25",
+            "title": "2026-11-25",
+            "document": "[{\"id\":\"y1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Late call \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-26\",\"time\":\"23:59\"}}],\"children\":[]},{\"id\":\"y2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Lunch \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e2\",\"date\":\"2026-11-26\",\"time\":\"12:00\"}}],\"children\":[]},{\"id\":\"y3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Gym \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e3\",\"date\":\"2026-11-26\",\"time\":\"00:15\"}}],\"children\":[]},{\"id\":\"y4\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Lunch with Kathy \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e4\",\"date\":\"2026-11-26\",\"time\":\"\"}}],\"children\":[]},{\"id\":\"y5\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Standup \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e5\",\"date\":\"2026-11-26\",\"time\":\"09:05\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          }
+        ],
+        "tasks": [],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-4",
+          "revision": 4
+        }
+      },
+      "pageId": "day:2026-11-26",
+      "day": "2026-11-26",
+      "anchor": {
+        "afterId": "h1",
+        "labelled": false
+      },
+      "rows": [
+        {
+          "eventId": "e4",
+          "time": "All day",
+          "title": "Lunch with Kathy",
+          "here": false,
+          "untitled": false,
+          "place": "Wed, Nov 25",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-25",
+            "blockId": "y4",
+            "date": "2026-11-25"
+          }
+        },
+        {
+          "eventId": "e3",
+          "time": "12:15 AM",
+          "title": "Gym",
+          "here": false,
+          "untitled": false,
+          "place": "Wed, Nov 25",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-25",
+            "blockId": "y3",
+            "date": "2026-11-25"
+          }
+        },
+        {
+          "eventId": "e5",
+          "time": "9:05 AM",
+          "title": "Standup",
+          "here": false,
+          "untitled": false,
+          "place": "Wed, Nov 25",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-25",
+            "blockId": "y5",
+            "date": "2026-11-25"
+          }
+        },
+        {
+          "eventId": "e2",
+          "time": "12:00 PM",
+          "title": "Lunch",
+          "here": false,
+          "untitled": false,
+          "place": "Wed, Nov 25",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-25",
+            "blockId": "y2",
+            "date": "2026-11-25"
+          }
+        },
+        {
+          "eventId": "e1",
+          "time": "11:59 PM",
+          "title": "Late call",
+          "here": false,
+          "untitled": false,
+          "place": "Wed, Nov 25",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-25",
+            "blockId": "y1",
+            "date": "2026-11-25"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a chip in a to-do row",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 4,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"r1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          },
+          {
+            "id": "day:2026-11-25",
+            "type": "daily",
+            "date": "2026-11-25",
+            "title": "2026-11-25",
+            "document": "[{\"id\":\"f1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r1\",\"role\":\"reference\",\"planDate\":\"\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-26\",\"time\":\"10:30\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          }
+        ],
+        "tasks": [
+          {
+            "id": "editor-task:r1",
+            "title": "Write the report @Nov 26 10:30am",
+            "status": "open",
+            "version": 2,
+            "paused": false,
+            "deadlineOn": null,
+            "attentionOn": null,
+            "createdOn": "2026-11-26",
+            "sourcePageId": "day:2026-11-26"
+          }
+        ],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-4",
+          "revision": 4
+        }
+      },
+      "pageId": "day:2026-11-26",
+      "day": "2026-11-26",
+      "anchor": {
+        "afterId": "h1",
+        "labelled": false
+      },
+      "rows": [
+        {
+          "eventId": "e1",
+          "time": "10:30 AM",
+          "title": "Write the report",
+          "here": false,
+          "untitled": false,
+          "place": "Wed, Nov 25",
+          "taskId": "editor-task:r1",
+          "tap": {
+            "pageId": "day:2026-11-26",
+            "blockId": "r1",
+            "date": "2026-11-26"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a chip in a to-do row whose to-do is planned on another day",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 6,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          },
+          {
+            "id": "day:2026-11-25",
+            "type": "daily",
+            "date": "2026-11-25",
+            "title": "2026-11-25",
+            "document": "[{\"id\":\"f1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r1\",\"role\":\"reference\",\"planDate\":\"\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-26\",\"time\":\"10:30\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          },
+          {
+            "id": "day:2026-11-27",
+            "type": "daily",
+            "date": "2026-11-27",
+            "title": "2026-11-27",
+            "document": "[{\"id\":\"r1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r1\",\"role\":\"plan\",\"planDate\":\"2026-11-27\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          }
+        ],
+        "tasks": [
+          {
+            "id": "editor-task:r1",
+            "title": "Write the report @Nov 26 10:30am",
+            "status": "open",
+            "version": 2,
+            "paused": false,
+            "deadlineOn": null,
+            "attentionOn": null,
+            "createdOn": "2026-11-26",
+            "sourcePageId": "day:2026-11-27"
+          }
+        ],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-6",
+          "revision": 6
+        }
+      },
+      "pageId": "day:2026-11-26",
+      "day": "2026-11-26",
+      "anchor": {
+        "afterId": "h1",
+        "labelled": false
+      },
+      "rows": [
+        {
+          "eventId": "e1",
+          "time": "10:30 AM",
+          "title": "Write the report",
+          "here": false,
+          "untitled": false,
+          "place": "Wed, Nov 25",
+          "taskId": "editor-task:r1",
+          "tap": {
+            "pageId": "day:2026-11-27",
+            "blockId": "r1",
+            "date": "2026-11-27"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a chip in a heading line",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 4,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          },
+          {
+            "id": "day:2026-11-25",
+            "type": "daily",
+            "date": "2026-11-25",
+            "title": "2026-11-25",
+            "document": "[{\"id\":\"y1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Standup with Lu \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-26\",\"time\":\"10:30\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          }
+        ],
+        "tasks": [],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-4",
+          "revision": 4
+        }
+      },
+      "pageId": "day:2026-11-26",
+      "day": "2026-11-26",
+      "anchor": {
+        "afterId": "h1",
+        "labelled": false
+      },
+      "rows": [
+        {
+          "eventId": "e1",
+          "time": "10:30 AM",
+          "title": "Standup with Lu",
+          "here": false,
+          "untitled": false,
+          "place": "Wed, Nov 25 · Standup with Lu @Nov 26, 2026 10:30am",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-25",
+            "blockId": "y1",
+            "date": "2026-11-25"
+          }
+        }
+      ]
+    },
+    {
+      "name": "on a later day's page",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 4,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"n1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"t1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Pack \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-27\",\"time\":\"18:00\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          },
+          {
+            "id": "day:2026-11-27",
+            "type": "daily",
+            "date": "2026-11-27",
+            "title": "2026-11-27",
+            "document": "[{\"id\":\"h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Plan\",\"styles\":{}}],\"children\":[]},{\"id\":\"l1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"A line of the day\",\"styles\":{}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          }
+        ],
+        "tasks": [],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-4",
+          "revision": 4
+        }
+      },
+      "pageId": "day:2026-11-27",
+      "day": "2026-11-27",
+      "anchor": {
+        "afterId": "h0",
+        "labelled": true
+      },
+      "rows": [
+        {
+          "eventId": "e1",
+          "time": "6:00 PM",
+          "title": "Pack",
+          "here": false,
+          "untitled": false,
+          "place": "Thu, Nov 26 · Notes",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-26",
+            "blockId": "t1",
+            "date": "2026-11-26"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a day with no events",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 2,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          }
+        ],
+        "tasks": [],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "op-2",
+          "revision": 2
+        }
+      },
+      "pageId": "day:2026-11-26",
+      "day": "2026-11-26",
+      "anchor": null,
+      "rows": []
+    }
+  ]
+}

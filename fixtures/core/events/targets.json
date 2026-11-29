@@ -1,0 +1,666 @@
+[
+  {
+    "name": "a plain line",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 2,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]}]"
+        },
+        {
+          "id": "doc-a",
+          "type": "document",
+          "date": null,
+          "title": "Notes",
+          "document": "[{\"id\":\"l1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"A plain line\",\"styles\":{}}],\"children\":[]}]"
+        }
+      ],
+      "tasks": [],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "make-doc-a",
+        "revision": 2
+      }
+    },
+    "target": {
+      "pageId": "doc-a",
+      "lineId": "l1"
+    },
+    "resolved": {
+      "state": "live",
+      "pageId": "doc-a",
+      "blockId": "l1",
+      "day": null
+    }
+  },
+  {
+    "name": "a line moved by cut and paste",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 3,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"l1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Cut and pasted here\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        },
+        {
+          "id": "doc-a",
+          "type": "document",
+          "date": null,
+          "title": "Notes",
+          "document": "[]"
+        }
+      ],
+      "tasks": [],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "op-2",
+        "revision": 3
+      }
+    },
+    "target": {
+      "pageId": "doc-a",
+      "lineId": "l1"
+    },
+    "resolved": {
+      "state": "moved",
+      "pageId": "day:2026-11-26",
+      "blockId": "l1",
+      "day": "2026-11-26"
+    }
+  },
+  {
+    "name": "a line on a page in Trash",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 3,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]}]"
+        },
+        {
+          "id": "doc-a",
+          "type": "document",
+          "date": null,
+          "title": "Old notes",
+          "document": "[{\"id\":\"l1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"A line\",\"styles\":{}}],\"children\":[]}]",
+          "trashedAt": "2026-11-26T09:04:00.000Z",
+          "trashId": "trash-doc-a"
+        }
+      ],
+      "tasks": [],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "trash-doc-a",
+        "revision": 3
+      }
+    },
+    "target": {
+      "pageId": "doc-a",
+      "lineId": "l1"
+    },
+    "resolved": {
+      "state": "trashed",
+      "pageId": "doc-a",
+      "blockId": "l1",
+      "day": null
+    }
+  },
+  {
+    "name": "a line gone",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 2,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]}]"
+        },
+        {
+          "id": "doc-a",
+          "type": "document",
+          "date": null,
+          "title": "Notes",
+          "document": "[{\"id\":\"l1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Another line\",\"styles\":{}}],\"children\":[]}]"
+        }
+      ],
+      "tasks": [],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "make-doc-a",
+        "revision": 2
+      }
+    },
+    "target": {
+      "pageId": "doc-a",
+      "lineId": "l-gone"
+    },
+    "resolved": {
+      "state": "line-not-found",
+      "pageId": "doc-a",
+      "blockId": null,
+      "day": null
+    }
+  },
+  {
+    "name": "a page gone",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 1,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]}]"
+        }
+      ],
+      "tasks": [],
+      "deletedTasks": [],
+      "receipts": {}
+    },
+    "target": {
+      "pageId": "doc-gone",
+      "lineId": "l1"
+    },
+    "resolved": {
+      "state": "page-not-found",
+      "pageId": "doc-gone",
+      "blockId": null,
+      "day": null
+    }
+  },
+  {
+    "name": "an open to-do planned on another day",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 5,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]}]"
+        },
+        {
+          "id": "day:2026-11-25",
+          "type": "daily",
+          "date": "2026-11-25",
+          "title": "2026-11-25",
+          "document": "[{\"id\":\"f1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r1\",\"role\":\"reference\",\"planDate\":\"\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        },
+        {
+          "id": "day:2026-11-27",
+          "type": "daily",
+          "date": "2026-11-27",
+          "title": "2026-11-27",
+          "document": "[{\"id\":\"r1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r1\",\"role\":\"plan\",\"planDate\":\"2026-11-27\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:r1",
+          "title": "Write the report",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-27"
+        }
+      ],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "op-5",
+        "revision": 5
+      }
+    },
+    "target": {
+      "pageId": "day:2026-11-25",
+      "lineId": "f1"
+    },
+    "resolved": {
+      "state": "moved",
+      "pageId": "day:2026-11-27",
+      "blockId": "r1",
+      "day": "2026-11-27"
+    }
+  },
+  {
+    "name": "a done to-do",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 5,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"f1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r1\",\"role\":\"reference\",\"planDate\":\"\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        },
+        {
+          "id": "day:2026-11-27",
+          "type": "daily",
+          "date": "2026-11-27",
+          "title": "2026-11-27",
+          "document": "[{\"id\":\"r1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r1\",\"role\":\"plan\",\"planDate\":\"2026-11-27\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:r1",
+          "title": "Write the report",
+          "status": "done",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-27",
+          "doneOn": "2026-11-26"
+        }
+      ],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "tick",
+        "revision": 5
+      }
+    },
+    "target": {
+      "pageId": "day:2026-11-27",
+      "lineId": "r1"
+    },
+    "resolved": {
+      "state": "moved",
+      "pageId": "day:2026-11-26",
+      "blockId": "f1",
+      "day": "2026-11-26"
+    }
+  },
+  {
+    "name": "a done to-do with no doneOn",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 5,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"f1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r1\",\"role\":\"reference\",\"planDate\":\"\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        },
+        {
+          "id": "day:2026-11-27",
+          "type": "daily",
+          "date": "2026-11-27",
+          "title": "2026-11-27",
+          "document": "[{\"id\":\"r1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r1\",\"role\":\"plan\",\"planDate\":\"2026-11-27\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:r1",
+          "title": "Write the report",
+          "status": "done",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-27"
+        }
+      ],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "tick",
+        "revision": 5
+      }
+    },
+    "target": {
+      "pageId": "day:2026-11-26",
+      "lineId": "f1"
+    },
+    "resolved": {
+      "state": "moved",
+      "pageId": "day:2026-11-27",
+      "blockId": "r1",
+      "day": "2026-11-27"
+    }
+  },
+  {
+    "name": "a cancelled to-do",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 5,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"f1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r1\",\"role\":\"reference\",\"planDate\":\"\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        },
+        {
+          "id": "day:2026-11-27",
+          "type": "daily",
+          "date": "2026-11-27",
+          "title": "2026-11-27",
+          "document": "[{\"id\":\"r1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r1\",\"role\":\"plan\",\"planDate\":\"2026-11-27\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:r1",
+          "title": "Write the report",
+          "status": "cancelled",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-27",
+          "doneOn": null
+        }
+      ],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "cancel",
+        "revision": 5
+      }
+    },
+    "target": {
+      "pageId": "day:2026-11-26",
+      "lineId": "f1"
+    },
+    "resolved": {
+      "state": "moved",
+      "pageId": "day:2026-11-27",
+      "blockId": "r1",
+      "day": "2026-11-27"
+    }
+  },
+  {
+    "name": "a to-do that is gone",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 1,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"x1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:x1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"A to-do whose task is gone\",\"styles\":{}}],\"children\":[]}]"
+        }
+      ],
+      "tasks": [],
+      "deletedTasks": [],
+      "receipts": {}
+    },
+    "target": {
+      "pageId": "day:2026-11-26",
+      "lineId": "x1"
+    },
+    "resolved": {
+      "state": "live",
+      "pageId": "day:2026-11-26",
+      "blockId": "x1",
+      "day": "2026-11-26"
+    }
+  },
+  {
+    "name": "a to-do with rows on several pages and none on its planned or finished day",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 3,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "doc-a",
+          "type": "document",
+          "date": null,
+          "title": "Notes",
+          "document": "[{\"id\":\"f0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:k1\",\"role\":\"reference\",\"planDate\":\"\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]"
+        },
+        {
+          "id": "day:2026-11-25",
+          "type": "daily",
+          "date": "2026-11-25",
+          "title": "2026-11-25",
+          "document": "[{\"id\":\"f1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:k1\",\"role\":\"reference\",\"planDate\":\"\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]"
+        },
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"f2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:k1\",\"role\":\"reference\",\"planDate\":\"\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:k1",
+          "title": "Hand-made k1",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-01",
+          "sourcePageId": "p"
+        }
+      ],
+      "deletedTasks": [],
+      "receipts": {}
+    },
+    "target": {
+      "pageId": "doc-a",
+      "lineId": "f0"
+    },
+    "resolved": {
+      "state": "moved",
+      "pageId": "day:2026-11-26",
+      "blockId": "f2",
+      "day": "2026-11-26"
+    }
+  },
+  {
+    "name": "two rows of one to-do on one page",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 1,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"f1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:k1\",\"role\":\"reference\",\"planDate\":\"\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]},{\"id\":\"between\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Between\",\"styles\":{}}],\"children\":[]},{\"id\":\"f2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:k1\",\"role\":\"reference\",\"planDate\":\"\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:k1",
+          "title": "Hand-made k1",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-01",
+          "sourcePageId": "p"
+        }
+      ],
+      "deletedTasks": [],
+      "receipts": {}
+    },
+    "target": {
+      "pageId": "day:2026-11-26",
+      "lineId": "f2"
+    },
+    "resolved": {
+      "state": "live",
+      "pageId": "day:2026-11-26",
+      "blockId": "f1",
+      "day": "2026-11-26"
+    }
+  },
+  {
+    "name": "a to-do whose only row is on a page in Trash",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 3,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]}]"
+        },
+        {
+          "id": "doc-a",
+          "type": "document",
+          "date": null,
+          "title": "Old plans",
+          "document": "[{\"id\":\"f1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:k1\",\"role\":\"reference\",\"planDate\":\"\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]",
+          "trashedAt": "2026-11-26T09:04:00.000Z",
+          "trashId": "trash-doc-a"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:k1",
+          "title": "Hand-made k1",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-01",
+          "sourcePageId": "p"
+        }
+      ],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "trash-doc-a",
+        "revision": 3
+      }
+    },
+    "target": {
+      "pageId": "doc-a",
+      "lineId": "f1"
+    },
+    "resolved": {
+      "state": "trashed",
+      "pageId": "doc-a",
+      "blockId": "f1",
+      "day": null
+    }
+  },
+  {
+    "name": "a target naming its to-do",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 3,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"r1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Write the report\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        },
+        {
+          "id": "doc-x",
+          "type": "document",
+          "date": null,
+          "title": "Elsewhere",
+          "document": "[{\"id\":\"l1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Not the row\",\"styles\":{}}],\"children\":[]}]"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:r1",
+          "title": "Write the report",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        }
+      ],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "op-2",
+        "revision": 3
+      }
+    },
+    "target": {
+      "pageId": "doc-x",
+      "lineId": "l1",
+      "taskId": "editor-task:r1"
+    },
+    "resolved": {
+      "state": "moved",
+      "pageId": "day:2026-11-26",
+      "blockId": "r1",
+      "day": "2026-11-26"
+    }
+  }
+]
