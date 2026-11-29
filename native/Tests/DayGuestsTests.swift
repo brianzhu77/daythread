@@ -94,9 +94,10 @@ private func fold(_ handed: DayGuests.Handed) -> GuestRow? {
     #expect(view.suggestions.map(\.id) == everyItem)
     #expect(ids(composed.handed) == everyItem + [DayGuests.moreOpenID])
     #expect(composed.handed.suggestionIDs == everyItem)
-    let fold = try #require(fold(composed.handed))
-    #expect(fold.words == "2 more open")
-    #expect(fold.tap?.disclosure == .folded)
+    // Not named `fold`: CI's compiler reads the helper's name inside `#require` as this very constant.
+    let foldRow = try #require(fold(composed.handed))
+    #expect(foldRow.words == "2 more open")
+    #expect(foldRow.tap?.disclosure == .folded)
     #expect(composed.withheld == .none)
   }
 
