@@ -65,7 +65,8 @@
 
     // MARK: guest rows
 
-    /// Which action of which guest he used, by its button or its custom action.
+    /// Which action of which guest he used, by its button or its custom action, or the guest's tap (`GuestRow.Tap.id`)
+    /// when he tapped the row or VoiceOver activated it.
     public var onGuestAction: ((_ guestID: String, _ actionID: String) -> Void)?
 
     /// The guests the host gave last, in its order, each id once; one whose line is not in the list is not drawn.
@@ -110,11 +111,12 @@
       guestsByID = byID
     }
 
-    /// Hands a guest's action to the host, unless an action is out or the guest is no longer drawn with it. True when
-    /// it was handed on.
+    /// Hands a guest's action or its tap to the host, unless an action is out or the guest is no longer drawn with it.
+    /// True when it was handed on.
     private func reportGuestAction(_ actionID: String, of guestID: String) -> Bool {
       guard !actionsHeld, let onGuestAction, let guest = guestsByID[guestID],
-        guest.actions.contains(where: { $0.id == actionID }), dataSource.indexPath(for: .guest(guestID)) != nil
+        guest.actions.contains(where: { $0.id == actionID }) || guest.tap?.id == actionID,
+        dataSource.indexPath(for: .guest(guestID)) != nil
       else { return false }
       onGuestAction(guestID, actionID)
       return true
@@ -208,6 +210,13 @@
     /// Called on the main actor after each change he makes, with the page's document and the rows he removed one at a
     /// time. Never for `edit` or `replace`.
     public var onChange: ((_ document: String, _ singleDeleteIds: [String]) -> Void)?
+
+    /// Called on the main actor each time he types in a line: a character, a deletion, a paste, a dictation, marked text
+    /// changing or committed (every `lineTextDidChange`), and a key the page takes (Return, Tab, Shift-Tab, a Backspace
+    /// that joins lines: `line(_:didPress:)` when it is taken) or an arrow that leaves the line (`moveCaret`). Never for
+    /// `show`, `edit`, `replace`, a tap or a selection made by touch. On the keystroke path: the host notes the time and
+    /// does nothing more.
+    public var onTyped: (() -> Void)?
 
     /// The page as it is on screen now; nil while a page is only shown.
     public var document: String? { editedPage?.document }
@@ -998,6 +1007,8 @@
     fileprivate func lineTextDidChange(_ line: LineTextView) {
       read(line)
       (line.superview as? LineBlockCell)?.lineTextDidChange()
+      // Marked text set or committed can come here twice, as a change of the text and then as marked text: told once.
+      if !line.isMarkingText { onTyped?() }
     }
 
     fileprivate func lineSelectionDidChange(_ line: LineTextView) {
@@ -1008,8 +1019,15 @@
     /// A key that changes the page's structure, at the caret in `line`: the page decides what it does (`press`), the
     /// rows that changed are drawn again, the caret goes where the page put it, and the change is reported once. While
     /// text is marked no key is the page's: Return only commits (`LineTextView.insertText`), Backspace edits the marked
-    /// text, Tab does nothing. True when the key was taken; Return and Tab always are, so neither is typed.
+    /// text, Tab does nothing. True when the key was taken; Return and Tab always are, so neither is typed. A key taken
+    /// is typing (`onTyped`); a Backspace not taken is told as the deletion it makes.
     fileprivate func line(_ line: LineTextView, didPress key: EditablePage.Key) -> Bool {
+      let taken = take(key, in: line)
+      if taken { onTyped?() }
+      return taken
+    }
+
+    private func take(_ key: EditablePage.Key, in line: LineTextView) -> Bool {
       let taken = key != .backspace
       guard line.markedTextRange == nil, line.isEditable, let id = line.rowID, editableIDs.contains(id) else {
         return taken
@@ -1457,6 +1475,7 @@
     /// first going down), as near to `point` across as its words allow.
     fileprivate func moveCaret(from line: LineTextView, going direction: LineTextView.Direction, near point: CGPoint) {
       guard let id = row(after: line, going: direction) else { return }
+      onTyped?()
       let across = line.convert(point, to: collectionView).x
       place(caretIn: id, selection: NSRange(location: 0, length: 0))
       guard let target = lineView(for: id), target.isFirstResponder else { return }

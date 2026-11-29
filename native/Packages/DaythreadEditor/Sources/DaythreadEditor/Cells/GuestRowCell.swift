@@ -6,7 +6,8 @@
   /// out from words in no colour, with the mark of his row's kind (unseen) in its image slot, so the words take that
   /// row's column at every text size; the words, the mark and the buttons are drawn on the cell, over that layout, as
   /// `LineBlockCell` lays its text view over it. The small text under the words is the content's own, as a to-do's
-  /// marks line is. One element for VoiceOver, its actions the row's custom actions.
+  /// marks line is. One element for VoiceOver, its actions the row's custom actions; with a tap, a button, which a tap
+  /// anywhere on the row but its buttons uses, a disclosure's chevron at its trailing end.
   final class GuestRowCell: BlockCell {
     /// The words, over the content view's own (unseen) label.
     let wordsLabel = UILabel()
@@ -15,6 +16,12 @@
     /// Where in the mark's image its dot or circle is centred.
     private var markCentreInImage = CGPoint.zero
     private let buttons = UIStackView()
+    /// The system's disclosure chevron, level with the words' first line, after the buttons.
+    private let disclosure = UIImageView()
+    /// The row's tap, made for the first guest with one (tests read it).
+    private(set) var rowTap: UITapGestureRecognizer?
+    /// Keeps the row at least a touch target tall while it has a tap; made for the content view it is on.
+    private var minimumHeight: NSLayoutConstraint?
 
     private var guest: GuestRow?
     private var dimmed = false
@@ -45,7 +52,10 @@
       buttons.translatesAutoresizingMaskIntoConstraints = false
       // On the cell, not in its content view: a content configuration replaces the content view, and a button inside
       // it gets no touch.
-      for view in [wordsLabel, mark, buttons] as [UIView] { addSubview(view) }
+      disclosure.translatesAutoresizingMaskIntoConstraints = false
+      disclosure.contentMode = .center
+      disclosure.isHidden = true
+      for view in [wordsLabel, mark, buttons, disclosure] as [UIView] { addSubview(view) }
       isAccessibilityElement = true
       accessibilityTraits = []
     }
@@ -80,11 +90,62 @@
       accessibilityCustomActions = guest.actions.map { action in
         UIAccessibilityCustomAction(name: action.spokenName) { [weak self] _ in self?.report(action.id) ?? false }
       }
+      configureTap(guest.tap)
       setNeedsUpdateConfiguration()
     }
 
     private func report(_ actionID: String) -> Bool {
       onAction?(actionID) ?? false
+    }
+
+    // MARK: the tap
+
+    /// A row with a tap is a button, held as its buttons are: while held it says it is not enabled (the system's
+    /// trait) and its tap does not begin. The chevron says whether the fold is open, to VoiceOver as the
+    /// expanded status.
+    private func configureTap(_ tap: GuestRow.Tap?) {
+      if tap != nil, rowTap == nil {
+        let recognizer = UITapGestureRecognizer(target: self, action: #selector(rowTapRecognized))
+        addGestureRecognizer(recognizer)
+        rowTap = recognizer
+      }
+      rowTap?.isEnabled = tap != nil && !held
+      accessibilityTraits = tap == nil ? [] : held ? [.button, .notEnabled] : .button
+      accessibilityExpandedStatus =
+        switch tap?.disclosure {
+        case .folded: .collapsed
+        case .open: .expanded
+        case nil: .unsupported
+        }
+    }
+
+    /// The chevron, while the guest has a disclosure (tests read it).
+    var chevron: UIImageView? { disclosure.isHidden ? nil : disclosure }
+
+    /// Whether a touch at `point` (in the cell) is the row's tap: anywhere on the row but over a button, while the
+    /// guest has a tap.
+    func takesRowTap(at point: CGPoint) -> Bool {
+      guard guest?.tap != nil, bounds.contains(point) else { return false }
+      return !actionButtons.contains { $0.bounds.contains($0.convert(point, from: self)) }
+    }
+
+    override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+      guard recognizer === rowTap else { return super.gestureRecognizerShouldBegin(recognizer) }
+      return takesRowTap(at: recognizer.location(in: self))
+    }
+
+    @objc private func rowTapRecognized() { rowWasTapped() }
+
+    /// The row's tap, as its recognizer reports it once it is recognized.
+    func rowWasTapped() {
+      guard let tap = guest?.tap else { return }
+      _ = report(tap.id)
+    }
+
+    override func accessibilityActivate() -> Bool {
+      // A row with no tap has nothing to activate; its actions are its custom actions.
+      guard let tap = guest?.tap else { return false }
+      return report(tap.id)
     }
 
     private var ink: UIColor { dimmed ? .tertiaryLabel : .secondaryLabel }
@@ -165,24 +226,56 @@
     }
 
     /// What the words give up for the buttons: across beside them on the first line, down under them from the
-    /// accessibility text sizes (as `Plan for today` does on a to-do row); nothing without actions.
+    /// accessibility text sizes (as `Plan for today` does on a to-do row); nothing without actions. The chevron's room is
+    /// across at every text size, after the buttons beside.
     private struct ButtonRoom: Equatable {
       var trailing: CGFloat = 0
       var bottom: CGFloat = 0
+      var disclosure: CGFloat = 0
     }
 
-    private func buttonRoom(traits: UITraitCollection) -> ButtonRoom {
-      guard !buttonSizes.isEmpty else { return ButtonRoom() }
+    private func buttonRoom(traits: UITraitCollection, disclosure: CGFloat) -> ButtonRoom {
+      guard !buttonSizes.isEmpty else { return ButtonRoom(disclosure: disclosure) }
       if traits.preferredContentSizeCategory.isAccessibilityCategory {
-        return ButtonRoom(bottom: buttonSizes.map(\.height.constant).max() ?? 0)
+        return ButtonRoom(bottom: buttonSizes.map(\.height.constant).max() ?? 0, disclosure: disclosure)
       }
-      return ButtonRoom(trailing: buttonSizes.map(\.width.constant).reduce(0, +))
+      return ButtonRoom(trailing: buttonSizes.map(\.width.constant).reduce(0, +), disclosure: disclosure)
     }
 
     override func layoutMarginsDidChange() {
       super.layoutMarginsDidChange()
       // The buttons' room is counted from the cell's own margin, which the list may set after the row was configured.
-      if !buttonSizes.isEmpty { setNeedsUpdateConfiguration() }
+      if !buttonSizes.isEmpty || guest?.tap?.disclosure != nil { setNeedsUpdateConfiguration() }
+    }
+
+    // MARK: the chevron
+
+    /// Space between the words (or the buttons) and the chevron.
+    private static let disclosureSpacing: CGFloat = 8
+    private lazy var disclosureWidth = disclosure.widthAnchor.constraint(equalToConstant: 0)
+
+    /// The system's disclosure chevron at the footnote's size, in the buttons' ink (dimmed as they are while held),
+    /// turned a quarter to point down when the fold is open. The room it takes across; 0 without a disclosure.
+    private func drawDisclosure(_ state: GuestRow.Disclosure?, traits: UITraitCollection) -> CGFloat {
+      guard let state else {
+        disclosure.isHidden = true
+        return 0
+      }
+      let configuration = UIImage.SymbolConfiguration(textStyle: .footnote).withTraitCollection(traits)
+      let image = UIImage(systemName: "chevron.right", withConfiguration: configuration)?
+        .imageFlippedForRightToLeftLayoutDirection()
+      if disclosure.image != image { disclosure.image = image }
+      disclosure.tintColor = buttonInk
+      disclosure.isHidden = false
+      // Down from the way it points, which is the other way round when the row reads right to left.
+      let turn: CGFloat = effectiveUserInterfaceLayoutDirection == .rightToLeft ? -.pi / 2 : .pi / 2
+      disclosure.transform = state == .open ? CGAffineTransform(rotationAngle: turn) : .identity
+      // Square, so turned it takes the same room.
+      let size = image?.size ?? .zero
+      let side = ceil(max(size.width, size.height))
+      if abs(disclosureWidth.constant - side) > 0.01 { disclosureWidth.constant = side }
+      disclosureWidth.isActive = true
+      return side + Self.disclosureSpacing
     }
 
     // MARK: configure
@@ -192,15 +285,16 @@
       let traits = state.traitCollection
       let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
       drawButtons(traits: traits)
-      let room = buttonRoom(traits: traits)
+      let room = buttonRoom(traits: traits, disclosure: drawDisclosure(guest.tap?.disclosure, traits: traits))
 
       var content = defaultContentConfiguration()
-      if room.trailing > 0 {
+      if room.trailing + room.disclosure > 0 {
         // As on a to-do row with `Plan for today`: the content view keeps the larger of its configuration's margin and
         // the cell's own (which counts the safe area it adds again), and the room goes on that.
         let safeArea = effectiveUserInterfaceLayoutDirection == .rightToLeft ? safeAreaInsets.left : safeAreaInsets.right
         content.directionalLayoutMargins.trailing =
           max(content.directionalLayoutMargins.trailing, directionalLayoutMargins.trailing - safeArea) + room.trailing
+          + room.disclosure
       }
       content.directionalLayoutMargins.bottom += room.bottom
       // The words in no colour lay the row out; the label over them draws them.
@@ -241,6 +335,7 @@
       bringSubviewToFront(wordsLabel)
       bringSubviewToFront(mark)
       bringSubviewToFront(buttons)
+      bringSubviewToFront(disclosure)
     }
 
     // MARK: placing
@@ -254,6 +349,8 @@
     private var buttonsBeside: [NSLayoutConstraint] = []
     private var buttonsUnder: [NSLayoutConstraint] = []
     private weak var buttonMargins: UILayoutGuide?
+    private lazy var disclosureOnFirstLine = disclosure.centerYAnchor.constraint(equalTo: wordsLabel.topAnchor)
+    private var disclosureAtEnd: NSLayoutConstraint?
 
     /// The words over the content's label, across to its trailing margin so they wrap where it does (as
     /// `LineBlockCell.pinWords`); the mark centred across on the slot and down on the words' first line; the buttons
@@ -292,11 +389,32 @@
         ]
         buttonMargins = margins
       }
-      // Beside, the buttons end where the other rows' words end: the room was added to the margin.
+      // Beside, the buttons end where the other rows' words end, or before the chevron, which ends there: the room was
+      // added to the margin.
       if let trailing = buttonsBeside.first, abs(trailing.constant - room.trailing) > 0.01 { trailing.constant = room.trailing }
       let under = room.bottom > 0
       NSLayoutConstraint.deactivate(under ? buttonsBeside : buttonsUnder)
       NSLayoutConstraint.activate(under ? buttonsUnder : buttonsBeside)
+
+      if disclosureAtEnd?.secondItem !== margins {
+        disclosureAtEnd?.isActive = false
+        disclosureAtEnd = disclosure.trailingAnchor.constraint(equalTo: margins.trailingAnchor)
+        disclosureAtEnd?.isActive = true
+        disclosureOnFirstLine.isActive = true
+      }
+      let end = room.trailing + room.disclosure
+      if let atEnd = disclosureAtEnd, abs(atEnd.constant - end) > 0.01 { atEnd.constant = end }
+      if abs(disclosureOnFirstLine.constant - firstLineMiddle) > 0.01 { disclosureOnFirstLine.constant = firstLineMiddle }
+
+      // A row with a tap is a touch target, never shorter. Under the list's own height for the cell, so it never
+      // fights the height the list gives it while it measures.
+      if guest?.tap != nil, minimumHeight?.firstItem !== content {
+        minimumHeight?.isActive = false
+        let height = content.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.minimumTouchTarget)
+        height.priority = .required - 1
+        minimumHeight = height
+      }
+      minimumHeight?.isActive = guest?.tap != nil
     }
 
     // MARK: the marks
