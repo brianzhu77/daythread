@@ -637,6 +637,8 @@
     /// `updateProperties` runs again when it changes) reads the line again, not the draft. Only `showDay` calls this:
     /// a keystroke draws nothing.
     private func showDraft(of page: Page?, in workspace: Workspace?) {
+      // Not part of the words the line keeps while it is frozen: `Retry` follows the network at every draw.
+      if factsModel.canRetry != model.canRetryDraft { factsModel.canRetry = model.canRetryDraft }
       guard let page, let workspace else {
         draftView = nil
         draftViewOf = nil

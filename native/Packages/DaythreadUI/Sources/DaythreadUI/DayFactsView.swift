@@ -13,6 +13,9 @@
     var notTodayOpen = false
     /// False while an action is out on the screen, or while today's page is being made: every control is disabled.
     var enabled = true
+    /// False while the app is offline or signed out: `Retry` is drawn disabled and reports nothing. Kept apart from
+    /// `enabled` (an action is out) and from the line, whose words do not change with it.
+    var canRetry = true
     /// The to-do a strip action is out for: its words in the tertiary colour.
     var acting: String?
     /// Each `Not today` row's menu button, in the hosting view's coordinates, by to-do: where the calendar is anchored.
@@ -60,7 +63,7 @@
     }
 
     func retryTapped() {
-      guard enabled else { return }
+      guard enabled, canRetry else { return }
       onRetry?()
     }
 
@@ -295,7 +298,8 @@
         switch kind {
         case .applyAll: button(DraftLine.applyAll, part, accent: true, action: model.applyAllTapped)
         case .dismiss: button(DraftLine.dismiss, part, accent: false, action: model.dismissTapped)
-        case .retry: button(DraftLine.retry, part, accent: false, action: model.retryTapped)
+        case .retry:
+          button(DraftLine.retry, part, accent: false, action: model.retryTapped, available: model.canRetry)
         case .show: button(DraftLine.show, part, accent: true, action: model.showTapped)
         }
       }
@@ -303,8 +307,9 @@
 
     /// A plain system button, its title alone: in the accent colour, or quiet in the secondary colour; its target at
     /// least 44 points each way.
-    private func button(_ title: String, _ part: DraftLinePart, accent: Bool, action: @escaping () -> Void)
-      -> some View
+    private func button(
+      _ title: String, _ part: DraftLinePart, accent: Bool, action: @escaping () -> Void, available: Bool = true
+    ) -> some View
     {
       Button(action: action) {
         Text(title)
@@ -313,7 +318,7 @@
       }
       .buttonStyle(.borderless)
       .tint(accent ? nil : Color(uiColor: .secondaryLabel))
-      .disabled(!model.enabled)
+      .disabled(!model.enabled || !available)
       .onGeometryChange(for: CGRect.self) { proxy in
         proxy.frame(in: .named(DayFactsView.space))
       } action: { frame in

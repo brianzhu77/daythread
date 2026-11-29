@@ -27,11 +27,14 @@ extension AppModel {
   /// `Retry`: asks, unless an ask for the page is in flight, or the app is offline or signed out (an ask would fail at
   /// once and count as a failure).
   public func retryDraft(_ page: Page) {
-    guard state.phase == .ready, state.owner != nil, !state.offline, page.date != nil,
-      !(draftAsk(of: page.id)?.inFlight(at: now()) ?? false)
+    guard canRetryDraft, page.date != nil, !(draftAsk(of: page.id)?.inFlight(at: now()) ?? false)
     else { return }
     askForDraft(of: page)
   }
+
+  /// Whether `Retry` can ask now: ready, signed in and online (what `retryDraft` requires of the app). Observable: the
+  /// day screen draws `Retry` disabled while it is false.
+  public var canRetryDraft: Bool { state.phase == .ready && state.owner != nil && !state.offline }
 
   /// This run's ask for the day page; nil before the first. Observable; a lost ask is published as such at 60 s.
   /// An ask whose answer is in hand (its `set-draft` waiting for the Undo slot, or being sent) reads as asked now: in
