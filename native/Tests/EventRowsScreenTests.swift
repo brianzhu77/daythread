@@ -301,6 +301,39 @@ private func pageHolding(_ document: String) -> JSONValue {
 
   // MARK: As he types, and as states come
 
+  @Test func a_line_nested_in_the_events_section_is_its_own_and_the_rows_follow_the_heading() async throws {
+    // `fixtures/core/events/rows.json`, "a chip in this page's own section is left out": `own3`, nested under `own2`
+    // in the `Events` section, is the section's own; the rows (`e4` from yesterday, `e3` under `Notes`) follow `h1`.
+    let trip =
+      #"{"id":"own2","type":"bulletListItem","props":{},"content":[{"type":"text","text":"Trip","styles":{}}],"children":[\#(event("own3", "Flight ", chip("e2", on: today, at: "07:45")))]}"#
+    let lines = [
+      heading("h1", "Events"), event("own1", "Walk ", chip("e1", on: today, at: "08:00")), trip,
+      heading("n1", "Notes"), event("t1", "Dentist ", chip("e3", on: today, at: "15:00")),
+    ]
+    let standup = [event("y1", "Standup with Lu ", chip("e4", on: today, at: "10:30"))]
+    let h = try await harness([page(today, lines), page(yesterday, standup)])
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    #expect(items(day) == ["h1", "+event:e4", "+event:e3", "own1", "own2", "own3", "n1", "t1"], "\(items(day))")
+    day.close()
+  }
+
+  @Test func a_hidden_fill_slot_after_the_rows_anchor_draws_the_rows_before_it() async throws {
+    // The rows' anchor is never the template's empty slot: its to-do (`editor-task:…`) is none of the workspace's, so
+    // the rows go after `TODO`, and the suggestion filling the slot is drawn in its place after them, with the others
+    // and `N more open` there.
+    let h = try await harness(
+      [page(today, DraftFixtures.todayLines()), page(yesterday, yesterdayLines()), DraftFixtures.draft()])
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    #expect(day.editor.hiddenLines == [DraftFixtures.slotId], "the fill is drawn in the slot's place")
+    #expect(
+      Array(items(day).prefix(9)) == [
+        "h0", "+events-label", "+event:e-lunch", "+i1", "+i2", "+i3", "+i4", "+more-open", "h3",
+      ], "\(items(day).prefix(9))")
+    day.close()
+  }
+
   @Test func the_rows_follow_the_anchor_only_when_a_state_is_drawn() async throws {
     let h = try await harness()
     let day = try RowScreen(h.model)
@@ -357,6 +390,16 @@ private func pageHolding(_ document: String) -> JSONValue {
       "+event:e-lunch", "+event:e-new", "+event:e-notes", "+event:e-flight", "ev-here",
     ])
     day.close()
+
+    // On yesterday's page no draft view is read, so the placing's key alone says the workspace is new.
+    let other = try await harness()
+    let yesterdays = try RowScreen(other.model, on: yesterday)
+    try await settled(yesterdays)
+    #expect(eventGuests(yesterdays).isEmpty, "yesterday has no event")
+    let dated = [event("n2", "Call the plumber ", chip("e-yesterday", on: yesterday, at: "10:00"))]
+    try await load(other, yesterdays, revision: 2, pages: pages(today: todayLines(notes: dated)))
+    #expect(try after("y-h", 3, in: yesterdays) == ["+events-label", "+event:e-yesterday", "y1"])
+    yesterdays.close()
   }
 
   @Test func rows_arriving_above_the_typed_line_keep_it_where_it_is() async throws {
@@ -409,12 +452,16 @@ private func pageHolding(_ document: String) -> JSONValue {
     let day = try RowScreen(h.model)
     try await settled(day)
     let line = try await lineFive(day)
+    let published = h.model.state.published
     let reads = day.screen.eventRowsReads
     let draftReads = day.screen.draftReads
     let snapshots = day.editor.appliedSnapshots
     #expect(line.becomeFirstResponder())
     line.selectedRange = NSRange(location: (line.text as NSString).length, length: 0)
     for _ in 0..<20 { line.insertText("x") }
+    // Drawn before counting: a placing put off to the next draw would show here.
+    day.drawn()
+    #expect(h.model.state.published == published, "no state has arrived")
     #expect(day.screen.eventRowsReads == reads)
     #expect(day.screen.draftReads == draftReads)
     #expect(day.editor.appliedSnapshots == snapshots)
