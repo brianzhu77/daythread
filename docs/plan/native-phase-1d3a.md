@@ -1489,3 +1489,36 @@ Task 10 writes it.
   placing and `EventRows.of` run.
 - **Task 8: the events line's entry in `native-system.md` is unchanged**: "now a button whenever today's live page is
   drawn" is Task 9's, and so is `Couldn't find that line`.
+- **Task 8, after review: on another day the placing's key decides**: the screen's `showDraft(of: nil, …)` called
+  `viewChanged()` at every draw of another day, so the placing was parsed again whatever the key held. It now forgets
+  only a view it read and lets go (`draftViewOf != nil`); `a_new_chip_with_the_same_words_places_again` pins the key on
+  yesterday's page. The events rows' anchor is never the template's empty slot (its to-do `editor-task:…` is none of
+  the workspace's, so `EventRows` stops before it): with a fill in the slot's place, the rows come before it, after
+  `TODO` (`a_hidden_fill_slot_after_the_rows_anchor_draws_the_rows_before_it`).
+- **Task 9: the jump to another day is taken at the end of the `showDay` that draws that day**: `openEvent` reads the
+  event again (`index.event`, then `target(ofEvent:)`) from the index the rows were last composed with, commits his
+  composition, puts the keyboard away, sets `pendingJump` and calls `open(day)`. The `showDay` that draws the day hands
+  the list its page (`edit`, whose draw ends any earlier keep), sets the offset back to the top and dismisses the
+  notice for the new day, then, last, takes the jump: `scroll(toRow:animated: false, position: .thirdDown)` and
+  `tint(row:)`, or `Couldn't find that line`. The strip's height reaches the list on a later turn (`layOutHeader`,
+  counted by `headerLayouts`), and the keep holds the row there.
+- **Task 9: "while an action is out" and "while a merge is handed over", as the code has them**: a guest is held
+  while either holds (Task 4: it takes no press), so he sees nothing happen; `openEvent` called meanwhile does nothing
+  while an action is out, and while a merge is handed over (`merging`, from the merge's start to the engine taking it)
+  it leaves the jump pending for the draw after it. The test holds the hand-over in the store (`holdPut`, as
+  `DraftHoldTests` does): a save held at the server does not hold it, since the engine takes the merge before its save
+  goes. A tick is no action out (the outbox takes it): the test holds a swipe's `Tomorrow`.
+- **Task 9: the test pages put each line jumped to below a third of the screen at the page's top** (a line above it
+  cannot be scrolled down to it): today's `TODO` has eight lines under `r1`, yesterday twenty lines before `Notes`,
+  and the label's page in `DayFactsActionTests` eight to-do rows before it.
+- **Task 9, after review: a deferred jump lives until the first draw at which no merge is being handed over, and no
+  longer**: `takePendingJump` returns while `merging`; otherwise it clears the jump whatever its day, and acts only
+  when its day is the one drawn, the content is a live page and no line took the keyboard since the tap (he went on
+  doing something else; `DocumentViewController.lineHasKeyboard`, the editor's one new read). It is cleared too in
+  `showDay`'s draw with no copy shown (a sign-out, another account's copy) and when the screen goes off screen
+  (`viewDidDisappear`: no draw comes while it is away). So midnight during the hand-over, a sign-out, a tab switch or
+  his typing drops the jump instead of firing it later on another page.
+- **Task 9, ruled: `Couldn't find that line` replaces whatever notice shows**, as every notice does, one offering an
+  Undo included. From a real tap that needs the line to have left the list after the rows were composed, in the
+  instant before the next draw, with a `Skipped` notice's Undo showing. Cost if wrong: that Undo is lost in that
+  instant.

@@ -767,20 +767,30 @@ private func planTask(_ taskId: String, on date: LocalDate) -> JSONValue {
     day.close()
   }
 
-  @Test func with_no_events_heading_the_events_line_is_not_a_button() async throws {
+  @Test func with_no_events_heading_the_events_line_goes_to_the_events_label() async throws {
+    // The rows are labelled after the carried rows, eight of them, so a third of the way down is reachable.
+    let carried = [heading("h0", "TODO")] + (1...8).map { row("r\($0)", "t\($0)", "To-do \($0)") }
     let filler = (1...40).map { line("f\($0)", "Line \($0)") }
     let events = [event("ev1", "Standup with Lu ", chip("e-standup", on: today, at: "10:30"))]
-    let h = try await harness(pages: [page(today, filler + events)], tasks: [water])
+    let todos = [water] + (2...8).map { task("t\($0)", "To-do \($0)") }
+    let h = try await harness(pages: [page(today, carried + filler + events)], tasks: todos)
     let day = try RowScreen(h.model)
     try await settled(day)
     #expect(day.facts.events != nil)
     #expect(day.facts.eventsHeadingId == nil)
+    #expect(day.factsModel.eventsGo, "the events line is a button")
 
-    let list = try #require(day.screen.list)
-    let before = list.contentOffset
     day.factsModel.eventsTapped()
-    try await turns()
-    #expect(list.contentOffset == before, "nothing scrolls")
+    try await settled(day)
+    let list = try #require(day.screen.list)
+    let index = try #require(day.editor.orderedItems.firstIndex(of: .guest(DayGuests.eventsLabelID)))
+    let row = try #require(list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame)
+    let top = list.adjustedContentInset.top
+    let third = top + (list.bounds.height - top - list.safeAreaInsets.bottom) / 3
+    #expect(abs(row.minY - list.contentOffset.y - third) <= 1, "the label at \(row.minY - list.contentOffset.y), a third down is \(third)")
+    let tint = try #require(day.editor.tintView, "the label is tinted")
+    #expect(abs(tint.frame.minY - row.minY) <= 1)
+    #expect(await h.server.sent.isEmpty)
     day.close()
   }
 }

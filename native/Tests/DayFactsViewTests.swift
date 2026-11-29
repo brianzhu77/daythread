@@ -22,25 +22,12 @@ private let saturdayBefore = LocalDate("2026-11-21")!
 private let thursdayNoon = Date(timeIntervalSince1970: 1_795_694_400)
 private let two = Session(token: "token-two", owner: "two", expiresAt: thursdayNoon.addingTimeInterval(86_400 * 30))
 
-private func heading(_ id: String, _ words: String) -> String {
-  #"{"id":"\#(id)","type":"heading","props":{"level":2},"content":[{"type":"text","text":"\#(words)","styles":{}}],"children":[]}"#
-}
-
-/// A bullet holding `words` then the chip, as an event is written on a page.
-private func event(_ id: String, _ words: String, _ chip: String) -> String {
-  #"{"id":"\#(id)","type":"bulletListItem","props":{},"content":[{"type":"text","text":"\#(words)","styles":{}},\#(chip)],"children":[]}"#
-}
-
+private func heading(_ id: String, _ words: String) -> String { EventFixtures.heading(id, words) }
+private func event(_ id: String, _ words: String, _ chip: String) -> String { EventFixtures.event(id, words, chip) }
 private func document(_ id: String, _ title: String, _ lines: [String]) -> JSONValue {
   EventFixtures.document(id, title, lines)
 }
-
-private func trashed(_ page: JSONValue) -> JSONValue {
-  var object = page.objectValue!
-  object["trashedAt"] = .string("2026-11-26T08:00:00.000Z")
-  object["trashId"] = .string("batch-1")
-  return .object(object)
-}
+private func trashed(_ page: JSONValue) -> JSONValue { EventFixtures.trashed(page) }
 
 /// `fixtures/core/facts/cases.json`'s "today with all three parts", in the screens' fixtures: today's page has an
 /// `Events` heading and two events, yesterday's page an all-day event of today's, a page of errands the to-dos' rows,

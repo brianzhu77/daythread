@@ -16,6 +16,8 @@
     /// False while the app is offline or signed out: `Retry` is drawn disabled and reports nothing. Kept apart from
     /// `enabled` (an action is out) and from the line, whose words do not change with it.
     var canRetry = true
+    /// The events line is a button: today's live page is drawn (rows or the heading are there to go to).
+    var eventsGo = false
     /// The to-do a strip action is out for: its words in the tertiary colour.
     var acting: String?
     /// Each `Not today` row's menu button, in the hosting view's coordinates, by to-do: where the calendar is anchored.
@@ -132,7 +134,7 @@
           DraftLineView(line: line, model: model)
         }
         if let events = facts.events {
-          EventsLineView(events: events, isButton: facts.eventsHeadingId != nil, model: model)
+          EventsLineView(events: events, isButton: model.eventsGo, model: model)
         }
         if !facts.dueSoon.isEmpty {
           GroupBox {
@@ -330,7 +332,7 @@
   /// Today's events in one line, cut at its tail, `+N more` and the chevron never cut at its end. At the accessibility
   /// text sizes the words take up to three lines, the whole width after the symbol, and `+N more` and the chevron go
   /// on a line of their own under them. Quieter and a little smaller than the page's text, as on the web. A button
-  /// only when the page has an `Events` heading to scroll to.
+  /// whenever today's live page is drawn: it goes to the page's events rows, or to its `Events` heading.
   private struct EventsLineView: View {
     let events: EventsLine
     let isButton: Bool

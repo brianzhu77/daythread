@@ -1637,6 +1637,9 @@
       lines.first { $0.isFirstResponder }
     }
 
+    /// A line of the page has the keyboard.
+    public var lineHasKeyboard: Bool { focusedLine != nil }
+
     /// Gives the keyboard to a row's line, with `selection` clamped to its words. A line a guest is in the place of is
     /// listed again first; from then on it holds the caret, and so stays.
     private func place(caretIn id: String, selection: NSRange) {

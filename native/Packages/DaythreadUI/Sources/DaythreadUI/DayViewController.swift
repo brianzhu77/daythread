@@ -148,6 +148,13 @@
     var eventRowsReads: Int { dayGuests.eventRowsReads }
     /// The suggestions the list was handed last, by item id (tests read it).
     var drawnSuggestions: [String] { handed.suggestionIDs }
+    /// The jump waiting for its day's draw: that day and the line. Set by `openEvent`; settable so a test can pin the
+    /// draw's check alone.
+    var pendingJump: (day: LocalDate, blockId: String)?
+    /// How many times the header was laid out (`layOutHeader`): what a test waits on for the strip's later layout.
+    private(set) var headerLayouts = 0
+    /// The index the events rows were last composed with: an events row's tap reads its event again from it.
+    private var eventsIndex: TodoIndex?
     /// In `edit`, his draft is behind and the list keeps the guests it was handed: the line keeps the words it said of
     /// them, and both change together when the merge is drawn.
     private var keepsHandedGuests = false
@@ -327,9 +334,14 @@
         model.retryDraft(page)
       }
       factsModel.onEvents = { [weak self] in
-        guard let self, let heading = factsModel.facts.eventsHeadingId else { return }
-        // The caret stays where it is: with the keyboard up he sees the heading, and his line where the scroll put it.
-        document.scroll(toRow: heading, animated: true)
+        guard let self else { return }
+        // The caret stays where it is: with the keyboard up he sees where it went, and his line where the scroll put
+        // it. The rows a third of the way down and tinted, as a row's tap lands; with none, 1d.1's heading at the top.
+        if let first = DayGuests.firstEventsGuest(in: handed) {
+          if document.scroll(toGuest: first, animated: false, position: .thirdDown) { document.tint(guest: first) }
+        } else if let heading = factsModel.facts.eventsHeadingId {
+          document.scroll(toRow: heading, animated: true)
+        }
       }
       registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in self.setNeedsUpdateProperties() }
 
@@ -378,6 +390,8 @@
     /// The header's deferred layout is not run for a screen that is gone; it waits until the screen appears again.
     override func viewDidDisappear(_ animated: Bool) {
       super.viewDidDisappear(animated)
+      // No draw comes while the screen is away: a jump waiting for one would come back with him, uninvited.
+      pendingJump = nil
       NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(layOutHeader), object: nil)
     }
 
@@ -445,7 +459,11 @@
         dayGuests.visitEnded()
       }
       guard let workspace = model.workspace else {
-        // No copy is shown (signed out, or another account's): nothing of the last account's is said above the page.
+        // No copy is shown (signed out, or another account's): nothing of the last account's is said above the page,
+        // and no jump made under it is kept for the next copy.
+        eventsIndex = nil
+        pendingJump = nil
+        if factsModel.eventsGo { factsModel.eventsGo = false }
         showFacts(.none)
         showDraft(of: nil, in: nil)
         handGuests(.none)
@@ -455,6 +473,8 @@
       let date = date
       let content = DayContent.content(for: date, today: model.today, in: workspace)
       self.content = content
+      let eventsGo = if case .page = content { date == model.today } else { false }
+      if factsModel.eventsGo != eventsGo { factsModel.eventsGo = eventsGo }
       // Another day was drawn last: today, if it is today, is shown again (§13.3).
       let cameBack = drawnDate != nil && drawnDate != date
       if case .page = content, failed?.date == date { failed = nil }
@@ -471,6 +491,7 @@
           handGuests(.none)
         }
         closePage()
+        eventsIndex = nil
         drawnWith = workspace
       }
       updateFacts(from: drawnWith, on: date)
@@ -501,6 +522,9 @@
       } else {
         showDraft(of: nil, in: nil)
       }
+      // Last: after the page was handed to the list and, for a new day, the offset set back and the notice dismissed,
+      // so the list keeps the row where the jump puts it through the strip's later layout.
+      takePendingJump()
     }
 
     // MARK: Writing
@@ -522,7 +546,7 @@
         let mine = document.document
       else {
         let previous = openPage?.id
-        let guests = self.guests(on: page.document, of: page.id, in: workspace)
+        let guests = composeGuests(on: page.document, of: page.id, in: workspace)
         // Another page: what he was composing on the one before is reported for that one, so `openPage` moves after.
         document.edit(
           page: page, in: workspace, index: todoIndex(of: workspace), afresh: openPage != nil, guests: guests.guests)
@@ -545,7 +569,7 @@
       if !ahead, draft?.state != .behind, !page.document.utf8.elementsEqual(mine.utf8) {
         replaceList(
           with: page.document, in: workspace,
-          guests: guests(on: page.document, of: page.id, in: workspace))
+          guests: composeGuests(on: page.document, of: page.id, in: workspace))
         if draft != nil { openPage?.startedFrom = page.document }
         listWorkspace = workspace
         drawnWith = workspace
@@ -556,7 +580,7 @@
         // Behind, his words are merged next, and the merge hands the guests with the rows they became: placed now on
         // his words, which do not hold those rows yet, an applied suggestion would leave before its row came.
         keepsHandedGuests = draft?.state == .behind
-        let guests = keepsHandedGuests ? handed : self.guests(on: mine, of: page.id, in: drawn)
+        let guests = keepsHandedGuests ? handed : composeGuests(on: mine, of: page.id, in: drawn)
         if reading(mine, on: page.date, in: drawn) != listWorkspace.map({ reading(mine, on: page.date, in: $0) }) {
           replaceList(with: mine, in: drawn, guests: guests)
           listWorkspace = drawn
@@ -596,15 +620,16 @@
     /// Works out what today's live `page`, as `workspace` draws it, shows of its draft, and the line that says where the
     /// draft stands (§13.4); nil for no line. `DraftView.of` runs once for each workspace drawn, with the index the
     /// screen already holds of it: a redraw for the ask's change alone (`model.draftAsk(of:)`, read here, so that
-    /// `updateProperties` runs again when it changes) reads the line again, not the draft. Only `showDay` calls this:
-    /// a keystroke draws nothing.
+    /// `updateProperties` runs again when it changes) reads the line again, not the draft. Only `showDay` and a merge's
+    /// draw call this: a keystroke draws nothing.
     private func showDraft(of page: Page?, in workspace: Workspace?) {
       // Not part of the words the line keeps while it is frozen: `Retry` follows the network at every draw.
       if factsModel.canRetry != model.canRetryDraft { factsModel.canRetry = model.canRetryDraft }
       guard let page, let workspace else {
+        // Only a view read and now let go is forgotten: on another day, draw after draw, the placing's key decides.
+        if draftViewOf != nil { dayGuests.viewChanged() }
         draftView = nil
         draftViewOf = nil
-        dayGuests.viewChanged()
         factsModel.show(line: nil)
         updateStripHidden()
         return
@@ -637,9 +662,10 @@
     /// on today's, before them, the suggestions and `N more open`, as the hold lets them through. `draftView` is worked
     /// out here when the list is handed today's page (before the line reads it), so the guests come from the same
     /// reading of the same workspace. Called only when a state is drawn or a page merged.
-    private func guests(on document: String, of pageId: String, in workspace: Workspace) -> DayGuests.Handed {
+    private func composeGuests(on document: String, of pageId: String, in workspace: Workspace) -> DayGuests.Handed {
       guard let page = workspace.page(pageId), let day = page.date, day == date else { return .none }
       let events = DayGuests.EventSource(workspace: workspace, index: todoIndex(of: workspace), pageId: page.id, day: day)
+      eventsIndex = events.index
       guard day == model.today else {
         // Another day: no draft, no hold, no `N more open`; the events alone.
         let placed = dayGuests.place(on: document, view: nil, events: events)
@@ -674,8 +700,8 @@
       case .skip(let itemId): suggestionTapped(itemId, .skip)
       case .toggleFold: toggleMoreOpen()
       case .add(let taskId): addOpen(taskId)
-      // Task 9 opens the line an events row is of.
-      case .openEvent, .nothing: break
+      case .openEvent(let eventId): openEvent(eventId)
+      case .nothing: break
       }
     }
 
@@ -683,6 +709,49 @@
     private func toggleMoreOpen() {
       guard let toggled = dayGuests.toggleFold(in: handed) else { return }
       handGuests(toggled)
+    }
+
+    // MARK: An events row's line (§14.7)
+
+    /// An events row's tap (`DayGuests.Meaning.openEvent`), also from tests: the event read again by its id
+    /// (`index.event(eventId)`, then `index.target(ofEvent:)`) from the index the rows were last composed with. None, or
+    /// not `opensADay`: `Couldn't find that line`. His composition committed and the keyboard put away, then on this
+    /// day's page the line scrolled a third of the way down and tinted (`Couldn't find that line` when the list does not
+    /// draw it); another day shown in place (`open`), the jump pending for the `showDay` that draws it. Nothing while an
+    /// action is out; while a merge is handed over, pending for the next draw of this day.
+    func openEvent(_ eventId: String) {
+      // A guest is held while an action is out and takes no press: this is a call made meanwhile.
+      guard actionOut == nil else { return }
+      guard let index = eventsIndex, index.event(eventId) != nil, let target = index.target(ofEvent: eventId),
+        target.opensADay, let day = target.day, let blockId = target.blockId
+      else { return lineNotFound() }
+      document.commitComposition()
+      view.endEditing(true)
+      pendingJump = (day, blockId)
+      if day == date {
+        takePendingJump()
+      } else {
+        open(day)
+      }
+    }
+
+    /// The jump, taken at the first draw at which no merge is being handed over, and no longer kept: on its day's live
+    /// page, unless a line took the keyboard since the tap (he went on doing something else), the line a third of the
+    /// way down and tinted, or `Couldn't find that line`; at any other draw (another day, no live page) dropped.
+    private func takePendingJump() {
+      guard let jump = pendingJump, !merging else { return }
+      pendingJump = nil
+      guard jump.day == date, case .page? = content, !document.lineHasKeyboard else { return }
+      if document.scroll(toRow: jump.blockId, animated: false, position: .thirdDown) {
+        document.tint(row: jump.blockId)
+      } else {
+        lineNotFound()
+      }
+    }
+
+    private func lineNotFound() {
+      notice.show(Notice(text: "Couldn't find that line", kind: .notFound, undoing: nil))
+      noticeOf = nil
     }
 
     /// `plus`: plans the to-do for today, sent and waited for as the strip's `Bring back` is, with today's page not
@@ -726,7 +795,8 @@
     /// `Show`, or the 3 seconds passed: the guests are handed alone, kept where the typed line is by the editor. While
     /// the list keeps what it was handed (his draft behind, the merge waiting), or while a merge is in flight (its
     /// hand-over not answered, a draw now finds the draft still behind and keeps what was handed), nothing could be
-    /// drawn now: the hold, and the line that says so, stay until the next draw through `guests(on:of:in:)` ends them.
+    /// drawn now: the hold, and the line that says so, stay until the next draw through `composeGuests(on:of:in:)`
+    /// ends them.
     private func releaseHold() {
       let drawNow = hold.release(listCanDrawNow: !(keepsHandedGuests || merging))
       holdChanged()
@@ -771,6 +841,7 @@
 
     @objc private func layOutHeader() {
       headerLayoutPending = false
+      headerLayouts += 1
       document.headerDidChange()
       emptyBackground.setNeedsLayout()
     }
@@ -876,7 +947,7 @@
         // The suggestions are placed again on the merged page, and handed with it.
         self.replaceList(
           with: merged.document, in: drawn,
-          guests: self.guests(on: merged.document, of: pageId, in: drawn))
+          guests: self.composeGuests(on: merged.document, of: pageId, in: drawn))
         // The line follows the merged workspace on today's page, also when a draft came or went with it.
         self.keepsHandedGuests = false
         if self.date == self.model.today, let page = drawn.page(pageId), page.date == self.model.today {
@@ -1410,6 +1481,8 @@
 
     /// Shows `day`; today, or nil, follows today from then on.
     func open(_ day: LocalDate?) {
+      // A jump waits only for the day it was made for: he went elsewhere first.
+      if let jump = pendingJump, jump.day != (day ?? model.today) { pendingJump = nil }
       shownDate = day == model.today ? nil : day
       // A failure belongs to the visit it happened in.
       failed = nil

@@ -4,8 +4,8 @@ import UIKit
 /// What the notice says (`native-phase-1.md` §11.5).
 struct Notice: Equatable {
   /// How long it stays: 8 s after an action, 10 s after a draft's skip (the web's time for `Skipped`), 4 s for
-  /// `Undone`, 6 s for a failure.
-  enum Kind: Equatable { case done, skipped, undone, failed }
+  /// `Undone`, 6 s for a failure, 4 s when an events row finds no line (`Couldn't find that line`).
+  enum Kind: Equatable { case done, skipped, undone, failed, notFound }
   let text: String
   let kind: Kind
   /// The operation an `Undo` would undo; nil for no button.
@@ -19,6 +19,7 @@ extension Notice.Kind {
     case .skipped: .seconds(10)
     case .undone: .seconds(4)
     case .failed: .seconds(6)
+    case .notFound: .seconds(4)
     }
   }
 }
