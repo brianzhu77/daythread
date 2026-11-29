@@ -42,8 +42,9 @@ public struct TodoIndex: Sendable {
   private(set) var dayDrafts: [(pageId: String, parentId: String?, document: String, draft: DayDraft)] = []
   /// By draft page id: `draftOf`'s answer, the first draft page of an id that is not in Trash.
   private var draftsByPageId: [CodeUnitKey: DayDraft] = [:]
-  /// The draft pages this index parsed rather than took from the index it reused.
-  private(set) var draftsParsed = 0
+  /// The draft pages this index parsed rather than took from the index it reused (public so that the app's tests can
+  /// see what an index built behind a screen reused).
+  public private(set) var draftsParsed = 0
   /// Draft pages not in Trash whose document is no draft, kept so the next index does not parse them again.
   private var unreadableDrafts: [(pageId: String, document: String)] = []
 

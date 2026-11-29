@@ -676,6 +676,98 @@
         #expect(used == ["g1:apply", "g1:skip"])
       }
 
+      /// Held by the host's pause, by a line's action out, or by a guest's own: every guest's buttons look held (disabled,
+      /// the symbol in `.tertiaryLabel`) and report nothing; let go, they are enabled again. Only the acting guest's
+      /// words are dimmed.
+      @Test(arguments: ["paused", "p3", "g1"])
+      func while_actions_are_held_every_guests_buttons_are_disabled(heldBy: String) throws {
+        let screen = try Screen.editing(paragraphs(3))
+        var used: [String] = []
+        screen.controller.onGuestAction = { used.append("\($0):\($1)") }
+        screen.controller.setGuestRows([guest("g1", after: "p1"), guest("g2", after: "p2")])
+        let cells = [try guestCell("g1", in: screen), try guestCell("g2", in: screen)]
+        let buttons = cells.flatMap { cell in cell.actionButtons.map { (cell, $0) } }
+        #expect(buttons.count == 4)
+        #expect(buttons.allSatisfy { $0.1.isEnabled })
+
+        func hold(_ held: Bool) {
+          if heldBy == "paused" {
+            screen.controller.pausesRowActions = held
+          } else {
+            screen.controller.actingRow = held ? heldBy : nil
+          }
+          screen.window.layoutIfNeeded()
+        }
+
+        hold(true)
+        #expect(try guestCell("g1", in: screen) === cells[0], "reconfigured in place")
+        #expect(try guestCell("g2", in: screen) === cells[1], "reconfigured in place")
+        for (cell, button) in buttons {
+          #expect(!button.isEnabled, "\(heldBy)")
+          #expect(cell.symbolView(of: button)?.tintColor == .tertiaryLabel, "\(heldBy)")
+          button.sendActions(for: .primaryActionTriggered)
+        }
+        #expect(used.isEmpty)
+        #expect(cells[1].wordsLabel.textColor == .secondaryLabel, "a guest not acting keeps its words' ink")
+
+        hold(false)
+        for (cell, button) in buttons {
+          #expect(button.isEnabled, "\(heldBy)")
+          #expect(cell.symbolView(of: button)?.tintColor == .secondaryLabel, "\(heldBy)")
+        }
+        try #require(cells[1].button(symbol: "xmark")).sendActions(for: .primaryActionTriggered)
+        #expect(used == ["g2:skip"])
+      }
+
+      /// The guests' look changes while a line holds marked text: the line is not touched and keeps its composition,
+      /// and a keystroke with the actions held applies no snapshot.
+      @Test func holding_actions_while_he_composes_keeps_his_marked_text() throws {
+        let screen = try Screen.editing(paragraphs(30))
+        screen.controller.setGuestRows([guest("g1", after: "p13"), guest("g2", after: "p16")])
+        let target = try item("p15", in: screen)
+        screen.list.scrollToItem(at: IndexPath(item: target, section: 0), at: .centeredVertically, animated: false)
+        let line = try screen.focus(target)
+        _ = screen.wait(0.5) { false }
+        #expect(line.rowID == "p15")
+        let cell = try #require(line.superview as? LineBlockCell)
+        for step in ["j", "jin"] {
+          line.setMarkedText(step, selectedRange: NSRange(location: (step as NSString).length, length: 0))
+        }
+        #expect(screen.controller.isComposing)
+        let synced = line.syncedText
+        let redrawn = screen.controller.redrawnRows
+        let guests = [try guestCell("g1", in: screen), try guestCell("g2", in: screen)]
+
+        let changes: [(String, () -> Void, Bool)] = [
+          ("paused", { screen.controller.pausesRowActions = true }, false),
+          ("let go", { screen.controller.pausesRowActions = false }, true),
+          ("a guest acting", { screen.controller.actingRow = "g1" }, false),
+          ("none acting", { screen.controller.actingRow = nil }, true),
+        ]
+        for (name, change, enabled) in changes {
+          change()
+          _ = screen.wait(0.3) { false }
+          #expect(screen.controller.redrawnRows == redrawn, "\(name): a line was redrawn")
+          #expect(line.superview === cell, "\(name): the line's cell changed")
+          #expect(line.markedTextRange != nil, "\(name): the composition ended")
+          #expect(line.text == "Line 15jin", "\(name)")
+          #expect(line.isFirstResponder, "\(name)")
+          #expect(guests.allSatisfy { $0.actionButtons.allSatisfy { $0.isEnabled == enabled } }, "\(name)")
+        }
+        #expect(line.syncedText == synced)
+        line.setMarkedText("今", selectedRange: NSRange(location: 1, length: 0))
+        line.unmarkText()
+        _ = screen.wait(0.2) { false }
+
+        screen.controller.pausesRowActions = true
+        _ = screen.wait(0.2) { false }
+        let snapshots = screen.controller.appliedSnapshots
+        line.insertText("x")
+        screen.window.layoutIfNeeded()
+        #expect(screen.controller.appliedSnapshots == snapshots, "a keystroke applied a snapshot")
+        #expect(try screen.words()[14] == "Line 15今x")
+      }
+
       @Test func a_guest_has_no_swipe_and_no_menu() throws {
         let screen = try Screen.editing(dayBlocks(lines: 2), tasks: dayTasks, today: today)
         screen.controller.setGuestRows([guest("g1", after: "t2")])

@@ -31,9 +31,10 @@ func takenOver(_ index: TodoIndex) -> Set<CodeUnitKey> {
 /// day. The row an applied item became (`row`) is that line too while it still reads the item's words.
 ///
 /// The index answers where a line came from for every line a stored draft names, so only pages it does not hold are
-/// parsed here. One reading differs from the web's at its edge: a day page or a draft's parent with no date reads as
-/// unknown, so readable, where the web's comparison with `undefined` is false; stored data cannot reach it, as drafts
-/// are made only for dated pages. `parse` is how a page is read (a test counts the pages read through it).
+/// parsed here. One reading differs from the web's at its edge: a day page with no date reads as unknown, so
+/// readable, where the web's comparison with `undefined` is false; stored data cannot reach it, as drafts are made only
+/// for dated pages. A draft's parent with no date reads the same on both: unknown, so readable (the web's `?? null`).
+/// `parse` is how a page is read (a test counts the pages read through it).
 func decidedElsewhere(
   in workspace: Workspace, index: TodoIndex, dayPage: Page,
   parse: @escaping (Page) -> [Block] = { Document.blocks($0.document) }

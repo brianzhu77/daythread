@@ -187,7 +187,7 @@
     private var noticeOf: Acted? {
       didSet { noteUndoSlot() }
     }
-    /// What this screen last told the model of the server's Undo slot (`AppModel.holdsUndoSlot`).
+    /// What this screen last told the model of its own hold of the server's Undo slot (`AppModel.holdUndoSlot`).
     private var holdsUndoSlot = false
     /// The action or Undo out on the screen, and where it came from: no other runs until it is answered (§12.4, one
     /// at a time for the whole screen). Setting it dims its row (of the page, or of the strip), disables the strip and
@@ -239,7 +239,7 @@
       dayTimer?.invalidate()
       if let openPage { model.closed(openPage.id) }
       // A screen gone holds no Undo slot: a `set-draft` waiting on it goes.
-      if holdsUndoSlot { model.holdsUndoSlot = false }
+      if holdsUndoSlot { model.holdUndoSlot(false, for: self) }
     }
 
     override func viewDidLoad() {
@@ -641,7 +641,8 @@
     /// The index of `workspace`, built again only for another workspace than the last two read.
     ///
     /// The only builder of a state's index, for the screen and its list: the list is handed it with the workspace it is
-    /// of. A tap's own check may build one more and let it go (`indexForATap(of:)`).
+    /// of, and a skip's ticket is read with it. A tap's own check may build one more and let it go
+    /// (`indexForATap(of:)`).
     private func todoIndex(of workspace: Workspace) -> TodoIndex {
       if let cached = readingIndexes.first(where: { $0.workspace == workspace }) { return cached.index }
       // The newest index lends the drafts whose pages did not change (a year of drafts would cost a state about
@@ -969,7 +970,7 @@
         actionOut != nil || noticeOf.map { $0.undo.holdsUndoSlot && notice.shown?.undoing == $0.operationId } ?? false
       guard holds != holdsUndoSlot else { return }
       holdsUndoSlot = holds
-      model.holdsUndoSlot = holds
+      model.holdUndoSlot(holds, for: self)
     }
 
     /// `Undo` runs like an action: its row is dimmed while it is out, when it is still on the page.
@@ -1158,8 +1159,12 @@
       notice.withdrawUndo()
       noticeOf = nil
       Task { [weak self, model] in
-        let acted = await model.decide(decision, itemIds: itemIds, page: (page.id, pageDate), owner: owner) {
-          [weak self] in
+        // The skip's ticket is read with this screen's index of the state holding the answer: the state drawn next is
+        // that one, or a newer one whose index reuses it.
+        let acted = await model.decide(
+          decision, itemIds: itemIds, page: (page.id, pageDate), owner: owner,
+          index: { [weak self] workspace in self?.todoIndex(of: workspace) ?? TodoIndex(workspace) }
+        ) { [weak self] in
           self?.stillShown(itemIds, today: today) ?? []
         }
         guard let self else { return }

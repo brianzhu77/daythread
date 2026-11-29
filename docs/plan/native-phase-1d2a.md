@@ -174,6 +174,13 @@ The middle dot is U+00B7 everywhere. `Skipped` stays 10 seconds; `Applied` 8, `U
   made inside a pass and holds none, but the session it found refused is ended by a pass's own path.
 - **The word VoiceOver reads before a guest row's words comes from the host** (`GuestRow.spokenKind`), so the list has
   no word of its own for a suggestion (§13.5: the editor knows nothing of drafts).
+- **A refused undo whose reason is the web's `Saved elsewhere`** (the final review) reads `Couldn't undo · your text is
+  kept` in the app, where the web says `Can't undo · edited since`: the app matches only `Cannot undo after later
+  changes` (`page-editor.tsx:1682` matches `Cannot undo|Saved elsewhere`).
+- **A skip whose to-do another device moved meanwhile can be undone in the app where the web would refuse** (the final
+  review): the app reads the skip's ticket after the skip's answer, from the state that holds it, so `seen` already
+  counts a move made before the skip landed, and the reopen matches; the web reads its ticket before the skip is sent
+  (`use-day-draft.ts:193`).
 - A correction found while building is written here with its reason before the code that follows it.
 
 ## Review Focus

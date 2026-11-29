@@ -252,6 +252,7 @@ final class TypingFeelTests: XCTestCase {
   /// A main thread that has not answered for longer than the threshold has its stack printed, once, by a signal sent
   /// to it from the heartbeat's thread. The stack's text is not asserted.
   func test_a_main_thread_held_past_the_threshold_has_its_stack_printed_once() async throws {
+    try Self.skipUnderADebugger()
     let before = StackDump.count.load(ordering: .relaxed)
     // The test's own heartbeat stands in for the one of set-up: two would each print the stack.
     await heartbeat?.stop()
@@ -265,10 +266,27 @@ final class TypingFeelTests: XCTestCase {
   /// A signal that arrives when no heartbeat is armed (one that was sent as its test ended) prints nothing, and the
   /// process lives: the handler stays installed for the life of the process.
   func test_a_signal_with_no_heartbeat_armed_prints_nothing_and_the_process_lives() async throws {
+    try Self.skipUnderADebugger()
     await heartbeat?.stop()
     let before = StackDump.count.load(ordering: .relaxed)
     pthread_kill(pthread_self(), SIGUSR1)
     XCTAssertEqual(StackDump.count.load(ordering: .relaxed), before, "nothing printed while nothing is armed")
+  }
+
+  /// The two tests that send the main thread a signal on every run: under a debugger the signal stops the run.
+  private static func skipUnderADebugger() throws {
+    if isBeingTraced {
+      throw XCTSkip("a debugger is attached: SIGUSR1 to the main thread would stop the run")
+    }
+  }
+
+  /// Whether a debugger traces this process (`P_TRACED` in the kernel's process info).
+  private static var isBeingTraced: Bool {
+    var info = kinfo_proc()
+    var size = MemoryLayout<kinfo_proc>.stride
+    var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+    guard sysctl(&name, u_int(name.count), &info, &size, nil, 0) == 0 else { return false }
+    return info.kp_proc.p_flag & P_TRACED != 0
   }
 
   @MainActor private final class Arrival {

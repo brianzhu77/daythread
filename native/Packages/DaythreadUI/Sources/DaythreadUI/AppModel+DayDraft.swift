@@ -24,9 +24,12 @@ extension AppModel {
     askForDraft(of: page)
   }
 
-  /// `Retry`: asks, unless an ask for the page is in flight.
+  /// `Retry`: asks, unless an ask for the page is in flight, or the app is offline or signed out (an ask would fail at
+  /// once and count as a failure).
   public func retryDraft(_ page: Page) {
-    guard page.date != nil, !(draftAsk(of: page.id)?.inFlight(at: now()) ?? false) else { return }
+    guard state.phase == .ready, state.owner != nil, !state.offline, page.date != nil,
+      !(draftAsk(of: page.id)?.inFlight(at: now()) ?? false)
+    else { return }
     askForDraft(of: page)
   }
 
@@ -181,10 +184,11 @@ extension AppModel {
   /// `stillShown` is asked after the hand-over, which suspends: a state may have arrived meanwhile, and the screen works
   /// the suggestions out again from the workspace and the words it draws now. A decision whose today changed meanwhile
   /// is not sent (`.notDone`): `apply-draft` would carry yesterday's `today`. The command never holds an empty
-  /// `itemIds`, which the server's reader refuses.
+  /// `itemIds`, which the server's reader refuses. `index` gives the index of a workspace: the screen's, which reuses
+  /// the drafts its newest index read, so a skip does not parse every stored draft again.
   public func decide(
     _ decision: DraftDecision, itemIds: [String], page: (id: String, date: LocalDate), owner: String,
-    stillShown: @MainActor () -> [String]
+    index: @MainActor (Workspace) -> TodoIndex, stillShown: @MainActor () -> [String]
   ) async -> DraftActed {
     let today = today
     guard !itemIds.isEmpty, await handOverHisWords(owner: owner), self.today == today else { return .notDone }
@@ -210,10 +214,10 @@ extension AppModel {
         // The ticket says what the skip saw: read from the state that holds its answer, not a newer one that arrived
         // before this resumed (another device planning the to-do since must make the reopen refused, not accepted).
         guard let workspace = held.workspace else { return .notDone }
-        // A skip's ticket is read once per skip: an index of its own rather than one the screen keeps for its draws.
+        let ticketIndex = index(workspace)
+        skipTicketDraftsParsed = ticketIndex.draftsParsed
         let ticket = DraftTicket.of(
-          itemIds: ids, skippedBy: answer.operationId, draft: workspace.dayDraft(of: page.id),
-          index: TodoIndex(workspace))
+          itemIds: ids, skippedBy: answer.operationId, draft: workspace.dayDraft(of: page.id), index: ticketIndex)
         return .skipped(text: text, ticket: ticket)
       }
     // Decided elsewhere, or the draft itself gone (another device's change) between the hand-over and the server.

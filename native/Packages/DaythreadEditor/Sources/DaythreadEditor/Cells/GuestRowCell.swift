@@ -18,6 +18,8 @@
 
     private var guest: GuestRow?
     private var dimmed = false
+    /// Every row's actions are held (one is out): the buttons are disabled, their symbols in the dimmed ink.
+    private var held = false
     /// What a button or a custom action reports to, set on every configure so a reused cell never reports an old
     /// guest. False when nothing was reported (an action is out).
     private var onAction: ((String) -> Bool)?
@@ -66,12 +68,14 @@
       return CGPoint(x: mark.frame.minX + markCentreInImage.x, y: mark.frame.minY + markCentreInImage.y)
     }
 
-    func configure(_ guest: GuestRow, dimmed: Bool, onAction: @escaping (String) -> Bool) {
+    func configure(_ guest: GuestRow, dimmed: Bool, held: Bool, onAction: @escaping (String) -> Bool) {
       self.guest = guest
       self.dimmed = dimmed
+      self.held = held
       self.onAction = onAction
       setDepth(guest.depth)
       if guest.actions != shownActions { makeButtons(guest.actions) }
+      for button in actionButtons where button.isEnabled == held { button.isEnabled = !held }
       accessibilityLabel = guest.spokenLabel
       accessibilityCustomActions = guest.actions.map { action in
         UIAccessibilityCustomAction(name: action.spokenName) { [weak self] _ in self?.report(action.id) ?? false }
@@ -84,6 +88,9 @@
     }
 
     private var ink: UIColor { dimmed ? .tertiaryLabel : .secondaryLabel }
+    /// A held button's symbol takes the dimmed ink too: a disabled button draws in its own image view, which the
+    /// system does not grey.
+    private var buttonInk: UIColor { dimmed || held ? .tertiaryLabel : .secondaryLabel }
 
     // MARK: the buttons
 
@@ -129,10 +136,10 @@
     /// nothing again.
     private var madeButtonsFor: (contentSize: UIContentSizeCategory, legibilityWeight: UILegibilityWeight, ink: UIColor)?
 
-    /// Each button's symbol at the body's text style, so it is no larger than the words, in their quiet ink; its target
-    /// 44 points or the glyph's size, whichever is larger, so the symbol is never cut.
+    /// Each button's symbol at the body's text style, so it is no larger than the words, in their quiet ink (dimmed while
+    /// held); its target 44 points or the glyph's size, whichever is larger, so the symbol is never cut.
     private func drawButtons(traits: UITraitCollection) {
-      let madeFor = (traits.preferredContentSizeCategory, traits.legibilityWeight, ink)
+      let madeFor = (traits.preferredContentSizeCategory, traits.legibilityWeight, buttonInk)
       if let made = madeButtonsFor, made.contentSize == madeFor.0, made.legibilityWeight == madeFor.1, made.ink == madeFor.2 {
         return
       }
@@ -140,7 +147,7 @@
       for (index, action) in shownActions.enumerated() where symbolViews.indices.contains(index) {
         let symbol = UIImage(systemName: action.symbol, withConfiguration: symbolConfiguration.withTraitCollection(traits))
         symbolViews[index].image = symbol
-        symbolViews[index].tintColor = ink
+        symbolViews[index].tintColor = buttonInk
         let glyph = symbol?.size ?? .zero
         // A little room round the glyph: a symbol whose ink meets its frame's edge is drawn cut at that edge.
         buttonSizes[index].width.constant = max(Self.minimumTouchTarget, ceil(glyph.width) + Self.symbolRoom)
