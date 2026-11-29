@@ -31,6 +31,14 @@ private func bullet(_ id: String, _ words: String) -> String {
 private func said(_ message: String) -> JSONValue { .object(["message": .string(message)]) }
 
 private let emptySlot = row(slotId, "editor-task:\(slotId)", "")
+/// The slot after `i1` was applied: `Book the flights`, planned today.
+private let filledSlot = row(slotId, "t1", "Book the flights")
+/// An empty paragraph, and a line under it.
+private let emptyLine = #"{"id":"e1","type":"paragraph","props":{},"content":[],"children":[]}"#
+private let lunchLine = line("p1", "Pack lunch")
+/// A line `Buy bread` filling the empty paragraph `e1`.
+private let fillsTheEmptyLine =
+  #"{"id":"i6","anchor":"e1","place":"fill","block":\#(line("b-i6", "Buy bread")),"source":"model","state":"open"}"#
 /// The row `i2` becomes once applied, after the slot.
 private let dentistRow = row("d-i2", "t2", "Call the dentist")
 private let waterRow = row("w1", "t5", "Water the plants")
@@ -40,14 +48,18 @@ private let waterWithChild =
 
 /// Today's page: `TODO`, its slot, what was put after it, `Water the plants`, `Notes`, a line reading `Walk`, then
 /// filler, so the page scrolls.
-private func todayLines(above: [String] = [], inserted: [String] = [], water: String = waterRow) -> [String] {
-  [heading("h0", "TODO")] + above + [emptySlot] + inserted
+private func todayLines(
+  above: [String] = [], slot: String = emptySlot, inserted: [String] = [], water: String = waterRow
+) -> [String] {
+  [heading("h0", "TODO")] + above + [slot] + inserted
     + [water, heading("h3", "Notes"), line("a", "Walk")]
     + (1...30).map { line("f\($0)", "Line \($0)") }
 }
 
-private func todayPage(above: [String] = [], inserted: [String] = [], water: String = waterRow) -> JSONValue {
-  page(today, todayLines(above: above, inserted: inserted, water: water))
+private func todayPage(
+  above: [String] = [], slot: String = emptySlot, inserted: [String] = [], water: String = waterRow
+) -> JSONValue {
+  page(today, todayLines(above: above, slot: slot, inserted: inserted, water: water))
 }
 
 private let yesterdayPage = page(yesterday, [line("y1", "Yesterday's line")])
@@ -218,24 +230,158 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
     let shown = try #require(day.screen.draftView?.suggestions.map(\.id))
     #expect(shown == everyItem + ["i5"])
     #expect(guests(day) == shown)
-    // Each after the last row of its anchor's whole block: the slot's own row, and the line nested under `Water the
-    // plants`.
+    // Each after the last row of its anchor's whole block: the slot's own row (in its place, which `i1` fills), and
+    // the line nested under `Water the plants`.
     #expect(
-      Array(items(day).prefix(10)) == ["h0", slotId, "+i1", "+i2", "+i3", "+i4", "w1", "w1c", "+i5", "h3"],
-      "\(items(day).prefix(10))")
+      Array(items(day).prefix(9)) == ["h0", "+i1", "+i2", "+i3", "+i4", "w1", "w1c", "+i5", "h3"],
+      "\(items(day).prefix(9))")
     #expect(day.factsModel.line == .segments(count: "5 suggestions", failed: false, offline: false))
     day.close()
   }
 
-  @Test func a_fill_suggestion_is_drawn_after_its_empty_row() async throws {
+  @Test func a_fill_suggestion_is_drawn_in_its_slots_place() async throws {
     let h = try await harness()
     let day = try RowScreen(h.model)
     try await settled(day)
-    let listed = items(day)
-    let slot = try #require(listed.firstIndex(of: slotId), "the empty slot is still a row")
-    #expect(listed[slot + 1] == "+i1")
-    let list = try #require(day.screen.list)
-    #expect(list.cellForItem(at: IndexPath(item: slot, section: 0)) is TodoBlockCell, "drawn as his own to-do row")
+    let blocks = Document.blocks(try #require(day.editor.document))
+    let fill = try #require(day.screen.draftView?.suggestions.first { $0.id == "i1" })
+    #expect(fill.guest(on: blocks)?.place == .replacing(lineID: slotId))
+    #expect(day.editor.hiddenLines == [slotId])
+    #expect(!items(day).contains(slotId), "the empty slot is not a row of the list")
+    #expect(Array(items(day).prefix(3)) == ["h0", "+i1", "+i2"], "\(items(day).prefix(3))")
+    #expect(blocks.contains { $0.id == slotId }, "the slot is still a line of the page")
+    day.close()
+  }
+
+  @Test func the_slot_he_is_in_stays_and_the_suggestion_follows_it() async throws {
+    let h = try await harness(pages: [todayPage(), yesterdayPage] + skippedDays)
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    let slot = try day.line("")
+    #expect(slot.becomeFirstResponder())
+    try await settled(day)
+
+    try await load(h, day, revision: 2, pages: [todayPage(), yesterdayPage, draftPage()] + skippedDays)
+    #expect(Array(items(day).prefix(4)) == ["h0", slotId, "+i1", "+i2"], "\(items(day).prefix(4))")
+    #expect(slot.isFirstResponder, "the keyboard stays up")
+
+    // The caret put in a line under `Notes`; the slot leaves on the run loop's next turn.
+    let walk = try day.line("Walk")
+    #expect(walk.becomeFirstResponder())
+    walk.selectedRange = NSRange(location: 2, length: 0)
+    day.drawn()
+    let before = walk.convert(walk.bounds, to: nil)
+    try await settled(day)
+    #expect(day.editor.hiddenLines == [slotId])
+    #expect(Array(items(day).prefix(3)) == ["h0", "+i1", "+i2"], "\(items(day).prefix(3))")
+    #expect(walk.isFirstResponder)
+    let after = walk.convert(walk.bounds, to: nil)
+    #expect(abs(after.minY - before.minY) <= 1, "the line was at \(before.minY), now \(after.minY)")
+    day.close()
+  }
+
+  @Test func a_slot_he_typed_in_is_not_taken_out() async throws {
+    let h = try await harness(pages: [todayPage(), yesterdayPage] + skippedDays)
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    let slot = try day.line("")
+    #expect(slot.becomeFirstResponder())
+    try await load(h, day, revision: 2, pages: [todayPage(), yesterdayPage, draftPage()] + skippedDays)
+    #expect(Array(items(day).prefix(3)) == ["h0", slotId, "+i1"], "\(items(day).prefix(3))")
+
+    await h.server.holdSaves()
+    slot.insertText("x")
+    let walk = try day.line("Walk")
+    #expect(walk.becomeFirstResponder())
+    try await settled(day)
+    #expect(Array(items(day).prefix(3)) == ["h0", slotId, "+i1"], "the guests he was handed: \(items(day).prefix(3))")
+
+    try await soon { !h.model.state.drafts.isEmpty }
+    try await settled(day)
+    #expect(day.editor.hiddenLines.isEmpty)
+    #expect(Array(items(day).prefix(3)) == ["h0", slotId, "+i1"], "\(items(day).prefix(3))")
+    #expect(day.words.contains("x"))
+    day.close()
+    await h.server.release()
+  }
+
+  @Test func applying_a_fill_brings_its_row_where_the_suggestion_was_in_one_update() async throws {
+    let h = try await harness()
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    let place = try #require(day.editor.orderedItems.firstIndex(of: .guest("i1")))
+
+    await h.server.holdCommands()
+    day.screen.suggestionTapped("i1", .apply)
+    try await held(h)
+    let snapshots = day.editor.appliedSnapshots
+    try await answerHeld(h) {
+      applied(
+        try changes(
+          from: 1, to: 2, pages: [todayPage(slot: filledSlot), draftPage(["i1": "applied"])], undo: $0),
+        receipt: said("Applied"))
+    }
+    try await soon { day.notice != nil }
+    try await settled(day)
+
+    #expect(day.editor.appliedSnapshots == snapshots + 1, "one list update")
+    #expect(day.editor.orderedItems.firstIndex(of: .line(slotId)) == place, "its row is where it was: \(items(day))")
+    #expect(day.words.contains("Book the flights"))
+    #expect(!guests(day).contains("i1"))
+    #expect(day.editor.hiddenLines.isEmpty)
+    day.close()
+  }
+
+  @Test func skipping_a_fill_brings_its_empty_slot_back_in_its_place() async throws {
+    let h = try await harness()
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    let place = try #require(day.editor.orderedItems.firstIndex(of: .guest("i1")))
+
+    await h.server.holdCommands()
+    day.screen.suggestionTapped("i1", .skip)
+    try await answerHeld(h) {
+      applied(try changes(from: 1, to: 2, pages: [draftPage(["i1": "skipped"])], undo: $0), receipt: said("Skipped"))
+    }
+    try await soon { day.notice != nil }
+    try await settled(day)
+
+    #expect(day.editor.orderedItems.firstIndex(of: .line(slotId)) == place, "\(items(day))")
+    #expect(Array(items(day).prefix(3)) == ["h0", slotId, "+i2"], "after TODO's rows: \(items(day).prefix(3))")
+    #expect(day.editor.hiddenLines.isEmpty)
+    day.close()
+  }
+
+  /// Backspace at the start of the line under a hidden empty line takes that line out of the page (the page's rule):
+  /// the suggestion that filled it is drawn nowhere until the next state, which places it again from the page as it
+  /// is then, and the line counts it again.
+  @Test func a_slot_removed_by_backspace_places_its_suggestion_again_at_the_next_state() async throws {
+    let h = try await harness(
+      pages: [
+        todayPage(above: [emptyLine, lunchLine]), yesterdayPage, draft(items: draftItems() + [fillsTheEmptyLine]),
+      ] + skippedDays)
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    #expect(day.editor.hiddenLines == [slotId, "e1"])
+    #expect(Array(items(day).prefix(3)) == ["h0", "+i6", "p1"], "\(items(day).prefix(3))")
+    #expect(day.factsModel.line == .segments(count: "5 suggestions", failed: false, offline: false))
+    let published = h.model.state.published
+
+    let lunch = try day.line("Pack lunch")
+    #expect(lunch.becomeFirstResponder())
+    lunch.selectedRange = NSRange(location: 0, length: 0)
+    lunch.deleteBackward()
+    day.drawn()
+    #expect(h.model.state.published == published, "no state has arrived")
+    let blocks = Document.blocks(try #require(day.editor.document))
+    #expect(!blocks.contains { $0.id == "e1" }, "the empty line left the page")
+    #expect(!guests(day).contains("i6"), "drawn nowhere until the next state")
+
+    try await soon { h.model.state.published != published }
+    try await settled(day)
+    #expect(guests(day).contains("i6"))
+    #expect(day.factsModel.line == .segments(count: "\(guests(day).count) suggestions", failed: false, offline: false))
+    #expect(Array(items(day).prefix(4)) == ["h0", "+i6", "p1", "+i1"], "\(items(day).prefix(4))")
     day.close()
   }
 
@@ -318,7 +464,7 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
     try await settled(day)
     let reads = day.screen.draftReads
     let published = h.model.state.published
-    #expect(Array(items(day).prefix(7)) == ["h0", slotId, "+i1", "+i2", "+i3", "+i4", "w1"])
+    #expect(Array(items(day).prefix(6)) == ["h0", "+i1", "+i2", "+i3", "+i4", "w1"])
 
     // `Water the plants` nested under the slot: the slot's block now ends with it.
     let water = try day.line("Water the plants")
@@ -424,7 +570,7 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
     #expect(day.words.contains("Walk!") && day.words.contains("Pack lunch"), "\(day.words)")
     #expect(day.screen.draftReads > reads, "read again for the merged page")
     #expect(
-      Array(items(day).prefix(8)) == ["h0", "n1", slotId, "+i1", "+i2", "+i3", "+i4", "w1"], "\(items(day).prefix(8))")
+      Array(items(day).prefix(7)) == ["h0", "n1", "+i1", "+i2", "+i3", "+i4", "w1"], "\(items(day).prefix(7))")
     day.close()
     await h.server.release()
   }
@@ -449,7 +595,7 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
     try await soon { h.model.state.published != published }
     try await settled(day)
     // The planning part's end: right after `TODO`, as the slot is no to-do of the workspace.
-    #expect(Array(items(day).prefix(3)) == ["h0", "+i5", slotId], "\(items(day).prefix(3))")
+    #expect(Array(items(day).prefix(3)) == ["h0", "+i5", "+i1"], "\(items(day).prefix(3))")
     day.close()
   }
 

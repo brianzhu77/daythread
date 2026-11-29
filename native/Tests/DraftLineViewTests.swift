@@ -401,6 +401,44 @@ private func settled(_ day: RowScreen) async throws {
     day.close()
   }
 
+  /// Review Focus 5: a load leaves his draft behind the server's page with a suggestion more; the list keeps the
+  /// suggestions it was handed until the merge hands the new ones with the merged page (the merge waits while he
+  /// composes, which holds the moment), and the line counts those.
+  @Test func the_line_counts_the_rows_drawn_while_his_draft_is_behind() async throws {
+    let h = try await harness(pages: [todayPage, draftPage(items: [three[0], three[1]])], asksForDayDrafts: false)
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    #expect(shown(day) == .segments(count: "2 suggestions", failed: false, offline: false))
+    let notes = try day.type("!", atEndOf: "Notes")
+    try await soon { !h.model.state.drafts.isEmpty }
+    notes.setMarkedText("今", selectedRange: NSRange(location: 1, length: 0))
+
+    // Another device added a line, and the draft offers a third suggestion; the merged page's save is held.
+    await h.server.holdSaves()
+    let theirs = page(today, todayLines + [line("n1", "Pack lunch")])
+    try await load(h, day, revision: 2, pages: [theirs, draftPage(items: three)])
+    try await soon { h.model.state.drafts.first?.state == .behind }
+    try await settled(day)
+    #expect(guestIDs(day) == ["s2", "s3"], "the suggestions handed with his words")
+    #expect(shown(day) == .segments(count: "2 suggestions", failed: false, offline: false))
+
+    notes.unmarkText()
+    try await soon { guestIDs(day).count == 3 }
+    try await settled(day)
+    #expect(day.editor.orderedItems.contains(.line("n1")), "the merged page")
+    #expect(guestIDs(day) == ["s2", "s3", "s4"])
+    #expect(shown(day) == .segments(count: "3 suggestions", failed: false, offline: false))
+    day.close()
+    await h.server.release()
+  }
+
+  /// The guests the list draws, in order.
+  private func guestIDs(_ day: RowScreen) -> [String] {
+    day.editor.orderedItems.compactMap { item in
+      if case .guest(let id) = item { id } else { nil }
+    }
+  }
+
   @Test func the_line_being_typed_stays_when_the_line_appears() async throws {
     let nothingOpen = draftPage(items: [suggestion("s2", "t2", "Call mum", state: "applied")])
     let h = try await harness(pages: [todayPage, nothingOpen])

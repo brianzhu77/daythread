@@ -37,6 +37,9 @@ private let filledSlot = row(slotId, "t1", "Book the flights")
 private let dentistRow = row("d-i2", "t2", "Call the dentist")
 private let passportRow = row("b-i3", "t-new", "Renew the passport")
 private let chargerRow = bullet("b-i4", "Pack the charger")
+/// A line another device put under the slot.
+private let lunch = line("n1", "Pack lunch")
+private let two = Session(token: "token-two", owner: "two", expiresAt: thursdayNoon.addingTimeInterval(86_400 * 30))
 
 /// Today's page: `TODO`, its slot, what an apply put after it, a plan row of `Water the plants`, `Notes`, a line
 /// reading `walk`, then filler, so the page scrolls.
@@ -824,7 +827,215 @@ private let setDraftText =
     day.close()
   }
 
+  // MARK: The suggestions drawn (Review Focus 5)
+
+  /// The guests the list draws, in order.
+  private func guestIds(_ day: RowScreen) -> [String] {
+    day.editor.orderedItems.compactMap { item in
+      if case .guest(let id) = item { id } else { nil }
+    }
+  }
+
+  /// The draft with two suggestions open, `i1` and `i2`.
+  private var twoShown: JSONValue { draftPage(["i3": "skipped", "i4": "skipped"]) }
+
+  /// He types `!` after `Walk` and goes on composing; another device puts `Pack lunch` under the slot and offers `i3`
+  /// again: his draft is behind the server's page, and its merge waits for the composition to end, the merged page's
+  /// save held. Returns his line.
+  @discardableResult
+  private func behindWithAThird(_ h: Harness, _ day: RowScreen) async throws -> UITextView {
+    #expect(guestIds(day) == ["i1", "i2"])
+    let walk = try day.type("!", atEndOf: "Walk")
+    try await soon { !h.model.state.drafts.isEmpty }
+    walk.setMarkedText("今", selectedRange: NSRange(location: 1, length: 0))
+    await h.server.holdSaves()
+    await h.server.add([
+      .workspace(
+        .full(
+          try copy(
+            revision: 2, pages: [todayPage(inserted: [lunch]), yesterdayPage, draftPage(["i4": "skipped"])],
+            tasks: tasks),
+          owner: "one"))
+    ])
+    await h.model.refresh()
+    try await soon { h.model.state.drafts.first?.state == .behind }
+    try await settled(day)
+    #expect(suggestionIds(day) == ["i1", "i2", "i3"], "the state offers a third")
+    #expect(guestIds(day) == ["i1", "i2"], "the list holds the two it was handed")
+    return walk
+  }
+
+  @Test func apply_all_names_the_rows_drawn() async throws {
+    let h = try await harness(draft: twoShown)
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    try await behindWithAThird(h, day)
+
+    // Apply all commits the composition: the merged page is saved, then the apply sent.
+    await h.server.add([
+      savedAs(try changes(from: 2, to: 3, pages: [todayPage(inserted: [lunch], walk: "Walk!今")])),
+      applied(
+        try changes(
+          from: 3, to: 4,
+          pages: [
+            todayPage(slot: filledSlot, inserted: [dentistRow, lunch], walk: "Walk!今"),
+            draftPage(["i1": "applied", "i2": "applied", "i4": "skipped"]),
+          ]),
+        receipt: said("Applied 2")),
+    ])
+    day.factsModel.applyAllTapped()
+    try await held(h)
+    await h.server.release()
+    try await soon { day.notice != nil }
+
+    let sent = await h.server.sent
+    #expect(sent.filter { type(of: $0) == "apply-draft" } == [try applyDraft(["i1", "i2"])], "never the third")
+    #expect(day.notice?.text == "Applied 2")
+    day.close()
+  }
+
+  @Test func a_tap_on_a_suggestion_not_drawn_sends_nothing() async throws {
+    let h = try await harness(draft: twoShown)
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    let walk = try await behindWithAThird(h, day)
+
+    day.screen.suggestionTapped("i3", .apply)
+    day.screen.suggestionTapped("i3", .skip)
+    try await turns()
+    #expect(await h.server.sent.allSatisfy { !["apply-draft", "skip-draft"].contains(type(of: $0)) })
+    #expect(day.factsModel.enabled, "no action is out")
+    #expect(walk.markedTextRange != nil, "his composition goes on")
+    day.close()
+    await h.server.release()
+  }
+
+  /// After every state drawn, the count the line says is the suggestions the list draws.
+  private func agree(_ day: RowScreen, _ moment: String, sourceLocation: SourceLocation = #_sourceLocation) {
+    let counted: Int
+    if case .segments(let count?, _, _)? = day.factsModel.line {
+      counted = Int(String(count.prefix { $0.isNumber })) ?? -1
+    } else {
+      counted = 0
+    }
+    #expect(
+      counted == guestIds(day).count,
+      "\(moment): the line \(String(describing: day.factsModel.line)), the rows \(guestIds(day))",
+      sourceLocation: sourceLocation)
+  }
+
+  @Test func the_line_and_the_rows_agree_through_every_state() async throws {
+    let h = try await Harness(
+      copy: try copy(pages: [todayPage(), yesterdayPage], tasks: tasks), clock: thursday, sleep: neverEnding,
+      asksForDayDrafts: true, draftSleep: neverEnding)
+    // The draft arrives: the screen asks for it, and the answer's `set-draft` brings it.
+    await h.server.addDrafts([
+      .success(DayDraftReply(setDraft: setDraftText, owner: "one", modelOn: true, remakeFailed: false))
+    ])
+    await h.server.add([applied(try changes(from: 1, to: 2, pages: [draftPage()]))])
+    let day = try RowScreen(h.model)
+    try await soon { h.model.state.workspace?.revision == 2 }
+    try await settled(day)
+    #expect(guestIds(day) == everyItem)
+    agree(day, "the draft arrives")
+
+    try day.type("!", atEndOf: "Walk")
+    try await soon { !h.model.state.drafts.isEmpty }
+    try await settled(day)
+    agree(day, "he types")
+
+    // Another device put a line under the slot: his draft is behind, and merged.
+    await h.server.add([
+      .workspace(
+        .full(
+          try copy(revision: 3, pages: [todayPage(inserted: [lunch]), yesterdayPage, draftPage()], tasks: tasks),
+          owner: "one"))
+    ])
+    await h.model.refresh()
+    try await soon { h.model.state.workspace?.revision == 3 }
+    try await soon { day.words.contains("Pack lunch") }
+    try await settled(day)
+    agree(day, "a merge")
+
+    await h.server.add([
+      savedAs(try changes(from: 3, to: 4, pages: [todayPage(inserted: [lunch], walk: "Walk!")])),
+      applied(
+        try changes(
+          from: 4, to: 5,
+          pages: [todayPage(inserted: [dentistRow, lunch], walk: "Walk!"), draftPage(["i2": "applied"])]),
+        receipt: said("Applied")),
+    ])
+    day.screen.suggestionTapped("i2", .apply)
+    try await soon { day.notice?.text == "Applied" }
+    try await settled(day)
+    agree(day, "an apply")
+
+    await h.server.add([
+      applied(
+        try changes(from: 5, to: 6, pages: [draftPage(["i2": "applied", "i3": "skipped"])]), receipt: said("Skipped"))
+    ])
+    day.screen.suggestionTapped("i3", .skip)
+    try await soon { day.notice?.text == "Skipped" }
+    try await settled(day)
+    agree(day, "a skip")
+
+    // Retry's answer brings a draft of an older recipe.
+    await h.server.addDrafts([
+      .success(DayDraftReply(setDraft: setDraftText, owner: "one", modelOn: true, remakeFailed: false))
+    ])
+    await h.server.add([
+      applied(try changes(from: 6, to: 7, pages: [draftPage(["i2": "applied", "i3": "skipped"], recipe: 4)]))
+    ])
+    day.factsModel.retryTapped()
+    try await soon { h.model.state.workspace?.revision == 7 }
+    try await settled(day)
+    agree(day, "Retry with a stale draft")
+
+    await h.server.add([.done])
+    #expect(await h.model.signOut(discardingUnsent: true) == .signedOut)
+    try await soon { h.model.state.workspace == nil }
+    try await settled(day)
+    agree(day, "signed out")
+
+    let theirs = try copy(revision: 5, pages: [todayPage(), draftPage(["i4": "skipped"])], tasks: tasks)
+    await h.server.add([.session(two), .workspace(.full(theirs, owner: "two"))])
+    #expect(await h.model.signIn(email: "two@example.com", password: "secret") == nil)
+    try await soon { h.model.state.owner == "two" && h.model.state.workspace != nil }
+    try await settled(day)
+    #expect(guestIds(day) == ["i1", "i2", "i3"])
+    agree(day, "another account")
+    day.close()
+  }
+
   // MARK: The account and the day
+
+  /// Review Focus 4: the engine moves to another account's copy while the decision waits for his words.
+  @Test func an_account_change_while_a_decision_waits_sends_nothing() async throws {
+    let relay = StateRelay()
+    let h = try await harness(relay: relay)
+    let day = try RowScreen(h.model)
+    try await settled(day)
+
+    await h.server.holdSaves()
+    relay.hold()
+    try day.type("!", atEndOf: "Walk")
+    day.screen.suggestionTapped("i2", .apply)
+    try await soon { relay.kept.contains { !$0.drafts.isEmpty } }
+    await h.server.add([
+      .workspace(.full(try copy(revision: 7, pages: [todayPage(), draftPage()], tasks: tasks), owner: "two"))
+    ])
+    await h.model.refresh()
+    try await soon { relay.kept.contains { $0.owner == "two" } }
+    relay.release()
+    try await soon { h.model.state.owner == "two" }
+    await h.server.release()
+    try await soon { day.factsModel.enabled && !day.editor.pausesRowActions }
+    try await turns()
+
+    #expect(await h.server.sent.allSatisfy { type(of: $0) != "apply-draft" }, "no apply-draft under either account")
+    #expect(day.notice == nil, "nothing is said")
+    day.close()
+  }
 
   @Test func an_account_change_while_apply_waits_shows_nothing() async throws {
     let relay = StateRelay()
