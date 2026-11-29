@@ -1464,7 +1464,13 @@ Task 10 writes it.
   and hold on `Read a chapter`'s words, with and without the keyboard, shows the text's loupe and leaves the caret
   where the finger lifted, the same on both builds (no edit menu after a hold on either). One change seen: on the base
   a held press on the fold (3 s) opened nothing (the tap recognizer gives up on a long press); with the list's
-  selection it opens when let go, as a list row of the system's does.
+  selection it opens when let go, as a list row of the system's does. This holds for every guest tapped whole, the
+  coming events row included: a press held as long as he likes and lifted on the row is its tap.
+- **Task 4, after review:** the list's focus (Mac Catalyst, a hardware keyboard, Full Keyboard Access) answers with
+  the same `takesPress`: a line's cell is never focusable, a guest tapped whole is. A press reports only the guest it
+  came down on: `ListTouches` remembers the item at `shouldHighlightItemAt`, and at `didSelectItemAt` reports nothing
+  when a snapshot put another row at that place meanwhile (a selection with no press there, the keyboard's, is the
+  row's).
 - **Task 4: `UIBackgroundConfiguration.listCell()`**, not `.listPlainCell()`: the latter is deprecated from iOS 18
   (its replacement is `listCell()`), and the minimum here is iOS 26. The tests compare with `listCell()` for the same
   state.
