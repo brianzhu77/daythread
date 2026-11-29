@@ -265,7 +265,9 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
     #expect(Array(items(day).prefix(4)) == ["h0", slotId, "+i1", "+i2"], "\(items(day).prefix(4))")
     #expect(slot.isFirstResponder, "the keyboard stays up")
 
-    // The caret put in a line under `Notes`; the slot leaves on the run loop's next turn.
+    // The caret put in a line under `Notes`, on screen above the keyboard; the slot leaves on the run loop's next turn.
+    #expect(day.editor.scroll(toRow: "a", animated: false))
+    try await settled(day)
     let walk = try day.line("Walk")
     #expect(walk.becomeFirstResponder())
     walk.selectedRange = NSRange(location: 2, length: 0)
@@ -473,7 +475,9 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
     day.drawn()
     #expect(h.model.state.published == published, "no state has arrived")
     #expect(day.screen.draftReads == reads)
-    #expect(Array(items(day).prefix(7)) == ["h0", slotId, "+i1", "+i2", "+i3", "+i4", "w1"], "drawn where they were")
+    // The guests as they were handed: `i1` in the slot's place, which now has a row nested under it, so it is drawn
+    // after that row, and the others after the slot.
+    #expect(Array(items(day).prefix(7)) == ["h0", slotId, "+i2", "+i3", "+i4", "w1", "+i1"], "drawn where they were")
 
     try await soon { h.model.state.published != published }
     try await settled(day)
@@ -595,7 +599,7 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
     try await soon { h.model.state.published != published }
     try await settled(day)
     // The planning part's end: right after `TODO`, as the slot is no to-do of the workspace.
-    #expect(Array(items(day).prefix(3)) == ["h0", "+i5", "+i1"], "\(items(day).prefix(3))")
+    #expect(Array(items(day).prefix(3)) == ["h0", "+i5", slotId], "\(items(day).prefix(3))")
     day.close()
   }
 
