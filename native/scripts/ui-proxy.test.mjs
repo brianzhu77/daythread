@@ -5,21 +5,15 @@ import http from 'node:http'
 import net from 'node:net'
 import { after, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { EventEmitter } from 'node:events'
 import { fileURLToPath } from 'node:url'
+import { createProxy } from './ui-proxy.mjs'
 
 const proxyFile = fileURLToPath(new URL('./ui-proxy.mjs', import.meta.url))
 const cleanups = []
 after(async () => {
   for (const clean of cleanups.reverse()) await clean()
 })
-
-const freePort = () =>
-  new Promise(resolve => {
-    const probe = net.createServer().listen(0, '127.0.0.1', () => {
-      const { port } = probe.address()
-      probe.close(() => resolve(port))
-    })
-  })
 
 // A target that records what reaches it and answers `answerAfter` milliseconds late.
 async function startTarget(answerAfter = 0) {
@@ -44,21 +38,26 @@ async function startTarget(answerAfter = 0) {
 }
 
 async function startProxy(targetPort, held, milliseconds) {
-  const port = await freePort()
   const child = spawn(
     process.execPath,
-    ['--no-warnings', proxyFile, String(port), String(targetPort), held, String(milliseconds)],
-    { stdio: ['ignore', 'ignore', 'inherit'] },
+    ['--no-warnings', proxyFile, '0', String(targetPort), held, String(milliseconds)],
+    { stdio: ['ignore', 'pipe', 'inherit'] },
   )
   cleanups.push(() => {
     child.kill()
   })
-  for (let tries = 0; tries < 100; tries += 1) {
-    const reply = await get(port, '/proxy/count?path=/ready').catch(() => null)
-    if (reply) return port
-    await sleep(50)
-  }
-  throw new Error('the proxy did not start')
+  // The proxy says which port the system gave it.
+  const line = await new Promise((resolve, reject) => {
+    let text = ''
+    child.stdout.on('data', chunk => {
+      text += chunk
+      if (text.includes('\n')) resolve(text)
+    })
+    child.on('exit', () => reject(new Error('the proxy ended before it listened')))
+  })
+  const [, port] = /^listening (\d+)/.exec(line) ?? []
+  assert.ok(port, `unexpected first line: ${line}`)
+  return Number(port)
 }
 
 function request(port, method, path, body) {
@@ -157,10 +156,11 @@ test('a request already on its way to the target keeps the proxy busy until the 
   assert.equal(target.answered.length, 1, 'idle answered before the target had')
 })
 
-// A client that writes its whole request and goes away at once: the proxy may see the request end after the socket
-// closed. Such a command must not reach the target, and idle may answer.
+// Clients that write a whole request and go away at once: for some the proxy sees the request end before the socket
+// closed (it is then on its way, and idle waits for it), for others after (it is dropped). Either way, once idle says
+// so, nothing more may reach the target.
 for (const hold of [0, 300]) {
-  test(`a request whose client went away right after its body is never passed on (hold ${hold} ms)`, async () => {
+  test(`a request whose client went away right after its body is never passed on after idle (hold ${hold} ms)`, async () => {
     const target = await startTarget()
     const proxy = await startProxy(target.port, '/api/v1/commands', hold)
     for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -170,6 +170,29 @@ for (const hold of [0, 300]) {
       out.on('socket', socket => socket.once('connect', () => setImmediate(() => out.destroy())))
     }
     assert.equal((await get(proxy, '/proxy/idle')).status, 200)
+    const reachedByIdle = target.received.length
+    assert.equal(target.answered.length, reachedByIdle, 'idle answered while a command was on its way')
+    await sleep(hold + 300)
+    assert.equal(target.received.length, reachedByIdle, 'a request reached the target after idle answered')
+  })
+}
+
+// Node usually ends a request before it notices the socket closed, so the other order is driven by hand: the reply
+// closes, then the request ends.
+for (const hold of [0, 300]) {
+  test(`a request that ends after its client went away is not passed on (hold ${hold} ms)`, async () => {
+    const target = await startTarget()
+    const server = createProxy(target.port, '/api/v1/commands', hold)
+    const request = Object.assign(new EventEmitter(), {
+      method: 'POST', url: '/api/v1/commands', headers: { 'content-type': 'application/json' },
+    })
+    const reply = Object.assign(new EventEmitter(), {
+      destroyed: false, headersSent: false, writeHead() {}, write() {}, end() {},
+    })
+    server.emit('request', request, reply)
+    request.emit('data', Buffer.from('{}'))
+    reply.emit('close')
+    request.emit('end')
     await sleep(hold + 300)
     assert.deepEqual(target.received, [], 'a request whose client was gone reached the target')
   })
