@@ -296,6 +296,64 @@ private func settled(_ day: RowScreen) async throws {
     day.close()
   }
 
+  @Test func retry_is_disabled_offline_with_a_stored_failed_draft() async throws {
+    let open = [three[0], three[1]]
+    let h = try await harness(pages: [todayPage, draftPage(status: "failed", items: open)])
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    #expect(day.factsModel.canRetry, "online: Retry can ask")
+
+    await h.model.refresh()
+    try await soon { h.model.state.offline }
+    try await settled(day)
+    #expect(!h.model.canRetryDraft)
+    #expect(shown(day) == .segments(count: "2 suggestions", failed: true, offline: false), "the words do not change")
+    #expect(!day.factsModel.canRetry, "Retry is drawn disabled")
+    day.factsModel.retryTapped()
+    #expect(await h.server.draftDates.isEmpty, "nothing is asked")
+
+    // A model whose line is not drawn by a screen: the same rule, on the model's own report.
+    let model = DayFactsModel()
+    model.show(line: .segments(count: "2 suggestions", failed: true, offline: false))
+    var reports: [String] = []
+    model.onRetry = { reports.append("retry") }
+    model.canRetry = false
+    model.retryTapped()
+    #expect(reports.isEmpty)
+    day.close()
+  }
+
+  @Test func retry_is_enabled_again_online() async throws {
+    let open = [three[0], three[1]]
+    let h = try await harness(pages: [todayPage, draftPage(status: "failed", items: open)])
+    await h.model.refresh()
+    try await soon { h.model.state.offline }
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    #expect(!day.factsModel.canRetry)
+
+    try await load(h, day, revision: 2, pages: [todayPage, draftPage(status: "failed", items: open)])
+    try await soon { !h.model.state.offline }
+    try await settled(day)
+    #expect(h.model.canRetryDraft)
+    #expect(day.factsModel.canRetry, "enabled again")
+    day.factsModel.retryTapped()
+    try await eventually { await h.server.draftDates == [today] }
+    day.close()
+  }
+
+  @Test func retry_with_nothing_stored_offline_is_not_shown() async throws {
+    let h = try await harness()
+    await h.model.refresh()
+    try await soon { h.model.state.offline }
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    #expect(shown(day) == .segments(count: nil, failed: false, offline: true))
+    #expect(shown(day)?.spoken == "Offline")
+    #expect(shown(day)?.shownSegments.allSatisfy { $0.buttons.isEmpty } == true, "no Retry to disable")
+    day.close()
+  }
+
   @Test func a_stale_drafts_suggestions_stay_while_it_is_asked_again() async throws {
     let h = try await harness(pages: [todayPage, draftPage(recipe: 4, items: [three[0]])])
     await h.server.holdDrafts()
