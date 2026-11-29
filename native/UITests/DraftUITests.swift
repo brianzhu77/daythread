@@ -391,10 +391,10 @@ final class DraftUITests: XCTestCase {
   /// drawn while they wait; `Show` draws them, his line staying where it is.
   @MainActor
   func test_suggestions_arriving_while_he_types_are_held_until_show() async throws {
-    keepsGoingAfterAFailure()
     let server = try draftServer()
     putTheDraftBackWhenDone(on: server)
-    let (app, typed) = try await typeUntilTheSuggestionsAreHeld(on: server)
+    let typing = try await typeUntilTheSuggestionsAreHeld(on: server)
+    let (app, typed) = (typing.app, typing.line)
 
     keepScreenshot("suggestions ready, show, with the keyboard up", of: app)
     // A key just before `Show`, so that the three quiet seconds cannot release them first; the frame read after it.
@@ -408,6 +408,7 @@ final class DraftUITests: XCTestCase {
     XCTAssertFalse(app.staticTexts["Suggestions ready"].exists)
     XCTAssertEqual(typed.frame.minY, before.minY, accuracy: 1, "his line where it was: \(typed.frame) against \(before)")
     XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard still up")
+    try await takeOutWhatHeTyped(typing, on: server)
     try expectTheLineCountsFive(in: app)
     app.terminate()
   }
@@ -415,16 +416,17 @@ final class DraftUITests: XCTestCase {
   /// §13.6: held suggestions show once he has not typed for 3 seconds.
   @MainActor
   func test_held_suggestions_show_after_three_quiet_seconds() async throws {
-    keepsGoingAfterAFailure()
     let server = try draftServer()
     putTheDraftBackWhenDone(on: server)
-    let (app, _) = try await typeUntilTheSuggestionsAreHeld(on: server)
+    let typing = try await typeUntilTheSuggestionsAreHeld(on: server)
+    let app = typing.app
 
     guard anySuggestion(in: app).waitForExistence(timeout: 10) else {
       return failKeepingTheScreen("not shown 10 seconds after the last key", of: app)
     }
     XCTAssertFalse(app.buttons["Show"].exists)
     XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard still up")
+    try await takeOutWhatHeTyped(typing, on: server)
     try expectTheLineCountsFive(in: app)
     app.terminate()
   }
@@ -447,7 +449,6 @@ final class DraftUITests: XCTestCase {
   /// just after, and how far `Events` moved, are for the owner's judgement.
   @MainActor
   func test_the_caret_leaving_the_slot_the_draft_fills() async throws {
-    keepsGoingAfterAFailure()
     let server = try draftServer()
     let today = try Wrapper.today()
     let page = Self.todayPage(today)
@@ -515,7 +516,6 @@ final class DraftUITests: XCTestCase {
   /// (`Added`, with `Undo`), and `Undo` puts it back under the fold. The fold's tap and the `plus` are real touches.
   @MainActor
   func test_n_more_open_then_add_then_undo() async throws {
-    keepsGoingAfterAFailure()
     let server = try draftServer()
     let today = try Wrapper.today()
     undoTheAddWhenDone(on: server)
@@ -549,7 +549,6 @@ final class DraftUITests: XCTestCase {
   /// `Added` with `Undo`, kept as a screenshot: the to-do's row on the page, and the fold gone with its only to-do.
   @MainActor
   func test_n_more_open_add() async throws {
-    keepsGoingAfterAFailure()
     let server = try draftServer()
     let today = try Wrapper.today()
     undoTheAddWhenDone(on: server)
@@ -677,7 +676,7 @@ final class DraftUITests: XCTestCase {
   /// it loads the workspace after a save of his words (the save's answer does not start from its copy). Returns once the line says `Suggestions
   /// ready`, with `Show`, and no suggestion is drawn: the app and the line he types in, keys still coming until then.
   @MainActor
-  private func typeUntilTheSuggestionsAreHeld(on server: SeededServer) async throws -> (XCUIApplication, XCUIElement) {
+  private func typeUntilTheSuggestionsAreHeld(on server: SeededServer) async throws -> Typing {
     let today = try Wrapper.today()
     try await server.send(["type": "skip-draft", "pageId": Self.todayPage(today), "itemIds": Self.allItems])
     let app = XCUIApplication.daythread(server: server.base, store: Wrapper.storeName())
@@ -688,7 +687,7 @@ final class DraftUITests: XCTestCase {
     XCTAssertFalse(app.buttons["Apply all"].exists, "no line")
 
     // The line under `Events`, near the top: the line above the page stays on the screen while he types there (at the
-    // end of the page the list scrolls it away). The words typed are left there; no test reads that line.
+    // end of the page the list scrolls it away). The test takes what it typed out again (`takeOutWhatHeTyped`).
     let events = app.line("Events")
     XCTAssertTrue(events.exists, "the Events heading")
     let line = try XCTUnwrap(
@@ -696,6 +695,7 @@ final class DraftUITests: XCTestCase {
     line.tapAtTheEnd()
     let typed = app.focusedLine
     XCTAssertTrue(typed.waitForExistence(timeout: 10), "the caret in the line under Events")
+    let words = typed.value as? String ?? ""
     app.useKeyboard(.english)
     let letters = Array("held while i type ")
     let ready = app.staticTexts["Suggestions ready"]
@@ -715,14 +715,40 @@ final class DraftUITests: XCTestCase {
     XCTAssertFalse(anySuggestion(in: app).exists, "no suggestion is drawn while they are held")
     XCTAssertFalse(app.buttons["Apply all"].exists, "the held line has no Apply all")
     XCTAssertTrue(fold(in: app).exists, "the fold drawn before they came stays")
-    return (app, typed)
+    return Typing(app: app, line: typed, words: words, pageId: Self.todayPage(today))
+  }
+
+  /// The app a hold test types in, the line it types in, that line's words before it typed, and today's page.
+  private struct Typing {
+    let app: XCUIApplication
+    let line: XCUIElement
+    let words: String
+    let pageId: String
+  }
+
+  /// Takes the characters the test typed out of its line again, with the keyboard's Delete key, and waits until the
+  /// server holds the line with its words as they were, so the next test's launch loads the page as seeded. A test that
+  /// fails before this leaves what it typed on the page (the line under `Events`, which no other test reads).
+  @MainActor
+  private func takeOutWhatHeTyped(_ typing: Typing, on server: SeededServer) async throws {
+    let typed = (typing.line.value as? String ?? "").count - typing.words.count
+    XCTAssertGreaterThan(typed, 0, "the test typed in its line")
+    typing.line.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: max(typed, 0)))
+    XCTAssertEqual(typing.line.value as? String ?? "", typing.words, "its line as it was")
+    let words = typing.words
+    try await server.waitForLines(of: typing.pageId, timeout: 10, "the line under Events back to \"\(words)\"") { lines in
+      guard let heading = lines.firstIndex(where: { $0.type == "heading" && $0.words == "Events" }),
+        lines.indices.contains(heading + 1)
+      else { return false }
+      return lines[heading + 1].words == words
+    }
   }
 
   /// When the test ends, has the server undo `plus`'s plan of `Fix the bike` if it is still planned for today: the
   /// workspace's last undoable operation, which the add is when the test left it so.
   private func undoTheAddWhenDone(on server: SeededServer) {
-    addTeardownBlock { @MainActor in
-      XCUIApplication().terminate()
+    // Blocks run last-added first: the app is ended (on the main actor), then the server is asked (off it).
+    addTeardownBlock {
       let today = Words.iso(try Wrapper.today())
       guard try await server.plannedDay(of: Self.fixTheBike) == today else { return }
       let workspace = try await server.workspace().workspace
@@ -731,6 +757,15 @@ final class DraftUITests: XCTestCase {
       try await server.send(["type": "undo", "targetOperationId": undo])
       try await server.waitForPlannedDay(of: Self.fixTheBike, nil, timeout: 10)
     }
+    endTheAppFirstWhenDone()
+  }
+
+  /// The app ended before a teardown block added earlier asks the server, so nothing it still has out lands after.
+  /// The ending is a synchronous block of its own, and the server's blocks are not isolated to the main actor: an
+  /// async teardown block on the main actor never runs after a failure that stopped the test (a failed tap, an
+  /// `XCTUnwrap`), and the run then hangs in `Tear Down`.
+  private func endTheAppFirstWhenDone() {
+    addTeardownBlock { XCUIApplication().terminate() }
   }
 
   /// The page's cells as the list orders them, each by its accessibility label, from the one labelled `first` to the
@@ -762,8 +797,7 @@ final class DraftUITests: XCTestCase {
   /// restore; with `throughTheSlowProxy` the restore also waits until the proxy holds no command and has no command on
   /// its way to the server. If it cannot say, that is a failure of the test, and the draft is still put back.
   private func putTheDraftBackWhenDone(on server: SeededServer, throughTheSlowProxy: Bool = false) {
-    addTeardownBlock { @MainActor in
-      XCUIApplication().terminate()
+    addTeardownBlock {
       if throughTheSlowProxy {
         do {
           try await SeededServer(base: try Wrapper.value("DAYTHREAD_SLOW_DRAFT_SERVER_URL")).waitUntilIdle()
@@ -775,20 +809,11 @@ final class DraftUITests: XCTestCase {
       try await server.reopenTodaysDraft(today: today)
       try await server.waitForDraftItems(["i1", "i2", "i3", "i4", "i5"], "open", on: Self.todayPage(today))
     }
+    endTheAppFirstWhenDone()
   }
 
-  /// For the async tests of 1d.2b: a failure, an `XCTUnwrap`'s included, records and goes on rather than stopping the
-  /// test, since with `continueAfterFailure` false a failure stopped in an async test while its `@MainActor` teardown
-  /// block waits for the main actor never reaches the teardown (the run hangs in `Tear Down`, the draft never put back).
-  /// Each step a later one needs returns through `failKeepingTheScreen` when it is not met.
-  @MainActor
-  private func keepsGoingAfterAFailure() {
-    continueAfterFailure = true
-  }
-
-  /// A failure of an async test that keeps the screen and the accessibility tree first, and returns rather than
-  /// throws: with `continueAfterFailure` false, a failure thrown from an async test while a `@MainActor` teardown block
-  /// waits for the main actor never reaches the teardown (the run hangs in `Tear Down`).
+  /// A failure that keeps the screen and the accessibility tree first, for a step the rest of the test needs (with
+  /// `continueAfterFailure` false the failure ends the test; the caller returns after it all the same).
   @MainActor
   private func failKeepingTheScreen(
     _ message: String, of app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
@@ -799,7 +824,6 @@ final class DraftUITests: XCTestCase {
     tree.lifetime = .keepAlways
     add(tree)
     print("DraftUITests: the accessibility tree when it failed:\n\(app.debugDescription)")
-    continueAfterFailure = true
     XCTFail(message, file: file, line: line)
   }
 
