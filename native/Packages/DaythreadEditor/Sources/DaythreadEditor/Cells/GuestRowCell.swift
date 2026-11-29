@@ -101,6 +101,9 @@
       accessibilityCustomActions = guest.actions.map { action in
         UIAccessibilityCustomAction(name: action.spokenName) { [weak self] _ in self?.report(action.id) ?? false }
       }
+      assert(
+        guest.kind != .label || (guest.tap == nil && guest.actions.isEmpty),
+        "a label guest has no tap and no actions (\(guest.id))")
       configureTap(guest.tap)
       // A label heads the guests after it; it has no tap, so it is no button.
       if guest.kind == .label { accessibilityTraits = .header }
