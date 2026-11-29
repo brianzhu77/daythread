@@ -51,7 +51,7 @@ public struct RowFacts: Hashable, Sendable {
     row block: Block, pageDate: LocalDate?, in workspace: Workspace, index: TodoIndex, today: LocalDate
   ) -> RowFacts? {
     guard block.type == "task" else { return nil }
-    guard let taskId = block.props["taskId"]?.stringValue, let task = workspace.task(taskId) else {
+    guard let taskId = block.props["taskId"]?.stringValue, let task = index.task(taskId) else {
       return RowFacts(marks: [], blockedBy: nil, planForToday: false, menu: nil)
     }
     let role = RowRole(block.props["role"])
