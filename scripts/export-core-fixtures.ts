@@ -1181,8 +1181,9 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
     }))
     const flags = (r: (typeof rows)[number]) => [r.here && 'here', r.untitled && 'untitled', r.taskId && `task:${r.taskId}`].filter(Boolean).join(' ')
     expect(`events/rows ${name}`, rows.map(r => [r.time, r.title, r.place, r.tap && `${r.tap.date}/${r.tap.blockId}`, flags(r)]), wanted)
-    expect(`events/rows ${name}: the anchor`, rows.length ? eventsAnchor(pageNodes(page), new Set(ws.tasks.map(t => t.id))) : null, anchor)
-    rowCases.push({ name, workspace: ws, pageId, day: date, anchor: rows.length ? eventsAnchor(pageNodes(page), new Set(ws.tasks.map(t => t.id))) : null, rows })
+    const anchorOf = rows.length ? eventsAnchor(pageNodes(page), new Set(ws.tasks.map(t => t.id))) : null
+    expect(`events/rows ${name}: the anchor`, anchorOf, anchor)
+    rowCases.push({ name, workspace: ws, pageId, day: date, anchor: anchorOf, rows })
   }
   const yesterdayLine = '2026-11-25/y1'
   const notes = (id: string) => heading(id, 'Notes')
@@ -1220,7 +1221,7 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
     const h = rowsWorld(); h.day(YESTERDAY)
     setPage(h, dayId(TODAY), [heading('h1', 'Events')])
     setPage(h, dayId(YESTERDAY), [line('y1', text('Breakfast '), chip('e1', TODAY, '08:00')), notes('n1'), line('y2', text('Dentist '), chip('e2', TODAY, '15:00'))])
-    rowsCase('another day page with a section and without', h, dayId(TODAY), TODAY, [['8:00 AM', 'Breakfast', 'Wed, Nov 25', yesterdayLine.replace('y1', 'y1'), ''], ['3:00 PM', 'Dentist', 'Wed, Nov 25 · Notes', '2026-11-25/y2', '']], { afterId: 'h1', labelled: false })
+    rowsCase('another day page with a section and without', h, dayId(TODAY), TODAY, [['8:00 AM', 'Breakfast', 'Wed, Nov 25', yesterdayLine, ''], ['3:00 PM', 'Dentist', 'Wed, Nov 25 · Notes', '2026-11-25/y2', '']], { afterId: 'h1', labelled: false })
   }
   { // a document page
     const h = rowsWorld()
