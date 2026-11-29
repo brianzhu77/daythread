@@ -10,7 +10,7 @@ import type { Action, LocalDate, Page, Task, Workspace } from '../domain/types'
 import { prepareDayDraft } from '../server/functions'
 import { todayIso } from './dates'
 import { applyDraftAction, draftTicket, reopenDraftAction, skipDraftAction, type DraftTicket } from './draft-actions'
-import { draftLineState, type DayDraftState, type DraftAskSummary } from './draft-words'
+import { draftLineState, draftWords, type DayDraftState, type DraftAskSummary } from './draft-words'
 import { flushEditor } from './editor-flush'
 import { newOperationId, useWorkspace, workspaceOwner } from './use-day'
 
@@ -229,7 +229,7 @@ export function useDayDraft(page: Page): DayDraftHook {
     return { operationId, stored, landed: Boolean(receipt), refused, held, failed: !receipt && !refused && !held && !stored, ...(refused ? { reason } : {}) }
   }, [page.id, write])
 
-  const addOpen = useCallback(async (taskId: string) => Boolean(page.date && await write({ type: 'plan-task', taskId, date: page.date, today: todayIso() }, r => ({ text: 'Added', undoOperationId: r.operationId }))), [page.date, write])
+  const addOpen = useCallback(async (taskId: string) => Boolean(page.date && await write({ type: 'plan-task', taskId, date: page.date, today: todayIso() }, r => ({ text: draftWords.added, undoOperationId: r.operationId }))), [page.date, write])
 
   const retry = useCallback(() => { void prepare(false) }, [prepare])
 

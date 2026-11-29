@@ -2,7 +2,7 @@
 // days, and the notices.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appliedNotice, draftLineState, draftLineWords, draftWords, skippedLabel, skippedNotice } from '../src/components/draft-words.ts'
+import { addOpenLabel, appliedNotice, draftLineState, draftLineWords, draftWords, moreOpenWords, skippedLabel, skippedNotice } from '../src/components/draft-words.ts'
 import type { DraftItemView } from '../src/domain/day-draft.ts'
 
 const ON = '2026-11-26'
@@ -49,4 +49,17 @@ test('the line\'s and the notices\' fixed words', () => {
   assert.equal(draftWords.preparing, 'Preparing…')
   assert.equal(draftWords.cantUndo, "Can't undo · edited since")
   assert.deepEqual([appliedNotice(1), appliedNotice(2), skippedNotice(1), skippedNotice(3)], ['Applied', 'Applied 2', 'Skipped', 'Skipped 3'])
+})
+
+test('N more open, the + button\'s name, and the Added notice', () => {
+  assert.equal(moreOpenWords(1), '1 more open')
+  assert.equal(moreOpenWords(3), '3 more open')
+  assert.equal(addOpenLabel('Fix the bike'), 'Add Fix the bike to today')
+  assert.equal(draftWords.added, 'Added')
+  assert.equal(draftWords.addToday, 'Add to today')
+})
+
+test('draftLineWords: held wins over a failed state but not over preparing', () => {
+  assert.deepEqual(draftLineWords('failed', 2, true), { kind: 'held' })
+  assert.deepEqual(draftLineWords('preparing', 0, true), { kind: 'preparing' })
 })

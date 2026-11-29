@@ -1,0 +1,28 @@
+{
+  "words": [
+    [
+      1,
+      "1 more open"
+    ],
+    [
+      3,
+      "3 more open"
+    ],
+    [
+      12,
+      "12 more open"
+    ]
+  ],
+  "add": [
+    [
+      "Fix the bike",
+      "Add Fix the bike to today"
+    ],
+    [
+      "Call “Mom”",
+      "Add Call “Mom” to today"
+    ]
+  ],
+  "added": "Added",
+  "addToday": "Add to today"
+}
