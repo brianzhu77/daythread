@@ -640,6 +640,11 @@
       guard date == today, let page = workspace.page(pageId), page.date == today else { return .none }
       readDraft(of: page, in: workspace)
       let placed = dayGuests.place(on: document, view: draftView)
+      // Read before the hold decides, so the model's clock is read in the order it was before `DayGuests`.
+      let preparing =
+        DraftLine.state(
+          view: draftView, ask: model.draftAsk(of: page.id), offline: model.state.offline, at: model.now())
+        == .preparing
       // The one place the hold is decided, when a state is drawn (never on a key), so the line (which counts
       // `withheld` while held, `drawnSuggestions` otherwise) and the rows cannot disagree.
       let (answer, began) = hold.draw(
@@ -648,10 +653,6 @@
         visit: SuggestionHold.Visit(day: model.today, owner: model.state.owner), now: model.now())
       holdChanged()
       if began { waitOutTheHold() }
-      let preparing =
-        DraftLine.state(
-          view: draftView, ask: model.draftAsk(of: page.id), offline: model.state.offline, at: model.now())
-        == .preparing
       let composed = dayGuests.compose(placed, view: draftView, preparing: preparing, answer: answer)
       withheld = composed.withheld
       return composed.handed
