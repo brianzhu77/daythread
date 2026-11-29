@@ -1084,6 +1084,14 @@
       return true
     }
 
+    func collectionView(_ collectionView: UICollectionView, didUnhighlightItemAt indexPath: IndexPath) {
+      // A press that ends without a tap (slid off, cancelled, a scroll) is forgotten, so a later selection with no
+      // press (the keyboard's) is the row's. On a tap this comes after the selection: UICollectionView.h gives "the
+      // sequence of calls leading to selection from a user touch" as shouldHighlight, didHighlight (the touch begins),
+      // then shouldSelect, didSelect, didUnhighlight (the touch lifts).
+      pressed = nil
+    }
+
     func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
       screen?.takesPress(at: indexPath) ?? false
     }
