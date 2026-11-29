@@ -99,11 +99,13 @@ func words(of document: String?) -> [String] {
 /// Waits, a few milliseconds at a time, for `condition`; records an issue after ten seconds. The deadline is long
 /// because the wait is not what is measured: CI's machines are several times slower than this one.
 @MainActor
-func soon(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
-  let clock = ContinuousClock()
-  let deadline = clock.now.advanced(by: .seconds(10))
+func soon(
+  within patience: Duration = .seconds(10), _ condition: () -> Bool,
+  sourceLocation: SourceLocation = #_sourceLocation
+) async throws {
+  let deadline = ContinuousClock().now.advanced(by: patience)
   while !condition() {
-    guard clock.now < deadline else {
+    guard ContinuousClock().now < deadline else {
       Issue.record("Timed out waiting", sourceLocation: sourceLocation)
       return
     }
@@ -113,13 +115,13 @@ func soon(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLoca
 
 /// `soon` for an answer only an actor can give.
 @MainActor
-func eventually(_ condition: () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation)
-  async throws
-{
-  let clock = ContinuousClock()
-  let deadline = clock.now.advanced(by: .seconds(10))
+func eventually(
+  within patience: Duration = .seconds(10), _ condition: () async -> Bool,
+  sourceLocation: SourceLocation = #_sourceLocation
+) async throws {
+  let deadline = ContinuousClock().now.advanced(by: patience)
   while !(await condition()) {
-    guard clock.now < deadline else {
+    guard ContinuousClock().now < deadline else {
       Issue.record("Timed out waiting", sourceLocation: sourceLocation)
       return
     }
