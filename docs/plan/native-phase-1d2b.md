@@ -32,7 +32,22 @@ on guest rows (`.superpowers/sdd/native-phase-1d2a/spike-report.md`, Q5) and its
 `revealedLine`, `relistGuestsNow`, `ListItem.items(lines:guests:keeping:)`) are what Task 3 is written from. Where any
 of these disagrees with the code, the code wins.
 
-**Status (2026-11-28):** planned; nothing built.
+**Status (2026-11-29):** Tasks 1 to 11 built. The slice was seen on the simulator against the seeded local servers
+(Task 11): the draft's server, 3744, lists `Fix the bike` under `1 more open`. `DraftUITests` shows:
+- the fill in its slot's place, and the empty slot kept while the caret is in it;
+- `Suggestions ready · Show` with real typing, released by `Show` and by three quiet seconds;
+- the fold and its `plus` tapped by real touches, with `Added` and `Undo`.
+
+`MorningUITests` shows `Retry` drawn disabled offline, and the fold shown for the morning server's failed draft.
+Screenshots are in `tests/evidence/native-phase-1d2b/`.
+
+The full `native/scripts/ui-test.sh` run passed: the app's unit tests (403 Swift Testing tests in 33 suites and 18
+XCTest, 1 skipped) and 60 UI tests, of which 3 were skipped because this simulator does not turn the app to
+landscape. Its typing medians were 9.760 ms on 300 lines and 3.712 ms on 10, within the limits of 10.56 and 4.01.
+The Mac Catalyst build succeeds.
+
+Left: Task 12 (his checks on his own data, against production, by him) and for 1d.3 `Move to` in the `Skipped`
+notice, `Another day` on a suggestion, and the events rows under `Events`.
 
 ## Global Constraints
 
@@ -203,6 +218,14 @@ The middle dot is U+00B7 everywhere. `Added` stays 8 seconds, as `Applied`.
 - **A suggestion that comes back by Undo is held like any that arrives while he types** (the last one skipped, or
   `Apply all` of all of them, then Undo within 3 seconds of a key), as the web holds it: the web forgets `revealed`
   when nothing is ready.
+- **On the simulator the app learns of a draft reopened elsewhere while he types through the save it makes** (found in
+  Task 11): a save's answer carries the changes of that save only, counted from the server's revision; with another
+  device's write between, they do not start from the app's copy, so the app loads the workspace whole and the reopened
+  draft comes with it. The UI tests of the hold drive the arrival so, with real typing; no other way was needed.
+- **When the caret leaves the kept empty row while the page is scrolled by a row or more, the line he moved to stays
+  where it is and what is above it comes down by the row** (seen in Task 11, not a decision): the list keeps the
+  tapped line in place and the empty row's room is taken from the top. Not animated either way; the screenshots are in
+  `tests/evidence/native-phase-1d2b/`.
 - A correction found while building is written here with its reason before the code that follows it.
 
 ## Review Focus
