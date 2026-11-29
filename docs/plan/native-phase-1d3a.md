@@ -1511,3 +1511,14 @@ Task 10 writes it.
 - **Task 9: the test pages put each line jumped to below a third of the screen at the page's top** (a line above it
   cannot be scrolled down to it): today's `TODO` has eight lines under `r1`, yesterday twenty lines before `Notes`,
   and the label's page in `DayFactsActionTests` eight to-do rows before it.
+- **Task 9, after review: a deferred jump lives until the first draw at which no merge is being handed over, and no
+  longer**: `takePendingJump` returns while `merging`; otherwise it clears the jump whatever its day, and acts only
+  when its day is the one drawn, the content is a live page and no line took the keyboard since the tap (he went on
+  doing something else; `DocumentViewController.lineHasKeyboard`, the editor's one new read). It is cleared too in
+  `showDay`'s draw with no copy shown (a sign-out, another account's copy) and when the screen goes off screen
+  (`viewDidDisappear`: no draw comes while it is away). So midnight during the hand-over, a sign-out, a tab switch or
+  his typing drops the jump instead of firing it later on another page.
+- **Task 9, ruled: `Couldn't find that line` replaces whatever notice shows**, as every notice does, one offering an
+  Undo included. From a real tap that needs the line to have left the list after the rows were composed, in the
+  instant before the next draw, with a `Skipped` notice's Undo showing. Cost if wrong: that Undo is lost in that
+  instant.

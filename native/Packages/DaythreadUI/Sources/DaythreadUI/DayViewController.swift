@@ -390,6 +390,8 @@
     /// The header's deferred layout is not run for a screen that is gone; it waits until the screen appears again.
     override func viewDidDisappear(_ animated: Bool) {
       super.viewDidDisappear(animated)
+      // No draw comes while the screen is away: a jump waiting for one would come back with him, uninvited.
+      pendingJump = nil
       NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(layOutHeader), object: nil)
     }
 
@@ -457,8 +459,10 @@
         dayGuests.visitEnded()
       }
       guard let workspace = model.workspace else {
-        // No copy is shown (signed out, or another account's): nothing of the last account's is said above the page.
+        // No copy is shown (signed out, or another account's): nothing of the last account's is said above the page,
+        // and no jump made under it is kept for the next copy.
         eventsIndex = nil
+        pendingJump = nil
         if factsModel.eventsGo { factsModel.eventsGo = false }
         showFacts(.none)
         showDraft(of: nil, in: nil)
@@ -616,8 +620,8 @@
     /// Works out what today's live `page`, as `workspace` draws it, shows of its draft, and the line that says where the
     /// draft stands (§13.4); nil for no line. `DraftView.of` runs once for each workspace drawn, with the index the
     /// screen already holds of it: a redraw for the ask's change alone (`model.draftAsk(of:)`, read here, so that
-    /// `updateProperties` runs again when it changes) reads the line again, not the draft. Only `showDay` calls this:
-    /// a keystroke draws nothing.
+    /// `updateProperties` runs again when it changes) reads the line again, not the draft. Only `showDay` and a merge's
+    /// draw call this: a keystroke draws nothing.
     private func showDraft(of page: Page?, in workspace: Workspace?) {
       // Not part of the words the line keeps while it is frozen: `Retry` follows the network at every draw.
       if factsModel.canRetry != model.canRetryDraft { factsModel.canRetry = model.canRetryDraft }
@@ -731,13 +735,13 @@
       }
     }
 
-    /// The jump of this day, taken once its page is drawn (never while a merge is handed over: the page drawn after
-    /// it): the line a third of the way down and tinted, or `Couldn't find that line`; on a day with no live page,
-    /// nothing.
+    /// The jump, taken at the first draw at which no merge is being handed over, and no longer kept: on its day's live
+    /// page, unless a line took the keyboard since the tap (he went on doing something else), the line a third of the
+    /// way down and tinted, or `Couldn't find that line`; at any other draw (another day, no live page) dropped.
     private func takePendingJump() {
-      guard let jump = pendingJump, jump.day == date, !merging else { return }
+      guard let jump = pendingJump, !merging else { return }
       pendingJump = nil
-      guard case .page? = content else { return }
+      guard jump.day == date, case .page? = content, !document.lineHasKeyboard else { return }
       if document.scroll(toRow: jump.blockId, animated: false, position: .thirdDown) {
         document.tint(row: jump.blockId)
       } else {
