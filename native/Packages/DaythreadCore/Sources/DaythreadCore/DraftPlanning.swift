@@ -19,7 +19,8 @@ public struct DraftPlacement: Hashable, Sendable {
 }
 
 /// The planning part of a day page and an item's place in it, over the page's top-level blocks (`day-draft.ts:200-314`).
-/// `tasks` is the workspace's to-do ids.
+/// `tasks` is the workspace's to-do ids; `end(of:isTask:)` and `broughtInsertIndex(in:isTask:)` ask a predicate instead,
+/// for a caller that holds its to-dos another way (the index).
 enum DraftPlanning {
   /// `level` (`day-draft.ts:200`): `Number(n.props?.level ?? 1)`. NaN compares false with everything, as in the web.
   static func level(_ block: Block) -> Double {

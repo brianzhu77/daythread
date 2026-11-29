@@ -31,6 +31,12 @@ public struct LineTarget: Hashable, Sendable {
   /// `resolveLine`, for any target: the to-do path as `target(ofEvent:)` (shared code); any other line is on its page,
   /// read from `workspace` (parsed), or wherever a page holds its id (each page parsed until one does). Used by the
   /// shared cases; the app's rows use `target(ofEvent:)`.
+  ///
+  /// It is not `resolveLine` exactly: the to-do path reads the index's rows, which are rows on LIVE pages only, while
+  /// the web's `rowsOf` also counts rows on pages in Trash and on the day template. They differ for one input: a target
+  /// `{pageId: P, lineId: x, taskId: k}` where `k`'s only row is on a page in Trash and `x` is an ordinary line of the
+  /// live page `P` (the web: `trashed`, on the Trash page; here: `live`, on `P`). No events row can be such a target:
+  /// a chip's own row is always a live row.
   public func resolve(in workspace: Workspace, index: TodoIndex) -> Resolved {
     let page = workspace.pages.first { $0.id.hasSameCodeUnits(as: pageId) }
     let blocks = page.map { Document.blocks($0.document).flatMap(\.flattened) }

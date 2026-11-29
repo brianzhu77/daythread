@@ -106,6 +106,23 @@ import Testing
     #expect(index.linePlace(ofEvent: "e6") == EventLinePlace(section: "", pageDate: nil, pageTitle: ""))
   }
 
+  @Test func a_nested_heading_starts_no_section() throws {
+    // `sectionTitleOf` walks the top-level blocks only: a heading under another block names nothing below it.
+    func nest(_ chipLine: String) -> Block {
+      Block(
+        id: "outer-\(chipLine)", type: "bulletListItem", content: .array([EventTests.run("Outer")]),
+        children: [
+          Self.heading("nested-\(chipLine)", "Nested"),
+          EventTests.line(chipLine, [EventTests.run("Go "), EventTests.chip("e-\(chipLine)", date: Self.chipDay)]),
+        ])
+    }
+    let under = Self.page("day:2026-11-25", type: "daily", date: "2026-11-25", [Self.heading("top", "Top"), nest("a")])
+    let alone = Self.page("day:2026-11-24", type: "daily", date: "2026-11-24", [nest("b")])
+    let index = TodoIndex(try TestWorkspace.make(pages: [under, alone]))
+    #expect(index.linePlace(ofEvent: "e-a")?.section == "Top")
+    #expect(index.linePlace(ofEvent: "e-b")?.section == "")
+  }
+
   private static func rows(of workspace: Workspace, on pageId: String) throws -> EventRows {
     let page = try #require(workspace.pages.first { $0.id == pageId })
     let day = try #require(LocalDate(chipDay))
