@@ -699,7 +699,9 @@ private let setDraftText =
     await h.server.release()
   }
 
-  /// The line keeps its words while the list keeps the guests it was handed, but `Retry` follows the network.
+  /// The line keeps its words while the list keeps the guests it was handed, but `Retry` follows the network. A guard
+  /// of what a person sees: it does not tell where `canRetry` is set (it passes with the assignment in the frozen
+  /// branch too).
   @Test func retry_follows_the_network_while_the_line_is_frozen() async throws {
     let h = try await harness()
     let day = try await todayShown(h)

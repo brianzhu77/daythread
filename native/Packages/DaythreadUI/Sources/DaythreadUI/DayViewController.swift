@@ -791,12 +791,12 @@
         forgetHold()
       }
       holdVisit = (model.today, model.state.owner)
-      // A hold whose time has passed, or whose release waited for this draw (the merge), ends here.
+      // A hold whose time has passed, or whose release waited for this draw (the merge, or its hand-over), ends here.
       if held && (releaseDue || holdLeft() <= 0) { endHold() }
       guard !wouldDraw.suggestionIDs.isEmpty else {
         withheld = .none
         // Something is ready but none can be placed: a hold the fold did not arrive before still keeps it back, as the
-        // line says `Suggestions ready`.
+        // line says `Suggestions ready`. No test reaches this branch while held.
         return held && !holdKeepsMoreOpen ? wouldDraw : wouldDraw.adding(moreOpen)
       }
       if !revealed && !held {
