@@ -141,11 +141,11 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
   }
 
   private func harness(
-    pages: [JSONValue]? = nil, asksForDayDrafts: Bool = false, relay: StateRelay? = nil
+    pages: [JSONValue]? = nil, asksForDayDrafts: Bool = false, relay: StateRelay? = nil, clock: Clock? = nil
   ) async throws -> Harness {
     try await Harness(
       copy: try copy(pages: pages ?? ([todayPage(), yesterdayPage, draftPage()] + skippedDays), tasks: tasks),
-      clock: thursday, sleep: neverEnding, relay: relay, asksForDayDrafts: asksForDayDrafts, draftSleep: neverEnding)
+      clock: clock ?? thursday, sleep: neverEnding, relay: relay, asksForDayDrafts: asksForDayDrafts, draftSleep: neverEnding)
   }
 
   /// Lets the run loop turn, so the strip's height reaches the list, then lays the screen out.
@@ -342,12 +342,15 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
 
     await h.server.holdCommands()
     day.screen.suggestionTapped("i1", .skip)
+    try await held(h)
+    let snapshots = day.editor.appliedSnapshots
     try await answerHeld(h) {
       applied(try changes(from: 1, to: 2, pages: [draftPage(["i1": "skipped"])], undo: $0), receipt: said("Skipped"))
     }
     try await soon { day.notice != nil }
     try await settled(day)
 
+    #expect(day.editor.appliedSnapshots == snapshots + 1, "one list update")
     #expect(day.editor.orderedItems.firstIndex(of: .line(slotId)) == place, "\(items(day))")
     #expect(Array(items(day).prefix(3)) == ["h0", slotId, "+i2"], "after TODO's rows: \(items(day).prefix(3))")
     #expect(day.editor.hiddenLines.isEmpty)
@@ -492,12 +495,13 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
     _ arrival: SuggestionArrival, composing: Bool
   ) async throws {
     let failed = draft(status: "failed", items: Array(draftItems().suffix(2)))
+    let clock = thursday
     let h = try await harness(
       pages: [
         todayPage(), yesterdayPage,
         arrival == .aStateBringsTheDraft ? nil : arrival == .retryReplacesAFailedDraft ? failed : draftPage(),
       ].compactMap { $0 } + skippedDays,
-      asksForDayDrafts: arrival == .retryReplacesAFailedDraft)
+      asksForDayDrafts: arrival == .retryReplacesAFailedDraft, clock: clock)
     let day = try RowScreen(h.model)
     try await settled(day)
     // Line 8 on screen, under the suggestions, however tall they are.
@@ -517,6 +521,9 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
     switch arrival {
     case .aStateBringsTheDraft:
       compose()
+      // Composing is typing: suggestions coming less than 3 seconds after it would be held (`DraftHoldTests`). They
+      // come later here, so they are drawn above the line he composes in.
+      clock.date = thursdayNoon.addingTimeInterval(DayViewController.holdAfterTyping)
       try await load(h, day, revision: 2, pages: [todayPage(), yesterdayPage, draftPage()] + skippedDays)
     case .anApplyBringsItsRow:
       await h.server.holdCommands()
@@ -630,6 +637,42 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
     try await settled(day)
     #expect(!items(day).contains("+i2"), "\(items(day))")
     #expect(day.words.contains("Walk!今"))
+    day.close()
+    await h.server.release()
+  }
+
+  /// While his draft is behind, the list keeps the guests it was handed until the merge: the line keeps the words it
+  /// said of them, also when the new state has no draft, and both change when the merge is drawn.
+  @Test func the_line_keeps_its_words_while_the_list_keeps_its_rows() async throws {
+    let h = try await harness()
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    #expect(guests(day) == everyItem)
+
+    let walk = try day.type("!", atEndOf: "Walk")
+    try await soon { !h.model.state.drafts.isEmpty }
+    walk.setMarkedText("今", selectedRange: NSRange(location: 1, length: 0))
+    await h.server.holdSaves()
+    // Another device put a line above the slot, and the draft is gone.
+    await h.server.add([
+      .workspace(
+        .full(
+          try copy(
+            revision: 2, pages: [todayPage(above: [line("n1", "Pack lunch")]), yesterdayPage] + skippedDays,
+            tasks: tasks), owner: "one"))
+    ])
+    await h.model.refresh()
+    try await soon { h.model.state.drafts.first?.state == .behind }
+    try await settled(day)
+    #expect(h.model.state.workspace?.page("draft:\(todayId)") == nil, "the new state has no draft")
+    #expect(guests(day) == everyItem, "the rows drawn: \(items(day))")
+    #expect(day.factsModel.line == .segments(count: "4 suggestions", failed: false, offline: false))
+
+    walk.unmarkText()
+    try await soon { day.words.contains("Pack lunch") }
+    try await settled(day)
+    #expect(guests(day).isEmpty, "\(items(day))")
+    #expect(day.factsModel.line == nil)
     day.close()
     await h.server.release()
   }
