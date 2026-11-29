@@ -187,6 +187,16 @@ func dayHeader(_ today: Date, adding days: Int = 0) -> String {
 struct SeededServer {
   let base: String
 
+  /// Waits until the proxy this is the address of holds no command and has none on its way to the server (its
+  /// `GET /proxy/idle`, which waits up to a minute itself).
+  func waitUntilIdle(file: StaticString = #filePath, line: UInt = #line) async throws {
+    let url = try XCTUnwrap(URL(string: "\(base)/proxy/idle"))
+    var request = URLRequest(url: url)
+    request.timeoutInterval = 70
+    let (_, reply) = try await URLSession.shared.data(for: request)
+    XCTAssertEqual((reply as? HTTPURLResponse)?.statusCode, 200, "the proxy was not idle", file: file, line: line)
+  }
+
   /// The status of the to-do with these words on the server now; nil when it has none.
   func status(of title: String) async throws -> String? {
     let url = try XCTUnwrap(URL(string: "\(base)/api/v1/workspace"))

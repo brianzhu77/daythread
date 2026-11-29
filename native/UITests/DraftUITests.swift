@@ -484,11 +484,14 @@ final class DraftUITests: XCTestCase {
 
   /// When the test ends, has the server put today's draft back as seeded, if anything the test did is left in it, and
   /// reads it back until all five are open. The app is ended first, so nothing it still has out lands after the
-  /// restore; with `throughTheSlowProxy` the restore also waits out the proxy's hold of a command already passed to it.
+  /// restore; with `throughTheSlowProxy` the restore also waits until the proxy holds nothing and has nothing on its way
+  /// to the server.
   private func putTheDraftBackWhenDone(on server: SeededServer, throughTheSlowProxy: Bool = false) {
     addTeardownBlock { @MainActor in
       XCUIApplication().terminate()
-      if throughTheSlowProxy { try await Task.sleep(nanoseconds: 3_500_000_000) }
+      if throughTheSlowProxy {
+        try await SeededServer(base: try Wrapper.value("DAYTHREAD_SLOW_DRAFT_SERVER_URL")).waitUntilIdle()
+      }
       let today = try Wrapper.today()
       try await server.reopenTodaysDraft(today: today)
       try await server.waitForDraftItems(["i1", "i2", "i3", "i4", "i5"], "open", on: Self.todayPage(today))

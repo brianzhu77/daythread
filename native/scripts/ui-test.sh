@@ -15,7 +15,8 @@
 #   3745  the same world as 3744, through a proxy that holds each command (POST /api/v1/commands) 3 seconds before
 #         passing it on, so a test sees an action while it is out: its row dimmed, the other suggestions held
 #   3746  the same world as 3743, through a proxy that counts the app's asks for a day draft (POST /api/v1/day-draft)
-#         and answers the count (GET /proxy/count?path=…), so a test sees that Retry asked again
+#         and answers the count (GET /proxy/count?path=…), so a test sees that Retry asked again; both proxies answer
+#         GET /proxy/idle once nothing they hold is open
 # 3741 holds a hand-written empty draft for today, so its tests meet no draft line.
 # Each server keeps its SQLite file in a directory under the system temp directory; all are stopped and their
 # directories removed on exit, however the run ends, and so are the stores the UI tests made in the app's container.
@@ -124,40 +125,12 @@ start sign-in $sign_in_port SUPABASE_URL=http://127.0.0.1:9 SUPABASE_PUBLISHABLE
 start morning $morning_port DAYTHREAD_AUTH=off
 start draft $draft_port DAYTHREAD_AUTH=off
 # proxy <name> <listen port> <target port> <held path> <milliseconds>: a proxy in front of one of these servers, on
-# 127.0.0.1 only. It passes everything on to 127.0.0.1:<target port>, a POST whose path starts with <held path> that
-# many milliseconds late (0: at once), and counts each POST by its path; `GET /proxy/count?path=<path>` answers that
-# count as text and is not passed on.
+# 127.0.0.1 only (native/scripts/ui-proxy.mjs: what it holds, counts and answers about itself is told there).
 proxy() {
   name=$1
   (
     cd "$repo"
-    exec node --no-warnings --input-type=module - "$2" "$3" "$4" "$5" <<'PROXY'
-import http from 'node:http'
-const [port, target, held, late] = [Number(process.argv[2]), Number(process.argv[3]), process.argv[4], Number(process.argv[5])]
-const counts = new Map()
-http.createServer((request, reply) => {
-  const url = new URL(request.url, 'http://127.0.0.1')
-  if (request.method === 'GET' && url.pathname === '/proxy/count') {
-    reply.writeHead(200, { 'content-type': 'text/plain' })
-    reply.end(String(counts.get(url.searchParams.get('path')) ?? 0))
-    return
-  }
-  const chunks = []
-  request.on('data', chunk => chunks.push(chunk))
-  request.on('end', () => {
-    if (request.method === 'POST') counts.set(url.pathname, (counts.get(url.pathname) ?? 0) + 1)
-    const forward = () => {
-      const out = http.request(
-        { host: '127.0.0.1', port: target, path: request.url, method: request.method, headers: request.headers },
-        answer => { reply.writeHead(answer.statusCode, answer.headers); answer.pipe(reply) })
-      out.on('error', () => { reply.writeHead(502); reply.end() })
-      out.end(Buffer.concat(chunks))
-    }
-    if (request.method === 'POST' && late > 0 && url.pathname.startsWith(held)) setTimeout(forward, late)
-    else forward()
-  })
-}).listen(port, '127.0.0.1')
-PROXY
+    exec node --no-warnings native/scripts/ui-proxy.mjs "$2" "$3" "$4" "$5"
   ) >"$work/$name.log" 2>&1 &
   pids="$pids $!"
 }
