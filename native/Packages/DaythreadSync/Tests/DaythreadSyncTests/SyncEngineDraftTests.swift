@@ -1983,7 +1983,7 @@ private struct DraftHarness {
     try await h.engine.keepDraft(
       pageId: day, document: typed("Walk"), singleDeleteIds: [], startedFrom: baseDocument, expectedOwner: "user-1")
 
-    let performed = await h.engine.perform(action: setAside, notOvertaking: day)
+    let performed = await h.engine.perform(action: setAside, expectedOwner: "user-1", notOvertaking: day)
 
     #expect(performed.answer != nil, "applied")
     let calls = await h.transport.calls.dropFirst(opening.count)
@@ -2011,12 +2011,14 @@ private struct DraftHarness {
     await h.engine.start()
     let engine = h.engine
     // A pass is sending another command, its saves already done.
-    let first = Task { await engine.perform(action: Command.ensureDay(LocalDate("2026-11-24")!)) }
+    let first = Task {
+      await engine.perform(action: Command.ensureDay(LocalDate("2026-11-24")!), expectedOwner: "user-1")
+    }
     await gate.reached()
     try await h.engine.keepDraft(
       pageId: day, document: typed("Walk"), singleDeleteIds: [], startedFrom: baseDocument, expectedOwner: "user-1")
     let requested = await h.engine.passRequests
-    let second = Task { await engine.perform(action: setAside, notOvertaking: day) }
+    let second = Task { await engine.perform(action: setAside, expectedOwner: "user-1", notOvertaking: day) }
     await until { await h.engine.passRequests == requested + 1 }
     await gate.open(.outcome(.applied(receipt: .object([:]), changes: try changes(from: 5, to: 6), owner: "user-1")))
 
@@ -2036,7 +2038,7 @@ private struct DraftHarness {
     try await away.engine.keepDraft(
       pageId: day, document: typed("Walk"), singleDeleteIds: [], startedFrom: baseDocument, expectedOwner: "user-1")
     await away.transport.goOffline()
-    #expect(await away.engine.perform(action: setAside, notOvertaking: day) == .offline)
+    #expect(await away.engine.perform(action: setAside, expectedOwner: "user-1", notOvertaking: day) == .offline)
     #expect(await away.transport.sends == [])
     #expect(await away.saves.count == 1)
     #expect(try await away.drafts.map(\.document) == [typed("Walk")])
@@ -2049,7 +2051,7 @@ private struct DraftHarness {
       pageId: day, document: typed("Walk"), singleDeleteIds: [], startedFrom: baseDocument, expectedOwner: "user-1")
     await behindIt.engine.refresh()
     #expect(await current(behindIt.engine)?.drafts == behind())
-    #expect(await behindIt.engine.perform(action: setAside, notOvertaking: day) == .notSent)
+    #expect(await behindIt.engine.perform(action: setAside, expectedOwner: "user-1", notOvertaking: day) == .notSent)
     #expect(await behindIt.transport.sends == [])
     #expect(await behindIt.saves == [])
     #expect(try await behindIt.drafts.map(\.document) == [typed("Walk")])
@@ -2063,7 +2065,7 @@ private struct DraftHarness {
       pageId: day, document: typed("Walk"), singleDeleteIds: [], startedFrom: baseDocument, expectedOwner: "user-1")
     await trashed.engine.refresh()
     #expect(await current(trashed.engine)?.drafts == stuck("This page is in Trash"))
-    #expect(await trashed.engine.perform(action: setAside, notOvertaking: day) == .notSent)
+    #expect(await trashed.engine.perform(action: setAside, expectedOwner: "user-1", notOvertaking: day) == .notSent)
     #expect(await trashed.transport.sends == [])
     #expect(await trashed.saves == [])
     #expect(try await trashed.drafts.map(\.document) == [typed("Walk")])
@@ -2080,7 +2082,7 @@ private struct DraftHarness {
     try await h.engine.keepDraft(
       pageId: notes, document: typed("Walk"), singleDeleteIds: [], startedFrom: baseDocument, expectedOwner: "user-1")
 
-    let performed = await h.engine.perform(action: setAside, notOvertaking: day)
+    let performed = await h.engine.perform(action: setAside, expectedOwner: "user-1", notOvertaking: day)
 
     #expect(performed.answer != nil, "applied")
     #expect(await h.transport.sends.count == 1)
@@ -2106,7 +2108,7 @@ private struct DraftHarness {
     try await h.engine.keepDraft(
       pageId: day, document: typed("Walk"), singleDeleteIds: [], startedFrom: baseDocument, expectedOwner: "user-1")
     let requested = await h.engine.passRequests
-    let performing = Task { await engine.perform(action: setAside, notOvertaking: day) }
+    let performing = Task { await engine.perform(action: setAside, expectedOwner: "user-1", notOvertaking: day) }
     await until { await h.engine.passRequests == requested + 1 }
     // He goes on typing, which starts the wait after a change again.
     try await h.engine.keepDraft(
@@ -2141,7 +2143,7 @@ private struct DraftHarness {
     let engine = h.engine
     // The pass holds the store section while its drain reads the outbox.
     await h.store.hold("entries")
-    let performing = Task { await engine.perform(action: setAside, notOvertaking: day) }
+    let performing = Task { await engine.perform(action: setAside, expectedOwner: "user-1", notOvertaking: day) }
     await h.store.arrived("entries")
     let typing = Task {
       try await engine.keepDraft(

@@ -56,10 +56,14 @@ final class StubServer: @unchecked Sendable {
     answer(.reply(status: status, headers: headers, body: json))
   }
 
-  func transport(baseURL: URL? = nil) -> URLSessionTransport {
+  func transport(
+    baseURL: URL? = nil, dayDraftTimeout: TimeInterval = URLSessionTransport.dayDraftTimeout
+  ) -> URLSessionTransport {
     let configuration = URLSessionTransport.makeConfiguration()
     configuration.protocolClasses = [StubProtocol.self]
-    return URLSessionTransport(baseURL: baseURL ?? self.baseURL, session: URLSession(configuration: configuration))
+    return URLSessionTransport(
+      baseURL: baseURL ?? self.baseURL, session: URLSession(configuration: configuration),
+      dayDraftTimeout: dayDraftTimeout)
   }
 
   fileprivate static func server(for host: String?) -> StubServer? {

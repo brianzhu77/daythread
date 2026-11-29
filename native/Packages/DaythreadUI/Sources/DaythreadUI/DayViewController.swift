@@ -1319,8 +1319,10 @@
         case .add, .create: Command.ensureDay(date)
         case .restore(let trashId): Command.restoreBatch(trashId: trashId)
         }
+      // The account the screen shows at the tap: the command's ids are that account's.
+      let owner = model.state.owner
       Task { [weak self, model] in
-        let performed = await model.perform(command)
+        let performed = await model.perform(command, owner: owner)
         guard let self else { return }
         self.running = nil
         if case .applied = performed {} else { self.failed = attempt }

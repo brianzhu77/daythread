@@ -436,6 +436,26 @@ private func heldTick(on h: Harness) async throws {
     #expect(await h.server.sent == [Command.ensureDay(yesterday), Command.ensureDay(yesterday)])
   }
 
+  @Test func a_days_action_under_another_account_sends_nothing() async throws {
+    let relay = StateRelay()
+    let h = try await Harness(copy: try copy(), relay: relay)
+    let screen = DayViewController(model: h.model)
+    screen.loadViewIfNeeded()
+    screen.tap("Previous day")
+    #expect(screen.emptyState?.button.title == "Add page")
+
+    // The engine's copy becomes another account's while the screen still draws the first's.
+    relay.hold()
+    await h.server.add([.workspace(.full(try copy(revision: 4), owner: "two"))])
+    await h.engine.refresh()
+    #expect(h.model.state.owner == "one")
+
+    screen.tapEmptyStateButton()
+    try await until { screen.drawn().emptyState?.secondaryText == "Couldn't add a page · try again" }
+    #expect(screen.emptyState?.buttonProperties.isEnabled == true)
+    #expect(await h.server.sent == [])
+  }
+
   @Test func a_day_opened_before_it_is_today_follows_today_once_it_is() async throws {
     let clock = Clock()
     let h = try await Harness(copy: try copy(), clock: clock)
