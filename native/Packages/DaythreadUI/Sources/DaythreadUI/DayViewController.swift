@@ -724,7 +724,9 @@
       if drawNow { showDay() }
     }
 
-    /// After every call on `hold`: once nothing is held, nothing is withheld and nothing waits.
+    /// After every call on `hold` that can end it (`draw`, `release`, `visitEnded`): once nothing is held, nothing is
+    /// withheld and nothing waits. `typed`, `left` (through `holdLeft`, in the wait's own loop) and `cameBack` cannot
+    /// change `held`, and are not followed by it.
     private func holdChanged() {
       guard !hold.held else { return }
       withheld = .none
