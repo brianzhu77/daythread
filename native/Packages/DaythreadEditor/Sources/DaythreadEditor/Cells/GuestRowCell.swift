@@ -6,8 +6,9 @@
   /// out from words in no colour, with the mark of his row's kind (unseen) in its image slot, so the words take that
   /// row's column at every text size; the words, the mark and the buttons are drawn on the cell, over that layout, as
   /// `LineBlockCell` lays its text view over it. The small text under the words is the content's own, as a to-do's
-  /// marks line is. One element for VoiceOver, its actions the row's custom actions; with a tap, a button, which a tap
-  /// anywhere on the row but its buttons uses, a disclosure's chevron at its trailing end.
+  /// marks line is. One element for VoiceOver, its actions the row's custom actions; with a tap, a button, which a press
+  /// anywhere on the row but its buttons uses (the list's own selection, `ListTouches`), a disclosure's chevron at its
+  /// trailing end.
   final class GuestRowCell: BlockCell {
     /// The words, over the content view's own (unseen) label.
     let wordsLabel = UILabel()
@@ -18,8 +19,6 @@
     private let buttons = UIStackView()
     /// The system's disclosure chevron, level with the words' first line, after the buttons.
     private let disclosure = UIImageView()
-    /// The row's tap, made for the first guest with one (tests read it).
-    private(set) var rowTap: UITapGestureRecognizer?
     /// Keeps the row at least a touch target tall while it has a tap; made for the content view it is on.
     private var minimumHeight: NSLayoutConstraint?
 
@@ -58,6 +57,8 @@
       for view in [wordsLabel, mark, buttons, disclosure] as [UIView] { addSubview(view) }
       isAccessibilityElement = true
       accessibilityTraits = []
+      // Pressed, a row tapped as a whole draws the list's own highlight, in the system's colour and timing.
+      backgroundConfiguration = .listCell()
     }
 
     @available(*, unavailable)
@@ -101,15 +102,9 @@
     // MARK: the tap
 
     /// A row with a tap is a button, held as its buttons are: while held it says it is not enabled (the system's
-    /// trait) and its tap does not begin. The chevron says whether the fold is open, to VoiceOver as the
+    /// trait) and the list takes no press on it. The chevron says whether the fold is open, to VoiceOver as the
     /// expanded status.
     private func configureTap(_ tap: GuestRow.Tap?) {
-      if tap != nil, rowTap == nil {
-        let recognizer = UITapGestureRecognizer(target: self, action: #selector(rowTapRecognized))
-        addGestureRecognizer(recognizer)
-        rowTap = recognizer
-      }
-      rowTap?.isEnabled = tap != nil && !held
       accessibilityTraits = tap == nil ? [] : held ? [.button, .notEnabled] : .button
       accessibilityExpandedStatus =
         switch tap?.disclosure {
@@ -125,21 +120,7 @@
     /// The chevron, while the guest has a disclosure (tests read it).
     var chevron: UIImageView? { disclosure.isHidden ? nil : disclosure }
 
-    /// Whether a touch at `point` (in the cell) is the row's tap: anywhere on the row but over a button, while the
-    /// guest has a tap.
-    func takesRowTap(at point: CGPoint) -> Bool {
-      guard guest?.tap != nil, bounds.contains(point) else { return false }
-      return !actionButtons.contains { $0.bounds.contains($0.convert(point, from: self)) }
-    }
-
-    override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-      guard recognizer === rowTap else { return super.gestureRecognizerShouldBegin(recognizer) }
-      return takesRowTap(at: recognizer.location(in: self))
-    }
-
-    @objc private func rowTapRecognized() { rowWasTapped() }
-
-    /// The row's tap, as its recognizer reports it once it is recognized.
+    /// The row's tap, as the list reports it once a press on the row ends selecting it.
     func rowWasTapped() {
       guard let tap = guest?.tap else { return }
       _ = report(tap.id)
