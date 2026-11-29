@@ -22,7 +22,7 @@ public struct DraftPlacement: Hashable, Sendable {
 /// `tasks` is the workspace's to-do ids.
 enum DraftPlanning {
   /// `level` (`day-draft.ts:200`): `Number(n.props?.level ?? 1)`. NaN compares false with everything, as in the web.
-  private static func level(_ block: Block) -> Double {
+  static func level(_ block: Block) -> Double {
     guard let value = block.props["level"], value != .null else { return 1 }
     return JavaScriptNumber.of(value)
   }
@@ -48,6 +48,11 @@ enum DraftPlanning {
     }
     // Only a level that is no number (NaN) leaves no heading to start from.
     if start < 0 { return 0..<firstHeading }
+    return section(startingAt: start, in: blocks)
+  }
+
+  /// The heading at `start` and everything below it up to the next heading of its level or higher (`sectionRange`).
+  static func section(startingAt start: Int, in blocks: [Block]) -> Range<Int> {
     var end = start + 1
     while end < blocks.count, !(isHeading(blocks[end]) && level(blocks[end]) <= level(blocks[start])) { end += 1 }
     return start..<end
@@ -56,9 +61,24 @@ enum DraftPlanning {
   /// `planningEndIndex` (`day-draft.ts:229-234`): right after the planning heading's own group, where the fallback and
   /// anything without a usable anchor go.
   static func end(of blocks: [Block], tasks: Set<CodeUnitKey>) -> Int {
+    end(of: blocks, isTask: { tasks.contains(CodeUnitKey($0)) })
+  }
+
+  /// The same for a caller that knows its to-dos another way (the events rows ask the index, with no set built).
+  /// It is the web's `dayRowInsertIndex` as much as `planningEndIndex`.
+  static func end(of blocks: [Block], isTask: (String) -> Bool) -> Int {
     let range = Self.range(of: blocks)
     var at = blocks.indices.contains(range.lowerBound) && isHeading(blocks[range.lowerBound]) ? range.lowerBound + 1 : range.lowerBound
-    while at < range.upperBound, let taskId = taskId(of: blocks[at]), tasks.contains(CodeUnitKey(taskId)) { at += 1 }
+    while at < range.upperBound, let taskId = taskId(of: blocks[at]), isTask(taskId) { at += 1 }
+    return at
+  }
+
+  /// `broughtInsertIndex` (`editor-document.ts`): `end(of:isTask:)`, then past the lines brought over, whose ids start
+  /// `brought:` (by code units).
+  static func broughtInsertIndex(in blocks: [Block], isTask: (String) -> Bool) -> Int {
+    var at = end(of: blocks, isTask: isTask)
+    let prefix = Array("brought:".utf8)
+    while at < blocks.count, Array(blocks[at].id.utf8).starts(with: prefix) { at += 1 }
     return at
   }
 

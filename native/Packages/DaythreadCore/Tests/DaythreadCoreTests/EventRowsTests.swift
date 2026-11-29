@@ -108,10 +108,9 @@ import Testing
 
   private static func rows(of workspace: Workspace, on pageId: String) throws -> EventRows {
     let page = try #require(workspace.pages.first { $0.id == pageId })
+    let day = try #require(LocalDate(chipDay))
     return try #require(
-      EventRows.of(
-        blocks: Document.blocks(page.document), pageId: pageId, day: try #require(LocalDate(chipDay)),
-        index: TodoIndex(workspace)))
+      EventRows.of(blocks: Document.blocks(page.document), pageId: pageId, day: day, index: TodoIndex(workspace)))
   }
 
   @Test func a_page_with_no_title_reads_untitled_in_a_row() throws {
