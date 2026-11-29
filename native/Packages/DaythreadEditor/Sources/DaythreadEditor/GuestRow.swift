@@ -10,7 +10,31 @@ public struct GuestRow: Hashable, Sendable {
     case bullet
     /// As a paragraph, with no mark.
     case line
+    /// In a to-do's words column with no mark: a leading text column, then the words; the small text under the words.
+    case timed(LeadingText)
+    /// A small heading of the guests after it: footnote, in a to-do's words column, no mark, read by VoiceOver as a
+    /// header. Never has a tap or actions.
+    case label
   }
+
+  /// The text of a `timed` guest's leading column (`10:30 AM`).
+  public struct LeadingText: Hashable, Sendable {
+    public let text: String
+    /// Tertiary instead of secondary.
+    public let quiet: Bool
+    /// The column is as wide as the widest of these at the text size (body, tabular figures), so the rows' words line
+    /// up; never narrower than `text`.
+    public let widest: [String]
+
+    public init(text: String, quiet: Bool = false, widest: [String]) {
+      self.text = text
+      self.quiet = quiet
+      self.widest = widest
+    }
+  }
+
+  /// One of the system's label colours.
+  public enum Ink: Hashable, Sendable { case primary, secondary, tertiary }
 
   public enum Place: Hashable, Sendable {
     /// After the line (a row of the list) of that id; nil: before the page's first line. After a line that is not in
@@ -76,10 +100,17 @@ public struct GuestRow: Hashable, Sendable {
   public let actions: [Action]
   /// Nil: a tap on the row does nothing.
   public let tap: Tap?
+  /// The words' ink (default secondary, a suggestion's); a dimmed guest draws everything tertiary.
+  public let wordsInk: Ink
+  /// The small text's ink (default secondary).
+  public let detailInk: Ink
+  /// A system symbol before the small text, in its ink, at its size; nil: none.
+  public let detailSymbol: String?
 
   public init(
     id: String, place: Place, kind: Kind, depth: Int = 0, words: String, detail: String,
-    spokenDetail: String? = nil, spokenKind: String, actions: [Action], tap: Tap? = nil
+    spokenDetail: String? = nil, spokenKind: String, actions: [Action], tap: Tap? = nil, wordsInk: Ink = .secondary,
+    detailInk: Ink = .secondary, detailSymbol: String? = nil
   ) {
     self.id = id
     self.place = place
@@ -91,13 +122,16 @@ public struct GuestRow: Hashable, Sendable {
     self.spokenKind = spokenKind
     self.actions = actions
     self.tap = tap
+    self.wordsInk = wordsInk
+    self.detailInk = detailInk
+    self.detailSymbol = detailSymbol
   }
 
-  /// How VoiceOver reads the row: `<spokenKind>, <words>, <small text>`, an empty `spokenKind` or small text left out
-  /// (`Fix the bike, Thu 11/19`).
+  /// How VoiceOver reads the row: `<spokenKind>, <leading text>, <words>, <small text>`, each left out when empty
+  /// (`Fix the bike, Thu 11/19`; `10:30 AM, Standup with Lu, Thu, Oct 22 · Notes`).
   var spokenLabel: String {
-    let small = spokenDetail ?? detail
-    return ((spokenKind.isEmpty ? [] : [spokenKind]) + [words] + (small.isEmpty ? [] : [small])).joined(separator: ", ")
+    let leading = if case .timed(let leading) = kind { leading.text } else { "" }
+    return [spokenKind, leading, words, spokenDetail ?? detail].filter { !$0.isEmpty }.joined(separator: ", ")
   }
 }
 

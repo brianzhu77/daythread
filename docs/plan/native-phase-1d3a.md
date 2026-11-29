@@ -231,6 +231,10 @@ The middle dot is U+00B7 everywhere.
   `.day-event.is-here .day-event-title` outranks `.day-event-title.is-untitled`).
 - **The time column is as wide as the wider of `12:00 PM` and `All day` at the text size** (§14.7 names `12:00 PM`):
   `All day` sits in the same column, and is not to be cut at any size.
+- **The host's `widest` names `12:00 AM` too** (found building Task 7): with tabular figures every time of one half of
+  the day is as wide as `12:00` of it, but `AM` is wider than `PM` in the system font (`10:30 AM` measured 76 points at
+  the default size, `12:00 PM` 75), so with `12:00 PM` and `All day` alone a morning row's column widened by a point
+  and its title stood out of line. Task 7's tests pass `["12:00 AM", "12:00 PM", "All day"]`; Task 8 passes the same.
 - **The events line is a button whenever today's live page is drawn**: the screen says so (`DayFactsModel.eventsGo`,
   Task 9), and `DayFacts` and its shared cases do not change (`eventsHeadingId` stays the fallback's target).
 - **The events line's fallback to the `Events` heading stays 1d.1's** (the heading at the top, animated), as §14.7's

@@ -40,7 +40,9 @@
   /// Sixty characters: wraps at every text size.
   private let longTitle = "Planning the spring trip with the whole family and the dog!!"
 
-  private let widest = ["12:00 PM", "All day"]
+  /// With tabular figures every time of one half of the day is as wide as `12:00` of it, but `AM` is wider than `PM`:
+  /// `10:30 AM` is wider than `12:00 PM`.
+  private let widest = ["12:00 AM", "12:00 PM", "All day"]
 
   /// A timed guest after `b1`, as an events row is drawn: its time, the title in the primary ink, the place in the
   /// tertiary ink led by its symbol.
