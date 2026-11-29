@@ -98,7 +98,7 @@
       @Test func a_third_down_puts_the_rows_top_a_third_of_the_way_down() throws {
         let (screen, _, _) = try page()
         #expect(screen.controller.scroll(toRow: "p40", animated: false, position: .thirdDown))
-        #expect(settles(.line("p40"), at: thirdDown(screen.list), in: screen), "\(try onScreen(.line("p40"), in: screen))")
+        #expect(settles(.line("p40"), at: thirdDown(screen.list), in: screen), "at \(String(describing: try? onScreen(.line("p40"), in: screen)))")
 
         // With a line holding the keyboard: the keyboard is not counted.
         let typed = try index(.line("p20"), in: screen)
@@ -107,7 +107,7 @@
         _ = screen.wait(1) { false }
         #expect(line.isFirstResponder)
         #expect(screen.controller.scroll(toRow: "p45", animated: false, position: .thirdDown))
-        #expect(settles(.line("p45"), at: thirdDown(screen.list), in: screen), "\(try onScreen(.line("p45"), in: screen))")
+        #expect(settles(.line("p45"), at: thirdDown(screen.list), in: screen), "at \(String(describing: try? onScreen(.line("p45"), in: screen)))")
       }
 
       @Test func near_the_ends_it_goes_as_far_as_the_content_allows() throws {
@@ -145,7 +145,7 @@
 
         header.constant = 320
         screen.controller.headerDidChange()
-        #expect(settles(.line("p40"), at: place, in: screen), "\(try onScreen(.line("p40"), in: screen))")
+        #expect(settles(.line("p40"), at: place, in: screen), "at \(String(describing: try? onScreen(.line("p40"), in: screen)))")
 
         // He drags: the row is his to move, and a later change of the header no longer puts it back.
         let list = screen.list
@@ -157,6 +157,17 @@
         _ = screen.wait(0.3) { false }
         #expect(abs(try onScreen(.line("p40"), in: screen) - place) > 50, "put back where the jump put it")
         #expect(abs(dragged - place) > 50)
+
+        // A row near the top, the list at its top and the whole header on screen above it: the list by itself would
+        // move the row down with the header.
+        #expect(screen.controller.scroll(toRow: "p2", animated: false, position: .thirdDown))
+        #expect(screen.wait { abs(screen.list.contentOffset.y + screen.list.adjustedContentInset.top) < 0.5 }, "at its top")
+        let near = try onScreen(.line("p2"), in: screen)
+        header.constant = 320
+        screen.controller.headerDidChange()
+        #expect(
+          settles(.line("p2"), at: near, in: screen),
+          "at \(String(describing: try? onScreen(.line("p2"), in: screen))), put at \(near)")
       }
 
       // MARK: the tint
