@@ -106,11 +106,27 @@
 
     /// Lets the run loop turn until `condition` holds, for what the system does after a turn (the keyboard, an
     /// animated scroll). Synchronous, so no other test runs on the main actor meanwhile.
+    ///
+    /// `seconds` are of the run loop's own turns, not of the clock: CI's simulator holds the main thread for seconds
+    /// at a time, and a turn that long counts as one step, since what is waited for happens in the turns after it.
+    /// For the same reason a wait never ends on a held turn: it takes one more. By the clock it still ends after
+    /// `waitCeiling`.
     func wait(_ seconds: TimeInterval = 5, until condition: () -> Bool) -> Bool {
-      let end = Date().addingTimeInterval(seconds)
-      while !condition(), Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+      var left = seconds
+      var held = false
+      let ceiling = Date().addingTimeInterval(Self.waitCeiling)
+      while !condition(), left > 0 || held, Date() < ceiling {
+        let began = Date()
+        RunLoop.current.run(until: began.addingTimeInterval(Self.waitStep))
+        let took = Date().timeIntervalSince(began)
+        held = took > Self.waitStep * 2
+        left -= min(took, Self.waitStep)
+      }
       return condition()
     }
+
+    private static let waitStep: TimeInterval = 0.05
+    private static let waitCeiling: TimeInterval = 120
 
     /// The hardware key command a line answers to for `input` with `modifiers`.
     func keyCommand(_ line: LineTextView, _ input: String, _ modifiers: UIKeyModifierFlags = []) throws -> UIKeyCommand {
