@@ -1645,3 +1645,35 @@ were not changed. The draft keeps §13.1's anti-goal (a suggestion costs no keys
 drawn between keystrokes and in a launch's first state. The 300-line limit was set on a lighter fixture (1c's) and has
 stood about 10 percent above this Mac's reading since 1d.1; whether to re-base it, on this fixture and this Mac, is
 the owner's call, and nothing here asks for it.
+
+## Decisions made while building (2026-11-27 to 2026-11-28)
+
+The calls I made on Brian's behalf while the plan ran, in the order they were made, each with what it costs if
+it is wrong. The design (`native-phase-1.md` §13) and this plan's Corrections hold the ones that changed what
+the app does.
+
+| Decision | Why | If it is wrong |
+|---|---|---|
+| Slice 1d.2 is built in parts: a spike of guest rows, then 1d.2a (this plan), 1d.2b (a suggestion in the place of the empty row it fills, the hold while he types, `N more open`), 1d.3 (moving from the draft, events rows) | The slice is about twice 1d.1 and one part reaches the typing path | More pull requests |
+| Rewording a suggestion before applying is left out: he applies, then edits the row | A text field inside a suggestion is a second editor in the list | One more step to reword |
+| An account with no model sees `Couldn’t draft · Retry`, as on the web | Every rule is the web's; a quiet state needs the app to remember whether the account has a model | A daily false alarm for such accounts |
+| The app carries the recipe number, and a shared case holds the web's | A raise on the web then fails the app's tests until it follows | A stale draft is not asked for again until the app is updated |
+| A guest row's cell lays its text out itself (as a line's cell does), with its buttons under the words at the accessibility sizes | The stock list cell loses the words' column at the largest text size and clips the symbol (the spike) | One cell's layout |
+| A guest change while a line holds the keyboard is applied without animation | The spike measured 0 points of movement that way and about 140 for every animated variant | Suggestions appear without a fade while he types |
+| The word VoiceOver reads before a guest row's words comes from the host (`Suggestion`) | The editor knows nothing of drafts; 1d.3's event rows are guests too | One field |
+| A 401 on the ask also asks for a pass, which ends the session by its own path | Otherwise he looks signed in while every ask fails | One extra pass after a 401 |
+| The request waits 60 seconds, the same number as the lost-ask rule; a timeout and a cancelled call read as offline | The server cuts its model call at 45 seconds | A slow server reads as offline rather than failed |
+| The index notes where each line a draft came from first sits, and reuses the parsed drafts of the index before it | A year of drafts tripled the index's cost on every state (53 to 150 ms) | A little memory; the first state of a launch still parses every draft |
+| A row action whose today changed while his words were handed over is not sent | The command would be built in yesterday's terms; the strip already had this rule | An action tapped in the last second of a day must be tapped again |
+| The notice after a skip shows the server's count, as after an apply (the web shows the count it asked for) | The app waits for the answer, so it knows how many were really skipped | The app and the web can show different numbers for one partial skip |
+| The skip's ticket is read from the state that holds the skip's answer (the web reads it before the skip) | `skip-draft` changes no plan, so the two agree unless another device moved the to-do in between | Such a skip can be undone in the app where the web would refuse |
+| `No draft for this day` reads `Not applied · changed elsewhere` / `Not skipped · changed elsewhere` | The draft vanished between the tap and the server: it was changed elsewhere | One mapping |
+| An answer in hand that waits for the Undo slot is never counted as lost, and is not asked for again | With VoiceOver a notice does not time out; the 60-second rule would show a false `Couldn’t draft` and pay for a second ask | Retry does nothing while the notice stays |
+| Signing in or out forgets an account's pending state once | The second forgetting dropped the new account's ask, so a sign-in sent two paid requests | None found |
+| The Undo slot is held by each day screen for itself | One Boolean written by the last screen would let a waiting `set-draft` take another screen's Undo (latent: one window today) | None found |
+| A suggestion's buttons are disabled while any action is out | They looked tappable and did nothing | One reconfigure of guest rows per action |
+| `Retry` does nothing offline or signed out | It failed at once and used up one of the two asks the app makes by itself | A tap with no feedback beyond the status line's `Offline` |
+| On CI a main thread held during the feel test is reported with its stack, not failed; it fails only where the budget is enforced | It has shown only on CI's simulator, the test measures nothing there, and a red check for it blocks every merge | A real main-thread hang on older Xcode is seen only in a log |
+| The typing budget's limits stay (10.56 / 4.01 ms) | Measured back to back, this slice adds nothing to a keystroke; main itself reads 9.6 to 10.1 ms on this Mac this week | The margin is thin on a noisy run; re-basing is Brian's call |
+| `perform(expectedOwner:)` and the line's count against the rows drawn (they can differ for one state while he types ahead) go to 1d.2b | The first is an engine interface change every command should get together; the second is reworked with placing among his typing | A narrow window in which a draft's command could go to an account the engine switched to by itself |
+| Keeping parsed drafts across launches is not built | The first state of a launch is 160 to 360 ms slower with a year of drafts, once per launch, never on a keystroke | A slower first draw on an old account until it is built |
