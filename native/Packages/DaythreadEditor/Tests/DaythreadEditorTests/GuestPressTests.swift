@@ -24,9 +24,18 @@
 
     /// The finger lifted on the row: true when the list selected it (and told its delegate).
     static func letGo(_ cell: UICollectionViewCell) -> Bool {
-      guard let (list, indexPath) = place(of: cell),
-        list.delegate?.collectionView?(list, shouldSelectItemAt: indexPath) == true
-      else { return false }
+      guard let (list, indexPath) = place(of: cell) else { return false }
+      return letGo(at: indexPath, in: list)
+    }
+
+    /// A finger down on whatever row is at `indexPath`.
+    static func press(at indexPath: IndexPath, in list: UICollectionView) -> Bool {
+      list.delegate?.collectionView?(list, shouldHighlightItemAt: indexPath) == true
+    }
+
+    /// The finger lifted on whatever row is at `indexPath` now.
+    static func letGo(at indexPath: IndexPath, in list: UICollectionView) -> Bool {
+      guard list.delegate?.collectionView?(list, shouldSelectItemAt: indexPath) == true else { return false }
       list.selectItem(at: indexPath, animated: false, scrollPosition: [])
       list.delegate?.collectionView?(list, didSelectItemAt: indexPath)
       return true
@@ -218,11 +227,58 @@
         #expect(ListPress.press(cell))
         screen.controller.setGuestRows([])
         _ = screen.list
-        _ = ListPress.letGo(cell)
+        #expect(!ListPress.letGo(cell), "the list selected a guest no longer drawn")
         // The cell as it was, its tap reported late: the guest is no longer drawn.
         cell.rowWasTapped()
         #expect(used.isEmpty)
         #expect(screen.list.indexPathsForSelectedItems?.isEmpty ?? true)
+      }
+
+      /// The list's focus (Mac Catalyst, a hardware keyboard, Full Keyboard Access) goes where its press goes: never to a
+      /// line's cell, whose text view is what takes the keyboard.
+      @Test func a_lines_cell_is_never_focused() throws {
+        let screen = try Screen.editing(dayBlocks(), tasks: dayTasks)
+        screen.controller.setGuestRows([suggestion, fold])
+        let list = screen.list
+        func focusable(_ name: String) throws -> Bool {
+          let wanted: ListItem = name.hasPrefix("guest:") ? .guest(String(name.dropFirst(6))) : .line(name)
+          let index = try #require(screen.controller.orderedItems.firstIndex(of: wanted), "\(name) is not listed")
+          return list.delegate?.collectionView?(list, canFocusItemAt: IndexPath(item: index, section: 0)) == true
+        }
+        #expect(try !focusable("t1"), "a line")
+        #expect(try !focusable("p3"), "a line")
+        #expect(try !focusable("guest:g1"), "a guest with only buttons")
+        #expect(try focusable("guest:f1"), "a guest tapped whole")
+        screen.controller.pausesRowActions = true
+        #expect(try !focusable("guest:f1"), "a held guest")
+      }
+
+      /// A snapshot between the finger coming down and lifting puts another guest with a tap where it came down: the
+      /// lift reports nothing, not the other guest's tap.
+      @Test func a_press_that_ends_on_another_guest_reports_nothing() throws {
+        let screen = try Screen.editing(dayBlocks(), tasks: dayTasks)
+        var used: [String] = []
+        screen.controller.onGuestAction = { used.append("\($0):\($1)") }
+        screen.controller.setGuestRows([fold])
+        let list = screen.list
+        let index = try #require(screen.controller.orderedItems.firstIndex(of: .guest("f1")))
+        let indexPath = IndexPath(item: index, section: 0)
+        #expect(ListPress.press(at: indexPath, in: list))
+
+        let other = GuestRow(
+          id: "f2", place: .after(lineID: "b1"), kind: .line, words: "3 more open", detail: "", spokenKind: "",
+          actions: [], tap: GuestRow.Tap(id: "toggle", disclosure: .folded))
+        screen.controller.setGuestRows([other])
+        _ = screen.list
+        #expect(screen.controller.orderedItems[index] == .guest("f2"), "the other guest is where the press began")
+        _ = ListPress.letGo(at: indexPath, in: list)
+        #expect(used.isEmpty, "reported \(used)")
+        #expect(screen.wait { list.indexPathsForSelectedItems?.isEmpty ?? true })
+
+        // A press that begins on it is its own.
+        #expect(ListPress.press(at: indexPath, in: list))
+        #expect(ListPress.letGo(at: indexPath, in: list))
+        #expect(used == ["f2:toggle"])
       }
 
       @Test func voiceover_activation_is_the_cells() throws {
