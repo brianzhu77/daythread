@@ -53,9 +53,10 @@ native/scripts/ui-test.sh --serve                                               
 
 The wrapper starts four throwaway servers from this checkout, each on SQLite in a directory under the system temp
 directory: 3741 with sign-in off, seeded with today's page and its to-dos, 3742 with sign-in on, 3743 with sign-in
-off, seeded for the strip above the page, and 3744 with sign-in off, seeded for the day draft (both below); and a
-proxy on 3745 in front of 3744. No server is ever given a model (`OPENROUTER_API_KEY` and `OPENROUTER_MODEL` are never
-set). Today's page on 3741 holds an empty ready draft written by hand, so the app asks for none and draws no draft
+off, seeded for the strip above the page, and 3744 with sign-in off, seeded for the day draft (both below); and two
+proxies, 3745 in front of 3744 and 3746 in front of 3743. No server can reach a model: the wrapper removes every variable
+the server's model reads (`OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_BASE_URL`) from each server's
+environment, whatever the calling shell exports, so an ask for a day draft is answered without one. Today's page on 3741 holds an empty ready draft written by hand, so the app asks for none and draws no draft
 line there. "Water the
 plants" is only read by the tests; each test that ticks has a to-do of its own ("Tick me offline", "Tick me twice";
 "Tick me" is left for looking by hand), since the seed is shared by every test and never reset. For the to-do row
@@ -100,12 +101,19 @@ item, named on the item as `by`; `reopen-draft` for a skip), so every test meets
 passes everything on to 3744 and holds each `POST /api/v1/commands` 3 seconds, so a test sees an action while it is
 out (its row dimmed, the others held); the app's store for it is its own, the world the same. Their screenshots are in
 `tests/evidence/native-phase-1d2a/`. `Preparing…` is not seen on the simulator: a server with no model answers at
-once; the app's unit tests hold the ask out to see it.
+once; the app's unit tests hold the ask out to see it. The proxy on 3746 passes everything on to the morning's server
+and counts the app's asks for a day draft (`POST /api/v1/day-draft`), answering the count at
+`GET /proxy/count?path=/api/v1/day-draft` (not passed on): `test_a_failed_draft_says_couldnt_draft_with_retry` runs
+through it, so it sees that `Retry` asked again, once. Every other morning test talks to 3743 directly.
+
+What the day draft costs (a keystroke, a state drawn, the first state of a run) is measured in
+`docs/plan/native-phase-1d2a.md`, "Cost, measured".
 
 The wrapper passes the
 addresses and the seeded day to the UI tests (`TEST_RUNNER_DAYTHREAD_SERVER_URL`,
 `TEST_RUNNER_DAYTHREAD_SIGN_IN_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_MORNING_SERVER_URL`,
-`TEST_RUNNER_DAYTHREAD_DRAFT_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_SLOW_DRAFT_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_TODAY`),
+`TEST_RUNNER_DAYTHREAD_DRAFT_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_SLOW_DRAFT_SERVER_URL`,
+`TEST_RUNNER_DAYTHREAD_COUNTED_MORNING_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_TODAY`),
 runs `xcodebuild test`, and on exit stops the servers, removes their directories and removes the stores the tests made in
 the app's container. Run any other way, the UI tests skip. The app hosting the unit tests is pointed at `127.0.0.1:9`,
 where nothing listens. A full run takes a few minutes; `-only-testing:` runs one class or one test.
