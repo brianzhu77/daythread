@@ -1,0 +1,184 @@
+import Foundation
+import Testing
+
+@testable import DaythreadCore
+@testable import DaythreadEditor
+@testable import DaythreadUI
+
+private let slotId = DraftFixtures.slotId
+private let everyItem = ["i1", "i2", "i3", "i4"]
+/// `Water the plants` with a line nested under it, after the slot: `i5` is anchored after its whole block.
+private let plantsWithChild =
+  #"{"id":"w1","type":"bulletListItem","props":{},"content":[{"type":"text","text":"Water the plants","styles":{}}],"children":[\#(line("w1c", "Mist the fern"))]}"#
+private let afterPlants =
+  #"{"id":"i5","anchor":"w1","place":"after","block":\#(DraftFixtures.bullet("b-i5", "Buy stamps")),"source":"model","state":"open"}"#
+private let tasks = [
+  DraftFixtures.withCreatedOn(task("t1", "Book the flights"), "2026-11-12"),
+  DraftFixtures.withCreatedOn(task("t2", "Call the dentist"), "2026-11-19"),
+  DraftFixtures.withCreatedOn(task("t-fix", "Fix the bike"), "2026-11-19"),
+  DraftFixtures.withCreatedOn(task("t-water", "Water the ferns"), "2026-11-12"),
+]
+
+/// Today's page (`lines`) and its draft, as `DraftView.of` reads them; and the page's words.
+private func drafted(
+  _ lines: [String] = DraftFixtures.todayLines(), draft: JSONValue = DraftFixtures.draft()
+) throws -> (view: DraftView, document: String) {
+  let workspace = try copy(pages: [page(DraftFixtures.today, lines), draft], tasks: tasks)
+  let page = try #require(workspace.dayPage(DraftFixtures.today))
+  let view = try #require(DraftView.of(page: page, in: workspace, index: TodoIndex(workspace)))
+  return (view, page.document)
+}
+
+private func ids(_ handed: DayGuests.Handed) -> [String] { handed.guests.map(\.id) }
+
+private func fold(_ handed: DayGuests.Handed) -> GuestRow? {
+  handed.guests.first { $0.id == DayGuests.moreOpenID }
+}
+
+/// §13.5: the page's guest rows (today's suggestions, then `N more open`), composed from what the screen reads.
+@Suite struct DayGuestsTests {
+  /// The draft placed on its page and handed whole.
+  private func everything(_ guests: inout DayGuests) throws -> (handed: DayGuests.Handed, view: DraftView) {
+    let (view, document) = try drafted()
+    let placed = guests.place(on: document, view: view)
+    return (guests.compose(placed, view: view, preparing: false, answer: .everything).handed, view)
+  }
+
+  @Test func a_suggestion_follows_its_anchors_last_row_and_a_fill_takes_its_slots_place() throws {
+    let lines = DraftFixtures.todayLines(inserted: [plantsWithChild])
+    let (view, document) = try drafted(lines, draft: DraftFixtures.draft(items: DraftFixtures.draftItems() + [afterPlants]))
+    var guests = DayGuests()
+    let placed = guests.place(on: document, view: view)
+    let places = Dictionary(uniqueKeysWithValues: placed.suggestions.map { ($0.id, $0.place) })
+    #expect(places["i1"] == .replacing(lineID: slotId))
+    #expect(places["i2"] == .after(lineID: slotId))
+    #expect(places["i5"] == .after(lineID: "w1c"), "after the last row of its anchor's whole block")
+
+    // His typing took `Water the plants` away: `i5` is not placed until the next state.
+    let typed = "[\(DraftFixtures.todayLines().joined(separator: ","))]"
+    var later = DayGuests()
+    let placedLater = later.place(on: typed, view: view)
+    #expect(placedLater.suggestions.map(\.id) == everyItem)
+  }
+
+  @Test func n_more_open_goes_after_the_planning_part_and_at_the_start_with_neither() throws {
+    var guests = DayGuests()
+    let (view, document) = try drafted()
+    let placed = guests.place(on: document, view: view)
+    #expect(placed.moreOpenAt == .after(lineID: slotId))
+
+    let plain = [line("a", "Walk")] + (1...30).map { line("f\($0)", "Line \($0)") }
+    let (plainView, plainDocument) = try drafted(plain, draft: DraftFixtures.draft(items: []))
+    var plainGuests = DayGuests()
+    let placedPlain = plainGuests.place(on: plainDocument, view: plainView)
+    #expect(placedPlain.moreOpenAt == .after(lineID: nil))
+  }
+
+  @Test func the_same_words_are_placed_once() throws {
+    var guests = DayGuests()
+    let (view, document) = try drafted()
+    let first = guests.place(on: document, view: view)
+    let second = guests.place(on: document, view: view)
+    #expect(second == first)
+    #expect(guests.placings == 1)
+    guests.viewChanged()
+    _ = guests.place(on: document, view: view)
+    #expect(guests.placings == 2)
+  }
+
+  @Test func everything_hands_the_suggestions_then_the_fold() throws {
+    var guests = DayGuests()
+    let (view, document) = try drafted()
+    let placed = guests.place(on: document, view: view)
+    let composed = guests.compose(placed, view: view, preparing: false, answer: .everything)
+    #expect(view.suggestions.map(\.id) == everyItem)
+    #expect(ids(composed.handed) == everyItem + [DayGuests.moreOpenID])
+    #expect(composed.handed.suggestionIDs == everyItem)
+    let fold = try #require(fold(composed.handed))
+    #expect(fold.words == "2 more open")
+    #expect(fold.tap?.disclosure == .folded)
+    #expect(composed.withheld == .none)
+  }
+
+  @Test func held_hands_nothing_and_withholds_the_suggestions() throws {
+    var guests = DayGuests()
+    let (view, document) = try drafted()
+    let placed = guests.place(on: document, view: view)
+    let composed = guests.compose(placed, view: view, preparing: false, answer: .held(keepingMoreOpen: false))
+    #expect(composed.handed == .none)
+    #expect(composed.withheld.suggestionIDs == everyItem)
+  }
+
+  @Test func held_keeping_the_fold_hands_the_fold_alone() throws {
+    var guests = DayGuests()
+    let (view, document) = try drafted()
+    let placed = guests.place(on: document, view: view)
+    let composed = guests.compose(placed, view: view, preparing: false, answer: .held(keepingMoreOpen: true))
+    #expect(ids(composed.handed) == [DayGuests.moreOpenID])
+    #expect(composed.handed.suggestionIDs.isEmpty)
+    #expect(composed.withheld.suggestionIDs == everyItem)
+  }
+
+  @Test func the_fold_is_not_drawn_while_preparing() throws {
+    var guests = DayGuests()
+    let (view, document) = try drafted()
+    let placed = guests.place(on: document, view: view)
+    let composed = guests.compose(placed, view: view, preparing: true, answer: .everything)
+    #expect(ids(composed.handed) == everyItem)
+  }
+
+  @Test func the_fold_is_forgotten_when_its_list_empties() throws {
+    var guests = DayGuests()
+    let handed = try everything(&guests).handed
+    _ = guests.toggleFold(in: handed)
+    #expect(guests.moreOpenIsOpen)
+    let (emptied, document) = try drafted(draft: DraftFixtures.draft(moreOpen: []))
+    guests.viewChanged()
+    let placed = guests.place(on: document, view: emptied)
+    _ = guests.compose(placed, view: emptied, preparing: false, answer: .everything)
+    #expect(!guests.moreOpenIsOpen)
+  }
+
+  @Test func open_the_fold_hands_a_row_per_to_do() throws {
+    var guests = DayGuests()
+    let handed = try everything(&guests).handed
+    let opened = guests.toggleFold(in: handed)
+    let open = try #require(opened)
+    #expect(ids(open) == everyItem + [DayGuests.moreOpenID, "more-open:t-fix", "more-open:t-water"])
+    #expect(open.suggestionIDs == everyItem)
+    #expect(fold(open)?.tap?.disclosure == .open)
+    let fix = try #require(open.guests.first { $0.id == DayGuests.moreOpenRowID("t-fix") })
+    #expect(fix.kind == .todo)
+    #expect(fix.words == "Fix the bike")
+    #expect(fix.detail == "Thu 11/19")
+    #expect(
+      fix.actions == [
+        GuestRow.Action(id: "add", symbol: "plus", label: "Add Fix the bike to today", spokenName: "Add to today")
+      ])
+
+    let foldedAgain = guests.toggleFold(in: open)
+    let folded = try #require(foldedAgain)
+    #expect(ids(folded) == everyItem + [DayGuests.moreOpenID])
+    #expect(fold(folded)?.tap?.disclosure == .folded)
+  }
+
+  @Test func a_reported_action_reads_as_what_it_means() throws {
+    var guests = DayGuests()
+    let handed = try everything(&guests).handed
+    #expect(guests.meaning(of: "i2", "apply", in: handed) == .apply(itemId: "i2"))
+    #expect(guests.meaning(of: "i2", "skip", in: handed) == .skip(itemId: "i2"))
+    #expect(guests.meaning(of: "more-open", "toggle", in: handed) == .toggleFold)
+    #expect(guests.meaning(of: "more-open:t-fix", "add", in: handed) == .add(taskId: "t-fix"))
+    #expect(guests.meaning(of: "i9", "apply", in: handed) == .nothing, "not handed")
+    #expect(guests.meaning(of: "more-open", "add", in: handed) == .nothing)
+  }
+
+  @Test func the_visit_ending_folds_it() throws {
+    var guests = DayGuests()
+    let handed = try everything(&guests).handed
+    _ = guests.toggleFold(in: handed)
+    #expect(guests.moreOpenIsOpen)
+    guests.visitEnded()
+    #expect(!guests.moreOpenIsOpen)
+  }
+}
