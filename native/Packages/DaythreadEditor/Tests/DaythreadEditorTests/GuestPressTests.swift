@@ -224,10 +224,12 @@
         screen.controller.onGuestAction = { used.append("\($0):\($1)") }
         screen.controller.setGuestRows([fold])
         let cell = try guestCell("f1", in: screen)
+        let list = screen.list
+        let indexPath = try #require(list.indexPath(for: cell))
         #expect(ListPress.press(cell))
         screen.controller.setGuestRows([])
         _ = screen.list
-        #expect(!ListPress.letGo(cell), "the list selected a guest no longer drawn")
+        #expect(!ListPress.letGo(at: indexPath, in: list), "the list selected where the guest was")
         // The cell as it was, its tap reported late: the guest is no longer drawn.
         cell.rowWasTapped()
         #expect(used.isEmpty)
@@ -279,6 +281,29 @@
         #expect(ListPress.press(at: indexPath, in: list))
         #expect(ListPress.letGo(at: indexPath, in: list))
         #expect(used == ["f2:toggle"])
+      }
+
+      /// A press that ended with no tap (slid off, cancelled, a scroll) is forgotten: a later selection with no press (the
+      /// keyboard's) of another guest put at that place is that guest's.
+      @Test func an_abandoned_press_is_forgotten() throws {
+        let screen = try Screen.editing(dayBlocks(), tasks: dayTasks)
+        var used: [String] = []
+        screen.controller.onGuestAction = { used.append("\($0):\($1)") }
+        screen.controller.setGuestRows([fold])
+        let list = screen.list
+        let index = try #require(screen.controller.orderedItems.firstIndex(of: .guest("f1")))
+        let indexPath = IndexPath(item: index, section: 0)
+        #expect(ListPress.press(at: indexPath, in: list))
+        list.delegate?.collectionView?(list, didUnhighlightItemAt: indexPath)
+
+        let other = GuestRow(
+          id: "f2", place: .after(lineID: "b1"), kind: .line, words: "3 more open", detail: "", spokenKind: "",
+          actions: [], tap: GuestRow.Tap(id: "toggle", disclosure: .folded))
+        screen.controller.setGuestRows([other])
+        _ = screen.list
+        #expect(screen.controller.orderedItems[index] == .guest("f2"))
+        #expect(ListPress.letGo(at: indexPath, in: list))
+        #expect(used == ["f2:toggle"], "reported \(used)")
       }
 
       @Test func voiceover_activation_is_the_cells() throws {
