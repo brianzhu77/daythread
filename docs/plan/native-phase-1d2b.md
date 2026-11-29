@@ -177,6 +177,22 @@ The middle dot is U+00B7 everywhere. `Added` stays 8 seconds, as `Applied`.
   in `day-draft.tsx` and `use-day-draft.ts`.
 - **The draft's seeded server gains one to-do in `moreOpen`** (`Fix the bike`) so `N more open` is seen; its five
   suggestions and every 1d.2a test's expectation of `5 suggestions` stay.
+- **Backspace keeps the page's own rule under a hidden line** (found in Task 3's review): at the start of a paragraph
+  directly under a hidden empty paragraph it removes that hidden line, as it removes any empty paragraph above. The
+  editor adds no key rule of its own, and the suggestion that filled the line is drawn nowhere until the next state is
+  drawn, when the draft's own placing puts it at the end of the planning part. Nothing is worked out on the key, so
+  between the key and that state the line counts one more than is drawn, and `Apply all` then applies that suggestion
+  too (the line said so; a single tap cannot reach it).
+- **An empty to-do is taken out of the list whatever its facts** (a deadline, an attention date, done): the host names
+  only a row the draft's own rule calls an empty slot; the editor's check is the guard for his words.
+- **When the caret leaves a kept empty row at the top of the list, the line he moved to goes up by that row's height,
+  not animated** (the offset cannot be corrected there). Pinned by a test as it is; whether to animate it is judged on
+  the real screen in Task 11.
+- **A system undo or redo of his text counts as typing** for the hold ("a text change in a line"); a composition
+  committed from outside (a tap elsewhere, the keyboard going down, the page changing, a row action's commit) does not.
+- **Once a row is nested under a slot (Tab), its suggestion is drawn after the nested rows until the next state**, when
+  the draft no longer calls the slot empty and places the suggestion after that row: an odd order for one state, nothing
+  hidden and no action misnamed.
 - A correction found while building is written here with its reason before the code that follows it.
 
 ## Review Focus
