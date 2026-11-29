@@ -6,7 +6,7 @@ import UIKit
 import XCTest
 
 @testable import Daythread
-import DaythreadEditor
+@testable import DaythreadEditor
 @testable import DaythreadUI
 
 /// How typing feels on a long page (`native-phase-1.md` §10.7): the time from a keystroke to the list having laid
@@ -485,10 +485,12 @@ final class TypingFeelTests: XCTestCase {
   /// Types `keystrokes` characters at the end of line `target` (1-based) of a page of `count` lines, `runs` times, and
   /// returns the median of the runs' milliseconds per keystroke to the list laid out.
   private func measureTyping(lines count: Int, into target: Int) async throws -> Double {
-    let (model, engine) = try await model(page: count)
+    let variant = try XCTUnwrap(Self.variant, "DAYTHREAD_FEEL_DRAFT is placed, held or off")
+    let (model, engine, late) = try await model(page: count)
     let published = Published(following: engine.states, page: Self.today)
     defer { published.stop() }
-    let screen = DayViewController(model: model)
+    // A hold of suggestions never runs out here: the `held` variant types with it pending.
+    let screen = DayViewController(model: model, holdSleep: neverEnding)
     let window = try feelWindow()
     window.rootViewController = UINavigationController(rootViewController: screen)
     window.makeKeyAndVisible()
@@ -499,14 +501,25 @@ final class TypingFeelTests: XCTestCase {
       screen.updatePropertiesIfNeeded()
       window.layoutIfNeeded()
     }
+    let editor = try XCTUnwrap(screen.children.compactMap { $0 as? DocumentViewController }.first)
+    let slot = Self.slotId(of: count)
     let suggestions = screen.draftView?.suggestions.count
-    XCTAssertEqual(suggestions, Self.suggestionsOnThePage ? Self.typingSuggestions : nil, "the draft on the page")
+    XCTAssertEqual(suggestions, variant == .placed ? Self.typingSuggestions : nil, "the draft on the page")
+    if variant == .placed {
+      XCTAssertEqual(editor.hiddenLines, [slot], "the fill is drawn in the place of the empty slot")
+      XCTAssertFalse(screen.suggestionsHeld, "a page he came to with its draft stored shows it at once")
+      XCTAssertTrue(Self.guestIDs(of: editor).contains("more-open"), "`N more open` is drawn, folded")
+    } else {
+      XCTAssertTrue(editor.hiddenLines.isEmpty, "no line is taken out of the list")
+      XCTAssertFalse(screen.suggestionsHeld)
+      XCTAssertTrue(Self.guestIDs(of: editor).isEmpty, "no guest on the page: \(Self.guestIDs(of: editor))")
+    }
     print(
       "TypingFeel: \(count) lines, first state drawn \(Self.shown([firstDraw / .milliseconds(1)])) ms,",
-      "suggestions on the page: \(suggestions ?? 0), stored drafts: \(Self.suggestionsOnThePage ? Self.yearOfDrafts : 0)")
+      "suggestions on the page: \(suggestions ?? 0), stored drafts: \(variant == .off ? 0 : Self.yearOfDrafts),",
+      "draft variant: \(variant.rawValue)")
 
     let list = try XCTUnwrap(screen.list)
-    let editor = try XCTUnwrap(screen.children.compactMap { $0 as? DocumentViewController }.first)
     XCTAssertEqual(editor.today, Self.today, "the rows' facts are read, as on the day screen")
     list.scrollToItem(at: IndexPath(item: target - 1, section: 0), at: .centeredVertically, animated: false)
     window.layoutIfNeeded()
@@ -521,6 +534,29 @@ final class TypingFeelTests: XCTestCase {
     var typed = words
     var stored = try XCTUnwrap(model.workspace?.dayPage(Self.today)?.document.utf8.count)
     let clock = ContinuousClock()
+    if variant == .held {
+      // The first keystroke, outside the measurement, and then the draft by a state: the suggestions are ready while
+      // he types, so they are held, and the keystrokes measured are typed with the hold pending.
+      line.selectedRange = NSRange(location: (line.text as NSString).length, length: 0)
+      line.insertText(" ")
+      window.layoutIfNeeded()
+      typed += " "
+      stored += 1
+      let expected = stored
+      try await until("the first keystroke's state reached the screen") {
+        model.workspace?.dayPage(Self.today)?.document.utf8.count == expected
+      }
+      late.bring()
+      let draftId = "draft:day:\(Self.today.value)"
+      try await until("the draft's state reached the screen") { model.workspace?.page(draftId) != nil }
+      screen.updatePropertiesIfNeeded()
+      window.layoutIfNeeded()
+      XCTAssertTrue(screen.suggestionsHeld, "the suggestions are held while he types")
+      XCTAssertEqual(screen.draftView?.suggestions.count, Self.typingSuggestions, "ready, and held")
+      XCTAssertTrue(editor.hiddenLines.isEmpty, "the slot is not hidden while they are held")
+      XCTAssertTrue(Self.guestIDs(of: editor).isEmpty, "no suggestion and no fold drawn: \(Self.guestIDs(of: editor))")
+      print("TypingFeel: \(count) lines, the draft's state drawn after the first keystroke, suggestions held")
+    }
     for runIndex in 0..<Self.runs {
       line.selectedRange = NSRange(location: (line.text as NSString).length, length: 0)
       var laidOut = Duration.zero
@@ -572,15 +608,25 @@ final class TypingFeelTests: XCTestCase {
       drawnRuns.append(drawn / .milliseconds(1) / Double(Self.keystrokes))
     }
     XCTAssertEqual(line.text, typed, "every character typed is in the line")
+    // What the typing ran with is still on the screen: nothing of the draft came or went meanwhile.
+    XCTAssertEqual(screen.suggestionsHeld, variant == .held, "the hold is still pending, or never was")
+    XCTAssertEqual(editor.hiddenLines, variant == .placed ? [slot] : [], "the slot is still filled, or never was")
 
     let median = Self.median(runs)
     print(
-      "TypingFeel: \(count) lines, line \(target), \(suggestions ?? 0) suggestions on the page, ms per keystroke to the",
+      "TypingFeel: \(count) lines, line \(target), draft \(variant.rawValue), \(suggestions ?? 0) suggestions on the page, ms per keystroke to the",
       "list laid out: runs \(Self.shown(runs)),",
       "median \(Self.shown([median])); to the engine's state drawn (not budgeted): runs \(Self.shown(drawnRuns)),",
       "median \(Self.shown([Self.median(drawnRuns)]))")
     window.endEditing(true)
     return median
+  }
+
+  /// The ids of the guests the list draws, in order.
+  private static func guestIDs(of editor: DocumentViewController) -> [String] {
+    editor.orderedItems.compactMap { item in
+      if case .guest(let id) = item { id } else { nil }
+    }
   }
 
   private static func median(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
@@ -920,7 +966,8 @@ final class TypingFeelTests: XCTestCase {
 
   /// A line holding a to-do's row, planned on `day`.
   private static func todoRow(_ id: String, _ taskId: String, on day: LocalDate, words: String) -> String {
-    #"{"id":"\#(id)","type":"task","props":{"taskId":"\#(taskId)","role":"plan","planDate":"\#(day.value)"},"content":[{"type":"text","text":"\#(words)","styles":{}}],"children":[]}"#
+    let content = words.isEmpty ? "[]" : #"[{"type":"text","text":"\#(words)","styles":{}}]"#
+    return #"{"id":"\#(id)","type":"task","props":{"taskId":"\#(taskId)","role":"plan","planDate":"\#(day.value)"},"content":\#(content),"children":[]}"#
   }
 
   /// A to-do due tomorrow, so on no strip of today; `paused` sets it aside, `deadline` moves its due date.
@@ -997,26 +1044,32 @@ final class TypingFeelTests: XCTestCase {
   private struct DraftFixture {
     let pastDays: Int
     let todayItems: ([String]) -> [String]
+    /// The ids of the to-dos today's draft lists as `N more open`, from the ids of to-dos it may offer.
+    let todayMoreOpen: ([String]) -> [String]
 
-    init(pastDays: Int, todayItems: @escaping ([String]) -> [String]) {
+    init(
+      pastDays: Int, todayItems: @escaping ([String]) -> [String],
+      todayMoreOpen: @escaping ([String]) -> [String] = { _ in [] }
+    ) {
       self.pastDays = pastDays
       self.todayItems = todayItems
+      self.todayMoreOpen = todayMoreOpen
     }
   }
 
-  private static func draftPage(of day: LocalDate, items: [String]) -> JSONValue {
+  private static func draftPage(of day: LocalDate, items: [String], moreOpen: [String] = []) -> JSONValue {
     .object([
       "id": .string("draft:day:\(day.value)"), "type": .string("draft"), "parentId": .string("day:\(day.value)"),
       "title": .string(""),
       "document": .string(
-        #"{"status":"ready","recipe":\#(DayDraft.currentRecipe),"moreOpen":[],"items":[\#(items.joined(separator: ","))]}"#),
+        #"{"status":"ready","recipe":\#(DayDraft.currentRecipe),"moreOpen":[\#(moreOpen.map { #""\#($0)""# }.joined(separator: ","))],"items":[\#(items.joined(separator: ","))]}"#),
     ])
   }
 
   /// Today's draft, and one stored draft for each of the days before it: 10 carried to-dos and 10 lines, applied and
   /// skipped alternately, 5 of the lines with `from`, 2 of them of recipe 3.
   private static func draftPages(_ fixture: DraftFixture, offered: [String]) -> [JSONValue] {
-    var pages = [draftPage(of: today, items: fixture.todayItems(offered))]
+    var pages = [draftPage(of: today, items: fixture.todayItems(offered), moreOpen: fixture.todayMoreOpen(offered))]
     var day = today
     for number in 0..<fixture.pastDays {
       guard let before = day.adding(days: -1) else { break }
@@ -1037,8 +1090,10 @@ final class TypingFeelTests: XCTestCase {
     return pages
   }
 
-  private static func carriedItem(_ id: String, _ taskId: String, anchor: String, state: String) -> String {
-    #"{"id":"\#(id)","anchor":"\#(anchor)","place":"after","taskId":"\#(taskId)","state":"\#(state)"}"#
+  private static func carriedItem(
+    _ id: String, _ taskId: String, anchor: String, state: String, place: String = "after"
+  ) -> String {
+    #"{"id":"\#(id)","anchor":"\#(anchor)","place":"\#(place)","taskId":"\#(taskId)","state":"\#(state)"}"#
   }
 
   private static func lineItem(
@@ -1052,21 +1107,42 @@ final class TypingFeelTests: XCTestCase {
   }
 
   /// The fixture's draft reads as it is meant to: `suggestions` open ones, each placed on the page as a guest row.
-  private static func expectTheDraft(of workspace: Workspace, suggestions: Int) {
+  private static func expectTheDraft(of workspace: Workspace, suggestions: Int, slot: String) {
     guard let page = workspace.dayPage(today),
       let view = DraftView.of(page: page, in: workspace, index: TodoIndex(workspace))
     else { return XCTFail("today's draft") }
     XCTAssertEqual(view.suggestions.count, suggestions, "the suggestions of today's draft")
+    XCTAssertEqual(view.suggestions.filter { $0.kind == .fill }.map(\.anchorId), [slot], "one fill, in the slot")
+    XCTAssertEqual(view.moreOpen.count, Self.typingMoreOpen, "the to-dos of `N more open`")
     let blocks = Document.blocks(page.document)
     XCTAssertEqual(view.suggestions.compactMap { $0.guest(on: blocks) }.count, suggestions, "each placed on the page")
   }
 
-  /// Whether the typing tests type with suggestions on the page and a year of drafts stored: yes unless
+  /// How the typing tests type with the draft: with suggestions on the page and a year of drafts stored unless
   /// `DAYTHREAD_FEEL_DRAFT=off` is given to the test runner, which gives the same run with no draft in the workspace,
   /// to read the draft's cost from the difference.
-  private static var suggestionsOnThePage: Bool { ProcessInfo.processInfo.environment["DAYTHREAD_FEEL_DRAFT"] != "off" }
+  /// `DAYTHREAD_FEEL_DRAFT` takes `placed` (the default), `held` or `off` (`DraftVariant`).
+  private static var variant: DraftVariant? {
+    DraftVariant(rawValue: ProcessInfo.processInfo.environment["DAYTHREAD_FEEL_DRAFT"] ?? "placed")
+  }
+
+  /// What the typing runs are made with on the page (`native-phase-1d2b.md`, Task 10). Every variant has the same
+  /// page, including the empty to-do slot above the typed line, and a year of stored drafts but `off`.
+  /// - `placed`: today's draft is on the page from the first state: four suggestions (one of them a fill in place of
+  ///   the slot, which is not in the list) above the typed line and `3 more open`, folded.
+  /// - `held`: today's draft is brought by a state after the first keystroke, so the typing runs with the suggestions
+  ///   held (`Suggestions ready · Show`) and the hold never runs out.
+  /// - `off`: no draft in the workspace.
+  private enum DraftVariant: String {
+    case placed, held, off
+  }
+
   /// The suggestions the typed page's draft holds, placed above the line typed into.
   private static let typingSuggestions = 4
+  /// The to-dos the typed page's draft lists as `N more open`.
+  private static let typingMoreOpen = 3
+  /// The empty to-do slot on the typed page, two lines above the line typed into.
+  private static func slotId(of count: Int) -> String { "line-\(count / 2 - 2)" }
   /// Days before today that hold a stored draft: a year of use.
   private static let yearOfDrafts = 365
 
@@ -1079,7 +1155,12 @@ final class TypingFeelTests: XCTestCase {
   /// `yearOfDrafts` days before it a stored draft of 20 decided items.
   private static func typingWorkspace(page count: Int, draft: Bool) throws -> Workspace {
     var tasks: [JSONValue] = []
+    let slot = Self.slotId(of: count)
     let lines = (1...count).map { index in
+      if "line-\(index)" == slot {
+        // The empty to-do the day's template leaves, as the editor makes it: no to-do of the workspace's behind it.
+        return Self.todoRow(slot, "editor-task:\(slot)", on: Self.today, words: "")
+      }
       guard index % 3 == 1 else {
         return #"{"id":"line-\#(index)","type":"paragraph","props":{},"content":[{"type":"text","text":"\#(Self.words(of: index))","styles":{}}],"children":[]}"#
       }
@@ -1087,29 +1168,43 @@ final class TypingFeelTests: XCTestCase {
       return Self.todoRow("line-\(index)", "todo-\(index)", on: Self.today, words: Self.words(of: index))
     }
     let target = count / 2
-    let fixture =
+    let fixture: DraftFixture? =
       draft
-      ? DraftFixture(pastDays: yearOfDrafts) { offered in
-        let above = "line-\(target - 1)"
-        let farther = "line-\(target - 4)"
-        return [
-          carriedItem("s1", offered[0], anchor: above, state: "open"),
-          carriedItem("s2", offered[1], anchor: above, state: "open"),
-          lineItem("s3", words: "Call the dentist", anchor: farther, state: "open", from: "line-yesterday"),
-          lineItem("s4", words: "Water the plants", anchor: farther, state: "open"),
-        ]
-      } : nil
+      ? DraftFixture(
+        pastDays: yearOfDrafts,
+        todayItems: { offered in
+          let above = "line-\(target - 1)"
+          let farther = "line-\(target - 4)"
+          return [
+            carriedItem("s1", offered[0], anchor: slot, state: "open", place: "fill"),
+            carriedItem("s2", offered[1], anchor: above, state: "open"),
+            lineItem("s3", words: "Call the dentist", anchor: farther, state: "open", from: "line-yesterday"),
+            lineItem("s4", words: "Water the plants", anchor: farther, state: "open"),
+          ]
+        },
+        todayMoreOpen: { offered in Array(offered[2..<(2 + typingMoreOpen)]) })
+      : nil
     let copy = try Self.workspace(
       todayLines: lines, todayTasks: tasks, pastRows: 100, chips: 200, chipsToday: 2, drafts: fixture)
     Self.expectTheStrip(of: copy)
-    if draft { Self.expectTheDraft(of: copy, suggestions: Self.typingSuggestions) }
+    if draft { Self.expectTheDraft(of: copy, suggestions: Self.typingSuggestions, slot: slot) }
     return copy
   }
 
   /// A model signed in as `one`, on a store on disk holding `typingWorkspace`, its engine past its first pass; from
   /// then on the server holds every call, saves included, and answers none.
-  private func model(page count: Int) async throws -> (AppModel, SyncEngine) {
-    let copy = try Self.typingWorkspace(page: count, draft: Self.suggestionsOnThePage)
+  ///
+  /// With the `held` variant the copy has no draft for today: the draft page comes back in the `LateDraft`, to be
+  /// brought by `bring()` once the first keystroke is in.
+  private func model(page count: Int) async throws -> (AppModel, SyncEngine, LateDraft) {
+    let variant = try XCTUnwrap(Self.variant, "DAYTHREAD_FEEL_DRAFT is placed, held or off")
+    var copy = try Self.typingWorkspace(page: count, draft: variant != .off)
+    let late = LateDraft()
+    if variant == .held {
+      let id = "draft:day:\(Self.today.value)"
+      late.draftPage = try XCTUnwrap(copy.page(id), "today's draft")
+      copy.pages.removeAll { $0.id == id }
+    }
 
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("typing-feel-\(UUID().uuidString).store")
     storeURL = url
@@ -1124,7 +1219,7 @@ final class TypingFeelTests: XCTestCase {
     try tokens.write(one)
     let engine = SyncEngine(transport: server, tokens: tokens, store: store, sleep: SyncEngine.sleep, now: { noon })
     let model = AppModel(
-      engine: engine, keepsChanges: true, now: { noon }, states: nil, asksForDayDrafts: false)
+      engine: engine, keepsChanges: true, now: { noon }, states: late.follow(engine.states), asksForDayDrafts: false)
     model.start()
     try await until(
       "the model signed in and showed the copy",
@@ -1132,7 +1227,51 @@ final class TypingFeelTests: XCTestCase {
     ) { model.state.phase == .ready && model.workspace != nil }
     await engine.settled()
     await server.hold()
-    return (model, engine)
+    return (model, engine, late)
+  }
+
+  /// Hands the engine's states to the model, and from `bring()` on each of them with today's draft page added: the
+  /// draft arrives by a state, as it does while he types, and every state after it still holds it (the engine's own
+  /// copy never does, since its server answers nothing).
+  @MainActor
+  private final class LateDraft {
+    var draftPage: Page?
+    private var brought = false
+    private var latest: SyncState?
+    private var continuation: AsyncStream<SyncState>.Continuation?
+    private var forwarding: Task<Void, Never>?
+
+    func follow(_ source: AsyncStream<SyncState>) -> AsyncStream<SyncState> {
+      let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self)
+      self.continuation = continuation
+      forwarding = Task { [weak self] in
+        for await state in source { self?.pass(state) }
+      }
+      return stream
+    }
+
+    /// The draft arrives with a state of its own: the last one, with the draft's page in its workspace.
+    func bring() {
+      brought = true
+      if let latest { continuation?.yield(withDraft(latest)) }
+    }
+
+    private func pass(_ state: SyncState) {
+      latest = state
+      continuation?.yield(withDraft(state))
+    }
+
+    private func withDraft(_ state: SyncState) -> SyncState {
+      guard brought, let draftPage, state.workspace != nil else { return state }
+      var drawn = state
+      drawn.workspace?.pages.append(draftPage)
+      return drawn
+    }
+
+    isolated deinit {
+      forwarding?.cancel()
+      continuation?.finish()
+    }
   }
 
   private func feelWindow() throws -> UIWindow {

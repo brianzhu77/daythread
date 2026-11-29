@@ -149,8 +149,12 @@ TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1 xcodebuild test -project native/Daythread.xc
 
 The two typing tests type with the strip above the page on screen (100 to-dos set aside, 100 due, 200 date chips on the
 past pages) and with today's draft on it (four suggestions drawn as guest rows above the typed line, and a stored draft
-of 20 decided items on each of the 365 days before today); `TEST_RUNNER_DAYTHREAD_FEEL_DRAFT=off` runs the same with no
-draft in the workspace, to read the draft's cost from the difference. They print beside each median the time to the engine's state drawn, which is not budgeted: that is where
+of 20 decided items on each of the 365 days before today); `TEST_RUNNER_DAYTHREAD_FEEL_DRAFT` takes three variants.
+`placed` (the default) types with today's draft on the page from the first state: one of the four suggestions a fill in
+place of an empty to-do slot two lines above the typed line (the slot is in the editor's `hiddenLines`), and `3 more
+open`, folded. `held` brings the same draft by a state after the first keystroke, so the typing runs with the
+suggestions held (`suggestionsHeld`; the hold's wait never returns). `off` has no draft in the workspace, to read the
+draft's cost from the difference. Every variant has the same page, the empty slot included. They print beside each median the time to the engine's state drawn, which is not budgeted: that is where
 the strip's facts show, since the day screen reads them for each state it draws. `test_the_draft_view_on_a_large_workspace` and
 `test_what_the_draft_adds_to_a_state` print the draft's index and view and what it adds to a state. A fourth test,
 `test_the_strips_facts_on_a_large_workspace`, prints the time to build the index of 3,000 to-dos and the time of

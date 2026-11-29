@@ -941,3 +941,81 @@ Nothing here is code, and Brian does the tapping: the app writes to his real wor
   5; 7 needs 1, 4 and 6; 8 needs 2 and 7 (it follows them only because they share the file).
 - **Task 10** needs 7 (and 8). **Task 11** needs all. **Task 12** is his.
 - **Two pull requests**: Task 1 alone, then Tasks 2 to 11.
+
+## Cost, measured
+
+Measured 2026-11-28 on an Apple M4 Mac (macOS 27.0.1, Xcode 27.2), the iPhone 17 simulator on iOS 26.5, a Debug
+build, at the head of Task 10's branch (Tasks 1 to 9 of this plan in it), as 1d.2a measured
+(`docs/plan/native-phase-1d2a.md`, "Cost, measured"). Each figure is the median of a run's five inner runs. The six
+budgeted runs were `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1 xcodebuild test ... -only-testing:DaythreadTests/TypingFeelTests`
+(the README's command), back to back in one sitting: `placed`, `off`, `held`, `placed`, `off`, `held`
+(`TEST_RUNNER_DAYTHREAD_FEEL_DRAFT`). Before each, `pgrep -x xcodebuild` was empty three times, 20 seconds apart; no
+other build ran while any of them did, and none was disturbed (no restart of the app, no signal kill), so none was
+discarded. All six held their budget (limits 10.56 ms on 300 lines, 4.01 ms on 10). One unbudgeted run of `held`
+before them checked the fixture.
+
+**The fixtures.** All three have 1d.2a's workspace (3,000 to-dos, the strip, a year of stored drafts of 20 decided
+items) and the same page: the line two above the typed one is the empty to-do slot the day's template leaves (a task
+row with an `editor-task:` id and no words), in all three so that the page is the same. They differ in the draft of
+today:
+
+| variant | today's draft | what the screen asserts before the typing |
+|---|---|---|
+| `placed` | four open suggestions: one a fill of the slot (`place: fill`), one to-do after the line above the typed one, two lines four lines above it; and `3 more open` | the slot is the editor's `hiddenLines`; `suggestionsHeld` is false; four suggestions in the draft view, and `more-open` among the guests (folded) |
+| `held` | the same draft, brought by an engine state after the first keystroke (the test hands the model its states, with the draft's page added to each from then on) | `suggestionsHeld` is true; four suggestions ready but `hiddenLines` empty and no guest drawn (the fold is held with them); the hold's wait never returns, and the same is asserted again after the 250 keystrokes |
+| `off` | none | no draft view; `hiddenLines` empty; not held; no guest |
+
+1d.2a's fixture had no empty slot (its four suggestions were all placed after a line, and `N more open` was empty),
+so every figure of this section is of a page that differs from 1d.2a's by one row (an empty to-do) and, for `placed`
+and `held`, by the fill and the fold.
+
+**A keystroke** (milliseconds to the list laid out), medians per invocation, first and second:
+
+| | `placed` | `held` | `off` | 1d.2a, with a draft | 1d.2a, without |
+|---|---|---|---|---|---|
+| 300 lines, line 150 (limit 10.56) | 9.916, 9.731 | 9.827, 9.770 | 9.789, 9.685 | 9.614, 9.615 | 9.845, 10.548 |
+| 10 lines, line 5 (limit 4.01) | 3.876, 3.722 | 3.952, 3.854 | 3.814, 3.798 | 3.430, 3.406 | 3.558, 3.417 |
+
+A fill in place of the empty slot, a hold pending and the fold cost a keystroke nothing that can be told from the
+run's own noise. On 300 lines `placed` reads 0.05 to 0.13 ms above `off` and `held` 0.04 to 0.08 above it, against
+runs of one invocation that spread over 0.5 ms (9.30 to 10.20 for `off`); on 10 lines `placed` reads between 0.08
+below and 0.06 above `off` and `held` 0.06 to 0.14 above, with a spread of 0.5 ms (3.38 to 3.96). The order of the
+variants across the two invocations is not the same, and the second invocation of each is lower than its first. This
+is §13.1's anti-goal kept: a guest is a row of the list, a hidden line is a row left out of it, and a hold is decided
+when a state is drawn, never on a key. Against 1d.2a the 10-line figures are 0.2 to 0.5 ms higher in all three
+variants including `off`, which has no draft, so it is the day's machine (or the slot row) and not the draft; the
+300-line figures are the same to within 0.3. (The unbudgeted run of `held` that checked the fixture, the first after a
+build, read 10.436 and 4.215: the 10-line figure was over its limit, as a run that is not alone or not warm can be, and
+it is not one of the six.) The margins left: on 300 lines 0.64 to 0.87 ms (6 to 8 percent), on 10
+lines 0.06 to 0.29 ms (1.5 to 7 percent; `held`'s first invocation read 3.952, the closest). They are thinner than
+1d.2a's, which says the 10-line limit has little room on this Mac today whether a draft is there or not; the limits
+were not changed.
+
+**A state drawn** (milliseconds per keystroke to the engine's state drawn, not budgeted):
+
+| | `placed` | `held` | `off` | the draft adds, `placed` | the draft adds, `held` |
+|---|---|---|---|---|---|
+| 300 lines | 160.008, 157.248 | 157.739, 157.442 | 130.788, 130.392 | about 27 to 29 | about 27 |
+| 10 lines | 87.752, 87.457 | 88.586, 88.054 | 67.967, 67.721 | about 20 | about 20 to 21 |
+
+1d.2a measured the draft's addition at about 24 to 38 ms (300 lines) and 19 ms (10 lines); a fill, a fold and a hold
+add nothing to that. In `held` the figure includes the test's own relay, which appends the draft's page to every
+state the model is handed (a rebuild of the workspace's page list, 670 pages), so it is, if anything, an upper bound.
+
+**The first state of a run** (the index built whole, the screen's first layout; one sample a run, milliseconds):
+
+| | `placed` | `held` | `off` |
+|---|---|---|---|
+| 300 lines | 548.6, 506.0 | 469.2, 458.9 | 308.2, 401.2 |
+| 10 lines | 326.9, 326.8 | 305.9, 304.0 | 164.1, 164.5 |
+
+In `held` the first state has no draft for today, only the year of stored ones, so it reads as 1d.2a's "with" less
+today's draft view; in `placed` it is 1d.2a's figures again (692 and 512 ms on 300 lines, 329 and 321 on 10).
+
+**What the three cost on a keystroke: nothing.** A suggestion drawn in the place of the empty row it fills (the
+slot is out of the list, the guest is in), a hold pending on a draft that arrived while he types (the guests and the
+fold are not drawn, the strip says `Suggestions ready · Show`), and the fold `N more open` on the page cost no
+keystroke: every budgeted run held its limit, and the differences between the variants are smaller than the spread
+inside one invocation. They cost what a draft costs a state drawn (about 20 ms on the 10-line page and 27 to 29 on
+the 300-line one, as in 1d.2a) and nothing more, and a draft shown at the first state costs the launch's first state
+what 1d.2a's did.
