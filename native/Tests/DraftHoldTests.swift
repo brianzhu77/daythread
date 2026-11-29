@@ -175,8 +175,13 @@ private let setDraftText =
     return try day.line("Line 8")
   }
 
-  /// The guests the list draws, in order.
+  /// The suggestions the list draws, in order: its guests but `N more open`'s fold and rows.
   private func guests(_ day: RowScreen) -> [String] {
+    allGuests(day).filter { !$0.hasPrefix("more-open") }
+  }
+
+  /// Every guest the list draws, in order: the suggestions and `N more open`.
+  private func allGuests(_ day: RowScreen) -> [String] {
     day.editor.orderedItems.compactMap { item in
       if case .guest(let id) = item { id } else { nil }
     }
@@ -190,7 +195,8 @@ private let setDraftText =
   private func expectHeld(_ day: RowScreen, sourceLocation: SourceLocation = #_sourceLocation) {
     #expect(day.screen.suggestionsHeld, sourceLocation: sourceLocation)
     #expect(day.factsModel.line == .held, sourceLocation: sourceLocation)
-    #expect(guests(day).isEmpty, "no suggestion, no `N more open`: \(guests(day))", sourceLocation: sourceLocation)
+    #expect(
+      allGuests(day).isEmpty, "no suggestion, no `N more open`: \(allGuests(day))", sourceLocation: sourceLocation)
     #expect(day.screen.drawnSuggestions.isEmpty, sourceLocation: sourceLocation)
   }
 
@@ -695,6 +701,48 @@ private let setDraftText =
     #expect(typed.isFirstResponder, "the keyboard stays up")
     let after = typed.convert(typed.bounds, to: nil)
     #expect(abs(after.minY - before.minY) <= 1, "the line was at \(before.minY), now \(after.minY)")
+    day.close()
+  }
+
+  // MARK: `N more open`
+
+  /// A draft that lists to-dos open and places nothing: nothing to hold.
+  @Test func a_draft_with_only_more_open_draws_its_fold_and_holds_nothing() async throws {
+    let h = try await harness()
+    let day = try await todayShown(h)
+    try key(day, in: try day.line("Walk"), at: 0)
+    clock.date = thursdayNoon.addingTimeInterval(1)
+    try await load(h, day, revision: 2, pages: [todayPage, yesterdayPage, draft(items: [])])
+
+    #expect(allGuests(day) == ["more-open"], "the fold, folded: \(allGuests(day))")
+    #expect(!day.screen.suggestionsHeld)
+    #expect(day.factsModel.line == nil, "the line shows nothing for it")
+    try await turns()
+    #expect(await waits.requested.isEmpty, "no hold waits")
+    day.close()
+  }
+
+  /// Suggestions coming within 3 seconds of a key after the fold was drawn: they are held, the fold stays drawn.
+  @Test func suggestions_arriving_after_the_fold_are_held_and_the_fold_stays() async throws {
+    let h = try await harness()
+    let day = try await todayShown(h)
+    let caret = try key(day, in: try day.line("Walk"), at: 0)
+    clock.date = thursdayNoon.addingTimeInterval(1)
+    try await load(h, day, revision: 2, pages: [todayPage, yesterdayPage, draft(items: [])])
+    #expect(allGuests(day) == ["more-open"])
+
+    try key(day, in: caret, at: 2)
+    clock.date = thursdayNoon.addingTimeInterval(3)
+    try await load(h, day, revision: 3, pages: [todayPage, yesterdayPage, draftPage()])
+    #expect(day.screen.suggestionsHeld)
+    #expect(day.factsModel.line == .held)
+    #expect(allGuests(day) == ["more-open"], "the suggestions wait; the fold already drawn stays: \(allGuests(day))")
+    #expect(day.screen.drawnSuggestions.isEmpty)
+
+    day.factsModel.showTapped()
+    try await settled(day)
+    expectShown(day)
+    #expect(allGuests(day) == everyItem + ["more-open"])
     day.close()
   }
 }
