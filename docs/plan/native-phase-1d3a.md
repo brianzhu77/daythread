@@ -99,9 +99,16 @@ here too. Where any of these disagrees with the code, the code wins.
   `UIMenu` built in the UI); `snooze-draft` needs `Acted`'s `.reopen` ticket kept as it is and `ActionOrigin` open to a
   `.notice` case; `move-draft` needs `DayGuests.Meaning` open to a case for a menu's item (`DayGuests` owns reading a
   guest's report back, Task 3); the notice's second control needs `Notice` and `NoticeView` changed by nothing here but
-  the new 4-second kind (Task 9); the guest's menu button needs `GuestRow.Action` kept a struct and the small text laid
-  out as the spike of §14.6 found (Task 7 is written for the small text staying `secondaryAttributedText`; see
-  "Questions the plan raised").
+  the new 4-second kind (Task 9); the guest's menu button needs `GuestRow.Action` kept a struct and the small text
+  where the spike of §14.6 found it can stay (`secondaryAttributedText`; 1d.3a moves nothing).
+- **1d.3b's menu button relies on a guest's small text being ONE attributed string in the content configuration's
+  `secondaryAttributedText`, to whose end it may append** (an invisible attachment, found through
+  `UIListContentView.secondaryTextLayoutGuide`): Task 7's symbol goes at the START of that string, and nothing of
+  Task 7 puts the small text anywhere else or splits it.
+- **The Editor's on-screen tests wait with `Screen.wait` (`ScreenFixtures.swift`), which counts the run loop's own
+  passes and never ends on a held one; a test never reads a position right after a fixed number of seconds by the
+  clock. A block given to the main queue is not served by a run loop turned from inside a main-actor job: what a test
+  schedules for 'a later turn' goes on the run loop (`RunLoop.main.perform`, a timer).**
 - Never start anything on, or point a test at, port 3000, and never read `.daythread-local/`. Never set a model
   variable (`OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_BASE_URL`) for a server a test starts: `ui-test.sh`
   removes them from every server's environment, and that stays. Simulator: only `name=iPhone 17,OS=26.5`,
@@ -152,7 +159,7 @@ with no `failed`; for `npm test`, `# fail 0`; for `--check`, exit 0 with no file
 | The label row, when the page has no top-level `Events` heading | `Events` (footnote, secondary colour; VoiceOver reads it as a header) | `event-rows.tsx` (`event-rows-label`), §14.7 |
 | An events row's time | `10:30 AM`, `3:00 PM`, `12:00 PM`, `12:15 AM` (always the minutes), and `All day` (tertiary colour) for an event with no time | `rowTime` (Task 1), §14.7 |
 | An events row's title | the line's words; `Untitled event` (tertiary colour) for none; secondary colour when the chip is on this same page | `EventRows` (`is-here`, `is-untitled`) |
-| An events row's place, after the `arrow.up.right` symbol | `Thu, Oct 22 · Notes`, `Thu, Oct 22` (another day page, with and without a section); `Trip notes`, `Untitled` (a page that is not a day page); `in Notes`, `on this page` (this page) | `backLabel`, `displayPageTitle` (Task 1) |
+| An events row's place, after the `arrow.turn.down.right` symbol (the web's line-link icon) | `Thu, Oct 22 · Notes`, `Thu, Oct 22` (another day page, with and without a section); `Trip notes`, `Untitled` (a page that is not a day page); `in Notes`, `on this page` (this page) | `backLabel`, `displayPageTitle` (Task 1) |
 | An events row for VoiceOver | `10:30 AM, Standup with Lu, Thu, Oct 22 · Notes`; a button when it has a tap; no word before it | §14.7 |
 | The notice when a tap finds no line | `Couldn't find that line` (ASCII apostrophe), 4 s, no button | `line-ref-chip.tsx`, §14.7 |
 | The events line | its 1d.1 words, unchanged; now a button (with the chevron) whenever today's live page is drawn | §14.7 |
@@ -206,11 +213,20 @@ The middle dot is U+00B7 everywhere.
   order and for two pages of one kind in stored order.
 - **"Where his rows' words start" (§14.7) is read as a to-do row's words column** (the web indents its rows by
   `--event-rows-indent: 45px`, its rows' text column, past the box): the time column and the label row start where a
-  to-do's words start. Task 1's look confirms it on the web's phone layout and reports it to the controller (the web
-  pull request holds no plan edit); if the web's time starts at a paragraph's words, the controller relays it, Task 7
-  uses the paragraph's column, and this line is corrected then.
+  to-do's words start. Task 1's look confirmed it on the web's phone layout (b575a40b, `task-1-report.md`): a to-do's
+  words at 65 px, a paragraph's at 20, the label at 65 too, the time column 76 px wide and the title 8 px after it.
+- **At one position the draft's rows come before the events rows** (§14.7 says the events come first): Task 1's look
+  of the web's phone layout drew the to-dos, the suggestion, then the `Events` label and the events rows. The app
+  follows the web: at one position the suggestions, then `N more open`, then the `Events` label and the events rows.
+- **The place's symbol is `arrow.turn.down.right`** (§14.7 says `arrow.up.right`): the web's line-link icon is a
+  corner-down-right arrow, seen in Task 1's screenshot (the controller's ruling).
 - **The place's ink is the tertiary colour** (§14.7 is silent; the web's `.line-ref-where` is `--ink-3`), its symbol
   too.
+- **Two of the web's values the Core reproduces** (`fixtures/core/events/rows.json` as the web wrote it): a chip in a
+  heading line is in its own section, worded as `inlineText` words a chip with no page date (`Wed, Nov 25 · Standup with
+  Lu @Nov 26, 2026 10:30am`), so the Core's section title is `InlineText.plain(_:pageDate: nil)`'s; and a later day's
+  page with a heading and no to-do row anchors after its first heading (`afterId: "h0"`, `dayRowInsertIndex`), not at
+  the top.
 - **A title on this page that has no words is in the secondary colour, not the tertiary** (the web's
   `.day-event.is-here .day-event-title` outranks `.day-event-title.is-untitled`).
 - **The time column is as wide as the wider of `12:00 PM` and `All day` at the text size** (§14.7 names `12:00 PM`):
@@ -276,13 +292,11 @@ The middle dot is U+00B7 everywhere.
 
 Each names the option taken, the other, and what it costs if wrong.
 
-1. **The small text of a guest stays the content configuration's `secondaryAttributedText`** (no word from the spike of
-   §14.6 when Task 7 was written). Otherwise it moves to a label of the cell's own in 1d.3a: Task 7 then starts with that
-   move as its own commit (every `GuestRowTests` test unchanged, the small text's place within 0.5 point of where it was
-   at three text sizes), its symbol is laid in that label, and `the_small_text_starts_with_its_symbol` reads the label.
-   Nothing else in this plan changes. If wrong: one step more in Task 7, before 1d.3b is planned.
-2. **The time column starts at a to-do's words column**; the other is a paragraph's. Task 1's look decides. If wrong:
-   one constant in Task 7 and its first test.
+1. **Settled: the small text of a guest stays the content configuration's `secondaryAttributedText`.** The spike of
+   §14.6 found the menu button can be had with it there (an invisible attachment at its end, through
+   `UIListContentView.secondaryTextLayoutGuide`); 1d.3a moves nothing.
+2. **Settled: the time column starts at a to-do's words column**, as Task 1's look measured on the web (65 px against a
+   paragraph's 20).
 3. **The place in the tertiary colour** (the web's `--ink-3`); the other, the secondary of a suggestion's small text.
    If wrong: words of colour.
 4. **The time column as wide as `12:00 PM` or `All day`, whichever is wider**; the other, `12:00 PM` alone (§14.7). If
@@ -300,7 +314,7 @@ Each names the option taken, the other, and what it costs if wrong.
 10. **`Notice.Kind.notFound`** for the 4-second notice with no button; the other reuses `.undone`'s time. If wrong: a
     name.
 11. **Twelve tasks, not eleven**: the editor's three (press, jump, looks) are kept apart so the press (which every line's
-    tap passes through) can be rejected alone, and Task 7 can wait for the spike's word.
+    tap passes through) can be rejected alone, and Task 7 (the looks) apart from Task 6 (the jump).
 12. **An events row's target from the index alone** (pre-flight ruling 7): `TodoIndex.target(ofEvent:) ->
     LineTarget.Resolved?`, with no workspace parameter, beside the general `LineTarget.resolve(in:index:)`; the index
     keeps each holder's page kind and date in `EventLinePlace`. The other: an index page lookup by id
@@ -322,9 +336,10 @@ Each names the option taken, the other, and what it costs if wrong.
 16. **Tabular figures pinned by what is seen** (scan part 3): `11:11 AM` and `10:00 AM` drawn at the time's font are of
     one width, instead of reading the font's feature settings. If wrong: a test that passes for a font whose digits
     happen to be of one width.
-17. **`Handed.leading(_:)`** (ruling 4): the events are put before Task 3's composed value, whose `suggestionIDs`
-    `Handed.suggestions(_:)` made from the suggestions alone, so the factory keeps its meaning. The other: a
-    `Handed(events:suggestions:others:)` initialiser. If wrong: a name.
+17. **The events are added after Task 3's composed value with its existing `adding(_:)`** (ruling 4, and the web's
+    order from Task 1's look): `guests` is the suggestions, then `N more open`'s fold and rows, then the events;
+    `suggestionIDs`, made by `Handed.suggestions(_:)` from the suggestions alone, is untouched by `adding`. The other: a
+    `Handed(suggestions:others:events:)` initialiser. If wrong: a name.
 18. **`Fixtures.object(_:)`** (ruling 1) beside `cases(_:)`, answering the file's top-level object; the other, `rows.json`
     written as two files (`row-times.json`, `rows.json` an array). If wrong: one loader more than needed.
 19. **The press's predicate is `takesPress(_:)`, on both of Task 4's paths** (ruling 10): the selection path's delegate
@@ -343,10 +358,10 @@ Each names the option taken, the other, and what it costs if wrong.
    cut-and-pasted line, a page in Trash. Task 5 (`targets_are_the_webs`, `rows_of_a_to_do_are_taken_in_the_webs_order`,
    `two_rows_on_one_page_keep_document_order`, `an_events_target_is_the_general_resolves`) and Task 9 (`a_to_do_rows_chip_goes_to_its_row_on_the_day_it_is_planned`).
 3. **The anchor and the own section as his typing moves the page**: the heading renamed or removed, a line nested in
-   the section, no heading (after the carried and brought rows, at the start of the page), the rows beside suggestions
-   and `N more open` on one line, a hidden fill slot, rows arriving above the line he types in. Task 5
+   the section, no heading (after the carried and brought rows, at the start of the page), the rows after the
+   suggestions and `N more open` on one line (the web's order), a hidden fill slot, rows arriving above the line he types in. Task 5
    (`rows_are_the_webs`), Task 8 (`the_rows_follow_the_anchor_only_when_a_state_is_drawn`,
-   `removing_the_heading_draws_the_rows_nowhere_until_the_next_state`, `events_then_suggestions_then_the_fold_on_one_line`,
+   `removing_the_heading_draws_the_rows_nowhere_until_the_next_state`, `suggestions_then_the_fold_then_the_events_on_one_line`,
    `rows_arriving_above_the_typed_line_keep_it_where_it_is`).
 4. **The jump to another day**: the draw that resets the offset and dismisses the notice, the strip's later height
    change, leaving the day first, the line gone by the draw, the day with no page by then, a tap while an action is out
@@ -364,6 +379,10 @@ Each names the option taken, the other, and what it costs if wrong.
 ---
 
 ### Task 1: The web: the events rows' words in `event-words.ts`, as shared cases
+
+**Built and reviewed** (`claude/native-1d3a-web`, b575a40b): `rows.json` holds 16 cases (these and `a day with no
+events`, `anchor` null), `targets.json` 14. A follow-up may add a case (a row whose resolved day page is in Trash,
+`tap: null`); Task 5's tests run every case and pin no count.
 
 Its own pull request: it touches `src/` and deploys. The web behaves exactly as before. No red commit (Global
 Constraints).
@@ -449,9 +468,11 @@ export function backLabel(ws: Workspace, page: Page | null, line: EventLine): st
   a scratch SQLite file, no model variable), today's page with a chip dated today on yesterday's page and a
   hand-written `set-draft` whose one suggestion has no anchor on a page with no `Events` heading: the rows as before;
   **record two things in the pull request and report them to the controller** (this plan is not edited in the web
-  pull request): (a) at one position the events rows come before the draft's suggestions (§14.7), (b) whether an
-  events row's time starts where a to-do's words start or where a paragraph's do (measured against a to-do row and a
-  paragraph of the same page). The controller relays (b) to Task 7's builder.
+  pull request): (a) at one position, whether the events rows come before the draft's suggestions (§14.7), (b) whether
+  an events row's time starts where a to-do's words start or where a paragraph's do (measured against a to-do row and
+  a paragraph of the same page). **Done (b575a40b, `task-1-report.md`)**: (a) the suggestion comes first, then the
+  `Events` label and the rows; (b) a to-do's words (65 px; a paragraph's at 20). Both are in Corrections and Tasks 7
+  and 8 are written to them.
 - [ ] **Step 5: Commit** `feat(native): the events rows' words in event-words.ts, with their shared cases`.
 
 ### Task 2: UI: `SuggestionHold` out of the day screen, behaviour unchanged
@@ -869,8 +890,8 @@ extension DraftPlanning {
   | `rows.json` `here`, `untitled` | booleans | `titleInk`: `here` → `.secondary`, else `untitled` → `.tertiary`, else `.label` |
 
 - [ ] **Step 1: Write the failing tests.**
-  - `LineTargetTests.targets_are_the_webs`: `Fixtures.cases("events/targets.json")` (`count ==` the file's count,
-    written as a number), each `LineTarget(...).resolve(in:index: TodoIndex(workspace))` equal to `resolved` through the
+  - `LineTargetTests.targets_are_the_webs`: every case of `Fixtures.cases("events/targets.json")` (14 as the web wrote
+    it; no count is pinned, so a case added on the web runs as it comes; the file is asserted not empty), each `LineTarget(...).resolve(in:index: TodoIndex(workspace))` equal to `resolved` through the
     table above.
   - `rows_of_a_to_do_are_taken_in_the_webs_order`: pages stored as a document page `doc-a`, `day:2026-11-20`,
     `day:2026-11-24`, each with a row of open `k1` (`a1`, `b1`, `c1`) planned `2026-11-26` with no row that day; the
@@ -881,10 +902,16 @@ extension DraftPlanning {
     `index.target(ofEvent:)` equals `LineTarget(pageId: event.pageId, lineId: event.lineId, taskId: event.taskId)
     .resolve(in: workspace, index:)`. (That it reads no page is its signature's: it has no workspace to read.)
   - `an_event_is_found_by_its_id`: `index.event("e1")` is the event `events(on:)` gives; `"E1"` and an unknown id: nil.
-  - `EventRowsTests.rows_are_the_webs`: `Fixtures.object("events/rows.json")`'s `cases` (count asserted), each
-    `EventRows.of(blocks: Document.blocks(page.document), pageId:, day:, index: TodoIndex(workspace))`: nil when
-    `anchor` is null; else the anchor, and per row `eventId`, `time`, `timeIsQuiet == (time == "All day")`, `title`,
-    `titleInk`, `place`, `target` through the table above (and `opensADay` for every non-nil target).
+  - `EventRowsTests.rows_are_the_webs`: every case of `Fixtures.object("events/rows.json")`'s `cases` (16 as the web
+    wrote it, `a day with no events` among them; no count is pinned, so the follow-up case of a row whose resolved day
+    page is in Trash, `tap: null`, runs when it comes; the list asserted not empty), each `EventRows.of(blocks:
+    Document.blocks(page.document), pageId:, day:, index: TodoIndex(workspace))`: nil when `anchor` is null; else the
+    anchor, and per row `eventId`, `time`, `timeIsQuiet == (time == "All day")`, `title`, `titleInk`, `place`, `target`
+    through the table above (and `opensADay` for every non-nil target). Among them, as the web computed them: `a chip in
+    a heading line` placed `Wed, Nov 25 · Standup with Lu @Nov 26, 2026 10:30am` (the section worded by
+    `InlineText.plain(_:pageDate: nil)`, which must give the web's `inlineText` words for the chip), and `on a later
+    day's page` anchored `{ afterId: "h0", labelled: true }` (after its first heading, by `end(of:isTask:)`, the web's
+    `dayRowInsertIndex`).
   - `row_times_are_the_webs`: `rows.json`'s `times`.
   - `the_index_records_each_holders_to_do_and_section`: a chip in a to-do row under `TODO` (`taskId` its to-do,
     section `TODO`); in a bullet nested under a bullet under `Notes` (`Notes`); above every heading (`""`); in a heading
@@ -959,9 +986,9 @@ extension DocumentViewController {
     (`scrollViewWillBeginDragging` of the list's delegate) another header change moves it with the header.
   - `a_tint_lies_over_the_row_until_its_time_is_up`: `tintSleep` held by the test (a continuation it resumes);
     `tint(row: "p40")` true; a view in the accent colour (`.tintColor` at 0.15, resolved) covers the row's frame and
-    takes no touch; `tintSleep` was asked for 1.5 s; resumed, `tintView` is nil once the run loop has turned until it
-    is or 2 s passed (`GuestPlaceTests.swift:107-115`'s wait by turns, not a fixed sleep). The fade's own timing is not
-    asserted.
+    takes no touch; `tintSleep` was asked for 1.5 s; resumed, `Screen.wait { tintView == nil }` is true
+    (`ScreenFixtures.swift`'s wait by the run loop's own passes, not a fixed sleep). The fade's own timing is not
+    asserted. Every position this suite reads after a change is read through `Screen.wait` too.
   - `with_reduce_motion_the_tint_is_shown_and_then_gone`: `reducesMotion = { true }`: the view as above at full
     strength (its alpha stays 1 until the wait returns); released, gone.
   - `a_reconfigure_does_not_cut_the_tint_short`: during the tint, `actingRow` set and cleared, `setGuestRows` with the
@@ -979,22 +1006,22 @@ extension DocumentViewController {
 
 ### Task 7: Editor: an events row's look and the label row
 
-Written last, for the small text staying the content configuration's `secondaryAttributedText` (no message from the
-spike of §14.6 had come when the rest of this plan was written; "Questions the plan raised" says what would change).
+The small text stays the content configuration's `secondaryAttributedText`, as the spike of §14.6 found it can
+(Question 1, settled): ONE attributed string, the symbol at its START, never split or put elsewhere, since 1d.3b's
+menu button appends to its end. The column is a to-do's words, as Task 1's look measured (Question 2, settled).
 
 **Files:**
 - Modify: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/GuestRow.swift` (`Kind.timed`, `Kind.label`,
   `LeadingText`, `Ink`, `wordsInk`, `detailInk`, `detailSymbol`, the init, `spokenLabel`), `…/Cells/GuestRowCell.swift`
   (a time label of the cell's own beside `wordsLabel`; the layout text at `:303-305` and `wordsLabel` at `:325-329`
-  moved past the column; the inks; the symbol; and the exhaustive `switch kind` of `marks(for:traits:)` at `:427-443`,
-  (the `switch kind` at `:430-442`), whose new cases `.timed` and `.label` answer the to-do's slot image unseen and no mark drawn, so their words take
+  moved past the column; the inks; the symbol; and the exhaustive `switch kind` of `marks(for:traits:)` (`:427`, the
+  `switch` at `:430-442`), whose new cases `.timed` and `.label` answer the to-do's slot image unseen and no mark drawn, so their words take
   the to-do's column), `docs/design/native-system.md` (the two looks)
 - Create: `…/Tests/DaythreadEditorTests/GuestKindsTests.swift` (`OnScreen`)
 
 **Interfaces:**
-- Consumes: Task 4 (`GuestRowCell` as it is then); Task 1's look, as the controller relays it (the column: a to-do's
-  words, unless the look found a paragraph's; then `.timed` and `.label` answer `.line`'s marks, nil, and this task's
-  first test reads a paragraph guest's words).
+- Consumes: Task 4 (`GuestRowCell` as it is then); Task 1's look (the column: a to-do's words, 65 px on the web against
+  a paragraph's 20; the label there too; the time column 76 px, the title 8 px after it).
 - Produces:
 
 ```swift
@@ -1038,13 +1065,14 @@ extension GuestRow {
   the system lays the row out with the words there and the small text under them in their column, and `wordsLabel`,
   which draws the words over that layout, follows its text layout guide as now, so they wrap under themselves, never
   under the time. `.label`: footnote words in `wordsInk`, at the to-do's words column, `accessibilityTraits` `.header`,
-  no highlight. The small text is `secondaryAttributedText` as now, led by the symbol as a text attachment
-  (`UIImage(systemName:)` at the footnote's style) and a space, both in `detailInk`. A suggestion's look is unchanged.
+  no highlight. The small text is `secondaryAttributedText` as now, ONE attributed string led by the symbol as a text
+  attachment (`UIImage(systemName:)` at the footnote's style) and a space, both in `detailInk`, the words after them;
+  nothing of it is drawn elsewhere or split, and its end is left to 1d.3b's button. A suggestion's look is unchanged.
 
 - [ ] **Step 1: Write the failing tests** (`GuestKindsTests`, the page of `GuestTapTests`; three timed guests after
   `b1`: `e1` `10:30 AM` / `Standup with Lu` / `Thu, Oct 22 · Notes`, `e2` `All day` (quiet) / `Lunch with Kathy` /
   `in Notes`, `e3` `12:00 PM` / a title of sixty characters / `Trip notes`; `widest` `["12:00 PM", "All day"]`,
-  `detailSymbol` `arrow.up.right`, `detailInk .tertiary`; `lab` a `.label` `Events` before them; a `.todo` guest `s1`
+  `detailSymbol` `arrow.turn.down.right`, `detailInk .tertiary`; `lab` a `.label` `Events` before them; a `.todo` guest `s1`
   after `t1` for the column). Every frame is read in the cell's coordinates from the views the cell draws with: the
   words from `wordsLabel`, the time from the time label (`timeLabel`, internal):
   - `the_time_starts_where_a_to_dos_words_start`: `e1`'s `timeLabel` minX equals `s1`'s `wordsLabel` minX within 0.5,
@@ -1060,9 +1088,10 @@ extension GuestRow {
   - `the_words_take_their_ink`: `.primary` → `.label`, `.secondary` → `.secondaryLabel`, `.tertiary` →
     `.tertiaryLabel`; dimmed (`actingRow = "e1"`): all three of time, words and small text `.tertiaryLabel`.
   - `the_small_text_starts_with_its_symbol`: `e1`'s secondary text's first run is an attachment whose image is
-    `arrow.up.right` and whose tint is `.tertiaryLabel`; then a space and `Thu, Oct 22 · Notes`. (Kept, though it reads
-    where the small text is drawn rather than a frame: the symbol is something he sees, and the attributed text is the
-    one place it can be read; if the spike moves the small text to a label, this test reads that label, Question 1.)
+    `arrow.turn.down.right` and whose tint is `.tertiaryLabel`; then a space and `Thu, Oct 22 · Notes`, its last
+    character `s`; the content configuration's `secondaryAttributedText` is that one string (nothing of the small text in
+    another view). (Kept, though it reads where the small text is drawn rather than a frame: the symbol is something he
+    sees, the attributed text is the one place it can be read, and 1d.3b's button relies on the string's shape.)
   - `the_label_row`: footnote font, `.secondaryLabel`, traits exactly `.header`, `accessibilityLabel` `Events`, its
     words' minX at the to-do's words column; never highlighted (Task 4's rule: it has no tap).
   - `voiceover_reads_the_time_first`: `e1`'s label `10:30 AM, Standup with Lu, Thu, Oct 22 · Notes`; with a tap, the
@@ -1082,7 +1111,7 @@ extension GuestRow {
 
 **Files:**
 - Modify: `native/Packages/DaythreadUI/Sources/DaythreadUI/DayGuests.swift` (`place`'s signature and its cache key,
-  `Placed.events`, `compose`, `Handed.leading(_:)`, `eventsLabelID`, `eventRowID`, `Meaning.openEvent`),
+  `Placed.events`, `compose`, `eventsLabelID`, `eventRowID`, `Meaning.openEvent`),
   `…/DaythreadUI/DayViewController.swift` (`suggestionGuests` at `:678-686` becomes `guests(on:of:in:)`: its guard
   `date == today, … page.date == today` at `:679-680` becomes "the page is the day's page drawn", and what stays
   today-only is named below), `native/Tests/TypingFeelTests.swift` (the "no guest" checks at `:515` and `:557` read no
@@ -1119,13 +1148,12 @@ extension DayGuests {
   /// place nothing of theirs.
   mutating func place(on document: String, view: DraftView?, events: EventSource?) -> Placed
 }
-extension DayGuests.Handed {
-  /// `others` before these guests; `suggestionIDs` unchanged (they never hold an event).
-  func leading(_ others: [GuestRow]) -> DayGuests.Handed
-}
-// `compose(_:view:preparing:answer:)` returns `handed` = `composed.leading(placed.events)` in every answer, where
-// `composed` is Task 3's (built with `Handed.suggestions(_:)`, suggestions only, then `adding` the fold); `withheld`
-// never holds events.
+// `compose(_:view:preparing:answer:)` returns `handed` = `composed.adding(placed.events)` in every answer, where
+// `composed` is Task 3's (built with `Handed.suggestions(_:)` from the suggestions alone, then `adding` the fold and its
+// rows). So `guests` is, in order: the suggestions handed, then `N more open`'s fold and its rows, then the `Events`
+// label and the events rows (the web's order at one position, Task 1's look); `suggestionIDs` is the suggestions only,
+// which `adding` does not touch. `withheld` never holds events. On another day, or while held, the draft's part is
+// empty and `guests` is the events alone (with the fold, while held keeping it).
 // Meaning gains `case openEvent(eventId: String)` for `("event:<id>", "open")`.
 ```
 
@@ -1133,7 +1161,7 @@ extension DayGuests.Handed {
   no tap, `wordsInk .secondary`. A row: id `event:<eventId>`, kind `.timed(LeadingText(text: row.time, quiet:
   row.timeIsQuiet, widest: DayGuests.timeColumn))`, words `row.title`, detail `row.place`, spokenKind `""`, no actions,
   `tap: row.target == nil ? nil : Tap(id: "open")`, `wordsInk` from `row.titleInk` (label → `.primary`), `detailInk
-  .tertiary`, `detailSymbol "arrow.up.right"`. Places: `.after(lineID: BlockRows.lastRowID(ofBlock: afterId, in:
+  .tertiary`, `detailSymbol "arrow.turn.down.right"`. Places: `.after(lineID: BlockRows.lastRowID(ofBlock: afterId, in:
   blocks))` (none when the words do not hold that block), `.after(lineID: nil)` for no `afterId`.
 
   **On the screen.** `guests(on:of:in:)` runs for the page `edit` hands the list (a day's live page, any day): it
@@ -1166,9 +1194,9 @@ extension DayGuests.Handed {
   - `none_on_a_day_without_a_page_on_a_page_in_trash_or_on_todays_page_being_made`.
   - `the_rows_are_drawn_while_suggestions_are_held` (the hold of `DraftHoldTests`: held, the events guests listed, no
     suggestion).
-  - `events_then_suggestions_then_the_fold_on_one_line`: a page with no `Events` heading whose planning end and events
-    anchor are one line: `events-label`, rows, suggestions, `more-open`, in that order; `drawnSuggestions` the
-    suggestions only.
+  - `suggestions_then_the_fold_then_the_events_on_one_line`: a page with no `Events` heading whose planning end and
+    events anchor are one line: the suggestions, `more-open`, `events-label`, the rows, in that order (the web's, Task
+    1's look); `drawnSuggestions` the suggestions only.
   - `the_rows_follow_the_anchor_only_when_a_state_is_drawn`: he types `x` into the `Events` heading's words: the rows
     stay where they were (no list change, `eventRowsReads` unchanged); the next state (his save answered): labelled,
     after the carried rows.
@@ -1184,7 +1212,9 @@ extension DayGuests.Handed {
   - `voiceover_reads_each_row`: `All day, Lunch with Kathy, Wed, Nov 25 · Notes` (a button), `5:30 PM, Flight to
     Lisbon, Trip notes` (not a button), `events-label` a header.
   - `the_line_does_not_count_the_rows`: with a draft, `drawnSuggestions` and the line's count are the suggestions.
-  - `DayGuestsTests.events_lead_every_answer_and_are_never_withheld`, and `an_events_rows_report_reads_as_open_event`.
+  - `DayGuestsTests.events_follow_the_drafts_rows_in_every_answer_and_are_never_withheld` (`.everything`: suggestions,
+    fold, events; `.held(keepingMoreOpen: true)`: fold, events; `.held(keepingMoreOpen: false)`: events alone;
+    `suggestionIDs` the suggestions in each), and `an_events_rows_report_reads_as_open_event`.
   (`eventRowsReads`: a `private(set)` count on the screen of `EventRows.of` calls, beside `draftReads`; `placings` is
   Task 3's.)
 - [ ] **Step 3:** The app unit test command with `-only-testing:DaythreadTests/EventRowsScreenTests` and
@@ -1391,7 +1421,7 @@ Nothing here is code, and Brian does the tapping: the app writes nothing in this
 - **Task 4 is the editor only** and can start first, beside Task 1. **Tasks 6 and 7 come after Task 4** (Task 6 edits
   `DocumentViewController.swift` and uses Task 4's delegate; Task 7 edits `GuestRowCell.swift`, which Task 4 changed);
   **Tasks 6 and 7 share no source file** (only `native-system.md`, in different entries) and may be built side by side
-  after Task 4. Task 7 waits for the spike's word, if it comes.
+  after Task 4. (The spike has answered; Task 7 waits for nothing.)
 - **Task 5 is the Core only**: beside Tasks 2, 3, 4, 6 and 7, once Task 1's fixtures exist and the lookup fix is on
   the branch; its Step 4's run of the app's unit tests is on a tree with whatever of Tasks 2 and 3 is merged.
 - **Task 8** needs 3, 5 and 7 (and so 1 and 2). **Task 9** needs 6 and 8. **Task 10** needs 9. **Task 11** needs all.
