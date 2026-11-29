@@ -18,6 +18,8 @@
     case suggestion(String)
     /// `Apply all` or `Dismiss`.
     case draftLine
+    /// `plus` on a row under `N more open`: its to-do's id.
+    case moreOpen(taskId: String)
   }
 
   @MainActor
@@ -134,11 +136,72 @@
     private(set) var draftReads = 0
     /// The workspace and page `draftView` was worked out from: an ask's change alone redraws the line without it.
     private var draftViewOf: (workspace: Workspace, pageId: String)?
-    /// `draftView`'s suggestions as guest rows, and the words they were placed on: worked out when `draftView` is, and
-    /// again only for other words.
-    private var draftGuests: (document: String, guests: [GuestRow])?
-    /// The guests the list was last handed, with the page or alone.
-    private var handedGuests: [GuestRow] = []
+    /// `draftView`'s suggestions as guest rows, where `N more open` goes (nil: not drawn, the line it follows gone with
+    /// his typing until the next state), and the words they were placed on: worked out when `draftView` is, and again
+    /// only for other words.
+    private var draftGuests: (document: String, suggestions: [GuestRow], moreOpenAt: GuestRow.Place?)?
+    /// The guest rows the list was handed last, and of them the suggestions' item ids in order: what the line counts and
+    /// what `Apply all` and `Dismiss` name, so the line and the rows cannot disagree. Set only where guests are handed
+    /// (`handGuests`, `replaceList`, `edit`, the empty day's `show`). `N more open`'s fold and rows are guests, never
+    /// suggestions.
+    private struct Handed: Equatable {
+      var guests: [GuestRow]
+      var suggestionIDs: [String]
+
+      static let none = Handed(guests: [], suggestionIDs: [])
+
+      /// Today's suggestions as guest rows.
+      static func suggestions(_ guests: [GuestRow]) -> Handed {
+        Handed(guests: guests, suggestionIDs: guests.map(\.id))
+      }
+
+      /// These, then `others` (`N more open`), which the line does not count: after the suggestions on the same line.
+      func adding(_ others: [GuestRow]) -> Handed {
+        Handed(guests: guests + others, suggestionIDs: suggestionIDs)
+      }
+    }
+    /// The fold of `N more open`: folded when today is first drawn, forgotten when he leaves today or its list empties.
+    private(set) var moreOpenIsOpen = false
+    /// The to-dos the fold was last worked out with, and where: its tap hands the guests again from these, with no
+    /// read of the draft.
+    private var drawnMoreOpen: (tasks: [DraftView.OpenTask], place: GuestRow.Place)?
+    /// The fold's guest id; its rows' are `more-open:<taskId>`.
+    static let moreOpenID = "more-open"
+    private static let moreOpenRowPrefix = "more-open:"
+
+    static func moreOpenRowID(_ taskId: String) -> String { moreOpenRowPrefix + taskId }
+    private var handed = Handed.none
+    /// The suggestions the list was handed last, by item id (tests read it).
+    var drawnSuggestions: [String] { handed.suggestionIDs }
+    /// In `edit`, his draft is behind and the list keeps the guests it was handed: the line keeps the words it said of
+    /// them, and both change together when the merge is drawn.
+    private var keepsHandedGuests = false
+
+    /// §13.6, the web's `HOLD_MS`.
+    static let holdAfterTyping: TimeInterval = 3
+    /// When he last typed in a line (`document.onTyped`): the only thing a keystroke does here.
+    private var lastTyped: Date?
+    /// Today's visit the hold belongs to: the today and account it was drawn under. Nil until today's live page is
+    /// drawn in this visit; the hold is forgotten when the drawn day, today or the account changes.
+    private var holdVisit: (day: LocalDate, owner: String?)?
+    /// Today's suggestions were let through in this visit; stays while suggestions stand, so a draft replaced while
+    /// shown is not held again.
+    private var revealed = false
+    private var held = false
+    /// The guests the hold keeps from the list: what the line counts while held.
+    private var withheld = Handed.none
+    /// `N more open` was drawn when the hold began: it stays drawn, and only the suggestions wait.
+    private var holdKeepsMoreOpen = false
+    /// `Show` or the wait came while the list kept what it was handed (his draft behind) or while a merge was in flight:
+    /// the hold ends at the next draw through `letThrough`, so that the line and what `Show` does never disagree with
+    /// what the list draws.
+    private var releaseDue = false
+    /// Waits out the 3 seconds after his last key.
+    private var holdWait: Task<Void, Never>?
+    private let holdSleep: @Sendable (Duration) async throws -> Void
+    /// Today's suggestions are held: the line says `Suggestions ready · Show`, no suggestion is drawn, nor `N more open`
+    /// unless it was drawn before they came (tests read it).
+    var suggestionsHeld: Bool { held }
     private let heldButton = UIBarButtonItem(image: UIImage(systemName: "exclamationmark.triangle"))
     private let moreButton = UIBarButtonItem(image: UIImage(systemName: "ellipsis"))
     private lazy var previousButton = symbolButton("chevron.left", label: "Previous day") { $0.step(by: -1) }
@@ -199,6 +262,7 @@
         // A suggestion's id dims its guest row; Apply all and Dismiss dim no single row.
         switch actionOut {
         case .row(let id), .suggestion(let id): document.actingRow = id
+        case .moreOpen(let taskId): document.actingRow = Self.moreOpenRowID(taskId)
         case .strip, .draftLine, nil: document.actingRow = nil
         }
         document.pausesRowActions = actionOut != nil
@@ -221,14 +285,16 @@
     /// The account the indexes in `readingIndexes` were built under: another's lends its drafts to no index.
     private var indexesOwner: String?
 
-    /// `noticeSleep`: how the notice waits out its time; `voiceOverRunning`: whether it takes VoiceOver as running
-    /// (tests hold both).
+    /// `noticeSleep`: how the notice waits out its time; `voiceOverRunning`: whether it takes VoiceOver as running;
+    /// `holdSleep`: how the hold waits out its 3 seconds (tests hold all three).
     init(
       model: AppModel, noticeSleep: @escaping @Sendable (Duration) async throws -> Void = SyncEngine.sleep,
-      voiceOverRunning: @escaping @MainActor () -> Bool = { UIAccessibility.isVoiceOverRunning }
+      voiceOverRunning: @escaping @MainActor () -> Bool = { UIAccessibility.isVoiceOverRunning },
+      holdSleep: @escaping @Sendable (Duration) async throws -> Void = SyncEngine.sleep
     ) {
       self.model = model
       notice = NoticeView(sleep: noticeSleep, voiceOverRunning: voiceOverRunning)
+      self.holdSleep = holdSleep
       super.init(nibName: nil, bundle: nil)
     }
 
@@ -237,6 +303,7 @@
 
     isolated deinit {
       dayTimer?.invalidate()
+      holdWait?.cancel()
       if let openPage { model.closed(openPage.id) }
       // A screen gone holds no Undo slot: a `set-draft` waiting on it goes.
       if holdsUndoSlot { model.holdUndoSlot(false, for: self) }
@@ -265,12 +332,16 @@
       heldButton.tintColor = .systemRed
       document.onTick = { [weak self] taskId in self?.tick(taskId) }
       document.onRowAction = { [weak self] request in self?.rowRequested(request) }
-      document.onGuestAction = { [weak self] itemId, actionID in
-        self?.suggestionTapped(itemId, actionID == "apply" ? .apply : .skip)
-      }
+      document.onGuestAction = { [weak self] guestID, actionID in self?.guestTapped(guestID, actionID) }
       notice.onUndo = { [weak self] operationId in self?.undo(operationId) }
       notice.onChange = { [weak self] _ in self?.noteUndoSlot() }
       document.onChange = { [weak self] document, singleDeleteIds in self?.wrote(document, singleDeleteIds) }
+      // The hold is decided when a state is drawn; a key only notes the time.
+      document.onTyped = { [weak self] in
+        guard let self else { return }
+        lastTyped = model.now()
+      }
+      factsModel.onShow = { [weak self] in self?.releaseHold() }
       document.onComposingChange = { [weak self] composing in
         if !composing { self?.compositionEnded() }
       }
@@ -403,11 +474,20 @@
 
     /// Draws the day from what the model draws: its page, edited, or an empty one under what the day says instead.
     private func showDay() {
+      keepsHandedGuests = false
+      // He left today, no copy is shown, today moved on or the account changed: the visit the hold was of is over.
+      if let visit = holdVisit,
+        model.workspace == nil || date != model.today || visit.day != model.today || visit.owner != model.state.owner
+      {
+        forgetHold()
+        // The fold is of the visit too: folded again when he comes back.
+        moreOpenIsOpen = false
+      }
       guard let workspace = model.workspace else {
         // No copy is shown (signed out, or another account's): nothing of the last account's is said above the page.
         showFacts(.none)
         showDraft(of: nil, in: nil)
-        handGuests([])
+        handGuests(.none)
         updateStripEnabled()
         return
       }
@@ -425,9 +505,9 @@
         // on the page before is reported for that page.
         if let page = Self.emptyPage(on: date) {
           document.show(page: page, in: workspace, index: todoIndex(of: workspace), guests: [])
-          handedGuests = []
+          handed = .none
         } else {
-          handGuests([])
+          handGuests(.none)
         }
         closePage()
         drawnWith = workspace
@@ -484,8 +564,8 @@
         let guests = suggestionGuests(on: page.document, of: page.id, in: workspace)
         // Another page: what he was composing on the one before is reported for that one, so `openPage` moves after.
         document.edit(
-          page: page, in: workspace, index: todoIndex(of: workspace), afresh: openPage != nil, guests: guests)
-        handedGuests = guests
+          page: page, in: workspace, index: todoIndex(of: workspace), afresh: openPage != nil, guests: guests.guests)
+        handed = guests
         if let previous { model.closed(previous) }
         model.opened(page.id)
         openPage = OpenPage(id: page.id, owner: owner, startedFrom: page.document)
@@ -514,8 +594,8 @@
         let drawn = workspace.drawing(draft: mine, of: page.id)
         // Behind, his words are merged next, and the merge hands the guests with the rows they became: placed now on
         // his words, which do not hold those rows yet, an applied suggestion would leave before its row came.
-        let guests =
-          draft?.state == .behind ? handedGuests : suggestionGuests(on: mine, of: page.id, in: drawn)
+        keepsHandedGuests = draft?.state == .behind
+        let guests = keepsHandedGuests ? handed : suggestionGuests(on: mine, of: page.id, in: drawn)
         if reading(mine, on: page.date, in: drawn) != listWorkspace.map({ reading(mine, on: page.date, in: $0) }) {
           replaceList(with: mine, in: drawn, guests: guests)
           listWorkspace = drawn
@@ -558,6 +638,8 @@
     /// `updateProperties` runs again when it changes) reads the line again, not the draft. Only `showDay` calls this:
     /// a keystroke draws nothing.
     private func showDraft(of page: Page?, in workspace: Workspace?) {
+      // Not part of the words the line keeps while it is frozen: `Retry` follows the network at every draw.
+      if factsModel.canRetry != model.canRetryDraft { factsModel.canRetry = model.canRetryDraft }
       guard let page, let workspace else {
         draftView = nil
         draftViewOf = nil
@@ -567,10 +649,15 @@
         return
       }
       readDraft(of: page, in: workspace)
-      let state = DraftLine.state(
-        view: draftView, ask: model.draftAsk(of: page.id), offline: model.state.offline, at: model.now())
-      // 1d.2a never holds suggestions back while he types (§13.6 is 1d.2b's).
-      factsModel.show(line: DraftLine.of(state, shown: draftView?.suggestions.count ?? 0, held: false))
+      // While the list keeps the guests it was handed (his draft behind), the line keeps the words it said of them:
+      // read from the new state, it could say nothing or `Preparing…` beside rows drawn with live buttons.
+      if !keepsHandedGuests {
+        let state = DraftLine.state(
+          view: draftView, ask: model.draftAsk(of: page.id), offline: model.state.offline, at: model.now())
+        // The suggestions handed (or held back from) the list, not `draftView`'s: the line and the rows agree.
+        let shown = held ? withheld.suggestionIDs.count : drawnSuggestions.count
+        factsModel.show(line: DraftLine.of(state, shown: shown, held: held))
+      }
       updateStripHidden()
     }
 
@@ -588,23 +675,213 @@
     /// handed to the list in the same call, so the list's rows and their places are numbered alike. `draftView` is
     /// worked out here when the list is handed today's page (before the line reads it), so the guests come from the
     /// same reading of the same workspace; none on another day. Called only when a state is drawn or a page merged.
-    private func suggestionGuests(on document: String, of pageId: String, in workspace: Workspace) -> [GuestRow] {
+    private func suggestionGuests(on document: String, of pageId: String, in workspace: Workspace) -> Handed {
       let today = model.today
-      guard date == today, let page = workspace.page(pageId), page.date == today else { return [] }
+      guard date == today, let page = workspace.page(pageId), page.date == today else { return .none }
       readDraft(of: page, in: workspace)
-      guard let suggestions = draftView?.suggestions, !suggestions.isEmpty else { return [] }
-      if let drawn = draftGuests, drawn.document.utf8.elementsEqual(document.utf8) { return drawn.guests }
+      let placed = placedGuests(on: document)
+      return letThrough(
+        .suggestions(placed.suggestions), moreOpen: moreOpenGuests(at: placed.moreOpenAt, of: page.id),
+        ready: draftView?.suggestions.isEmpty == false)
+    }
+
+    /// `draftView`'s suggestions placed on `document`, all of them, as `suggestionGuests` would hand them unheld, and
+    /// where `N more open` goes; a suggestion whose anchor his typing removed is not among them until the next state,
+    /// nor is `N more open` when the line it follows is gone.
+    private func placedGuests(on document: String) -> (suggestions: [GuestRow], moreOpenAt: GuestRow.Place?) {
+      guard let view = draftView, !view.suggestions.isEmpty || !view.moreOpen.isEmpty else { return ([], nil) }
+      if let drawn = draftGuests, drawn.document.utf8.elementsEqual(document.utf8) {
+        return (drawn.suggestions, drawn.moreOpenAt)
+      }
       let blocks = Document.blocks(document)
-      let guests = suggestions.compactMap { $0.guest(on: blocks) }
-      draftGuests = (document, guests)
-      return guests
+      let suggestions = view.suggestions.compactMap { $0.guest(on: blocks) }
+      let moreOpenAt = view.moreOpen.isEmpty ? nil : view.moreOpenPlace(on: blocks)
+      draftGuests = (document, suggestions, moreOpenAt)
+      return (suggestions, moreOpenAt)
+    }
+
+    // MARK: N more open (§13.5)
+
+    /// `N more open`'s guests at `place`, as the line's state lets them be drawn: while it is `ready`, `failed` or
+    /// `offline`, not `Preparing…`. An empty list draws nothing and forgets the fold.
+    private func moreOpenGuests(at place: GuestRow.Place?, of pageId: String) -> [GuestRow] {
+      let tasks = draftView?.moreOpen ?? []
+      if tasks.isEmpty { moreOpenIsOpen = false }
+      let state = DraftLine.state(
+        view: draftView, ask: model.draftAsk(of: pageId), offline: model.state.offline, at: model.now())
+      guard let place, !tasks.isEmpty, state != .preparing else {
+        drawnMoreOpen = nil
+        return []
+      }
+      drawnMoreOpen = (tasks, place)
+      return moreOpenGuests(tasks, at: place)
+    }
+
+    /// The fold, then, while it is open, a row for each to-do with its `plus`.
+    private func moreOpenGuests(_ tasks: [DraftView.OpenTask], at place: GuestRow.Place) -> [GuestRow] {
+      let fold = GuestRow(
+        id: Self.moreOpenID, place: place, kind: .line, words: DraftMoreOpen.words(tasks.count), detail: "",
+        spokenKind: "", actions: [], tap: GuestRow.Tap(id: "toggle", disclosure: moreOpenIsOpen ? .open : .folded))
+      guard moreOpenIsOpen else { return [fold] }
+      return [fold]
+        + tasks.map { task in
+          GuestRow(
+            id: Self.moreOpenRowID(task.taskId), place: place, kind: .todo, words: task.title,
+            detail: task.since.map(DayWords.shortLabel) ?? "", spokenKind: "",
+            actions: [
+              GuestRow.Action(
+                id: "add", symbol: "plus", label: DraftMoreOpen.addLabel(task.title), spokenName: DraftMoreOpen.addToday)
+            ])
+        }
+    }
+
+    private static func isMoreOpen(_ guest: GuestRow) -> Bool {
+      guest.id.utf8.elementsEqual(moreOpenID.utf8) || guest.id.utf8.starts(with: moreOpenRowPrefix.utf8)
+    }
+
+    /// A guest's tap or button: the fold's tap, a row's `plus`, or a suggestion's.
+    private func guestTapped(_ guestID: String, _ actionID: String) {
+      if drawnSuggestions.contains(where: { $0.utf8.elementsEqual(guestID.utf8) }) {
+        suggestionTapped(guestID, actionID == "apply" ? .apply : .skip)
+      } else if guestID.utf8.elementsEqual(Self.moreOpenID.utf8) {
+        if actionID == "toggle" { toggleMoreOpen() }
+      } else if guestID.utf8.starts(with: Self.moreOpenRowPrefix.utf8), actionID == "add" {
+        addOpen(String(guestID.dropFirst(Self.moreOpenRowPrefix.count)))
+      }
+    }
+
+    /// The fold's tap: open or folded, the guests handed alone, from what it was drawn with (no read of the draft).
+    private func toggleMoreOpen() {
+      guard let drawn = drawnMoreOpen, handed.guests.contains(where: { $0.id.utf8.elementsEqual(Self.moreOpenID.utf8) })
+      else { return }
+      moreOpenIsOpen.toggle()
+      let others = handed.guests.filter { !Self.isMoreOpen($0) }
+      handGuests(
+        Handed(guests: others, suggestionIDs: handed.suggestionIDs).adding(moreOpenGuests(drawn.tasks, at: drawn.place)))
+    }
+
+    /// `plus`: plans the to-do for today, sent and waited for as the strip's `Bring back` is, with today's page not
+    /// overtaken. Nothing is drawn ahead: the to-do comes onto the page with the state holding the answer.
+    private func addOpen(_ taskId: String) {
+      let today = model.today
+      guard actionOut == nil, presentedViewController == nil, date == today, case .page(let page)? = content,
+        let owner = model.state.owner,
+        handed.guests.contains(where: { $0.id.utf8.elementsEqual(Self.moreOpenRowID(taskId).utf8) })
+      else { return }
+      // Once his words are handed over, the draft, as the screen draws it now, still lists the to-do open.
+      sendPlan(
+        taskId, on: today, today: today, owner: owner, notOvertaking: page.id, from: .moreOpen(taskId: taskId),
+        saying: DraftMoreOpen.added
+      ) { $0.stillListsOpen(taskId, today: today) }
+    }
+
+    // MARK: The hold (§13.6)
+
+    /// Of `wouldDraw`, today's suggestions for the list, and `moreOpen`, `N more open`'s guests, what is handed: all of
+    /// them, or while the suggestions are held none of them (`N more open` is kept back with them, unless it was
+    /// already drawn when the hold began). The one place the hold is decided, when a state is drawn (never on a key), so
+    /// the line (which counts `withheld` while held, `drawnSuggestions` otherwise) and the rows cannot disagree.
+    /// `N more open` alone is never held.
+    ///
+    /// `ready`: the draft has open suggestions, whether or not his typing left a place for each of them now.
+    private func letThrough(_ wouldDraw: Handed, moreOpen: [GuestRow], ready: Bool) -> Handed {
+      let firstDraw = holdVisit == nil
+      if !ready {
+        // The web forgets its `revealed` when nothing is ready; not when what is ready cannot be placed for one state.
+        forgetHold()
+      }
+      holdVisit = (model.today, model.state.owner)
+      // A hold whose time has passed, or whose release waited for this draw (the merge, or its hand-over), ends here.
+      if held && (releaseDue || holdLeft() <= 0) { endHold() }
+      guard !wouldDraw.suggestionIDs.isEmpty else {
+        withheld = .none
+        // Something is ready but none can be placed: a hold the fold did not arrive before still keeps it back, as the
+        // line says `Suggestions ready`. No test reaches this branch while held.
+        return held && !holdKeepsMoreOpen ? wouldDraw : wouldDraw.adding(moreOpen)
+      }
+      if !revealed && !held {
+        // A page he came to with its draft stored shows it at once; suggestions that come while he types wait.
+        if !firstDraw && holdLeft() > 0 {
+          held = true
+          // A fold already on screen is not taken away from under him for the suggestions' sake.
+          holdKeepsMoreOpen = handed.guests.contains { $0.id.utf8.elementsEqual(Self.moreOpenID.utf8) }
+          waitOutTheHold()
+        } else {
+          revealed = true
+        }
+      }
+      withheld = held ? wouldDraw : .none
+      guard held else { return wouldDraw.adding(moreOpen) }
+      return holdKeepsMoreOpen ? Handed.none.adding(moreOpen) : .none
+    }
+
+    /// The seconds still to wait since his last key; none (zero or less) once `holdAfterTyping` have passed.
+    private func holdLeft() -> TimeInterval {
+      guard let typed = lastTyped else { return 0 }
+      let now = model.now()
+      // A clock gone back puts his last key in the future: it counts as typed now, so a hold lasts 3 seconds at most.
+      if now < typed { lastTyped = now }
+      return Self.holdAfterTyping - now.timeIntervalSince(lastTyped ?? now)
+    }
+
+    /// Sleeps for what is left of the 3 seconds, again for what is left while a key came meanwhile, then releases.
+    private func waitOutTheHold() {
+      holdWait?.cancel()
+      let sleep = holdSleep
+      holdWait = Task { [weak self] in
+        var left = self?.holdLeft() ?? 0
+        while left > 0 {
+          let milliseconds = Int((left * 1000).rounded(.up))
+          do { try await sleep(.milliseconds(milliseconds)) } catch { return }
+          guard let self, !Task.isCancelled else { return }
+          left = holdLeft()
+        }
+        self?.releaseHold()
+      }
+    }
+
+    /// `Show`, or the 3 seconds passed: the guests are handed alone, kept where the typed line is by the editor. While
+    /// the list keeps what it was handed (his draft behind, the merge waiting), or while a merge is in flight (its
+    /// hand-over not answered, a draw now finds the draft still behind and keeps what was handed), nothing could be
+    /// drawn now: the hold, and the line that says so, stay until the next draw through `letThrough` ends them.
+    private func releaseHold() {
+      guard held else { return }
+      if keepsHandedGuests || merging {
+        releaseDue = true
+        return
+      }
+      endHold()
+      showDay()
+    }
+
+    /// The suggestions are let through from here on, on this visit.
+    private func endHold() {
+      held = false
+      revealed = true
+      withheld = .none
+      holdKeepsMoreOpen = false
+      releaseDue = false
+      holdWait?.cancel()
+      holdWait = nil
+    }
+
+    /// The hold and what it let through belong to one visit to today; the next starts afresh.
+    private func forgetHold() {
+      revealed = false
+      held = false
+      withheld = .none
+      holdKeepsMoreOpen = false
+      releaseDue = false
+      holdWait?.cancel()
+      holdWait = nil
+      holdVisit = nil
     }
 
     /// The guests alone, when the page's words stay: handed only when they changed.
-    private func handGuests(_ guests: [GuestRow]) {
-      guard guests != handedGuests else { return }
-      handedGuests = guests
-      document.setGuestRows(guests)
+    private func handGuests(_ guests: Handed) {
+      guard guests != handed else { return }
+      handed = guests
+      document.setGuestRows(guests.guests)
     }
 
     /// The strip takes no room when it has nothing at all to show; showing or hiding it changes its height.
@@ -661,10 +938,10 @@
 
     /// Every page replace hands the list, so tests can tell a replace that happened from one that did not. `guests` go
     /// in the same call, placed on `page`: a suggestion leaves in the update that brings its row.
-    private func replaceList(with page: String, in workspace: Workspace, guests: [GuestRow]) {
+    private func replaceList(with page: String, in workspace: Workspace, guests: Handed) {
       replacedDocuments.append(page)
-      document.replace(document: page, in: workspace, index: todoIndex(of: workspace), guests: guests)
-      handedGuests = guests
+      document.replace(document: page, in: workspace, index: todoIndex(of: workspace), guests: guests.guests)
+      handed = guests
       if let ids = openPage?.singleDeleteIds, !ids.isEmpty {
         openPage?.singleDeleteIds = DraftMerging.rowsStillRemoved(ids, from: page)
       }
@@ -735,6 +1012,7 @@
           with: merged.document, in: drawn,
           guests: self.suggestionGuests(on: merged.document, of: pageId, in: drawn))
         // The line follows the merged workspace on today's page, also when a draft came or went with it.
+        self.keepsHandedGuests = false
         if self.date == self.model.today, let page = drawn.page(pageId), page.date == self.model.today {
           self.showDraft(of: page, in: drawn)
         }
@@ -989,7 +1267,7 @@
       let refused: String =
         switch acted.origin {
         case .row, .strip: RowNotice.cantUndo
-        case .suggestion, .draftLine: DraftNotice.cantUndo
+        case .suggestion, .draftLine, .moreOpen: DraftNotice.cantUndo
         }
       let send: () async -> Notice
       switch acted.undo {
@@ -1012,6 +1290,11 @@
         if draftView?.suggestions.contains(where: { $0.id.utf8.elementsEqual(itemId.utf8) }) != true {
           document.actingRow = nil
         }
+      case .moreOpen(let taskId):
+        // Added, its to-do left the list for the page.
+        if !handed.guests.contains(where: { $0.id.utf8.elementsEqual(Self.moreOpenRowID(taskId).utf8) }) {
+          document.actingRow = nil
+        }
       case .draftLine:
         break
       }
@@ -1028,7 +1311,7 @@
     private func stillShows(_ acted: Acted) -> Bool {
       switch acted.origin {
       case .row: openPage?.id == acted.pageId
-      case .strip, .suggestion, .draftLine: date == acted.date && date == model.today
+      case .strip, .suggestion, .draftLine, .moreOpen: date == acted.date && date == model.today
       }
     }
 
@@ -1101,21 +1384,34 @@
       case .askingForToday: return
       case .inTrash, .noPage, .notYet: pageId = nil
       }
+      // Once his words are handed over, the to-do is still a row of `Not today` as the facts are worked out from what
+      // the screen draws now.
+      sendPlan(
+        taskId, on: day, today: today, owner: owner, notOvertaking: pageId, from: .strip(taskId: taskId),
+        saying: DayFacts.planNotice(date: day, today: today)
+      ) { $0.isListedAside(taskId, afterHandOver: true) }
+    }
+
+    /// Plans `taskId` on `day`, sent and waited for as a row's action is, made on `today`'s screen under `owner`, with
+    /// `pageId` not overtaken (nil: none to wait for): what he composes is committed, `origin` is the action out, and
+    /// the notice says `text` (or that it was not done) while the screen still shows that today under that account.
+    /// `still`, read once his words are handed over, says whether what he tapped is still there; the screen showing
+    /// the today he tapped on is checked here.
+    private func sendPlan(
+      _ taskId: String, on day: LocalDate, today: LocalDate, owner: String, notOvertaking pageId: String?,
+      from origin: ActionOrigin, saying text: String, still: @escaping @MainActor (DayViewController) -> Bool
+    ) {
       document.commitComposition()
-      let origin = ActionOrigin.strip(taskId: taskId)
       actionOut = origin
       // The command about to go takes the server's slot: an Undo of the action before would be refused.
       notice.withdrawUndo()
       noticeOf = nil
       Task { [weak self, model] in
         let acted = await model.plan(
-          taskId, on: day, notOvertaking: pageId, owner: owner, notice: DayFacts.planNotice(date: day, today: today)
+          taskId, on: day, notOvertaking: pageId, owner: owner, notice: text
         ) { [weak self] in
-          // Read once his words are handed over: the screen still shows the today he tapped on, and the to-do is
-          // still a row of `Not today` as the facts are worked out from what it draws now.
           guard let self else { return false }
-          return self.date == today && self.model.today == today
-            && self.isListedAside(taskId, afterHandOver: true)
+          return self.date == today && self.model.today == today && still(self)
         }
         guard let self else { return }
         self.actionOut = nil
@@ -1131,15 +1427,18 @@
     enum SuggestionAction: Equatable { case apply, skip }
 
     /// A suggestion's `checkmark` (`apply`) or `xmark` (`skip`): `apply-draft` or `skip-draft` with its item, sent and
-    /// waited for as a row's action is. Nothing unless `draftView` shows it, or while an action is out.
+    /// waited for as a row's action is. Nothing unless the list was handed it, or while an action is out.
     func suggestionTapped(_ itemId: String, _ action: SuggestionAction) {
-      guard draftView?.suggestions.contains(where: { $0.id.utf8.elementsEqual(itemId.utf8) }) == true else { return }
+      // Nothing is decided while held: a stale tap from before the hold reaches nothing.
+      guard !held, drawnSuggestions.contains(where: { $0.utf8.elementsEqual(itemId.utf8) }) else { return }
       decide(action == .apply ? .apply : .skip, [itemId], from: .suggestion(itemId))
     }
 
-    /// `Apply all` or `Dismiss`: every suggestion shown.
+    /// `Apply all` or `Dismiss`: every suggestion drawn, those the line counts.
     private func decideAll(_ decision: DraftDecision) {
-      guard let shown = draftView?.suggestions.map(\.id), !shown.isEmpty else { return }
+      // The held line has neither `Apply all` nor `Dismiss`.
+      let shown = drawnSuggestions
+      guard !held, !shown.isEmpty else { return }
       decide(decision, shown, from: .draftLine)
     }
 
@@ -1174,13 +1473,24 @@
       }
     }
 
-    /// Of `itemIds`, those today's page still shows as suggestions, worked out again from the workspace with his words
-    /// drawn in (as `isListedAside` draws them): asked once his words are handed over, when a state may have arrived
-    /// since `draftView` was worked out. The index is the one the state drawn next reads, kept for that draw.
+    /// Of `itemIds`, those today's page still shows as suggestions (`draftNow`).
     private func stillShown(_ itemIds: [String], today: LocalDate) -> [String] {
+      guard let view = draftNow(today: today) else { return [] }
+      return itemIds.filter { id in view.suggestions.contains { $0.id.utf8.elementsEqual(id.utf8) } }
+    }
+
+    /// Whether today's draft still lists `taskId` under `N more open` (`draftNow`).
+    private func stillListsOpen(_ taskId: String, today: LocalDate) -> Bool {
+      draftNow(today: today)?.moreOpen.contains { $0.taskId.utf8.elementsEqual(taskId.utf8) } ?? false
+    }
+
+    /// Today's draft as the page shows it now, worked out again from the workspace with his words drawn in (as
+    /// `isListedAside` draws them): asked once his words are handed over, when a state may have arrived since
+    /// `draftView` was worked out. The index is the one the state drawn next reads, kept for that draw.
+    private func draftNow(today: LocalDate) -> DraftView? {
       guard date == today, model.today == today, let workspace = model.workspace,
         case .page(let page) = DayContent.content(for: today, today: today, in: workspace)
-      else { return [] }
+      else { return nil }
       var drawn = workspace
       if let open = openPage, open.id.utf8.elementsEqual(page.id.utf8), open.owner == model.state.owner,
         let mine = document.document
@@ -1189,8 +1499,7 @@
       }
       draftReads += 1
       let index = checkIndex(of: drawn, afterHandOver: true)
-      guard let view = DraftView.of(page: drawn.page(page.id) ?? page, in: drawn, index: index) else { return [] }
-      return itemIds.filter { id in view.suggestions.contains { $0.id.utf8.elementsEqual(id.utf8) } }
+      return DraftView.of(page: drawn.page(page.id) ?? page, in: drawn, index: index)
     }
 
     /// The block `id` of `document`, at any depth.
@@ -1319,8 +1628,10 @@
         case .add, .create: Command.ensureDay(date)
         case .restore(let trashId): Command.restoreBatch(trashId: trashId)
         }
+      // The account the screen shows at the tap: the command's ids are that account's.
+      let owner = model.state.owner
       Task { [weak self, model] in
-        let performed = await model.perform(command)
+        let performed = await model.perform(command, owner: owner)
         guard let self else { return }
         self.running = nil
         if case .applied = performed {} else { self.failed = attempt }
@@ -1433,6 +1744,9 @@
       scheduledChange = nil
       setNeedsUpdateProperties()
       model.checkToday()
+      // The wait does not run while the app is suspended: a hold whose 3 seconds ran out meanwhile ends now. On
+      // another today the next draw forgets it instead.
+      if held, holdVisit?.day == model.today, holdLeft() <= 0 { releaseHold() }
       guard viewIfLoaded?.window != nil, date == model.today, let workspace = model.workspace,
         case .page(let page) = DayContent.content(for: model.today, today: model.today, in: workspace)
       else { return }
@@ -1481,15 +1795,27 @@
     }
   }
 
+  extension DraftView {
+    /// Where `N more open` is drawn on a page of `blocks`: after the last row of `moreOpenAfterId`'s whole block (else
+    /// the planning end's), after the suggestions placed there; with neither, at the start of the page. Nil, not
+    /// drawn, when `blocks` do not hold that block (his typing took it away: drawn again at the next state).
+    func moreOpenPlace(on blocks: [Block]) -> GuestRow.Place? {
+      guard let anchor = moreOpenAfterId ?? planningEndId else { return .after(lineID: nil) }
+      return BlockRows.lastRowID(ofBlock: anchor, in: blocks).map { .after(lineID: $0) }
+    }
+  }
+
   extension DraftView.Suggestion {
     /// The guest row it is drawn as on a page of `blocks` (the top-level blocks the list draws): after the last row of
-    /// its anchor's whole block, a fill too in 1d.2a (no anchor: before the first line); nil, not drawn, when `blocks`
-    /// do not hold its anchor (his typing took it away since the state it was placed on: drawn again at the next).
+    /// its anchor's whole block (no anchor: before the first line); a fill in the place of that row instead (an empty
+    /// slot has no rows under it, so that is its own row), which the editor draws after the slot while he is in it or
+    /// it holds words. Nil, not drawn, when `blocks` do not hold its anchor (his typing took it away since the state it
+    /// was placed on: drawn again at the next).
     func guest(on blocks: [Block]) -> GuestRow? {
       let place: GuestRow.Place
       if let anchorId {
         guard let last = BlockRows.lastRowID(ofBlock: anchorId, in: blocks) else { return nil }
-        place = .after(lineID: last)
+        place = kind == .fill ? .replacing(lineID: last) : .after(lineID: last)
       } else {
         place = .after(lineID: nil)
       }

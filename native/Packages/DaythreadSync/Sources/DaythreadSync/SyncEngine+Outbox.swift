@@ -326,16 +326,26 @@ extension SyncEngine {
   /// command is queued; the command is sent only when, after the pass's saves, the page has no draft of the account;
   /// checked again before a second send. Otherwise it answers `.notSent`, and nothing was applied: a command that
   /// rewrites the page must not land under words not on it yet.
-  public func perform(action: JSONValue, notOvertaking pageId: String? = nil) async -> Performed {
+  ///
+  /// `expectedOwner` is the account whose state the command was built from. When the copy shown is not that
+  /// account's, as `perform` is asked or as the command leaves the queue to be sent, nothing is sent and it answers
+  /// `.signedOut`: its ids and its wording are another account's.
+  public func perform(action: JSONValue, expectedOwner: String, notOvertaking pageId: String? = nil) async
+    -> Performed
+  {
     await acquire()
     guard phase != .signedOut, !leaving else {
       release()
       return .signedOut
     }
     // Before the first load there is no copy to build it on, and the server has not been reached.
-    guard copyShown, let owner = copy?.owner else {
+    guard copyShown, copy != nil else {
       release()
       return .offline
+    }
+    guard isShown(expectedOwner) else {
+      release()
+      return .signedOut
     }
     if let pageId { stopDraftWait(pageId) }
     performancesAsked += 1
@@ -343,7 +353,7 @@ extension SyncEngine {
     return await withCheckedContinuation { answer in
       performances.append(
         Performance(
-          action: action, owner: owner, epoch: epoch, notOvertaking: pageId, number: number, answer: answer))
+          action: action, owner: expectedOwner, epoch: epoch, notOvertaking: pageId, number: number, answer: answer))
       release()
       askForPass(load: false)
     }
@@ -363,8 +373,12 @@ extension SyncEngine {
       // Checked in the section it leaves the queue in: until then its page's words are due at once (`isDue`), and a
       // draft he starts after this is one on the page as it was, merged onto the page the answer brings (§10.6).
       let overtaking = overtakes(performance)
+      // Read in the same section: a load since it was asked may have brought another account's copy. After this,
+      // passes are serialized and every section a pass enters (`enter`) checks the epoch each owner change bumps, a
+      // second send re-checks the copy's owner, and the request carries `expectedOwner` for the server to refuse.
+      let shown = isShown(performance.owner)
       release()
-      guard performance.epoch == pass.epoch else {
+      guard performance.epoch == pass.epoch, shown else {
         performance.answer.resume(returning: .signedOut)
         continue
       }

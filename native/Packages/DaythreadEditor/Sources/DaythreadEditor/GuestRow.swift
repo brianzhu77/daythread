@@ -13,13 +13,24 @@ public struct GuestRow: Hashable, Sendable {
   }
 
   public enum Place: Hashable, Sendable {
-    /// After the line (a row of the list) of that id; nil: before the page's first line.
+    /// After the line (a row of the list) of that id; nil: before the page's first line. After a line that is not in
+    /// the list: see `replacing`.
     case after(lineID: String?)
-    // 1d.2b adds `case replacing(lineID: String)`; nothing here may assume `after` is the only case forever.
+    /// In the place of the line (a row of the list) of that id, while that line has no words, no inline item and no
+    /// row nested under it, and is not the line he is in (the line whose text view has the keyboard, the line being
+    /// composed in, or the line the caret is being put in): the line is then not in the list, though it stays a line
+    /// of the page, in its document and saved as it is. Otherwise drawn after that line and the rows nested under it.
+    /// A key does to that line what the page does (`EditablePage.press`), the list adds no rule: Backspace under an
+    /// empty paragraph moves the line up into its place, so the line leaves the page and the guest is drawn nowhere
+    /// until the host hands guests again.
+    ///
+    /// A guest placed `after` a line that is not in the list is drawn in that line's place too, with those in its
+    /// place, all in the order given.
+    case replacing(lineID: String)
   }
 
   /// A trailing button: a system symbol, its label (`Apply Buy milk`, for Voice Control and Full Keyboard Access),
-  /// and the name of the row's custom action for VoiceOver (`Apply`). 1d.3 adds a menu, and a tap on the row.
+  /// and the name of the row's custom action for VoiceOver (`Apply`). 1d.3 adds a menu.
   public struct Action: Hashable, Sendable {
     public let id: String
     public let symbol: String
@@ -33,6 +44,21 @@ public struct GuestRow: Hashable, Sendable {
       self.spokenName = spokenName
     }
   }
+
+  /// What a tap on the row itself does (its buttons excepted), and VoiceOver's activation: reported through
+  /// `onGuestAction(guestID, tap.id)`. 1d.2b's fold; 1d.3's events rows.
+  public struct Tap: Hashable, Sendable {
+    public let id: String
+    /// A fold's state, drawn as the system's disclosure chevron at the row's trailing end; nil: no chevron.
+    public let disclosure: Disclosure?
+
+    public init(id: String, disclosure: Disclosure? = nil) {
+      self.id = id
+      self.disclosure = disclosure
+    }
+  }
+
+  public enum Disclosure: Hashable, Sendable { case folded, open }
 
   public let id: String
   public let place: Place
@@ -48,10 +74,12 @@ public struct GuestRow: Hashable, Sendable {
   /// none of its own for a guest.
   public let spokenKind: String
   public let actions: [Action]
+  /// Nil: a tap on the row does nothing.
+  public let tap: Tap?
 
   public init(
     id: String, place: Place, kind: Kind, depth: Int = 0, words: String, detail: String,
-    spokenDetail: String? = nil, spokenKind: String, actions: [Action]
+    spokenDetail: String? = nil, spokenKind: String, actions: [Action], tap: Tap? = nil
   ) {
     self.id = id
     self.place = place
@@ -62,12 +90,14 @@ public struct GuestRow: Hashable, Sendable {
     self.spokenDetail = spokenDetail
     self.spokenKind = spokenKind
     self.actions = actions
+    self.tap = tap
   }
 
-  /// How VoiceOver reads the row: `<spokenKind>, <words>, <small text>`, the small text left out when there is none.
+  /// How VoiceOver reads the row: `<spokenKind>, <words>, <small text>`, an empty `spokenKind` or small text left out
+  /// (`Fix the bike, Thu 11/19`).
   var spokenLabel: String {
     let small = spokenDetail ?? detail
-    return ([spokenKind, words] + (small.isEmpty ? [] : [small])).joined(separator: ", ")
+    return ((spokenKind.isEmpty ? [] : [spokenKind]) + [words] + (small.isEmpty ? [] : [small])).joined(separator: ", ")
   }
 }
 
@@ -78,22 +108,43 @@ enum ListItem: Hashable, Sendable {
 
   /// The list's items: the lines in order, each guest after its line (several on one line in the order given; those
   /// placed before the first line first). A guest whose line is not among `lines` is not drawn.
-  static func items(lines: [String], guests: [GuestRow]) -> [ListItem] {
-    guard !guests.isEmpty else { return lines.map(ListItem.line) }
+  ///
+  /// A guest in the place of a line (`replacing`) takes that line's place when `hideable` agrees, and the line is left
+  /// out (`hidden`); otherwise it follows the line and the rows nested under it (the rows after it that are deeper, by
+  /// `depths`). `hideable` is asked only of lines a guest is in the place of.
+  static func items(lines: [String], guests: [GuestRow], depths: [String: Int], hideable: (String) -> Bool)
+    -> (items: [ListItem], hidden: Set<String>)
+  {
+    guard !guests.isEmpty else { return (lines.map(ListItem.line), []) }
     var leading: [ListItem] = []
     var after: [String: [ListItem]] = [:]
+    var hidden: Set<String> = []
+    var shown: Set<String> = []
+    // Where each line is, looked up only when a guest is in the place of one.
+    lazy var positions = Dictionary(lines.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
     for guest in guests {
       switch guest.place {
       case .after(nil): leading.append(.guest(guest.id))
       case .after(let lineID?): after[lineID, default: []].append(.guest(guest.id))
+      case .replacing(let lineID):
+        guard let position = positions[lineID] else { continue }
+        if hidden.contains(lineID) || (!shown.contains(lineID) && hideable(lineID)) {
+          hidden.insert(lineID)
+          after[lineID, default: []].append(.guest(guest.id))
+          continue
+        }
+        shown.insert(lineID)
+        let depth = depths[lineID] ?? 0
+        let nested = lines[(position + 1)...].prefix { (depths[$0] ?? 0) > depth }
+        after[nested.last ?? lineID, default: []].append(.guest(guest.id))
       }
     }
     var items = leading
     items.reserveCapacity(lines.count + guests.count)
     for line in lines {
-      items.append(.line(line))
+      if !hidden.contains(line) { items.append(.line(line)) }
       if let guests = after[line] { items.append(contentsOf: guests) }
     }
-    return items
+    return (items, hidden)
   }
 }

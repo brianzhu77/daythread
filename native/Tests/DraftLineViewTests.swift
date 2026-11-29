@@ -296,6 +296,64 @@ private func settled(_ day: RowScreen) async throws {
     day.close()
   }
 
+  @Test func retry_is_disabled_offline_with_a_stored_failed_draft() async throws {
+    let open = [three[0], three[1]]
+    let h = try await harness(pages: [todayPage, draftPage(status: "failed", items: open)])
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    #expect(day.factsModel.canRetry, "online: Retry can ask")
+
+    await h.model.refresh()
+    try await soon { h.model.state.offline }
+    try await settled(day)
+    #expect(!h.model.canRetryDraft)
+    #expect(shown(day) == .segments(count: "2 suggestions", failed: true, offline: false), "the words do not change")
+    #expect(!day.factsModel.canRetry, "Retry is drawn disabled")
+    day.factsModel.retryTapped()
+    #expect(await h.server.draftDates.isEmpty, "nothing is asked")
+
+    // A model whose line is not drawn by a screen: the same rule, on the model's own report.
+    let model = DayFactsModel()
+    model.show(line: .segments(count: "2 suggestions", failed: true, offline: false))
+    var reports: [String] = []
+    model.onRetry = { reports.append("retry") }
+    model.canRetry = false
+    model.retryTapped()
+    #expect(reports.isEmpty)
+    day.close()
+  }
+
+  @Test func retry_is_enabled_again_online() async throws {
+    let open = [three[0], three[1]]
+    let h = try await harness(pages: [todayPage, draftPage(status: "failed", items: open)])
+    await h.model.refresh()
+    try await soon { h.model.state.offline }
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    #expect(!day.factsModel.canRetry)
+
+    try await load(h, day, revision: 2, pages: [todayPage, draftPage(status: "failed", items: open)])
+    try await soon { !h.model.state.offline }
+    try await settled(day)
+    #expect(h.model.canRetryDraft)
+    #expect(day.factsModel.canRetry, "enabled again")
+    day.factsModel.retryTapped()
+    try await eventually { await h.server.draftDates == [today] }
+    day.close()
+  }
+
+  @Test func retry_with_nothing_stored_offline_is_not_shown() async throws {
+    let h = try await harness()
+    await h.model.refresh()
+    try await soon { h.model.state.offline }
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    #expect(shown(day) == .segments(count: nil, failed: false, offline: true))
+    #expect(shown(day)?.spoken == "Offline")
+    #expect(shown(day)?.shownSegments.allSatisfy { $0.buttons.isEmpty } == true, "no Retry to disable")
+    day.close()
+  }
+
   @Test func a_stale_drafts_suggestions_stay_while_it_is_asked_again() async throws {
     let h = try await harness(pages: [todayPage, draftPage(recipe: 4, items: [three[0]])])
     await h.server.holdDrafts()
@@ -399,6 +457,44 @@ private func settled(_ day: RowScreen) async throws {
     day.drawn()
     #expect(day.screen.draftReads > reads, "read once a state arrives")
     day.close()
+  }
+
+  /// Review Focus 5: a load leaves his draft behind the server's page with a suggestion more; the list keeps the
+  /// suggestions it was handed until the merge hands the new ones with the merged page (the merge waits while he
+  /// composes, which holds the moment), and the line counts those.
+  @Test func the_line_counts_the_rows_drawn_while_his_draft_is_behind() async throws {
+    let h = try await harness(pages: [todayPage, draftPage(items: [three[0], three[1]])], asksForDayDrafts: false)
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    #expect(shown(day) == .segments(count: "2 suggestions", failed: false, offline: false))
+    let notes = try day.type("!", atEndOf: "Notes")
+    try await soon { !h.model.state.drafts.isEmpty }
+    notes.setMarkedText("今", selectedRange: NSRange(location: 1, length: 0))
+
+    // Another device added a line, and the draft offers a third suggestion; the merged page's save is held.
+    await h.server.holdSaves()
+    let theirs = page(today, todayLines + [line("n1", "Pack lunch")])
+    try await load(h, day, revision: 2, pages: [theirs, draftPage(items: three)])
+    try await soon { h.model.state.drafts.first?.state == .behind }
+    try await settled(day)
+    #expect(guestIDs(day) == ["s2", "s3"], "the suggestions handed with his words")
+    #expect(shown(day) == .segments(count: "2 suggestions", failed: false, offline: false))
+
+    notes.unmarkText()
+    try await soon { guestIDs(day).count == 3 }
+    try await settled(day)
+    #expect(day.editor.orderedItems.contains(.line("n1")), "the merged page")
+    #expect(guestIDs(day) == ["s2", "s3", "s4"])
+    #expect(shown(day) == .segments(count: "3 suggestions", failed: false, offline: false))
+    day.close()
+    await h.server.release()
+  }
+
+  /// The guests the list draws, in order.
+  private func guestIDs(_ day: RowScreen) -> [String] {
+    day.editor.orderedItems.compactMap { item in
+      if case .guest(let id) = item { id } else { nil }
+    }
   }
 
   @Test func the_line_being_typed_stays_when_the_line_appears() async throws {

@@ -590,8 +590,11 @@ private struct DayScreen {
     #expect(sent.dropLast().last?.objectValue?["type"]?.stringValue == "save-editor")
     #expect(words(of: sent.dropLast().last?.objectValue?["document"]?.stringValue) == ["Morning", "Buy milk"])
     #expect(sent.filter { $0.objectValue?["type"]?.stringValue == "task-status" }.count == 1)
-    try await until { h.model.state.workspace?.task("editor-task:r1")?.status == .done }
-    #expect(h.model.state.drafts.isEmpty)
+    // The pass has ended; the states it published may reach the model after its end does. A state drawn while the
+    // tick waited in the outbox already shows the to-do done, with the save still on its way: the one waited for is
+    // the one with no draft left.
+    try await until { h.model.state.drafts.isEmpty }
+    #expect(h.model.state.workspace?.task("editor-task:r1")?.status == .done)
     #expect(day.words == ["Morning", "Buy milk"])
     day.close()
   }

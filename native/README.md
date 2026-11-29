@@ -94,20 +94,29 @@ draft of four and of three days back, each skipped (`skipped Tue, Wed`); the tem
 words "Read a chapter", for the test that puts the caret there; and today's draft, a hand-written `set-draft` (ready,
 recipe 5) of five items: `i1` "Book the flights" filling the template's empty to-do, `i2` "Call the dentist" after it,
 `i3` "Water the ferns" with no anchor, `i4` a new to-do "Renew the passport" and `i5` a bullet "Pack the charger" after
-the empty to-do. The web's placing puts `i3` right after `TODO` (an empty row is not a to-do of the run under the
-heading) and the four others after the empty to-do, in that order: `5 suggestions`. Each test that acts either ends
-with its `Undo` or has the server put the draft back when it ends (the server's `undo` of the operation that applied an
-item, named on the item as `by`; `reopen-draft` for a skip), so every test meets `5 suggestions`. The proxy on 3745
-passes everything on to 3744 and holds each `POST /api/v1/commands` 3 seconds, so a test sees an action while it is
-out (its row dimmed, the others held); the app's store for it is its own, the world the same. Their screenshots are in
-`tests/evidence/native-phase-1d2a/`. `Preparing…` is not seen on the simulator: a server with no model answers at
+the empty to-do; and "Fix the bike", made eight days back and planned on no day, in the draft's `moreOpen`. The web's
+placing puts `i3` right after `TODO` (an empty row is not a to-do of the run under the heading), `i1` in the empty
+to-do's place (slice 1d.2b) and the three others after it, in that order: `5 suggestions`, then the fold `1 more open`
+(`Fix the bike` under it). Each test that acts either ends with its `Undo` or has the server put the draft back when it
+ends (the server's `undo` of the operation that applied an item, named on the item as `by`; `reopen-draft` for a skip;
+the server's `undo` of `plus`'s plan of `Fix the bike`), so every test meets `5 suggestions` and `1 more open`. The
+tests of the hold (`Suggestions ready · Show`) skip the five on the server before the launch, type a key every half
+second in the line under `Events`, and reopen the five on the server meanwhile: the app learns of it when it loads the
+workspace after the next save, whose answer does not start from its copy. Each takes its characters out again with
+the Delete key at the end and waits until the server holds the line as it was, so the next test loads the page as
+seeded (a test that fails halfway may leave them). The proxies are `native/scripts/ui-proxy.mjs` (its tests: `node --test native/scripts/ui-proxy.test.mjs`). The one
+on 3745 passes everything on to 3744 and holds each `POST /api/v1/commands` 3 seconds, so a test sees an action while
+it is out (its row dimmed, the others held); the app's store for it is its own, the world the same. Both proxies answer
+`GET /proxy/idle` themselves, with `idle` once no command they hold is open and none came in the last second (503
+after a minute): the held test's teardown waits for it before it puts the draft back. Their screenshots are in
+`tests/evidence/native-phase-1d2a/` and `tests/evidence/native-phase-1d2b/`. `Preparing…` is not seen on the simulator: a server with no model answers at
 once; the app's unit tests hold the ask out to see it. The proxy on 3746 passes everything on to the morning's server
 and counts the app's asks for a day draft (`POST /api/v1/day-draft`), answering the count at
 `GET /proxy/count?path=/api/v1/day-draft` (not passed on): `test_a_failed_draft_says_couldnt_draft_with_retry` runs
 through it, so it sees that `Retry` asked again, once. Every other morning test talks to 3743 directly.
 
 What the day draft costs (a keystroke, a state drawn, the first state of a run) is measured in
-`docs/plan/native-phase-1d2a.md`, "Cost, measured".
+`docs/plan/native-phase-1d2a.md` and `docs/plan/native-phase-1d2b.md`, "Cost, measured".
 
 The wrapper passes the
 addresses and the seeded day to the UI tests (`TEST_RUNNER_DAYTHREAD_SERVER_URL`,
@@ -149,8 +158,12 @@ TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1 xcodebuild test -project native/Daythread.xc
 
 The two typing tests type with the strip above the page on screen (100 to-dos set aside, 100 due, 200 date chips on the
 past pages) and with today's draft on it (four suggestions drawn as guest rows above the typed line, and a stored draft
-of 20 decided items on each of the 365 days before today); `TEST_RUNNER_DAYTHREAD_FEEL_DRAFT=off` runs the same with no
-draft in the workspace, to read the draft's cost from the difference. They print beside each median the time to the engine's state drawn, which is not budgeted: that is where
+of 20 decided items on each of the 365 days before today); `TEST_RUNNER_DAYTHREAD_FEEL_DRAFT` takes three variants.
+`placed` (the default) types with today's draft on the page from the first state: one of the four suggestions a fill in
+place of an empty to-do slot two lines above the typed line (the slot is in the editor's `hiddenLines`), and `3 more
+open`, folded. `held` brings the same draft by a state after the first keystroke, so the typing runs with the
+suggestions held (`suggestionsHeld`; the hold's wait never returns). `off` has no draft in the workspace, to read the
+draft's cost from the difference. Every variant has the same page, the empty slot included. They print beside each median the time to the engine's state drawn, which is not budgeted: that is where
 the strip's facts show, since the day screen reads them for each state it draws. `test_the_draft_view_on_a_large_workspace` and
 `test_what_the_draft_adds_to_a_state` print the draft's index and view and what it adds to a state. A fourth test,
 `test_the_strips_facts_on_a_large_workspace`, prints the time to build the index of 3,000 to-dos and the time of

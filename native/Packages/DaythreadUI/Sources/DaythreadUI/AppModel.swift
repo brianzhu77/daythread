@@ -315,9 +315,11 @@ public final class AppModel {
     await engine.discard(id)
   }
 
-  /// Sends `action` and waits for the server; nothing is stored, so nothing is sent later.
-  public func perform(_ action: JSONValue) async -> Performed {
-    await engine.perform(action: action)
+  /// Sends `action` and waits for the server; nothing is stored, so nothing is sent later. `owner` is the account the
+  /// screen showed when he tapped; nil sends nothing (`.signedOut`).
+  public func perform(_ action: JSONValue, owner: String?) async -> Performed {
+    guard let owner else { return .signedOut }
+    return await engine.perform(action: action, expectedOwner: owner)
   }
 
   /// `enqueue` returned; a nil ticket means nothing was stored, and the circle goes back to what the copy has.
@@ -749,7 +751,8 @@ extension AppModel {
   private func performWaited(_ command: JSONValue, notOvertaking pageId: String?, owner: String) async
     -> Performed.Answer?
   {
-    guard case .applied(let answer) = await engine.perform(action: command, notOvertaking: pageId),
+    guard
+      case .applied(let answer) = await engine.perform(action: command, expectedOwner: owner, notOvertaking: pageId),
       await stateHolding(answer.published, madeUnder: owner)
     else { return nil }
     return answer
@@ -768,7 +771,7 @@ extension AppModel {
   func takeBack(_ command: JSONValue, pageId: String?, owner: String, refused: String) async -> Notice {
     let couldNot = Notice(text: RowNotice.couldntUndo, kind: .failed, undoing: nil)
     guard await handOverHisWords(owner: owner) else { return couldNot }
-    switch await engine.perform(action: command, notOvertaking: pageId) {
+    switch await engine.perform(action: command, expectedOwner: owner, notOvertaking: pageId) {
     case .applied(let answer):
       guard await stateHolding(answer.published, madeUnder: owner) else { return couldNot }
       return Notice(text: RowNotice.undone, kind: .undone, undoing: nil)

@@ -65,7 +65,8 @@
 
     // MARK: guest rows
 
-    /// Which action of which guest he used, by its button or its custom action.
+    /// Which action of which guest he used, by its button or its custom action, or the guest's tap (`GuestRow.Tap.id`)
+    /// when he tapped the row or VoiceOver activated it.
     public var onGuestAction: ((_ guestID: String, _ actionID: String) -> Void)?
 
     /// The guests the host gave last, in its order, each id once; one whose line is not in the list is not drawn.
@@ -73,10 +74,17 @@
     private var guestsByID: [String: GuestRow] = [:]
     /// Each guest as the list last drew it, to tell which changed.
     private var drawnGuests: [String: GuestRow] = [:]
-    /// The list's items in order (tests read it): the page's lines (`orderedIDs`), each guest after its line.
+    /// The list's items in order (tests read it): the page's lines (`orderedIDs`) but those a guest is in the place of
+    /// (`hiddenLines`), each guest after its line or in its place.
     private(set) var orderedItems: [ListItem] = []
     /// The guests the last snapshot reconfigured.
     private(set) var redrawnGuests: [String] = []
+    /// The lines of the page not in the list now because a guest is in their place (tests read it).
+    private(set) var hiddenLines: Set<String> = []
+    /// A line a guest is in the place of, listed for the draw that lists it again to take the caret.
+    private var revealedLine: String?
+    /// How many times the draw deferred after the caret left a line a guest names has run (tests read it).
+    private(set) var deferredHidingDraws = 0
 
     /// Only the guests changed; the page's lines are not touched.
     public func setGuestRows(_ guests: [GuestRow]) {
@@ -103,11 +111,12 @@
       guestsByID = byID
     }
 
-    /// Hands a guest's action to the host, unless an action is out or the guest is no longer drawn with it. True when
-    /// it was handed on.
+    /// Hands a guest's action or its tap to the host, unless an action is out or the guest is no longer drawn with it.
+    /// True when it was handed on.
     private func reportGuestAction(_ actionID: String, of guestID: String) -> Bool {
       guard !actionsHeld, let onGuestAction, let guest = guestsByID[guestID],
-        guest.actions.contains(where: { $0.id == actionID }), dataSource.indexPath(for: .guest(guestID)) != nil
+        guest.actions.contains(where: { $0.id == actionID }) || guest.tap?.id == actionID,
+        dataSource.indexPath(for: .guest(guestID)) != nil
       else { return false }
       onGuestAction(guestID, actionID)
       return true
@@ -173,7 +182,8 @@
     }
 
     /// Scrolls the list so the row's top is at the top of what the list shows (under its top inset), as far as its
-    /// content allows. False, and nothing moves, when the list has no row of that id. `rowID` is a row's id.
+    /// content allows. False, and nothing moves, when the list has no row of that id (a line a guest is in the place
+    /// of among them). `rowID` is a row's id.
     ///
     /// It does not reveal or move the caret: a host that scrolls while a line holds the keyboard decides what to do
     /// about it. The animated form moves once, on the row heights known then, so a far row can land a little off;
@@ -200,6 +210,21 @@
     /// Called on the main actor after each change he makes, with the page's document and the rows he removed one at a
     /// time. Never for `edit` or `replace`.
     public var onChange: ((_ document: String, _ singleDeleteIds: [String]) -> Void)?
+
+    /// Called on the main actor each time he types in a line: a character, a deletion, a paste, a dictation, marked text
+    /// changing or committed (every `lineTextDidChange`), and a key the page takes (Return, Tab, Shift-Tab, a Backspace
+    /// that joins lines: `line(_:didPress:)` when it is taken) or an arrow that leaves the line (`moveCaret`). Never for
+    /// `show`, `edit`, `replace`, a tap or a selection made by touch. On the keystroke path: the host notes the time and
+    /// does nothing more.
+    ///
+    /// A system undo or redo of his words (a shake, ⌘Z) changes a line's text, and is typing too. Marked text committed
+    /// by anything but his input method is not: `commitComposition`, a line giving up the keyboard, a tap under the last
+    /// line, another page.
+    public var onTyped: (() -> Void)?
+
+    /// Set while the list commits marked text itself (`commitComposition`, a tap under the last line): what that
+    /// commits was typed before, and is not told as typing now.
+    private var committingFromOutside = false
 
     /// The page as it is on screen now; nil while a page is only shown.
     public var document: String? { editedPage?.document }
@@ -500,6 +525,10 @@
       redrawAfterResign = nil
       collectionView.endEditing(true)
       redrawAfterResign = nil
+      // The line given up just now may have asked to be taken out for its guest (`lineDidEndEditing`): that was this
+      // page's, and the next is drawn by the caller.
+      NSObject.cancelPreviousPerformRequests(
+        withTarget: self, selector: #selector(hideLinesTheCaretLeft), object: nil)
       // The next page is drawn afresh, with every row's facts.
       composingRowFactsAreStale = false
       // Its line was not found to commit (its cell had gone): the composition ends with nothing read.
@@ -517,7 +546,9 @@
     /// merged as it would be then.
     public func commitComposition() {
       guard isComposing else { return }
+      committingFromOutside = true
       for line in lines where line.markedTextRange != nil { line.unmarkText() }
+      committingFromOutside = false
       // The marked text can end without the line being told (an edit of its text outside the input system): the
       // composing row's line is read as a commit is. With no line to read, the composition ends with nothing read,
       // as in `finishEditing`. Either way the host never sends a change over a page still composing.
@@ -598,8 +629,10 @@
     ) {
       var newRows: [String: BlockRow] = [:]
       var newDrawn: [String: AttributedString] = [:]
+      var depths: [String: Int] = [:]
       for row in rows {
         newRows[row.id] = row
+        depths[row.id] = row.depth
         switch row.kind {
         case .text, .todo:
           // A line that is edited is drawn by its runs, a chip one position wide; one that is only shown as 1a drew it.
@@ -618,7 +651,12 @@
           && (rowsByID[$0] != newRows[$0] || drawn[$0] != newDrawn[$0]
             || editableIDs.contains($0) != editable.contains($0))
       }
-      let items = ListItem.items(lines: ids, guests: guests)
+      // Read before the items are made: the line he is in is never taken out of the list.
+      let focus = focusedLine.flatMap { line in line.rowID.map { (id: $0, selection: line.selectedRange) } }
+      let inUse = Set([focus?.id, pinned, revealedLine].compactMap { $0 })
+      let (items, hidden) = ListItem.items(lines: ids, guests: guests, depths: depths) { id in
+        !inUse.contains(id) && Self.isEmptyLeaf(id, in: rows)
+      }
       let listedBefore = Set(orderedItems)
       let listedNow = Set(items)
       // A guest drawn before and now whose look changed; one that comes or goes is an item inserted or deleted.
@@ -631,26 +669,33 @@
       if pageID == shownPageID, changed.isEmpty, ids == orderedIDs, changedGuests.isEmpty, items == orderedItems {
         return
       }
-      // Guests came, went, changed or follow another line.
-      let guestsMoved = !changedGuests.isEmpty || Self.guestPlaces(items) != Self.guestPlaces(orderedItems)
+      // Guests came, went, changed or follow another line, or a line was taken out for one or put back.
+      let guestsMoved =
+        !changedGuests.isEmpty || Self.guestPlaces(items) != Self.guestPlaces(orderedItems) || hidden != hiddenLines
 
-      let focus = focusedLine.flatMap { line in line.rowID.map { (id: $0, selection: line.selectedRange) } }
       // The row holding the caret is not in the new page (the server moved its to-do to another day): where the
-      // caret goes instead, and that line's text view while the list still shows the rows as they were.
+      // caret goes instead, among the lines the list shows now, and that line's text view while the list still shows
+      // the rows as they were.
       let leaving = focus.flatMap { newRows[$0.id] == nil ? $0.id : nil }
-      let successor = leaving.flatMap { Self.caret(afterLeaving: $0, from: orderedIDs, to: ids, editable: editable) }
+      let successor = leaving.flatMap {
+        Self.caret(afterLeaving: $0, from: orderedIDs, to: ids, editable: editable.subtracting(hidden))
+      }
       let successorLine = successor.flatMap { lineView(for: $0.row) }
+      // Only a row listed before and now is redrawn in place: one put back is inserted, one taken out deleted, and a
+      // reconfigure or reload of either would throw.
+      let redrawn = changed.filter { listedBefore.contains(.line($0)) && listedNow.contains(.line($0)) }
       let oldRows = rowsByID
       rowsByID = newRows
       drawn = newDrawn
       orderedIDs = ids
       orderedItems = items
+      hiddenLines = hidden
       drawnGuests = guestsByID
       var snapshot = NSDiffableDataSourceSnapshot<Section, ListItem>()
       snapshot.appendSections([.main])
       snapshot.appendItems(items)
       // A reconfigure must get the same kind of cell back; a row that now needs another gets a fresh one.
-      let (reloaded, reconfigured) = changed.reduce(into: ([String](), [String]())) { split, id in
+      let (reloaded, reconfigured) = redrawn.reduce(into: ([String](), [String]())) { split, id in
         let sameCell = oldRows[id].map { CellKind($0.kind) } == newRows[id].map { CellKind($0.kind) }
         if sameCell { split.1.append(id) } else { split.0.append(id) }
       }
@@ -660,7 +705,7 @@
       // ones slide out. Redraws of the same page animate, so a tick's symbol transition plays.
       let animated = pageID == shownPageID
       shownPageID = pageID
-      redrawnRows = changed
+      redrawnRows = redrawn
       redrawnGuests = changedGuests
       // A reconfigured row keeps its cell, and its text view the caret; a reloaded one has a new cell to give it to,
       // and the keyboard is held meanwhile.
@@ -720,9 +765,28 @@
       let line: String?
     }
 
+    /// Whether row `id` holds nothing of his that a guest in its place would hide: a line (a text row or a to-do) with
+    /// no words and no inline item, and no row nested under it. Whether he is in it is the caller's.
+    private static func isEmptyLeaf(_ id: String, in rows: [BlockRow]) -> Bool {
+      guard let index = rows.firstIndex(where: { $0.id == id }) else { return false }
+      let row = rows[index]
+      switch row.kind {
+      case .text, .todo: break
+      case .separator, .placeholder: return false
+      }
+      // A link with no words is an inline item still.
+      let holdsNothing = InlineContent(row.content).items.allSatisfy { item in
+        if case .text(let text, _) = item { text.isEmpty } else { false }
+      }
+      guard holdsNothing else { return false }
+      return index + 1 == rows.count || rows[index + 1].depth <= row.depth
+    }
+
     /// Where the caret goes when its row `id` leaves the page: the end of the nearest line above it in the order on
     /// screen before (as for the pinned row in `redraw`) that is still on the page and takes a caret, wherever the new
     /// page puts it; with none, the start of the new page's first line that takes one; nil when no line takes a caret.
+    /// `editable` holds only the lines the new list shows, so the arrows' way and this one pass a line a guest is in
+    /// the place of.
     private static func caret(
       afterLeaving id: String, from before: [String], to after: [String], editable: Set<String>
     ) -> (row: String, selection: NSRange)? {
@@ -953,6 +1017,9 @@
     fileprivate func lineTextDidChange(_ line: LineTextView) {
       read(line)
       (line.superview as? LineBlockCell)?.lineTextDidChange()
+      // Marked text set or committed can come here twice, as a change of the text and then as marked text: told once.
+      // A commit made by the line's resign, by leaving the page or by the list itself is not his typing.
+      if !line.isMarkingText, !line.isGivingUpKeyboard, !leavingPage, !committingFromOutside { onTyped?() }
     }
 
     fileprivate func lineSelectionDidChange(_ line: LineTextView) {
@@ -963,8 +1030,16 @@
     /// A key that changes the page's structure, at the caret in `line`: the page decides what it does (`press`), the
     /// rows that changed are drawn again, the caret goes where the page put it, and the change is reported once. While
     /// text is marked no key is the page's: Return only commits (`LineTextView.insertText`), Backspace edits the marked
-    /// text, Tab does nothing. True when the key was taken; Return and Tab always are, so neither is typed.
+    /// text, Tab does nothing. True when the key was taken; Return and Tab always are, so neither is typed. A key taken
+    /// on a line he can type in is typing (`onTyped`); a Backspace not taken is told as the deletion it makes.
     fileprivate func line(_ line: LineTextView, didPress key: EditablePage.Key) -> Bool {
+      let typedIn = line.isEditable
+      let taken = pageTakes(key, in: line)
+      if taken, typedIn { onTyped?() }
+      return taken
+    }
+
+    private func pageTakes(_ key: EditablePage.Key, in line: LineTextView) -> Bool {
       let taken = key != .backspace
       guard line.markedTextRange == nil, line.isEditable, let id = line.rowID, editableIDs.contains(id) else {
         return taken
@@ -1022,7 +1097,11 @@
       } else if leaving {
         holdKeyboard(from: line)
       }
+      // The caret's line is listed in this draw, though a guest is in its place (no line holds the keyboard while it
+      // is held): leaving it out would take a second draw to put it back.
+      revealedLine = caret.block
       redraw(pageID: pageID, pageDate: pageDate, in: workspace)
+      revealedLine = nil
       place(caretIn: caret.block, selection: selection)
       releaseKeyboardHold()
       line.undoManager?.removeAllActions()
@@ -1051,6 +1130,23 @@
     /// report it otherwise.
     fileprivate func lineDidEndEditing(_ line: LineTextView) {
       if let id = line.rowID, id == composingRow, line.markedTextRange == nil { read(line) }
+      // A guest is in the place of the line the caret left, which was listed while he was in it. The resign is inside
+      // the list's or the next line's own work: the list is drawn again on the run loop's next turn, as
+      // `drawStaleFacts` defers.
+      if !leavingPage, let id = line.rowID, guests.contains(where: { $0.place == .replacing(lineID: id) }) {
+        perform(#selector(hideLinesTheCaretLeft), with: nil, afterDelay: 0, inModes: [.common])
+      }
+    }
+
+    /// The page is drawn again, so a line a guest is in the place of and that the caret has left is taken out; the line
+    /// that holds the keyboard now stays where it is on the screen (`draw`). Not while he composes or a resign's draw is
+    /// pending, which draws it then.
+    @objc private func hideLinesTheCaretLeft() {
+      deferredHidingDraws += 1
+      guard !isComposing, redrawAfterResign == nil, editedPage != nil, let workspace, let pageID = shownPageID else {
+        return
+      }
+      redraw(pageID: pageID, pageDate: pageDate, in: workspace)
     }
 
     /// Reads a line's words into the page once they are his: not while text is marked, and once when the composition
@@ -1287,8 +1383,14 @@
       lines.first { $0.isFirstResponder }
     }
 
-    /// Gives the keyboard to a row's line, with `selection` clamped to its words.
+    /// Gives the keyboard to a row's line, with `selection` clamped to its words. A line a guest is in the place of is
+    /// listed again first; from then on it holds the caret, and so stays.
     private func place(caretIn id: String, selection: NSRange) {
+      if hiddenLines.contains(id), let workspace, let pageID = shownPageID {
+        revealedLine = id
+        redraw(pageID: pageID, pageDate: pageDate, in: workspace)
+        revealedLine = nil
+      }
       guard let indexPath = indexPath(ofLine: id) else { return }
       collectionView.layoutIfNeeded()
       if collectionView.cellForItem(at: indexPath) == nil {
@@ -1371,12 +1473,13 @@
     // MARK: the arrow keys
 
     /// The next row up or down from `line`'s that takes a caret; rows that take none (a divider, a block the app does
-    /// not draw) are passed over.
+    /// not draw) are passed over, and so is a line a guest is in the place of.
     fileprivate func row(after line: LineTextView, going direction: LineTextView.Direction) -> String? {
       guard let id = line.rowID, let index = orderedIDs.firstIndex(of: id) else { return nil }
+      let takesCaret = { (id: String) in self.editableIDs.contains(id) && !self.hiddenLines.contains(id) }
       switch direction {
-      case .up: return orderedIDs[..<index].last { editableIDs.contains($0) }
-      case .down: return orderedIDs[(index + 1)...].first { editableIDs.contains($0) }
+      case .up: return orderedIDs[..<index].last(where: takesCaret)
+      case .down: return orderedIDs[(index + 1)...].first(where: takesCaret)
       }
     }
 
@@ -1384,6 +1487,7 @@
     /// first going down), as near to `point` across as its words allow.
     fileprivate func moveCaret(from line: LineTextView, going direction: LineTextView.Direction, near point: CGPoint) {
       guard let id = row(after: line, going: direction) else { return }
+      onTyped?()
       let across = line.convert(point, to: collectionView).x
       place(caretIn: id, selection: NSRange(location: 0, length: 0))
       guard let target = lineView(for: id), target.isFirstResponder else { return }
@@ -1417,7 +1521,11 @@
     /// with a block that holds no words, or has no rows, an empty paragraph is made after it for the caret.
     func tapUnderTheLastLine(at point: CGPoint) {
       guard takesTapUnderTheLastLine(at: point) else { return }
-      if let composing = focusedLine, composing.markedTextRange != nil { composing.unmarkText() }
+      if let composing = focusedLine, composing.markedTextRange != nil {
+        committingFromOutside = true
+        composing.unmarkText()
+        committingFromOutside = false
+      }
       if let last = orderedIDs.last, editableIDs.contains(last) {
         place(caretIn: last, selection: NSRange(location: Int.max, length: 0))
         return

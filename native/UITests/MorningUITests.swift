@@ -115,7 +115,19 @@ final class MorningUITests: XCTestCase {
     XCTAssertTrue(couldNot.waitForExistence(timeout: 30), "the line's words")
     XCTAssertTrue(retry.exists, "with Retry")
     XCTAssertLessThan(couldNot.frame.maxY, app.buttons[Self.eventsLine].frame.minY, "above the strip")
+    XCTAssertTrue(retry.isEnabled, "Retry can ask: online")
     keepScreenshot("couldn't draft, retry", of: app)
+    // §13.4: `N more open` for a failed draft too, when the server's failed draft lists to-dos still offered.
+    let offered = try await morningServer().offeredMoreOpen(today: try Wrapper.today())
+    let fold = app.cells.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+ more open")).firstMatch
+    if offered.isEmpty {
+      XCTAssertFalse(fold.exists, "no fold: the failed draft offers nothing more")
+    } else {
+      for _ in 0..<3 where !fold.exists { app.collectionViews.firstMatch.swipeUp() }
+      XCTAssertTrue(fold.exists, "the fold for the failed draft's \(offered)")
+      XCTAssertEqual(fold.label, "\(offered.count) more open")
+      app.scrollToTheTop()
+    }
     // The failed draft is stored and stands: nothing asks again by itself.
     let before = try await Self.asks(through: counted)
 
@@ -129,6 +141,27 @@ final class MorningUITests: XCTestCase {
     XCTAssertTrue(app.buttons[Self.eventsLine].exists, "the events line still there")
     XCTAssertTrue(app.staticTexts["Due soon"].exists || app.staticTexts["DUE SOON"].exists, "Due soon still there")
     XCTAssertTrue(app.buttons["Not today · 3"].exists, "Not today still there")
+    app.terminate()
+  }
+
+  /// `Retry` offline is drawn disabled (the system's disabled look), not a button that does nothing: the failed draft
+  /// stored by a launch on the morning's server, then a launch offline on the same store.
+  @MainActor
+  func test_retry_offline_is_disabled() throws {
+    let store = Wrapper.storeName()
+    let online = try open(store: store)
+    XCTAssertTrue(online.staticTexts["Couldn’t draft"].waitForExistence(timeout: 30), "the failed draft, stored")
+    XCTAssertTrue(online.buttons["Retry"].isEnabled, "enabled online")
+    online.terminate()
+
+    let app = XCUIApplication.daythread(server: Self.noServer, store: store)
+    app.launch()
+    XCTAssertTrue(app.staticTexts["Offline · showing what was last loaded"].waitForExistence(timeout: 30))
+    XCTAssertTrue(app.staticTexts["Couldn’t draft"].waitForExistence(timeout: 30), "the stored failed draft, offline")
+    let retry = app.buttons["Retry"]
+    XCTAssertTrue(retry.exists, "Retry still drawn")
+    XCTAssertFalse(retry.isEnabled, "Retry disabled offline")
+    keepScreenshot("couldn't draft, retry disabled offline", of: app)
     app.terminate()
   }
 
@@ -404,6 +437,37 @@ final class MorningUITests: XCTestCase {
     attachment.name = name
     attachment.lifetime = .keepAlways
     add(attachment)
+  }
+}
+
+extension SeededServer {
+  /// The titles of the to-dos today's stored draft lists under `N more open` that are still offered, as the app reads
+  /// them (`DraftView.moreOpen`): open, not set aside, with no row on today's page and planned for no later day.
+  fileprivate func offeredMoreOpen(today: Date) async throws -> [String] {
+    let todayPage = "day:\(Words.iso(today))"
+    let draftText = try await document(of: "draft:\(todayPage)")
+    let draft = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(draftText.utf8)) as? [String: Any])
+    let ids = draft["moreOpen"] as? [String] ?? []
+    let pageText = try await document(of: todayPage)
+    let page = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(pageText.utf8)) as? [[String: Any]])
+    func rowIds(_ blocks: [[String: Any]]) -> [String] {
+      blocks.flatMap { block -> [String] in
+        let own = block["type"] as? String == "task" ? [(block["props"] as? [String: Any])?["taskId"] as? String] : []
+        return own.compactMap { $0 } + rowIds(block["children"] as? [[String: Any]] ?? [])
+      }
+    }
+    let onPage = Set(rowIds(page))
+    let workspace = try await workspace().workspace
+    let tasks = try XCTUnwrap(workspace["tasks"] as? [[String: Any]])
+    var offered: [String] = []
+    for id in ids where !onPage.contains(id) {
+      guard let task = tasks.first(where: { $0["id"] as? String == id }), let title = task["title"] as? String,
+        (task["status"] as? String ?? "open") == "open", task["paused"] as? Bool != true
+      else { continue }
+      if let planned = try await plannedDay(of: title), planned > Words.iso(today) { continue }
+      offered.append(title)
+    }
+    return offered
   }
 }
 

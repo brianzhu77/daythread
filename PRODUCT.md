@@ -13,7 +13,7 @@ Home Screen app) and in a Mac browser, to start and end his day, keep notes, and
 records he used to keep in Notion and Craft. He writes notes in Chinese and English; the interface is English.
 
 **A native app:** a native app for iPhone and Mac is being built in Swift (`docs/design/native-app.md`). Phase 0,
-phases 1a, 1b, 1c, 1d.1 and 1d.2a are built: it signs in, shows any day from a copy on the device, offline too, and ticks a to-do
+phases 1a, 1b, 1c, 1d.1, 1d.2a and 1d.2b are built: it signs in, shows any day from a copy on the device, offline too, and ticks a to-do
 in the frame it is tapped; a tick made offline is kept and sent when the server can be reached, and a tick the server
 will not take is named, with Keep mine and Discard. Since 1b he types into a day's lines (Return, Backspace, the typed
 shortcuts, a new to-do that can be ticked at once, Chinese through the system's input methods); what he types is on
@@ -26,8 +26,11 @@ heading), `Due soon`, and the folded `Not today · N`, whose to-dos he brings ba
 and a connection, as a row's actions. Since 1d.2a the day's draft is there on today: the app asks the server for it,
 a line under the title says where it stands (`Preparing…`, `5 suggestions · Apply all · Dismiss`, `Couldn’t draft ·
 Retry`), and each open suggestion is a row in the page where it would land, which he applies or skips one at a time or
-all at once, with the web's notices and Undo. A suggestion that fills an empty row drawn in its place, the hold of
-suggestions while he types and `N more open` come with 1d.2b; moving from the draft and the events rows with 1d.3. Pages
+all at once, with the web's notices and Undo. Since 1d.2b a suggestion that fills an empty row is drawn in its place,
+suggestions that arrive while he types wait behind `Suggestions ready · Show` until he taps `Show` or stops typing for
+3 seconds, and the to-dos the draft lists but does not place sit under a fold, `N more open`, each with a `plus` that
+adds it to today (`Added`, with Undo); `Retry` is disabled offline. Moving from the draft and the events rows come with
+1d.3. Pages
 that are not days, chips, links and the formatting bar are not editable yet. The web app and the Home Screen app
 remain what he uses daily until phase 1 is done.
 

@@ -11,11 +11,13 @@
 #         answers a failed one, and the draft's line reads "Couldn’t draft · Retry" above the strip
 #   3744  sign-in off, seeded for the day draft (slice 1d.2a): three to-dos made eight days ago and planned then, one
 #         of them skipped in the drafts of four and three days ago, and today's draft written by hand (no model is
-#         ever configured): five open suggestions under TODO
+#         ever configured): five open suggestions under TODO, and "Fix the bike" (made then, planned on no day) under
+#         `1 more open`
 #   3745  the same world as 3744, through a proxy that holds each command (POST /api/v1/commands) 3 seconds before
 #         passing it on, so a test sees an action while it is out: its row dimmed, the other suggestions held
 #   3746  the same world as 3743, through a proxy that counts the app's asks for a day draft (POST /api/v1/day-draft)
-#         and answers the count (GET /proxy/count?path=…), so a test sees that Retry asked again
+#         and answers the count (GET /proxy/count?path=…), so a test sees that Retry asked again; both proxies answer
+#         GET /proxy/idle once nothing they hold is open
 # 3741 holds a hand-written empty draft for today, so its tests meet no draft line.
 # Each server keeps its SQLite file in a directory under the system temp directory; all are stopped and their
 # directories removed on exit, however the run ends, and so are the stores the UI tests made in the app's container.
@@ -124,40 +126,12 @@ start sign-in $sign_in_port SUPABASE_URL=http://127.0.0.1:9 SUPABASE_PUBLISHABLE
 start morning $morning_port DAYTHREAD_AUTH=off
 start draft $draft_port DAYTHREAD_AUTH=off
 # proxy <name> <listen port> <target port> <held path> <milliseconds>: a proxy in front of one of these servers, on
-# 127.0.0.1 only. It passes everything on to 127.0.0.1:<target port>, a POST whose path starts with <held path> that
-# many milliseconds late (0: at once), and counts each POST by its path; `GET /proxy/count?path=<path>` answers that
-# count as text and is not passed on.
+# 127.0.0.1 only (native/scripts/ui-proxy.mjs: what it holds, counts and answers about itself is told there).
 proxy() {
   name=$1
   (
     cd "$repo"
-    exec node --no-warnings --input-type=module - "$2" "$3" "$4" "$5" <<'PROXY'
-import http from 'node:http'
-const [port, target, held, late] = [Number(process.argv[2]), Number(process.argv[3]), process.argv[4], Number(process.argv[5])]
-const counts = new Map()
-http.createServer((request, reply) => {
-  const url = new URL(request.url, 'http://127.0.0.1')
-  if (request.method === 'GET' && url.pathname === '/proxy/count') {
-    reply.writeHead(200, { 'content-type': 'text/plain' })
-    reply.end(String(counts.get(url.searchParams.get('path')) ?? 0))
-    return
-  }
-  const chunks = []
-  request.on('data', chunk => chunks.push(chunk))
-  request.on('end', () => {
-    if (request.method === 'POST') counts.set(url.pathname, (counts.get(url.pathname) ?? 0) + 1)
-    const forward = () => {
-      const out = http.request(
-        { host: '127.0.0.1', port: target, path: request.url, method: request.method, headers: request.headers },
-        answer => { reply.writeHead(answer.statusCode, answer.headers); answer.pipe(reply) })
-      out.on('error', () => { reply.writeHead(502); reply.end() })
-      out.end(Buffer.concat(chunks))
-    }
-    if (request.method === 'POST' && late > 0 && url.pathname.startsWith(held)) setTimeout(forward, late)
-    else forward()
-  })
-}).listen(port, '127.0.0.1')
-PROXY
+    exec node --no-warnings native/scripts/ui-proxy.mjs "$2" "$3" "$4" "$5"
   ) >"$work/$name.log" 2>&1 &
   pids="$pids $!"
 }
@@ -418,6 +392,9 @@ for (const [index, title] of ['Call the dentist', 'Book the flights', 'Water the
 }
 const dentist = await taskId('Call the dentist'), flights = await taskId('Book the flights')
 const ferns = await taskId('Water the ferns')
+// Made eight days ago and planned on no day: listed by today's draft under `1 more open`, placed nowhere.
+await send('draft-more-open', { type: 'add-task', pageId: `day:${made}`, title: 'Fix the bike' })
+const bike = await taskId('Fix the bike')
 
 // Skipped in the drafts of four and three days ago: `skipped <weekday>, <weekday>`.
 for (const days of [-4, -3]) {
@@ -443,12 +420,14 @@ for (const days of [-4, -3]) {
   })
 }
 
-// Today's draft: i1 fills the template's empty to-do (in 1d.2a drawn after it), i2 after that slot, i3 with no anchor
-// (after the planning heading's run of to-dos: the slot), i4 a new to-do and i5 a bullet after the slot.
+// Today's draft: i1 fills the template's empty to-do (drawn in its place), i2 after that slot, i3 with no anchor
+// (after the planning heading's run of to-dos: the slot), i4 a new to-do and i5 a bullet after the slot; and
+// `Fix the bike` under `1 more open`.
 const slot = `${todayPage}:r0`
 const words = text => [{ type: 'text', text, styles: {} }]
 await send('draft-today', {
-  type: 'set-draft', pageId: todayPage, status: 'ready', moreOpen: [], allowedTaskIds: [dentist, flights, ferns],
+  type: 'set-draft', pageId: todayPage, status: 'ready', moreOpen: [bike],
+  allowedTaskIds: [dentist, flights, ferns, bike],
   recipe: 5,
   items: [
     { id: 'i1', anchor: slot, place: 'fill', taskId: flights, source: 'model', state: 'open' },

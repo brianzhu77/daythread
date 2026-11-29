@@ -1926,7 +1926,7 @@ struct Answer: Sendable, CustomTestStringConvertible {
       .outcome(.applied(receipt: .object([:]), changes: added, owner: "user-1")),
     ])
     let action = Command.ensureDay(yesterday)
-    let performed = await h.engine.perform(action: action)
+    let performed = await h.engine.perform(action: action, expectedOwner: "user-1")
 
     #expect(performed.answer != nil, "applied")
     #expect(await current(h.engine)?.workspace?.dayPage(yesterday) != nil, "in before it returns")
@@ -1950,7 +1950,7 @@ struct Answer: Sendable, CustomTestStringConvertible {
     await h.engine.start()
     await h.transport.goOffline()
 
-    let performed = await h.engine.perform(action: Command.ensureDay(yesterday))
+    let performed = await h.engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-1")
 
     #expect(performed == .offline)
     #expect(try await h.entries == [])
@@ -1975,9 +1975,9 @@ struct Answer: Sendable, CustomTestStringConvertible {
     await h.engine.start()
 
     let restore = Command.restoreBatch(trashId: "trash-1")
-    #expect(await h.engine.perform(action: restore) == .refused("Nothing to restore"))
-    #expect(await h.engine.perform(action: restore) == .refused("conflict"))
-    #expect(await h.engine.perform(action: restore) == .refused("bad-request"))
+    #expect(await h.engine.perform(action: restore, expectedOwner: "user-1") == .refused("Nothing to restore"))
+    #expect(await h.engine.perform(action: restore, expectedOwner: "user-1") == .refused("conflict"))
+    #expect(await h.engine.perform(action: restore, expectedOwner: "user-1") == .refused("bad-request"))
     #expect(await h.transport.sends.count == 3, "a hold that is not stale is not sent again")
     #expect(try await h.entries == [])
     #expect(await current(h.engine)?.held == [])
@@ -1993,7 +1993,9 @@ struct Answer: Sendable, CustomTestStringConvertible {
       ], copy: try board(5, rows: []))
     await h.engine.start()
 
-    #expect(await h.engine.perform(action: Command.restoreBatch(trashId: "trash-1")) == .refused("Nothing to restore"))
+    #expect(
+      await h.engine.perform(action: Command.restoreBatch(trashId: "trash-1"), expectedOwner: "user-1")
+        == .refused("Nothing to restore"))
 
     #expect(await h.calls.last == .workspace(token: "tok-1", have: 5))
     #expect(await current(h.engine)?.workspace == served, "loaded before it is answered")
@@ -2012,7 +2014,7 @@ struct Answer: Sendable, CustomTestStringConvertible {
     await h.engine.start()
 
     let action = Command.ensureDay(yesterday)
-    #expect(await h.engine.perform(action: action).answer != nil, "applied")
+    #expect(await h.engine.perform(action: action, expectedOwner: "user-1").answer != nil, "applied")
 
     #expect(await current(h.engine)?.workspace?.dayPage(yesterday) != nil, "in before it returns")
     let sends = await h.transport.sends
@@ -2038,7 +2040,8 @@ struct Answer: Sendable, CustomTestStringConvertible {
       ], copy: try board(5, rows: []))
     await h.engine.start()
 
-    #expect(await h.engine.perform(action: Command.ensureDay(yesterday)) == .refused("conflict"))
+    #expect(
+      await h.engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-1") == .refused("conflict"))
 
     #expect(await h.transport.sends.count == 2)
     #expect(await current(h.engine)?.workspace?.revision == 7, "try again is built on what the server has")
@@ -2058,9 +2061,11 @@ struct Answer: Sendable, CustomTestStringConvertible {
     try await h.engine.enqueue(action: done("t1"), label: #"ticked "t1""#)
     await gate.reached()
     let requested = await h.engine.passRequests
-    let restoring = Task { await h.engine.perform(action: Command.restoreBatch(trashId: "trash-1")) }
+    let restoring = Task {
+      await h.engine.perform(action: Command.restoreBatch(trashId: "trash-1"), expectedOwner: "user-1")
+    }
     await until { await h.engine.passRequests == requested + 1 }
-    let starting = Task { await h.engine.perform(action: Command.ensureDay(yesterday)) }
+    let starting = Task { await h.engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-1") }
     await until { await h.engine.passRequests == requested + 2 }
     await gate.open(applied(tickAnswer))
 
@@ -2076,7 +2081,7 @@ struct Answer: Sendable, CustomTestStringConvertible {
     try await h.engine.enqueue(action: done("t1"), label: #"ticked "t1""#)
     await gate.reached()
     let requested = await h.engine.passRequests
-    let performing = Task { await h.engine.perform(action: Command.ensureDay(yesterday)) }
+    let performing = Task { await h.engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-1") }
     await until { await h.engine.passRequests == requested + 1 }
 
     await gate.open(.failure(TransportError.refused(status: 403, reason: "forbidden")))
@@ -2100,7 +2105,7 @@ struct Answer: Sendable, CustomTestStringConvertible {
 
     // The pass's drain holds the store section while it reads the outbox.
     await h.store.hold("entries")
-    Task { await answer.set(await engine.perform(action: Command.ensureDay(yesterday))) }
+    Task { await answer.set(await engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-1")) }
     await h.store.arrived("entries")
     // A tick waits for the section, then holds it while the pass waits to take the command from the queue.
     await h.store.hold("append")
@@ -2133,7 +2138,7 @@ struct Answer: Sendable, CustomTestStringConvertible {
     let engine = h.engine
 
     await h.store.hold("replace")
-    Task { await answer.set(await engine.perform(action: Command.ensureDay(yesterday))) }
+    Task { await answer.set(await engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-1")) }
     await h.store.arrived("replace")
     let signingOut = Task { await engine.signOut(discardingUnsent: true) }
     try #require(await eventually { await engine.sectionWaiters == 1 })
@@ -2155,7 +2160,7 @@ struct Answer: Sendable, CustomTestStringConvertible {
     let answer = Answered()
     let engine = h.engine
 
-    Task { await answer.set(await engine.perform(action: Command.ensureDay(yesterday))) }
+    Task { await answer.set(await engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-1")) }
     await gate.reached()
     #expect(await h.engine.signOut(discardingUnsent: true) == 0)
     await gate.open(.workspace(.full(try board(6, rows: []), owner: "user-1")))
@@ -2170,8 +2175,65 @@ struct Answer: Sendable, CustomTestStringConvertible {
     let h = try await Harness([.failure(TransportError.signedOut)], copy: try board(5, rows: []))
     await h.engine.start()
 
-    #expect(await h.engine.perform(action: Command.ensureDay(yesterday)) == .signedOut)
+    #expect(await h.engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-1") == .signedOut)
     #expect(await h.calls == [.account(token: "tok-1")])
+  }
+
+  // MARK: The account a command was built under
+
+  @Test func a_command_built_under_another_account_is_not_sent() async throws {
+    let h = try await Harness(opening, copy: try board(5, rows: [], undo: marker("op-one", 5)))
+    await h.engine.start()
+    #expect(await current(h.engine)?.owner == "user-1")
+
+    let performed = await h.engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-2")
+    await h.engine.settled()
+
+    #expect(performed == .signedOut)
+    #expect(await h.transport.sends == [])
+    #expect(await current(h.engine)?.undoSlot == UndoMarker(operationId: "op-one", revision: 5))
+    #expect(await h.transport.unscripted == [])
+  }
+
+  @Test func a_command_queued_before_the_copy_changed_owner_is_not_sent() async throws {
+    let gate = Gate()
+    let h = try await Harness(opening + [.gated(gate)], copy: try board(5, rows: []))
+    await h.engine.start()
+    let engine = h.engine
+    let refreshing = Task { await engine.refresh() }
+    await gate.reached()
+    let requested = await h.engine.passRequests
+    let action = Command.ensureDay(yesterday)
+    let performing = Task { await engine.perform(action: action, expectedOwner: "user-1") }
+    await until { await h.engine.passRequests == requested + 1 }
+
+    await gate.open(.workspace(.full(try board(3, rows: []), owner: "user-2")))
+    let performed = await performing.value
+    await refreshing.value
+    await h.engine.settled()
+
+    #expect(performed == .signedOut)
+    #expect(await current(h.engine)?.owner == "user-2")
+    let sent = await h.transport.sends.compactMap { call -> JSONValue? in
+      guard case .send(_, _, let sent, _, _) = call else { return nil }
+      return sent
+    }
+    #expect(!sent.contains(action), "never sent under the account that came after")
+    #expect(await h.transport.unscripted == [])
+  }
+
+  @Test func a_command_for_the_shown_owner_is_sent_naming_it() async throws {
+    let h = try await Harness(
+      opening + [applied(try addingDay(from: 5, to: 6, "2026-11-24"))], copy: try board(5, rows: []))
+    await h.engine.start()
+
+    let performed = await h.engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-1")
+
+    #expect(performed.answer != nil, "applied")
+    let sends = await h.transport.sends
+    #expect(sends.count == 1)
+    guard case .send(_, _, _, let owner, _)? = sends.first else { return }
+    #expect(owner == "user-1")
   }
 
   // MARK: The answer, its receipt, and the state that holds it
@@ -2186,12 +2248,14 @@ struct Answer: Sendable, CustomTestStringConvertible {
       ], copy: try board(5, rows: []))
     await h.engine.start()
 
-    let answer = try #require(await h.engine.perform(action: Command.ensureDay(yesterday)).answer)
+    let answer = try #require(
+      await h.engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-1").answer)
     let sent = await h.transport.sends.last?.operationId
     #expect(answer.operationId == sent)
     #expect(answer.receipt == receipt)
 
-    let again = try #require(await h.engine.perform(action: Command.ensureDay(LocalDate("2026-11-23")!)).answer)
+    let again = try #require(
+      await h.engine.perform(action: Command.ensureDay(LocalDate("2026-11-23")!), expectedOwner: "user-1").answer)
     let sentAgain = await h.transport.sends.last?.operationId
     #expect(again.operationId == sentAgain)
     #expect(again.operationId != answer.operationId)
@@ -2208,7 +2272,8 @@ struct Answer: Sendable, CustomTestStringConvertible {
       ], copy: try board(5, rows: []))
     await h.engine.start()
 
-    let answer = try #require(await h.engine.perform(action: Command.ensureDay(yesterday)).answer)
+    let answer = try #require(
+      await h.engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-1").answer)
 
     #expect(await h.transport.sends.map(\.operationId) == [answer.operationId, answer.operationId])
     #expect(await h.transport.unscripted == [])
@@ -2227,7 +2292,7 @@ struct Answer: Sendable, CustomTestStringConvertible {
     await h.engine.start()
 
     for date in [yesterday, earlier] {
-      let answer = try #require(await h.engine.perform(action: Command.ensureDay(date)).answer)
+      let answer = try #require(await h.engine.perform(action: Command.ensureDay(date), expectedOwner: "user-1").answer)
 
       let states = await published.all(through: h.engine)
       #expect(states.map(\.published) == Array(0..<states.count), "each state is numbered once, in order")
@@ -2247,7 +2312,7 @@ struct Answer: Sendable, CustomTestStringConvertible {
 
     // A command takes the slot.
     await h.transport.add([applied(try addingDay(from: 5, to: 6, "2026-11-24", undo: marker("op-move", 6)))])
-    _ = try #require(await h.engine.perform(action: Command.ensureDay(yesterday)).answer)
+    _ = try #require(await h.engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-1").answer)
     #expect(await current(h.engine)?.undoSlot == UndoMarker(operationId: "op-move", revision: 6))
 
     // So does a tick.
@@ -2259,7 +2324,8 @@ struct Answer: Sendable, CustomTestStringConvertible {
 
     // A day page made empties it.
     await h.transport.add([applied(try addingDay(from: 7, to: 8, "2026-11-23", undo: "null"))])
-    _ = try #require(await h.engine.perform(action: Command.ensureDay(LocalDate("2026-11-23")!)).answer)
+    _ = try #require(
+      await h.engine.perform(action: Command.ensureDay(LocalDate("2026-11-23")!), expectedOwner: "user-1").answer)
     #expect(await current(h.engine)?.undoSlot == nil)
 
     // A load: the slot is the workspace's only while it is of the workspace's own revision.
@@ -2286,7 +2352,7 @@ struct Answer: Sendable, CustomTestStringConvertible {
       ], copy: try board(5, rows: []))
     await h.engine.start()
 
-    let performed = await h.engine.perform(action: Command.ensureDay(yesterday))
+    let performed = await h.engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-1")
 
     #expect(performed == .signedOut, "never a state of another account")
     #expect(await current(h.engine)?.owner == "user-2")
@@ -2359,7 +2425,9 @@ struct Answer: Sendable, CustomTestStringConvertible {
       ], copy: try board(5, rows: []))
     await h.engine.start()
 
-    #expect(await h.engine.perform(action: Command.undo(targetOperationId: "op-move")) == .refused(message))
+    #expect(
+      await h.engine.perform(action: Command.undo(targetOperationId: "op-move"), expectedOwner: "user-1")
+        == .refused(message))
     #expect(await h.calls.last == .workspace(token: "tok-1", have: 5), "after a load")
     #expect(await h.transport.unscripted == [])
   }
@@ -2707,7 +2775,7 @@ private func applied(_ changes: WorkspaceChanges) -> FakeTransport.Reply {
     await empty.engine.start()
     #expect(await current(empty.engine)?.offline == true)
     // A command waited for is not an entry: it is answered, not tried again.
-    #expect(await empty.engine.perform(action: Command.ensureDay(yesterday)) == .offline)
+    #expect(await empty.engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-1") == .offline)
     await empty.engine.settled()
     #expect(await empty.waits.asked == [])
 
@@ -2876,7 +2944,7 @@ private func applied(_ changes: WorkspaceChanges) -> FakeTransport.Reply {
     await gate.reached()
 
     await #expect(throws: SyncError.notReady) { try await h.engine.enqueue(action: done("t2"), label: "t2") }
-    let performing = Task { await h.engine.perform(action: Command.ensureDay(yesterday)) }
+    let performing = Task { await h.engine.perform(action: Command.ensureDay(yesterday), expectedOwner: "user-1") }
     let refreshing = Task { await h.engine.refresh() }
     #expect(await performing.value == .signedOut)
     await refreshing.value
@@ -3119,7 +3187,7 @@ private let setDraftText =
     let h = try await Harness(opening + [.gated(gate)], copy: try board(5, rows: [row("t1")]))
     await h.engine.start()
     let action = try JSON.parse(setDraftText)
-    let performing = Task { await h.engine.perform(action: action) }
+    let performing = Task { await h.engine.perform(action: action, expectedOwner: "user-1") }
     await gate.reached()
 
     guard case .send(_, let operationId, let sent, let owner, let basis)? = await h.transport.sends.last else {
@@ -3147,7 +3215,9 @@ private let setDraftText =
       ], copy: try board(5, rows: [row("t1")]))
     await h.engine.start()
 
-    #expect(await h.engine.perform(action: try JSON.parse(setDraftText)) == .refused("This day already has its draft"))
+    #expect(
+      await h.engine.perform(action: try JSON.parse(setDraftText), expectedOwner: "user-1")
+        == .refused("This day already has its draft"))
     #expect(await h.transport.unscripted == [])
   }
 }
