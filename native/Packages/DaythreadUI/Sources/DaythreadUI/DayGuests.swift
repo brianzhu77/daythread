@@ -201,6 +201,11 @@ struct DayGuests {
     }
   }
 
+  /// Where the events line goes: the first of the events rows handed (the label, when they are labelled).
+  static func firstEventsGuest(in handed: Handed) -> String? {
+    handed.guests.first(where: isEvents)?.id
+  }
+
   private static func isEvents(_ guest: GuestRow) -> Bool {
     guest.id.utf8.elementsEqual(eventsLabelID.utf8) || guest.id.utf8.starts(with: eventRowPrefix.utf8)
   }

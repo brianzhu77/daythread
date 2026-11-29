@@ -291,8 +291,9 @@ private actor NoticeWaits {
     let h = try await harness()
     let day = try screen(h)
     try await settled(day)
+    // A row action, sent and waited for: its answer is held at the server.
     await h.server.hold()
-    try day.tick("Water the plants")
+    try day.swipe("Water the plants", "Tomorrow")
     try await eventually { await h.server.waitingCalls > 0 }
     let before = try list(day).contentOffset
 
@@ -302,9 +303,7 @@ private actor NoticeWaits {
     #expect(day.screen.pendingJump == nil)
     #expect(day.notice == nil)
 
-    await h.server.add([
-      applied(try changes(from: 1, to: 2, tasks: [task("k1", "Water the plants", status: "done", version: 2)]))
-    ])
+    await h.server.add([applied(try changes(from: 1, to: 2))])
     await h.server.release()
     try await soon { day.notice != nil }
     try await settled(day)
@@ -317,18 +316,25 @@ private actor NoticeWaits {
     let h = try await harness()
     let day = try screen(h)
     try await settled(day)
-    try day.type("!", atEndOf: "Plan 1")
+    let plan = try day.type("!", atEndOf: "Plan 1")
     try await soon { !h.model.state.drafts.isEmpty }
-    try await settled(day)
-
-    // Another device added a line before his words were saved; the merged page's save is held.
     await h.server.holdSaves()
+
+    // Another device added a line while he composes: the merge waits for the composition to end.
+    plan.setMarkedText("今", selectedRange: NSRange(location: 1, length: 0))
     let theirs = page(today, todayLines + [line("more", "More notes")])
     await h.server.add([
-      .workspace(.full(try copy(revision: 2, pages: [theirs, page(yesterday, yesterdayLines), trip], tasks: tasks), owner: "one"))
+      .workspace(
+        .full(try copy(revision: 2, pages: [theirs, page(yesterday, yesterdayLines), trip], tasks: tasks), owner: "one"))
     ])
     await h.model.refresh()
-    try await eventually { await h.server.waitingCalls == 1 }
+    try await soon { h.model.state.drafts.first?.state == .behind }
+    try await settled(day)
+    // The composition ends: the merge is drawn, and its hand-over to the engine waits in the store.
+    await h.store.holdPut()
+    plan.unmarkText()
+    try await soon { words(of: day.editor.document).contains("More notes") }
+    await h.store.putHeld()
     try await settled(day)
     let before = try list(day).contentOffset
 
@@ -337,11 +343,12 @@ private actor NoticeWaits {
     #expect(day.editor.tintView == nil)
     #expect(day.screen.pendingJump?.day == today)
 
-    await h.server.release()
+    await h.store.releasePut()
     try await soon { day.screen.pendingJump == nil }
     try await settled(day)
     try expectJumped(day, to: .line("n1"))
     day.close()
+    await h.server.release()
   }
 
   // MARK: The events line

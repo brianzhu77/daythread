@@ -148,6 +148,13 @@
     var eventRowsReads: Int { dayGuests.eventRowsReads }
     /// The suggestions the list was handed last, by item id (tests read it).
     var drawnSuggestions: [String] { handed.suggestionIDs }
+    /// The jump waiting for its day's draw: that day and the line. Set by `openEvent`; settable so a test can pin the
+    /// draw's check alone.
+    var pendingJump: (day: LocalDate, blockId: String)?
+    /// How many times the header was laid out (`layOutHeader`): what a test waits on for the strip's later layout.
+    private(set) var headerLayouts = 0
+    /// The index the events rows were last composed with: an events row's tap reads its event again from it.
+    private var eventsIndex: TodoIndex?
     /// In `edit`, his draft is behind and the list keeps the guests it was handed: the line keeps the words it said of
     /// them, and both change together when the merge is drawn.
     private var keepsHandedGuests = false
@@ -327,9 +334,14 @@
         model.retryDraft(page)
       }
       factsModel.onEvents = { [weak self] in
-        guard let self, let heading = factsModel.facts.eventsHeadingId else { return }
-        // The caret stays where it is: with the keyboard up he sees the heading, and his line where the scroll put it.
-        document.scroll(toRow: heading, animated: true)
+        guard let self else { return }
+        // The caret stays where it is: with the keyboard up he sees where it went, and his line where the scroll put
+        // it. The rows a third of the way down and tinted, as a row's tap lands; with none, 1d.1's heading at the top.
+        if let first = DayGuests.firstEventsGuest(in: handed) {
+          if document.scroll(toGuest: first, animated: false, position: .thirdDown) { document.tint(guest: first) }
+        } else if let heading = factsModel.facts.eventsHeadingId {
+          document.scroll(toRow: heading, animated: true)
+        }
       }
       registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in self.setNeedsUpdateProperties() }
 
@@ -446,6 +458,8 @@
       }
       guard let workspace = model.workspace else {
         // No copy is shown (signed out, or another account's): nothing of the last account's is said above the page.
+        eventsIndex = nil
+        if factsModel.eventsGo { factsModel.eventsGo = false }
         showFacts(.none)
         showDraft(of: nil, in: nil)
         handGuests(.none)
@@ -455,6 +469,8 @@
       let date = date
       let content = DayContent.content(for: date, today: model.today, in: workspace)
       self.content = content
+      let eventsGo = if case .page = content { date == model.today } else { false }
+      if factsModel.eventsGo != eventsGo { factsModel.eventsGo = eventsGo }
       // Another day was drawn last: today, if it is today, is shown again (§13.3).
       let cameBack = drawnDate != nil && drawnDate != date
       if case .page = content, failed?.date == date { failed = nil }
@@ -471,6 +487,7 @@
           handGuests(.none)
         }
         closePage()
+        eventsIndex = nil
         drawnWith = workspace
       }
       updateFacts(from: drawnWith, on: date)
@@ -501,6 +518,9 @@
       } else {
         showDraft(of: nil, in: nil)
       }
+      // Last: after the page was handed to the list and, for a new day, the offset set back and the notice dismissed,
+      // so the list keeps the row where the jump puts it through the strip's later layout.
+      takePendingJump()
     }
 
     // MARK: Writing
@@ -641,6 +661,7 @@
     private func composeGuests(on document: String, of pageId: String, in workspace: Workspace) -> DayGuests.Handed {
       guard let page = workspace.page(pageId), let day = page.date, day == date else { return .none }
       let events = DayGuests.EventSource(workspace: workspace, index: todoIndex(of: workspace), pageId: page.id, day: day)
+      eventsIndex = events.index
       guard day == model.today else {
         // Another day: no draft, no hold, no `N more open`; the events alone.
         let placed = dayGuests.place(on: document, view: nil, events: events)
@@ -675,8 +696,8 @@
       case .skip(let itemId): suggestionTapped(itemId, .skip)
       case .toggleFold: toggleMoreOpen()
       case .add(let taskId): addOpen(taskId)
-      // Task 9 opens the line an events row is of.
-      case .openEvent, .nothing: break
+      case .openEvent(let eventId): openEvent(eventId)
+      case .nothing: break
       }
     }
 
@@ -684,6 +705,49 @@
     private func toggleMoreOpen() {
       guard let toggled = dayGuests.toggleFold(in: handed) else { return }
       handGuests(toggled)
+    }
+
+    // MARK: An events row's line (§14.7)
+
+    /// An events row's tap (`DayGuests.Meaning.openEvent`), also from tests: the event read again by its id
+    /// (`index.event(eventId)`, then `index.target(ofEvent:)`) from the index the rows were last composed with. None, or
+    /// not `opensADay`: `Couldn't find that line`. His composition committed and the keyboard put away, then on this
+    /// day's page the line scrolled a third of the way down and tinted (`Couldn't find that line` when the list does not
+    /// draw it); another day shown in place (`open`), the jump pending for the `showDay` that draws it. Nothing while an
+    /// action is out; while a merge is handed over, pending for the next draw of this day.
+    func openEvent(_ eventId: String) {
+      // A guest is held while an action is out and takes no press: this is a call made meanwhile.
+      guard actionOut == nil else { return }
+      guard let index = eventsIndex, index.event(eventId) != nil, let target = index.target(ofEvent: eventId),
+        target.opensADay, let day = target.day, let blockId = target.blockId
+      else { return lineNotFound() }
+      document.commitComposition()
+      view.endEditing(true)
+      pendingJump = (day, blockId)
+      if day == date {
+        takePendingJump()
+      } else {
+        open(day)
+      }
+    }
+
+    /// The jump of this day, taken once its page is drawn (never while a merge is handed over: the page drawn after
+    /// it): the line a third of the way down and tinted, or `Couldn't find that line`; on a day with no live page,
+    /// nothing.
+    private func takePendingJump() {
+      guard let jump = pendingJump, jump.day == date, !merging else { return }
+      pendingJump = nil
+      guard case .page? = content else { return }
+      if document.scroll(toRow: jump.blockId, animated: false, position: .thirdDown) {
+        document.tint(row: jump.blockId)
+      } else {
+        lineNotFound()
+      }
+    }
+
+    private func lineNotFound() {
+      notice.show(Notice(text: "Couldn't find that line", kind: .notFound, undoing: nil))
+      noticeOf = nil
     }
 
     /// `plus`: plans the to-do for today, sent and waited for as the strip's `Bring back` is, with today's page not
@@ -773,6 +837,7 @@
 
     @objc private func layOutHeader() {
       headerLayoutPending = false
+      headerLayouts += 1
       document.headerDidChange()
       emptyBackground.setNeedsLayout()
     }
@@ -1412,6 +1477,8 @@
 
     /// Shows `day`; today, or nil, follows today from then on.
     func open(_ day: LocalDate?) {
+      // A jump waits only for the day it was made for: he went elsewhere first.
+      if let jump = pendingJump, jump.day != (day ?? model.today) { pendingJump = nil }
       shownDate = day == model.today ? nil : day
       // A failure belongs to the visit it happened in.
       failed = nil
