@@ -643,6 +643,62 @@ private let setDraftText =
     await h.server.release()
   }
 
+  /// Held, his draft behind, and the merge drawn with its hand-over to the engine waiting in the store: a release then
+  /// (the wait's or `Show`'s) waits for the state after the hand-over. The line never says `Suggestions ready · Show`
+  /// with nothing held, and that state draws the suggestions.
+  @Test(arguments: [false, true])
+  func a_release_while_the_merge_is_handed_over_comes_with_its_state(byShow: Bool) async throws {
+    let h = try await harness()
+    let day = try await todayShown(h)
+    let walk = try day.type("!", atEndOf: "Walk")
+    try await soon { !h.model.state.drafts.isEmpty }
+    await h.server.holdSaves()
+    try await draftArrives(h, day, at: 1)
+    expectHeld(day)
+    #expect(try await requested(1) == [.seconds(2)])
+
+    // Another device edits the page while he composes: the merge waits for the composition to end.
+    walk.setMarkedText("今", selectedRange: NSRange(location: 1, length: 0))
+    await h.server.add([
+      .workspace(
+        .full(
+          try copy(
+            revision: 3, pages: [page(today, todayLines(above: [line("n1", "Pack lunch")])), yesterdayPage, draftPage()],
+            tasks: tasks), owner: "one"))
+    ])
+    await h.model.refresh()
+    try await soon { h.model.state.drafts.first?.state == .behind }
+    try await settled(day)
+    expectHeld(day)
+
+    // The composition ends: the merge is drawn, and what goes to the engine waits in the store.
+    await h.store.holdPut()
+    walk.unmarkText()
+    try await soon { day.words.contains("Pack lunch") }
+    await h.store.putHeld()
+    try await settled(day)
+    expectHeld(day)
+
+    clock.date = thursdayNoon.addingTimeInterval(5)
+    if byShow {
+      day.factsModel.showTapped()
+    } else {
+      await waits.release(0)
+    }
+    try await turns()
+    day.drawn()
+    #expect(
+      !(day.factsModel.line == .held && !day.screen.suggestionsHeld), "`Show` is never drawn with nothing held")
+    expectHeld(day)
+
+    await h.store.releasePut()
+    try await soon { !day.screen.suggestionsHeld }
+    try await settled(day)
+    expectShown(day)
+    day.close()
+    await h.server.release()
+  }
+
   /// The line keeps its words while the list keeps the guests it was handed, but `Retry` follows the network.
   @Test func retry_follows_the_network_while_the_line_is_frozen() async throws {
     let h = try await harness()
