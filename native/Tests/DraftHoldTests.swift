@@ -643,6 +643,42 @@ private let setDraftText =
     await h.server.release()
   }
 
+  /// The line keeps its words while the list keeps the guests it was handed, but `Retry` follows the network.
+  @Test func retry_follows_the_network_while_the_line_is_frozen() async throws {
+    let h = try await harness()
+    let day = try await todayShown(h)
+    let walk = try day.type("!", atEndOf: "Walk")
+    try await soon { !h.model.state.drafts.isEmpty }
+    await h.server.holdSaves()
+    try await draftArrives(h, day, at: 1)
+    expectHeld(day)
+    #expect(day.factsModel.canRetry)
+
+    walk.setMarkedText("今", selectedRange: NSRange(location: 1, length: 0))
+    await h.server.add([
+      .workspace(
+        .full(
+          try copy(
+            revision: 3, pages: [page(today, todayLines(above: [line("n1", "Pack lunch")])), yesterdayPage, draftPage()],
+            tasks: tasks), owner: "one"))
+    ])
+    await h.model.refresh()
+    try await soon { h.model.state.drafts.first?.state == .behind }
+    try await settled(day)
+    #expect(day.factsModel.canRetry)
+
+    // No reply is scripted: the next pass fails for lack of network.
+    await h.model.refresh()
+    try await soon { h.model.state.offline }
+    try await settled(day)
+    #expect(h.model.state.drafts.first?.state == .behind, "still behind: the list keeps its guests")
+    #expect(!day.words.contains("Pack lunch"), "not merged while he composes")
+    #expect(day.factsModel.line == .held, "frozen: the words are the ones it said")
+    #expect(!day.factsModel.canRetry, "Retry follows the network")
+    day.close()
+    await h.server.release()
+  }
+
   @Test func a_clock_gone_back_holds_at_most_three_seconds() async throws {
     let h = try await harness()
     let day = try await todayShown(h)

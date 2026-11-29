@@ -637,6 +637,8 @@
     /// `updateProperties` runs again when it changes) reads the line again, not the draft. Only `showDay` calls this:
     /// a keystroke draws nothing.
     private func showDraft(of page: Page?, in workspace: Workspace?) {
+      // Not part of the words the line keeps while it is frozen: `Retry` follows the network at every draw.
+      if factsModel.canRetry != model.canRetryDraft { factsModel.canRetry = model.canRetryDraft }
       guard let page, let workspace else {
         draftView = nil
         draftViewOf = nil
@@ -749,7 +751,8 @@
 
     /// The fold's tap: open or folded, the guests handed alone, from what it was drawn with (no read of the draft).
     private func toggleMoreOpen() {
-      guard let drawn = drawnMoreOpen, handed.guests.contains(where: { $0.id == Self.moreOpenID }) else { return }
+      guard let drawn = drawnMoreOpen, handed.guests.contains(where: { $0.id.utf8.elementsEqual(Self.moreOpenID.utf8) })
+      else { return }
       moreOpenIsOpen.toggle()
       let others = handed.guests.filter { !Self.isMoreOpen($0) }
       handGuests(
@@ -806,14 +809,16 @@
       if held && (releaseDue || holdLeft() <= 0) { endHold() }
       guard !wouldDraw.suggestionIDs.isEmpty else {
         withheld = .none
-        return wouldDraw.adding(moreOpen)
+        // Something is ready but none can be placed: a hold the fold did not arrive before still keeps it back, as the
+        // line says `Suggestions ready`.
+        return held && !holdKeepsMoreOpen ? wouldDraw : wouldDraw.adding(moreOpen)
       }
       if !revealed && !held {
         // A page he came to with its draft stored shows it at once; suggestions that come while he types wait.
         if !firstDraw && holdLeft() > 0 {
           held = true
           // A fold already on screen is not taken away from under him for the suggestions' sake.
-          holdKeepsMoreOpen = handed.guests.contains { $0.id == Self.moreOpenID }
+          holdKeepsMoreOpen = handed.guests.contains { $0.id.utf8.elementsEqual(Self.moreOpenID.utf8) }
           waitOutTheHold()
         } else {
           revealed = true
