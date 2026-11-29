@@ -178,30 +178,17 @@
     private var keepsHandedGuests = false
 
     /// §13.6, the web's `HOLD_MS`.
-    static let holdAfterTyping: TimeInterval = 3
-    /// When he last typed in a line (`document.onTyped`): the only thing a keystroke does here.
-    private var lastTyped: Date?
-    /// Today's visit the hold belongs to: the today and account it was drawn under. Nil until today's live page is
-    /// drawn in this visit; the hold is forgotten when the drawn day, today or the account changes.
-    private var holdVisit: (day: LocalDate, owner: String?)?
-    /// Today's suggestions were let through in this visit; stays while suggestions stand, so a draft replaced while
-    /// shown is not held again.
-    private var revealed = false
-    private var held = false
+    static let holdAfterTyping = SuggestionHold.after
+    /// Whether today's suggestions wait while he types; the wait itself is `holdWait`.
+    private var hold = SuggestionHold()
     /// The guests the hold keeps from the list: what the line counts while held.
     private var withheld = Handed.none
-    /// `N more open` was drawn when the hold began: it stays drawn, and only the suggestions wait.
-    private var holdKeepsMoreOpen = false
-    /// `Show` or the wait came while the list kept what it was handed (his draft behind) or while a merge was in flight:
-    /// the hold ends at the next draw through `letThrough`, so that the line and what `Show` does never disagree with
-    /// what the list draws.
-    private var releaseDue = false
     /// Waits out the 3 seconds after his last key.
     private var holdWait: Task<Void, Never>?
     private let holdSleep: @Sendable (Duration) async throws -> Void
     /// Today's suggestions are held: the line says `Suggestions ready · Show`, no suggestion is drawn, nor `N more open`
     /// unless it was drawn before they came (tests read it).
-    var suggestionsHeld: Bool { held }
+    var suggestionsHeld: Bool { hold.held }
     private let heldButton = UIBarButtonItem(image: UIImage(systemName: "exclamationmark.triangle"))
     private let moreButton = UIBarButtonItem(image: UIImage(systemName: "ellipsis"))
     private lazy var previousButton = symbolButton("chevron.left", label: "Previous day") { $0.step(by: -1) }
@@ -339,7 +326,7 @@
       // The hold is decided when a state is drawn; a key only notes the time.
       document.onTyped = { [weak self] in
         guard let self else { return }
-        lastTyped = model.now()
+        hold.typed(at: model.now())
       }
       factsModel.onShow = { [weak self] in self?.releaseHold() }
       document.onComposingChange = { [weak self] composing in
@@ -476,10 +463,10 @@
     private func showDay() {
       keepsHandedGuests = false
       // He left today, no copy is shown, today moved on or the account changed: the visit the hold was of is over.
-      if let visit = holdVisit,
-        model.workspace == nil || date != model.today || visit.day != model.today || visit.owner != model.state.owner
+      if hold.visitEnded(
+        drawing: model.workspace == nil ? nil : date, today: model.today, owner: model.state.owner)
       {
-        forgetHold()
+        holdChanged()
         // The fold is of the visit too: folded again when he comes back.
         moreOpenIsOpen = false
       }
@@ -655,8 +642,8 @@
         let state = DraftLine.state(
           view: draftView, ask: model.draftAsk(of: page.id), offline: model.state.offline, at: model.now())
         // The suggestions handed (or held back from) the list, not `draftView`'s: the line and the rows agree.
-        let shown = held ? withheld.suggestionIDs.count : drawnSuggestions.count
-        factsModel.show(line: DraftLine.of(state, shown: shown, held: held))
+        let shown = hold.held ? withheld.suggestionIDs.count : drawnSuggestions.count
+        factsModel.show(line: DraftLine.of(state, shown: shown, held: hold.held))
       }
       updateStripHidden()
     }
@@ -779,49 +766,30 @@
 
     /// Of `wouldDraw`, today's suggestions for the list, and `moreOpen`, `N more open`'s guests, what is handed: all of
     /// them, or while the suggestions are held none of them (`N more open` is kept back with them, unless it was
-    /// already drawn when the hold began). The one place the hold is decided, when a state is drawn (never on a key), so
-    /// the line (which counts `withheld` while held, `drawnSuggestions` otherwise) and the rows cannot disagree.
-    /// `N more open` alone is never held.
+    /// already drawn when the hold began). `hold.draw` decides, when a state is drawn (never on a key), so the line
+    /// (which counts `withheld` while held, `drawnSuggestions` otherwise) and the rows cannot disagree. `N more open`
+    /// alone is never held.
     ///
     /// `ready`: the draft has open suggestions, whether or not his typing left a place for each of them now.
     private func letThrough(_ wouldDraw: Handed, moreOpen: [GuestRow], ready: Bool) -> Handed {
-      let firstDraw = holdVisit == nil
-      if !ready {
-        // The web forgets its `revealed` when nothing is ready; not when what is ready cannot be placed for one state.
-        forgetHold()
+      let (answer, began) = hold.draw(
+        ready: ready, placesSuggestions: !wouldDraw.suggestionIDs.isEmpty,
+        moreOpenOnScreen: handed.guests.contains { $0.id.utf8.elementsEqual(Self.moreOpenID.utf8) },
+        visit: SuggestionHold.Visit(day: model.today, owner: model.state.owner), now: model.now())
+      holdChanged()
+      if began { waitOutTheHold() }
+      // With nothing placed `wouldDraw` is empty, so nothing is withheld then.
+      withheld = hold.held ? wouldDraw : .none
+      switch answer {
+      case .everything: return wouldDraw.adding(moreOpen)
+      case .held(keepingMoreOpen: true): return Handed.none.adding(moreOpen)
+      case .held(keepingMoreOpen: false): return .none
       }
-      holdVisit = (model.today, model.state.owner)
-      // A hold whose time has passed, or whose release waited for this draw (the merge, or its hand-over), ends here.
-      if held && (releaseDue || holdLeft() <= 0) { endHold() }
-      guard !wouldDraw.suggestionIDs.isEmpty else {
-        withheld = .none
-        // Something is ready but none can be placed: a hold the fold did not arrive before still keeps it back, as the
-        // line says `Suggestions ready`. No test reaches this branch while held.
-        return held && !holdKeepsMoreOpen ? wouldDraw : wouldDraw.adding(moreOpen)
-      }
-      if !revealed && !held {
-        // A page he came to with its draft stored shows it at once; suggestions that come while he types wait.
-        if !firstDraw && holdLeft() > 0 {
-          held = true
-          // A fold already on screen is not taken away from under him for the suggestions' sake.
-          holdKeepsMoreOpen = handed.guests.contains { $0.id.utf8.elementsEqual(Self.moreOpenID.utf8) }
-          waitOutTheHold()
-        } else {
-          revealed = true
-        }
-      }
-      withheld = held ? wouldDraw : .none
-      guard held else { return wouldDraw.adding(moreOpen) }
-      return holdKeepsMoreOpen ? Handed.none.adding(moreOpen) : .none
     }
 
     /// The seconds still to wait since his last key; none (zero or less) once `holdAfterTyping` have passed.
     private func holdLeft() -> TimeInterval {
-      guard let typed = lastTyped else { return 0 }
-      let now = model.now()
-      // A clock gone back puts his last key in the future: it counts as typed now, so a hold lasts 3 seconds at most.
-      if now < typed { lastTyped = now }
-      return Self.holdAfterTyping - now.timeIntervalSince(lastTyped ?? now)
+      hold.left(now: model.now())
     }
 
     /// Sleeps for what is left of the 3 seconds, again for what is left while a key came meanwhile, then releases.
@@ -845,36 +813,17 @@
     /// hand-over not answered, a draw now finds the draft still behind and keeps what was handed), nothing could be
     /// drawn now: the hold, and the line that says so, stay until the next draw through `letThrough` ends them.
     private func releaseHold() {
-      guard held else { return }
-      if keepsHandedGuests || merging {
-        releaseDue = true
-        return
-      }
-      endHold()
-      showDay()
+      let drawNow = hold.release(listCanDrawNow: !(keepsHandedGuests || merging))
+      holdChanged()
+      if drawNow { showDay() }
     }
 
-    /// The suggestions are let through from here on, on this visit.
-    private func endHold() {
-      held = false
-      revealed = true
+    /// After every call on `hold`: once nothing is held, nothing is withheld and nothing waits.
+    private func holdChanged() {
+      guard !hold.held else { return }
       withheld = .none
-      holdKeepsMoreOpen = false
-      releaseDue = false
       holdWait?.cancel()
       holdWait = nil
-    }
-
-    /// The hold and what it let through belong to one visit to today; the next starts afresh.
-    private func forgetHold() {
-      revealed = false
-      held = false
-      withheld = .none
-      holdKeepsMoreOpen = false
-      releaseDue = false
-      holdWait?.cancel()
-      holdWait = nil
-      holdVisit = nil
     }
 
     /// The guests alone, when the page's words stay: handed only when they changed.
@@ -1430,7 +1379,7 @@
     /// waited for as a row's action is. Nothing unless the list was handed it, or while an action is out.
     func suggestionTapped(_ itemId: String, _ action: SuggestionAction) {
       // Nothing is decided while held: a stale tap from before the hold reaches nothing.
-      guard !held, drawnSuggestions.contains(where: { $0.utf8.elementsEqual(itemId.utf8) }) else { return }
+      guard !hold.held, drawnSuggestions.contains(where: { $0.utf8.elementsEqual(itemId.utf8) }) else { return }
       decide(action == .apply ? .apply : .skip, [itemId], from: .suggestion(itemId))
     }
 
@@ -1438,7 +1387,7 @@
     private func decideAll(_ decision: DraftDecision) {
       // The held line has neither `Apply all` nor `Dismiss`.
       let shown = drawnSuggestions
-      guard !held, !shown.isEmpty else { return }
+      guard !hold.held, !shown.isEmpty else { return }
       decide(decision, shown, from: .draftLine)
     }
 
@@ -1746,7 +1695,7 @@
       model.checkToday()
       // The wait does not run while the app is suspended: a hold whose 3 seconds ran out meanwhile ends now. On
       // another today the next draw forgets it instead.
-      if held, holdVisit?.day == model.today, holdLeft() <= 0 { releaseHold() }
+      if hold.cameBack(now: model.now(), today: model.today) { releaseHold() }
       guard viewIfLoaded?.window != nil, date == model.today, let workspace = model.workspace,
         case .page(let page) = DayContent.content(for: model.today, today: model.today, in: workspace)
       else { return }
