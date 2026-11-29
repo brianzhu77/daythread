@@ -117,7 +117,7 @@ test('idle answers at once when nothing is held', async () => {
   assert.deepEqual(target.received, [], 'idle was passed on')
 })
 
-test('idle waits for a held POST to be answered and a quiet second after it', async () => {
+test('idle waits for a held POST to be answered and for a quiet second since it was received', async () => {
   const target = await startTarget()
   const proxy = await startProxy(target.port, '/api/v1/commands', 300)
   const started = Date.now()
@@ -146,11 +146,34 @@ test('a request already on its way to the target keeps the proxy busy until the 
   // The target takes longer than the quiet second, so only the open request can keep idle waiting.
   const target = await startTarget(1300)
   const proxy = await startProxy(target.port, '/api/v1/commands', 200)
-  await postAndGoAway(proxy, '/api/v1/commands', 300)
+  const out = http.request({ host: '127.0.0.1', port: proxy, method: 'POST', path: '/api/v1/commands' })
+  out.on('error', () => {})
+  out.end('{}')
+  // The forward has started once the target has the request, however slow the machine is.
+  while (target.received.length === 0) await sleep(10)
+  out.destroy()
   const reply = await get(proxy, '/proxy/idle')
   assert.equal(reply.status, 200)
   assert.equal(target.answered.length, 1, 'idle answered before the target had')
 })
+
+// A client that writes its whole request and goes away at once: the proxy may see the request end after the socket
+// closed. Such a command must not reach the target, and idle may answer.
+for (const hold of [0, 300]) {
+  test(`a request whose client went away right after its body is never passed on (hold ${hold} ms)`, async () => {
+    const target = await startTarget()
+    const proxy = await startProxy(target.port, '/api/v1/commands', hold)
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const out = http.request({ host: '127.0.0.1', port: proxy, method: 'POST', path: '/api/v1/commands' })
+      out.on('error', () => {})
+      out.end('{}')
+      out.on('socket', socket => socket.once('connect', () => setImmediate(() => out.destroy())))
+    }
+    assert.equal((await get(proxy, '/proxy/idle')).status, 200)
+    await sleep(hold + 300)
+    assert.deepEqual(target.received, [], 'a request whose client was gone reached the target')
+  })
+}
 
 test('a request line that does not read gets 400, and the proxy keeps serving', async () => {
   const target = await startTarget()
