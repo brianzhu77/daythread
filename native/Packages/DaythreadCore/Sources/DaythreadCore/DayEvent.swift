@@ -8,6 +8,29 @@ public struct DayEvent: Hashable, Sendable {
   /// The line holding it, on the page it is read from (1d.2's rows link back to it).
   public let pageId: String
   public let lineId: String
+  /// The to-do of the row holding the chip (`rowTaskId`), as the web's `DayEvent.taskId`; nil for another line.
+  public let taskId: String?
+
+  /// Explicit, so `EventTests.expected`'s call is unchanged.
+  init(id: String, title: String, date: LocalDate, time: String?, pageId: String, lineId: String, taskId: String? = nil) {
+    self.id = id
+    self.title = title
+    self.date = date
+    self.time = time
+    self.pageId = pageId
+    self.lineId = lineId
+    self.taskId = taskId
+  }
+}
+
+/// Where an event's line is, as the index's walk met it: the nearest top-level heading above it (`sectionTitleOf`,
+/// its words trimmed as JavaScript's `trim`, a chip read with its year; "" for none, a heading line its own words),
+/// and its page's date (set for a day page) and title (the first page of that id, as `liveTitle`). The page is live:
+/// the walk reads live pages only.
+public struct EventLinePlace: Hashable, Sendable {
+  public let section: String
+  public let pageDate: LocalDate?
+  public let pageTitle: String
 }
 
 extension TodoIndex {
@@ -68,6 +91,9 @@ struct EventCollector {
     let pageId: String
     let lineId: String
     let pageDate: LocalDate?
+    let taskId: String?
+    /// The nearest top-level heading, whose words are read only when this holder is kept.
+    let heading: Block?
   }
 
   private(set) var keys: [CodeUnitKey] = []
@@ -76,12 +102,13 @@ struct EventCollector {
   var isEmpty: Bool { keys.isEmpty }
 
   /// The chips among a block's own content items, not those inside a link (the web reads `n.content` only).
-  mutating func read(_ block: Block, on page: Page, pageDate: LocalDate?) {
+  mutating func read(_ block: Block, on page: Page, pageDate: LocalDate?, taskId: String?, section heading: Block?) {
     guard case .array(let items)? = block.content else { return }
     for item in items {
       guard let mention = DateMention(item) else { continue }
       let holder = Holder(
-        mention: mention, content: block.content, pageId: page.id, lineId: block.id, pageDate: pageDate)
+        mention: mention, content: block.content, pageId: page.id, lineId: block.id, pageDate: pageDate,
+        taskId: taskId, heading: heading)
       let key = CodeUnitKey(mention.eventId)
       guard let seen = holders[key] else {
         keys.append(key)
@@ -100,16 +127,21 @@ struct EventCollector {
   }
 
   /// Titles are read here, for the holders kept only.
-  func events(pages: [Page]) -> [DayEvent] {
+  func events(pages: [Page]) -> [(event: DayEvent, place: EventLinePlace)] {
     var titles: [CodeUnitKey: String] = [:]
     // `liveTitle`: the first page of that id, in Trash or not.
     for page in pages where titles[CodeUnitKey(page.id)] == nil { titles[CodeUnitKey(page.id)] = page.title }
     return keys.compactMap { key in
       guard let holder = holders[key] else { return nil }
-      return DayEvent(
+      let event = DayEvent(
         id: holder.mention.eventId,
         title: InlineText.eventTitle(holder.content, pageTitle: { titles[CodeUnitKey($0)] }),
-        date: holder.mention.date, time: holder.mention.time, pageId: holder.pageId, lineId: holder.lineId)
+        date: holder.mention.date, time: holder.mention.time, pageId: holder.pageId, lineId: holder.lineId,
+        taskId: holder.taskId?.isEmpty == false ? holder.taskId : nil)
+      let section = holder.heading.map { JavaScriptSpace.trimmed(InlineText.plain($0.content, pageDate: nil)) } ?? ""
+      let place = EventLinePlace(
+        section: section, pageDate: holder.pageDate, pageTitle: titles[CodeUnitKey(holder.pageId)] ?? "")
+      return (event, place)
     }
   }
 }

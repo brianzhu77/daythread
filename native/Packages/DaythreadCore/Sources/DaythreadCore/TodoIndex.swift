@@ -52,6 +52,9 @@ public struct TodoIndex: Sendable {
 
   /// Every chip event, in the order each id was first met; see `events(on:)`.
   private(set) var eventsInFirstMetOrder: [DayEvent] = []
+  /// Where each of those events' line is, in the same order, and each event's place in them by id.
+  private(set) var eventPlaces: [EventLinePlace] = []
+  private var eventPositions: [CodeUnitKey: Int] = [:]
   /// Where the lines the stored drafts' items say they came from (`from`) first sit on a live page.
   private var sources = BlockSources(sought: [])
 
@@ -80,7 +83,12 @@ public struct TodoIndex: Sendable {
       }
     }
     // Titles need every page, so only a workspace that holds a chip pays for reading them.
-    if !chips.isEmpty { eventsInFirstMetOrder = chips.events(pages: workspace.pages) }
+    if !chips.isEmpty {
+      let read = chips.events(pages: workspace.pages)
+      eventsInFirstMetOrder = read.map(\.event)
+      eventPlaces = read.map(\.place)
+      for (position, entry) in read.enumerated() { eventPositions[CodeUnitKey(entry.event.id)] = position }
+    }
     readRepeats(in: workspace)
     readBlockers(in: workspace)
   }
@@ -95,16 +103,23 @@ public struct TodoIndex: Sendable {
   /// walk hands each block's chips to `chips` and its id to `sources`, so no document is read twice.
   private static func rows(
     in blocks: [Block], of page: Page, at position: Int, day: LocalDate?, chips: inout EventCollector,
-    sources: inout BlockSources
+    sources: inout BlockSources, heading: Block? = nil, topLevel: Bool = true
   ) -> [(taskId: String, row: TaskRow)] {
     var found: [(taskId: String, row: TaskRow)] = []
+    var heading = heading
     for block in blocks {
-      if block.type == "task", let taskId = block.props["taskId"]?.stringValue {
-        found.append((taskId, TaskRow(pageId: page.id, day: day, blockId: block.id, role: RowRole(block.props["role"]))))
+      // `sectionTitleOf`: the last top-level heading met, the block itself when it is one; a nested one is no section.
+      if topLevel, block.type == "heading" { heading = block }
+      var taskId: String?
+      if block.type == "task", let id = block.props["taskId"]?.stringValue {
+        taskId = id
+        found.append((id, TaskRow(pageId: page.id, day: day, blockId: block.id, role: RowRole(block.props["role"]))))
       }
-      chips.read(block, on: page, pageDate: day)
+      chips.read(block, on: page, pageDate: day, taskId: taskId, section: heading)
       sources.read(block, at: position)
-      found += rows(in: block.children, of: page, at: position, day: day, chips: &chips, sources: &sources)
+      found += rows(
+        in: block.children, of: page, at: position, day: day, chips: &chips, sources: &sources, heading: heading,
+        topLevel: false)
     }
     return found
   }
@@ -206,6 +221,25 @@ public struct TodoIndex: Sendable {
 
   /// In page order, then document order.
   public func rows(of taskId: String) -> [TaskRow] { rowsByTask[CodeUnitKey(taskId)] ?? [] }
+
+  /// The event of this id, by code units; nil when the index has none.
+  public func event(_ id: String) -> DayEvent? {
+    eventPositions[CodeUnitKey(id)].map { eventsInFirstMetOrder[$0] }
+  }
+
+  /// Of the event's chosen holder; nil for an id the index has no event of.
+  public func linePlace(ofEvent id: String) -> EventLinePlace? {
+    eventPositions[CodeUnitKey(id)].map { eventPlaces[$0] }
+  }
+
+  /// The event's line resolved as `resolveLine` would, from the index alone: it takes no workspace, so it reads and
+  /// searches no page. A to-do's chip follows its to-do (`index.task`, `rows(of:)`, `plannedOn`); any other chip is on
+  /// its holder's live page (`linePlace`'s date). Nil for an id the index has no event of.
+  public func target(ofEvent id: String) -> LineTarget.Resolved? {
+    guard let event = event(id), let place = linePlace(ofEvent: id) else { return nil }
+    if let taskId = event.taskId, let followed = followedRow(of: taskId, from: event.pageId) { return followed }
+    return LineTarget.Resolved(state: .live, pageId: event.pageId, blockId: event.lineId, day: place.pageDate)
+  }
 
   /// The rule of the repeat whose current to-do this is, when the to-do is open (`repeatsIn`).
   public func repeatRule(of taskId: String) -> RepeatRule? { repeatRules[CodeUnitKey(taskId)] }
