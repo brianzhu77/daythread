@@ -60,6 +60,7 @@
         guard !listed.isEmpty else { return }
         snapshot.reconfigureItems(listed)
         dataSource.apply(snapshot, animatingDifferences: false)
+        placeTint()
       }
     }
 
@@ -171,6 +172,7 @@
       guard !listed.isEmpty else { return }
       snapshot.reconfigureItems(listed)
       dataSource.apply(snapshot, animatingDifferences: false)
+      placeTint()
     }
 
     /// Every row's actions are held: one is out for a row, or the host paused them.
@@ -211,7 +213,7 @@
       // it: after the move it is read again, and the list moved again by what the measuring changed.
       for _ in 0..<(animated ? 1 : 3) {
         let before = list.contentOffset.y
-        setContentOffset(clamped: row.minY - place, animated: animated)
+        setContentOffset(clamped: row.minY - place, animated: animated, keepsJump: true)
         guard !animated else { break }
         list.layoutIfNeeded()
         guard abs(list.contentOffset.y - before) > 0.5, let measured = list.layoutAttributesForItem(at: indexPath)
@@ -418,6 +420,8 @@
       let jumped = jumpKept.flatMap { kept in
         dataSource.indexPath(for: kept.item).map { (indexPath: $0, onScreen: kept.onScreen) }
       }
+      // A row no longer listed is not kept, nor kept again should it come back.
+      if jumped == nil { jumpKept = nil }
       let typed = focusedLine?.rowID.flatMap { indexPath(ofLine: $0) }.flatMap { indexPath in
         onScreen(indexPath).map { (indexPath: indexPath, onScreen: $0) }
       }
@@ -426,7 +430,7 @@
       guard let kept = jumped ?? typed else { return }
       list.layoutIfNeeded()
       guard let now = onScreen(kept.indexPath) else { return }
-      setContentOffset(clamped: list.contentOffset.y + now - kept.onScreen, animated: false)
+      setContentOffset(clamped: list.contentOffset.y + now - kept.onScreen, animated: false, keepsJump: jumped != nil)
     }
 
     private lazy var dataSource = makeDataSource()
@@ -802,6 +806,7 @@
       } else {
         dataSource.apply(snapshot, animatingDifferences: animated)
       }
+      placeTint()
       if let focus, rebuilt {
         place(caretIn: focus.id, selection: focus.selection)
         releaseKeyboardHold()
@@ -1008,6 +1013,8 @@
 
     func textViewDidBeginEditing(_ textView: UITextView) {
       guard let line = textView as? LineTextView else { return }
+      // His line, not a row jumped to, is what the list keeps from now on.
+      screen?.endJumpKeep()
       screen?.lineSelectionDidChange(line)
     }
 
@@ -1103,6 +1110,11 @@
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
       // The page is his to move: a row a jump put in place is no longer kept there.
+      screen?.endJumpKeep()
+    }
+
+    func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
+      // A tap on the status bar took the page to its top: the same.
       screen?.endJumpKeep()
     }
 
@@ -1216,9 +1228,11 @@
       tinted = nil
     }
 
-    /// The tint over its row where the layout has the row now.
+    /// The tint over its row where the layout has the row now; gone with its row when the row leaves the list. Only
+    /// while a tint is shown, so a redraw with none pays nothing.
     fileprivate func placeTint() {
-      guard let tintView, let tinted, let indexPath = dataSource.indexPath(for: tinted) else { return }
+      guard let tintView, let tinted else { return }
+      guard let indexPath = dataSource.indexPath(for: tinted) else { return endTint() }
       let list = collectionView
       list.layoutIfNeeded()
       if let row = list.layoutAttributesForItem(at: indexPath)?.frame { tintView.frame = row }
@@ -1812,10 +1826,13 @@
     }
 
     /// Moves the list to `offset`, kept between its top (under its top inset) and its bottom (above the keyboard).
-    private func setContentOffset(clamped offset: CGFloat, animated: Bool) {
+    /// Any move but the jump's own and the header's keep of it (`keepsJump`) ends the jump's keep: the list moved for
+    /// something else (his caret, his line kept as guests come), and that is what it keeps from then on.
+    private func setContentOffset(clamped offset: CGFloat, animated: Bool, keepsJump: Bool = false) {
       let list = collectionView
       let offset = clamped(offset)
       guard abs(offset - list.contentOffset.y) > 0.5 else { return }
+      if !keepsJump { jumpKept = nil }
       list.setContentOffset(CGPoint(x: list.contentOffset.x, y: offset), animated: animated)
     }
 
