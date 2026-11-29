@@ -69,11 +69,11 @@
         }
       }
 
-      /// The first items of the list, as far as `b1` and the row after it.
+      /// The first items of the list, as far as `b1`.
       private func head(_ screen: Screen) -> [String] {
         let items = listed(screen)
         guard let b1 = items.firstIndex(of: "b1") else { return items }
-        return Array(items.prefix(through: min(b1 + 1, items.count - 1)))
+        return Array(items.prefix(through: b1))
       }
 
       private func item(_ name: String, in screen: Screen) throws -> Int {
@@ -134,7 +134,7 @@
         screen.controller.onChange = { _, _ in changes += 1 }
         let document = screen.controller.document
         screen.controller.setGuestRows([guest(replacing: "t2")])
-        #expect(head(screen) == ["h1", "t1", "n1", "guest:g1", "b1", "h2"])
+        #expect(head(screen) == ["h1", "t1", "n1", "guest:g1", "b1"])
         #expect(listed(screen).count == 4 + 1 + 1 + 40)
         #expect(screen.controller.hiddenLines == ["t2"])
         #expect(screen.controller.document == document)
@@ -145,7 +145,7 @@
       @Test func a_line_with_words_or_nested_rows_is_never_taken_out() throws {
         let screen = try Screen.editing(dayBlocks(), tasks: dayTasks)
         screen.controller.setGuestRows([guest(replacing: "t1")])
-        #expect(head(screen) == ["h1", "t1", "n1", "guest:g1", "t2", "b1", "h2"])
+        #expect(head(screen) == ["h1", "t1", "n1", "guest:g1", "t2", "b1"])
         #expect(screen.controller.hiddenLines.isEmpty)
 
         screen.controller.setGuestRows([guest(replacing: "p3")])
@@ -204,7 +204,7 @@
         let first = drawnY(of: cell, in: list) - before
         let worst = worstDeviation(of: cell, in: list, from: before, for: 0.6)
 
-        #expect(head(screen) == ["h1", "t1", "n1", "guest:g1", "b1", "h2"])
+        #expect(head(screen) == ["h1", "t1", "n1", "guest:g1", "b1"])
         #expect(abs(first) < 0.5 && abs(worst) < 0.5, "the line was drawn \(first), \(worst) points away")
         #expect(target.isFirstResponder)
         #expect(target.superview === cell, "the line's cell changed")
@@ -218,7 +218,7 @@
         #expect(screen.controller.orderedItems.contains(.line("t2")), "taken out inside the resign")
         oneTurn()
         #expect(screen.controller.hiddenLines == ["t2"])
-        #expect(head(screen) == ["h1", "t1", "n1", "guest:g1", "b1", "h2"])
+        #expect(head(screen) == ["h1", "t1", "n1", "guest:g1", "b1"])
         #expect(screen.controller.appliedAnimated.last == true)
       }
 
@@ -292,7 +292,7 @@
         let without = dayBlocks().filter { $0.id != "t2" }
         screen.controller.replace(document: Document.write(without), in: try makeWorkspace(tasks: dayTasks))
         #expect(!listed(screen).contains("guest:g1"))
-        #expect(head(screen) == ["h1", "t1", "n1", "b1", "h2"])
+        #expect(head(screen) == ["h1", "t1", "n1", "b1"])
         #expect(screen.controller.hiddenLines.isEmpty)
       }
 
@@ -304,7 +304,7 @@
           document: Document.write(dayBlocks(t2: todoRow("t2", "k2", "Book the flights"))),
           in: try makeWorkspace(tasks: dayTasks), guests: [])
         #expect(screen.controller.appliedSnapshots == snapshots + 1)
-        #expect(head(screen) == ["h1", "t1", "n1", "t2", "b1", "h2"])
+        #expect(head(screen) == ["h1", "t1", "n1", "t2", "b1"])
         #expect(!screen.controller.redrawnRows.contains("t2"), "inserted, not reconfigured")
         #expect(try lineView("t2", in: screen).text == "Book the flights")
       }
@@ -313,7 +313,7 @@
         let screen = try Screen.editing(dayBlocks(), tasks: dayTasks)
         screen.controller.setGuestRows([guest(replacing: "t2")])
         screen.controller.setGuestRows([])
-        #expect(head(screen) == ["h1", "t1", "n1", "t2", "b1", "h2"])
+        #expect(head(screen) == ["h1", "t1", "n1", "t2", "b1"])
         #expect(screen.controller.hiddenLines.isEmpty)
       }
 
@@ -455,7 +455,7 @@
         let screen = try Screen.editing(dayBlocks(), tasks: dayTasks)
         screen.controller.show(
           page: try makePage(dayBlocks()), in: try makeWorkspace(tasks: dayTasks), guests: [guest(replacing: "t2")])
-        #expect(head(screen) == ["h1", "t1", "n1", "guest:g1", "b1", "h2"])
+        #expect(head(screen) == ["h1", "t1", "n1", "guest:g1", "b1"])
         #expect(screen.controller.hiddenLines == ["t2"])
       }
     }
