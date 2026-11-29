@@ -176,8 +176,31 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   list content configuration lays it out as his row of that kind (the words where his words start, the small text
   as its secondary text); over it the words in the secondary colour, the kind's mark drawn dashed (circle, dot, or
   none), and its buttons on the cell, with the content's trailing margin widened by their size. The caret never
-  enters it; it is not saved, selected, copied or dragged. Guests that come, go or change while a line holds the
-  keyboard do not move that line on the screen, and a line being composed in is not touched.
+  enters it; it is not saved, copied or dragged. Guests that come, go or change while a line holds the
+  keyboard do not move that line on the screen, and a line being composed in is not touched. A guest tapped as a
+  whole (slice 1d.3a) takes the list's own highlight while it is pressed (the list's selection, with the system's
+  list cell background: its colour and timing), and is let go of at once, so nothing stays selected; a guest with
+  only buttons, and every guest while the actions are held, takes no highlight. A line is never highlighted or
+  selected: its touches are its text view's.
+  - **A guest's inks** (slice 1d.3a): the host names the ink of its words and of its small text, each the label,
+    secondary label or tertiary label colour (a suggestion's are both secondary, as before); a guest whose action is
+    out draws everything in the tertiary colour. The small text may be led by a system symbol (a text attachment at
+    the footnote's size, then a space, in the small text's ink): it stays one attributed string, the content
+    configuration's secondary text, never split, its end left free.
+  - **An events row** (slice 1d.3a; a guest with a leading text column): no mark; the time (`10:30 AM`; `All day` in
+    the tertiary colour) starts where a to-do's words start, in body text with tabular figures, secondary colour, in
+    a column as wide as the widest of `12:00 AM`, `12:00 PM` and `All day` at the text size, so the rows' titles line up and the
+    time is never cut; the title starts 8 points after the column (the web's `column-gap`), in the label colour
+    (secondary when its line is on this same page; `Untitled event` tertiary), and wraps under itself, never under the
+    time. From the accessibility text sizes (where a guest's buttons go under its words) the time is on a line of its
+    own above the title, starting where a to-do's words start, and the title and the place take the whole words
+    column under it: the column beside the title would leave the title one letter wide. Under the title, in its column, the place (`Thu, Oct 22 · Notes`, `in Notes`, `Trip notes`) in footnote,
+    tertiary colour, led by the `arrow.turn.down.right` symbol (the web's line-link icon). A tap opens its line (a
+    button to VoiceOver), read as `10:30 AM, Standup with Lu, Thu, Oct 22 · Notes`.
+  - **The label row** (slice 1d.3a): `Events`, footnote in the secondary colour, starting where a to-do's words
+    start, with no mark, no tap, no highlight and no actions; VoiceOver reads it as a header. Only the to-do circle's
+    width is reserved before it, not its height, so at the accessibility sizes the row is as tall as its words and the
+    content's margins; at the smaller sizes it is the list's own minimum row height, as every line is.
 
 The strip above a day's page (`DayFactsView`, in `native/Packages/DaythreadUI`, slice 1d.1), the one SwiftUI view on
 the day screen, under the title's stack in the page's header, so it scrolls away with the title:

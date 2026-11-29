@@ -6,11 +6,18 @@
   /// out from words in no colour, with the mark of his row's kind (unseen) in its image slot, so the words take that
   /// row's column at every text size; the words, the mark and the buttons are drawn on the cell, over that layout, as
   /// `LineBlockCell` lays its text view over it. The small text under the words is the content's own, as a to-do's
-  /// marks line is. One element for VoiceOver, its actions the row's custom actions; with a tap, a button, which a tap
-  /// anywhere on the row but its buttons uses, a disclosure's chevron at its trailing end.
+  /// marks line is. One element for VoiceOver, its actions the row's custom actions; with a tap, a button, which a press
+  /// anywhere on the row but its buttons uses (the list's own selection, `ListTouches`), a disclosure's chevron at its
+  /// trailing end.
+  ///
+  /// A timed guest draws its leading text in a column of its own where a to-do's words start; the content's words are
+  /// moved past that column, so the words and the small text take the column after it and wrap under themselves. A
+  /// label guest is footnote words in a to-do's words column, a header to VoiceOver.
   final class GuestRowCell: BlockCell {
     /// The words, over the content view's own (unseen) label.
     let wordsLabel = UILabel()
+    /// A timed guest's leading text, in its column before the words; hidden for every other kind.
+    let timeLabel = UILabel()
     /// The leading mark, level with the words' first line.
     private let mark = UIImageView()
     /// Where in the mark's image its dot or circle is centred.
@@ -18,8 +25,6 @@
     private let buttons = UIStackView()
     /// The system's disclosure chevron, level with the words' first line, after the buttons.
     private let disclosure = UIImageView()
-    /// The row's tap, made for the first guest with one (tests read it).
-    private(set) var rowTap: UITapGestureRecognizer?
     /// Keeps the row at least a touch target tall while it has a tap; made for the content view it is on.
     private var minimumHeight: NSLayoutConstraint?
 
@@ -46,6 +51,10 @@
       wordsLabel.numberOfLines = 0
       wordsLabel.adjustsFontForContentSizeCategory = false
       wordsLabel.translatesAutoresizingMaskIntoConstraints = false
+      timeLabel.numberOfLines = 1
+      timeLabel.adjustsFontForContentSizeCategory = false
+      timeLabel.translatesAutoresizingMaskIntoConstraints = false
+      timeLabel.isHidden = true
       mark.translatesAutoresizingMaskIntoConstraints = false
       buttons.axis = .horizontal
       buttons.spacing = 0
@@ -55,9 +64,11 @@
       disclosure.translatesAutoresizingMaskIntoConstraints = false
       disclosure.contentMode = .center
       disclosure.isHidden = true
-      for view in [wordsLabel, mark, buttons, disclosure] as [UIView] { addSubview(view) }
+      for view in [wordsLabel, timeLabel, mark, buttons, disclosure] as [UIView] { addSubview(view) }
       isAccessibilityElement = true
       accessibilityTraits = []
+      // Pressed, a row tapped as a whole draws the list's own highlight, in the system's colour and timing.
+      backgroundConfiguration = .listCell()
     }
 
     @available(*, unavailable)
@@ -91,6 +102,8 @@
         UIAccessibilityCustomAction(name: action.spokenName) { [weak self] _ in self?.report(action.id) ?? false }
       }
       configureTap(guest.tap)
+      // A label heads the guests after it; it has no tap, so it is no button.
+      if guest.kind == .label { accessibilityTraits = .header }
       setNeedsUpdateConfiguration()
     }
 
@@ -101,15 +114,9 @@
     // MARK: the tap
 
     /// A row with a tap is a button, held as its buttons are: while held it says it is not enabled (the system's
-    /// trait) and its tap does not begin. The chevron says whether the fold is open, to VoiceOver as the
+    /// trait) and the list takes no press on it. The chevron says whether the fold is open, to VoiceOver as the
     /// expanded status.
     private func configureTap(_ tap: GuestRow.Tap?) {
-      if tap != nil, rowTap == nil {
-        let recognizer = UITapGestureRecognizer(target: self, action: #selector(rowTapRecognized))
-        addGestureRecognizer(recognizer)
-        rowTap = recognizer
-      }
-      rowTap?.isEnabled = tap != nil && !held
       accessibilityTraits = tap == nil ? [] : held ? [.button, .notEnabled] : .button
       accessibilityExpandedStatus =
         switch tap?.disclosure {
@@ -125,21 +132,7 @@
     /// The chevron, while the guest has a disclosure (tests read it).
     var chevron: UIImageView? { disclosure.isHidden ? nil : disclosure }
 
-    /// Whether a touch at `point` (in the cell) is the row's tap: anywhere on the row but over a button, while the
-    /// guest has a tap.
-    func takesRowTap(at point: CGPoint) -> Bool {
-      guard guest?.tap != nil, bounds.contains(point) else { return false }
-      return !actionButtons.contains { $0.bounds.contains($0.convert(point, from: self)) }
-    }
-
-    override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-      guard recognizer === rowTap else { return super.gestureRecognizerShouldBegin(recognizer) }
-      return takesRowTap(at: recognizer.location(in: self))
-    }
-
-    @objc private func rowTapRecognized() { rowWasTapped() }
-
-    /// The row's tap, as its recognizer reports it once it is recognized.
+    /// The row's tap, as the list reports it once a press on the row ends selecting it.
     func rowWasTapped() {
       guard let tap = guest?.tap else { return }
       _ = report(tap.id)
@@ -151,7 +144,19 @@
       return report(tap.id)
     }
 
+    /// The mark's ink.
     private var ink: UIColor { dimmed ? .tertiaryLabel : .secondaryLabel }
+
+    /// A guest's ink as the host describes it; a dimmed guest draws everything tertiary.
+    private func color(_ ink: GuestRow.Ink) -> UIColor {
+      if dimmed { return .tertiaryLabel }
+      return switch ink {
+      case .primary: .label
+      case .secondary: .secondaryLabel
+      case .tertiary: .tertiaryLabel
+      }
+    }
+
     /// A held button's symbol takes the dimmed ink too: a disabled button draws in its own image view, which the
     /// system does not grey.
     private var buttonInk: UIColor { dimmed || held ? .tertiaryLabel : .secondaryLabel }
@@ -237,9 +242,15 @@
       var disclosure: CGFloat = 0
     }
 
+    /// From the accessibility text sizes what sits beside the words goes on a line of its own (the buttons under them,
+    /// a timed guest's leading text above them): beside, it would leave the words a letter or two wide.
+    private static func stacks(_ traits: UITraitCollection) -> Bool {
+      traits.preferredContentSizeCategory.isAccessibilityCategory
+    }
+
     private func buttonRoom(traits: UITraitCollection, disclosure: CGFloat) -> ButtonRoom {
       guard !buttonSizes.isEmpty else { return ButtonRoom(disclosure: disclosure) }
-      if traits.preferredContentSizeCategory.isAccessibilityCategory {
+      if Self.stacks(traits) {
         return ButtonRoom(bottom: buttonSizes.map(\.height.constant).max() ?? 0, disclosure: disclosure)
       }
       return ButtonRoom(trailing: buttonSizes.map(\.width.constant).reduce(0, +), disclosure: disclosure)
@@ -286,7 +297,7 @@
     override func updateConfiguration(using state: UICellConfigurationState) {
       guard let guest else { return }
       let traits = state.traitCollection
-      let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
+      let font = UIFont.preferredFont(forTextStyle: guest.kind == .label ? .footnote : .body, compatibleWith: traits)
       drawButtons(traits: traits)
       let room = buttonRoom(traits: traits, disclosure: drawDisclosure(guest.tap?.disclosure, traits: traits))
 
@@ -304,14 +315,19 @@
       content.attributedText = NSAttributedString(
         string: guest.words.isEmpty ? "\u{200B}" : guest.words, attributes: [.font: font, .foregroundColor: UIColor.clear])
       content.textProperties.adjustsFontForContentSizeCategory = false
-      content.secondaryAttributedText =
-        guest.detail.isEmpty
-        ? nil
-        : NSAttributedString(
-          string: guest.detail,
-          attributes: [
-            .font: UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits), .foregroundColor: ink,
-          ])
+      content.secondaryAttributedText = Self.smallText(
+        guest.detail, symbol: guest.detailSymbol, ink: color(guest.detailInk), traits: traits)
+      let column = drawLeadingText(guest.kind, traits: traits)
+      let timeAbove = column > 0 && Self.stacks(traits)
+      if timeAbove {
+        // The words (and the small text under them) start a line of the leading text lower: the system lays the row
+        // out with that line above them, and the leading text is drawn there.
+        content.directionalLayoutMargins.top += ceil(timeLabel.font.lineHeight)
+      } else if column > 0 {
+        // The words (and the small text, in their column) start past the leading column: the system lays the row out
+        // with them there, and the words drawn over them follow.
+        content.imageToTextPadding += column + Self.leadingTextSpacing
+      }
       let marks = Self.marks(for: guest.kind, traits: traits)
       // The slot holds the mark his row of this kind has, so the system places the words where it places his; it is
       // not seen: the mark is drawn on the cell, on the first line.
@@ -320,22 +336,76 @@
       if let configuration = marks?.slotConfiguration {
         content.imageProperties.preferredSymbolConfiguration = configuration
       }
+      if let reserved = marks?.slotReserved { content.imageProperties.reservedLayoutSize = reserved }
       contentConfiguration = content
 
       wordsLabel.font = font
-      wordsLabel.textColor = ink
+      wordsLabel.textColor = color(guest.wordsInk)
       wordsLabel.text = guest.words
-      mark.isHidden = marks == nil
+      mark.isHidden = marks?.drawn == nil
       mark.image = marks?.drawn
       mark.tintColor = ink
       markCentreInImage = marks?.centre ?? .zero
-      pin(firstLineMiddle: font.lineHeight / 2, room: room)
+      pin(firstLineMiddle: font.lineHeight / 2, room: room, leadingColumn: column, timeAbove: timeAbove)
+    }
+
+    // MARK: the leading text
+
+    /// Between the leading column and the words: the web's `column-gap`.
+    private static let leadingTextSpacing: CGFloat = 8
+
+    /// A timed guest's leading text in its label, body with tabular figures, in the secondary ink (tertiary when quiet
+    /// or dimmed). The column's width: the widest of `widest` and the text at the text size, so the rows' words line
+    /// up and the text is never cut; 0 for every other kind.
+    private func drawLeadingText(_ kind: GuestRow.Kind, traits: UITraitCollection) -> CGFloat {
+      guard case .timed(let leading) = kind else {
+        timeLabel.isHidden = true
+        return 0
+      }
+      let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
+      let tabular = body.fontDescriptor.addingAttributes([
+        .featureSettings: [
+          [UIFontDescriptor.FeatureKey.type: kNumberSpacingType, UIFontDescriptor.FeatureKey.selector: kMonospacedNumbersSelector]
+        ]
+      ])
+      let font = UIFont(descriptor: tabular, size: 0)
+      timeLabel.font = font
+      timeLabel.text = leading.text
+      timeLabel.textColor = color(leading.quiet ? .tertiary : .secondary)
+      timeLabel.isHidden = false
+      return ceil(
+        (leading.widest + [leading.text]).map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0)
+    }
+
+    // MARK: the small text
+
+    /// The small text: ONE attributed string, led by the symbol (a text attachment at the footnote's size) and a space,
+    /// all in its ink; nil for none. Its end is left free: a later control's room is appended there.
+    private static func smallText(_ detail: String, symbol: String?, ink: UIColor, traits: UITraitCollection)
+      -> NSAttributedString?
+    {
+      guard !detail.isEmpty else { return nil }
+      let text = NSMutableAttributedString()
+      if let symbol,
+        let image = UIImage(
+          systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote).withTraitCollection(traits))
+      {
+        text.append(NSAttributedString(attachment: NSTextAttachment(image: image)))
+        text.append(NSAttributedString(string: " "))
+      }
+      text.append(NSAttributedString(string: detail))
+      // The attachment's symbol is a template image: the text draws it in the run's colour.
+      text.addAttributes(
+        [.font: UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits), .foregroundColor: ink],
+        range: NSRange(location: 0, length: text.length))
+      return text
     }
 
     override func layoutSubviews() {
       super.layoutSubviews()
       // The list cell keeps its content view on top; what is drawn and touched is the cell's own.
       bringSubviewToFront(wordsLabel)
+      bringSubviewToFront(timeLabel)
       bringSubviewToFront(mark)
       bringSubviewToFront(buttons)
       bringSubviewToFront(disclosure)
@@ -354,11 +424,16 @@
     private weak var buttonMargins: UILayoutGuide?
     private lazy var disclosureOnFirstLine = disclosure.centerYAnchor.constraint(equalTo: wordsLabel.topAnchor)
     private var disclosureAtEnd: NSLayoutConstraint?
+    private lazy var timeLeading = timeLabel.leadingAnchor.constraint(equalTo: wordsLabel.leadingAnchor)
+    private lazy var timeWidth = timeLabel.widthAnchor.constraint(equalToConstant: 0)
+    private lazy var timeOnFirstLine = timeLabel.firstBaselineAnchor.constraint(equalTo: wordsLabel.firstBaselineAnchor)
+    private lazy var timeOverWords = timeLabel.bottomAnchor.constraint(equalTo: wordsLabel.topAnchor)
 
     /// The words over the content's label, across to its trailing margin so they wrap where it does (as
-    /// `LineBlockCell.pinWords`); the mark centred across on the slot and down on the words' first line; the buttons
-    /// in their room. Each remade when the content view gives a new guide.
-    private func pin(firstLineMiddle: CGFloat, room: ButtonRoom) {
+    /// `LineBlockCell.pinWords`); a timed guest's leading text in the column before them, on their first line (from the
+    /// accessibility sizes on the line above them, where they start); the mark centred across on the slot and down on
+    /// the words' first line; the buttons in their room. Each remade when the content view gives a new guide.
+    private func pin(firstLineMiddle: CGFloat, room: ButtonRoom, leadingColumn: CGFloat, timeAbove: Bool) {
       guard let content = contentView as? UIListContentView, let words = content.textLayoutGuide else { return }
       if words !== wordGuide {
         NSLayoutConstraint.deactivate(wordConstraints)
@@ -370,6 +445,11 @@
         NSLayoutConstraint.activate(wordConstraints)
         wordGuide = words
       }
+      let timeOffset = timeAbove ? 0 : -(leadingColumn + Self.leadingTextSpacing)
+      if abs(timeLeading.constant - timeOffset) > 0.01 { timeLeading.constant = timeOffset }
+      if abs(timeWidth.constant - leadingColumn) > 0.01 { timeWidth.constant = leadingColumn }
+      NSLayoutConstraint.deactivate(timeAbove ? [timeOnFirstLine] : [timeOverWords])
+      NSLayoutConstraint.activate([timeLeading, timeWidth, timeAbove ? timeOverWords : timeOnFirstLine])
       if let slot = content.imageLayoutGuide, slot !== markSlot {
         NSLayoutConstraint.deactivate(markConstraints)
         markConstraints = [mark.centerXAnchor.constraint(equalTo: slot.centerXAnchor), markOnFirstLine]
@@ -422,23 +502,37 @@
 
     // MARK: the marks
 
-    /// A kind's marks: the image his row of that kind puts in the slot (so the words take its column), the image drawn
-    /// on the first line, and where its circle or dot is centred in that image; nil for a line, which has none.
+    /// How his to-do's circle is sized in the slot.
+    private static let todoSlot = UIImage.SymbolConfiguration(textStyle: .body, scale: .medium)
+
+    /// A kind's marks: the image his row of that kind puts in the slot (so the words take its column), the size
+    /// reserved for it when not the system's own choice, the image drawn on the first line (nil: none drawn), and
+    /// where its circle or dot is centred in that image; nil for a line, which has none.
     private static func marks(for kind: GuestRow.Kind, traits: UITraitCollection)
-      -> (slot: UIImage?, slotConfiguration: UIImage.SymbolConfiguration?, drawn: UIImage?, centre: CGPoint)?
+      -> (
+        slot: UIImage?, slotConfiguration: UIImage.SymbolConfiguration?, slotReserved: CGSize?, drawn: UIImage?,
+        centre: CGPoint
+      )?
     {
       switch kind {
       case .todo:
         // His to-do's circle is `circle` at the body's style (`TodoBlockCell`); the guest's is the system's dashed one.
-        let configuration = UIImage.SymbolConfiguration(textStyle: .body, scale: .medium)
-        let drawn = UIImage(systemName: "circle.dashed", withConfiguration: configuration.withTraitCollection(traits))
+        let drawn = UIImage(systemName: "circle.dashed", withConfiguration: todoSlot.withTraitCollection(traits))
         let size = drawn?.size ?? .zero
-        return (UIImage(systemName: "circle"), configuration, drawn, CGPoint(x: size.width / 2, y: size.height / 2))
+        return (UIImage(systemName: "circle"), todoSlot, nil, drawn, CGPoint(x: size.width / 2, y: size.height / 2))
       case .bullet:
         let dot = dashedDot(traits: traits)
-        return (dot.image, nil, dot.image, dot.centre)
+        return (dot.image, nil, nil, dot.image, dot.centre)
       case .line:
         return nil
+      case .timed:
+        // A to-do's circle in the slot, unseen, and none drawn: the leading text starts where a to-do's words start.
+        return (UIImage(systemName: "circle"), todoSlot, nil, nil, .zero)
+      case .label:
+        // The circle's width as the system reserves it, but no more height than the footnote words: the body's would
+        // make the row taller than its words at the accessibility sizes.
+        let words = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
+        return (UIImage(systemName: "circle"), todoSlot, CGSize(width: 0, height: ceil(words.lineHeight)), nil, .zero)
       }
     }
 

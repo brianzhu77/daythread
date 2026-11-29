@@ -231,6 +231,13 @@ The middle dot is U+00B7 everywhere.
   `.day-event.is-here .day-event-title` outranks `.day-event-title.is-untitled`).
 - **The time column is as wide as the wider of `12:00 PM` and `All day` at the text size** (§14.7 names `12:00 PM`):
   `All day` sits in the same column, and is not to be cut at any size.
+- **The host's `widest` names `12:00 AM` too** (found building Task 7): with tabular figures every time of one half of
+  the day is as wide as `12:00` of it, but `AM` is wider than `PM` in the system font (`10:30 AM` measured 76 points at
+  the default size, `12:00 PM` 75), so with `12:00 PM` and `All day` alone a morning row's column widened by a point
+  and its title stood out of line. Task 7's tests pass `["12:00 AM", "12:00 PM", "All day"]`; Task 8 passes the same.
+- **At the accessibility sizes the time is above the title** (the column would leave the title one letter wide; the
+  controller's ruling on Task 7): from the threshold at which a guest's buttons go under its words, the time is on a
+  line of its own, starting where a to-do's words start, and the title and the place take the whole words column.
 - **The events line is a button whenever today's live page is drawn**: the screen says so (`DayFactsModel.eventsGo`,
   Task 9), and `DayFacts` and its shared cases do not change (`eventsHeadingId` stays the fallback's target).
 - **The events line's fallback to the `Events` heading stays 1d.1's** (the heading at the top, animated), as §14.7's
@@ -1438,4 +1445,18 @@ Task 10 writes it.
 
 ## Decisions made while building
 
-None yet.
+- **Task 4: the selection path is built** (the check passed, 2026-11-29). On a throwaway branch with the selection path,
+  `ui-test.sh` with `RowUITests` (the swipe), `WritingUITests` and
+  `DraftUITests/test_n_more_open_then_add_then_undo` passed in one run (20 tests, 1 skipped: RowUITests' landscape
+  test, the simulator not turning). A temporary UI test on the draft's server (3744) held real presses while
+  `simctl io screenshot` took the screen every ~0.6 s, run on the selection path and again on the base: held on
+  `1 more open`, the row draws the list's grey highlight from the finger's touch-down (the base draws nothing), and
+  on lifting it opens; slid off, the highlight goes with the scroll and nothing opens; `plus` held dims its own
+  symbol and the row stays unhighlighted, and slid off adds nothing; a suggestion's `xmark` held, the same; a touch
+  and hold on `Read a chapter`'s words, with and without the keyboard, shows the text's loupe and leaves the caret
+  where the finger lifted, the same on both builds (no edit menu after a hold on either). One change seen: on the base
+  a held press on the fold (3 s) opened nothing (the tap recognizer gives up on a long press); with the list's
+  selection it opens when let go, as a list row of the system's does.
+- **Task 4: `UIBackgroundConfiguration.listCell()`**, not `.listPlainCell()`: the latter is deprecated from iOS 18
+  (its replacement is `listCell()`), and the minimum here is iOS 26. The tests compare with `listCell()` for the same
+  state.

@@ -282,6 +282,7 @@
     private let keyboardEdge = UIView()
     private lazy var lineInput = LineInput(self)
     private lazy var tapsUnderLines = TapsUnderLines(self)
+    private lazy var listTouches = ListTouches(self)
     /// How a composition's words and the changes held meanwhile are put together: base, his page, the latest outside
     /// page. Tests replace it to stand in for a merge the app does not make.
     var mergeAfterComposing: (_ base: String, _ mine: String, _ theirs: String) -> String = {
@@ -317,7 +318,9 @@
     private lazy var collectionView: UICollectionView = {
       let view = UICollectionView(frame: .zero, collectionViewLayout: Self.layout(using: listConfiguration))
       view.backgroundColor = .systemBackground
-      view.allowsSelection = false
+      // Only a guest tapped as a whole is ever highlighted or selected (`ListTouches`), so its press is the list's own;
+      // nothing stays selected.
+      view.allowsSelection = true
       view.alwaysBounceVertical = true
       // Dragging the page down puts the keyboard away.
       view.keyboardDismissMode = .interactive
@@ -404,6 +407,7 @@
       tap.delegate = tapsUnderLines
       tap.cancelsTouchesInView = false
       collectionView.addGestureRecognizer(tap)
+      collectionView.delegate = listTouches
       // A larger text size grows the rows above the line being typed and pushes it down, under the keyboard. The
       // rows are measured again in the layout after the cells take the new size, so the caret is looked for then.
       registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
@@ -1003,6 +1007,43 @@
     @objc func tapped(_ recognizer: UITapGestureRecognizer) {
       guard let screen, let list = recognizer.view, recognizer.state == .ended else { return }
       screen.tapUnderTheLastLine(at: recognizer.location(in: list))
+    }
+  }
+
+  /// Hears the list's own touches for the screen: a press on a guest tapped as a whole is highlighted and selected as
+  /// the system does it, then let go of at once, and is the guest's tap.
+  @MainActor
+  private final class ListTouches: NSObject, UICollectionViewDelegate {
+    weak var screen: DocumentViewController?
+
+    init(_ screen: DocumentViewController) {
+      self.screen = screen
+    }
+
+    func collectionView(_ collectionView: UICollectionView, shouldHighlightItemAt indexPath: IndexPath) -> Bool {
+      screen?.takesPress(at: indexPath) ?? false
+    }
+
+    func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
+      screen?.takesPress(at: indexPath) ?? false
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+      collectionView.deselectItem(at: indexPath, animated: true)
+      (collectionView.cellForItem(at: indexPath) as? GuestRowCell)?.rowWasTapped()
+    }
+  }
+
+  extension DocumentViewController {
+    /// Whether a press on `item` is the list's: a guest tapped as a whole, while the actions are not held; never a line,
+    /// whose touches are its text view's.
+    func takesPress(_ item: ListItem) -> Bool {
+      guard !actionsHeld, case .guest(let id) = item else { return false }
+      return guestsByID[id]?.tap != nil
+    }
+
+    fileprivate func takesPress(at indexPath: IndexPath) -> Bool {
+      dataSource.itemIdentifier(for: indexPath).map(takesPress) ?? false
     }
   }
 

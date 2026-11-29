@@ -79,15 +79,15 @@
         return CGPoint(x: frame.midX, y: frame.midY)
       }
 
-      /// A touch at `point` in the cell, as its tap recognizer takes it: it begins only where the cell lets it (not over
-      /// a button), and then it is recognized. A unit test cannot make a touch; this is what the recognizer does with
-      /// one. True when it began.
+      /// A touch at `point` in the cell, as the list takes it (`ListPress`): over a button it is the button's (a control
+      /// keeps its touches from the list); elsewhere the list highlights the row only where it takes the press, and
+      /// selects it when the finger lifts. A unit test cannot make a touch; this is what the list does with one. True
+      /// when it was the row's.
       private func tap(_ cell: GuestRowCell, at point: CGPoint) -> Bool {
-        guard let recognizer = cell.rowTap, recognizer.view === cell, recognizer.isEnabled,
-          cell.takesRowTap(at: point)
+        guard let hit = cell.hitTest(point, with: nil),
+          !sequence(first: hit, next: \.superview).prefix(while: { $0 !== cell }).contains(where: { $0 is UIControl })
         else { return false }
-        cell.rowWasTapped()
-        return true
+        return ListPress.press(cell) && ListPress.letGo(cell)
       }
 
       /// Where the middle of the words' first line is, in the cell.
