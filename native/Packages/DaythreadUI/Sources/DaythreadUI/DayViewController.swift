@@ -143,6 +143,9 @@
     private var handed = DayGuests.Handed.none
     /// The fold of `N more open`: folded when today is first drawn, forgotten when he leaves today or its list empties.
     var moreOpenIsOpen: Bool { dayGuests.moreOpenIsOpen }
+    /// How many times the guests were placed on a page's words, and the events rows read (tests read them).
+    var placings: Int { dayGuests.placings }
+    var eventRowsReads: Int { dayGuests.eventRowsReads }
     /// The suggestions the list was handed last, by item id (tests read it).
     var drawnSuggestions: [String] { handed.suggestionIDs }
     /// In `edit`, his draft is behind and the list keeps the guests it was handed: the line keeps the words it said of
@@ -519,7 +522,7 @@
         let mine = document.document
       else {
         let previous = openPage?.id
-        let guests = suggestionGuests(on: page.document, of: page.id, in: workspace)
+        let guests = self.guests(on: page.document, of: page.id, in: workspace)
         // Another page: what he was composing on the one before is reported for that one, so `openPage` moves after.
         document.edit(
           page: page, in: workspace, index: todoIndex(of: workspace), afresh: openPage != nil, guests: guests.guests)
@@ -542,7 +545,7 @@
       if !ahead, draft?.state != .behind, !page.document.utf8.elementsEqual(mine.utf8) {
         replaceList(
           with: page.document, in: workspace,
-          guests: suggestionGuests(on: page.document, of: page.id, in: workspace))
+          guests: guests(on: page.document, of: page.id, in: workspace))
         if draft != nil { openPage?.startedFrom = page.document }
         listWorkspace = workspace
         drawnWith = workspace
@@ -553,7 +556,7 @@
         // Behind, his words are merged next, and the merge hands the guests with the rows they became: placed now on
         // his words, which do not hold those rows yet, an applied suggestion would leave before its row came.
         keepsHandedGuests = draft?.state == .behind
-        let guests = keepsHandedGuests ? handed : suggestionGuests(on: mine, of: page.id, in: drawn)
+        let guests = keepsHandedGuests ? handed : self.guests(on: mine, of: page.id, in: drawn)
         if reading(mine, on: page.date, in: drawn) != listWorkspace.map({ reading(mine, on: page.date, in: $0) }) {
           replaceList(with: mine, in: drawn, guests: guests)
           listWorkspace = drawn
@@ -629,17 +632,26 @@
       dayGuests.viewChanged()
     }
 
-    /// The suggestions of today's page `pageId`, as `workspace` draws it, as guest rows placed on `document`: the words
-    /// handed to the list in the same call, so the list's rows and their places are numbered alike. `draftView` is
-    /// worked out here when the list is handed today's page (before the line reads it), so the guests come from the
-    /// same reading of the same workspace; none on another day. Called only when a state is drawn or a page merged.
-    private func suggestionGuests(on document: String, of pageId: String, in workspace: Workspace)
-      -> DayGuests.Handed
-    {
-      let today = model.today
-      guard date == today, let page = workspace.page(pageId), page.date == today else { return .none }
+    /// The guests of the day's page `pageId`, as `workspace` draws it, placed on `document`: the words handed to the list
+    /// in the same call, so the list's rows and their places are numbered alike. On any day page drawn, its events rows;
+    /// on today's, before them, the suggestions and `N more open`, as the hold lets them through. `draftView` is worked
+    /// out here when the list is handed today's page (before the line reads it), so the guests come from the same
+    /// reading of the same workspace. Called only when a state is drawn or a page merged.
+    private func guests(on document: String, of pageId: String, in workspace: Workspace) -> DayGuests.Handed {
+      guard let page = workspace.page(pageId), let day = page.date, day == date else { return .none }
+      let events = DayGuests.EventSource(workspace: workspace, index: todoIndex(of: workspace), pageId: page.id, day: day)
+      guard day == model.today else {
+        // Another day: no draft, no hold, no `N more open`; the events alone.
+        let placed = dayGuests.place(on: document, view: nil, events: events)
+        return dayGuests.compose(placed, view: nil, preparing: false, answer: .everything).handed
+      }
       readDraft(of: page, in: workspace)
-      let placed = dayGuests.place(on: document, view: draftView)
+      let placed = dayGuests.place(on: document, view: draftView, events: events)
+      // Read before the hold decides, so the model's clock is read in the order it was before `DayGuests`.
+      let preparing =
+        DraftLine.state(
+          view: draftView, ask: model.draftAsk(of: page.id), offline: model.state.offline, at: model.now())
+        == .preparing
       // The one place the hold is decided, when a state is drawn (never on a key), so the line (which counts
       // `withheld` while held, `drawnSuggestions` otherwise) and the rows cannot disagree.
       let (answer, began) = hold.draw(
@@ -648,10 +660,6 @@
         visit: SuggestionHold.Visit(day: model.today, owner: model.state.owner), now: model.now())
       holdChanged()
       if began { waitOutTheHold() }
-      let preparing =
-        DraftLine.state(
-          view: draftView, ask: model.draftAsk(of: page.id), offline: model.state.offline, at: model.now())
-        == .preparing
       let composed = dayGuests.compose(placed, view: draftView, preparing: preparing, answer: answer)
       withheld = composed.withheld
       return composed.handed
@@ -659,14 +667,15 @@
 
     // MARK: N more open (§13.5)
 
-    /// A guest's tap or button: the fold's tap, a row's `plus`, or a suggestion's.
+    /// A guest's tap or button: the fold's tap, a row's `plus`, a suggestion's, or an events row's tap.
     private func guestTapped(_ guestID: String, _ actionID: String) {
       switch dayGuests.meaning(of: guestID, actionID, in: handed) {
       case .apply(let itemId): suggestionTapped(itemId, .apply)
       case .skip(let itemId): suggestionTapped(itemId, .skip)
       case .toggleFold: toggleMoreOpen()
       case .add(let taskId): addOpen(taskId)
-      case .nothing: break
+      // Task 9 opens the line an events row is of.
+      case .openEvent, .nothing: break
       }
     }
 
@@ -717,7 +726,7 @@
     /// `Show`, or the 3 seconds passed: the guests are handed alone, kept where the typed line is by the editor. While
     /// the list keeps what it was handed (his draft behind, the merge waiting), or while a merge is in flight (its
     /// hand-over not answered, a draw now finds the draft still behind and keeps what was handed), nothing could be
-    /// drawn now: the hold, and the line that says so, stay until the next draw through `suggestionGuests` ends them.
+    /// drawn now: the hold, and the line that says so, stay until the next draw through `guests(on:of:in:)` ends them.
     private func releaseHold() {
       let drawNow = hold.release(listCanDrawNow: !(keepsHandedGuests || merging))
       holdChanged()
@@ -867,7 +876,7 @@
         // The suggestions are placed again on the merged page, and handed with it.
         self.replaceList(
           with: merged.document, in: drawn,
-          guests: self.suggestionGuests(on: merged.document, of: pageId, in: drawn))
+          guests: self.guests(on: merged.document, of: pageId, in: drawn))
         // The line follows the merged workspace on today's page, also when a draft came or went with it.
         self.keepsHandedGuests = false
         if self.date == self.model.today, let page = drawn.page(pageId), page.date == self.model.today {

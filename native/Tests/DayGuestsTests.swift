@@ -29,6 +29,24 @@ private func drafted(
   return (view, page.document)
 }
 
+/// Today's draft page, and yesterday's page holding `Lunch with Kathy`, all day today, as a workspace; its events'
+/// source for today's page; the draft's view and today's words.
+private func withEvents(revision: Int = 1) throws -> (
+  view: DraftView, document: String, events: DayGuests.EventSource
+) {
+  let yesterday = page(
+    DraftFixtures.yesterday,
+    [EventFixtures.event("y1", "Lunch with Kathy ", chip("e-lunch", on: DraftFixtures.today))])
+  let workspace = try copy(
+    revision: revision, pages: [page(DraftFixtures.today, DraftFixtures.todayLines()), yesterday, DraftFixtures.draft()],
+    tasks: tasks)
+  let index = TodoIndex(workspace)
+  let todayPage = try #require(workspace.dayPage(DraftFixtures.today))
+  let view = try #require(DraftView.of(page: todayPage, in: workspace, index: index))
+  let events = DayGuests.EventSource(workspace: workspace, index: index, pageId: todayPage.id, day: DraftFixtures.today)
+  return (view, todayPage.document, events)
+}
+
 private func ids(_ handed: DayGuests.Handed) -> [String] { handed.guests.map(\.id) }
 
 private func fold(_ handed: DayGuests.Handed) -> GuestRow? {
@@ -40,7 +58,7 @@ private func fold(_ handed: DayGuests.Handed) -> GuestRow? {
   /// The draft placed on its page and handed whole.
   private func everything(_ guests: inout DayGuests) throws -> (handed: DayGuests.Handed, view: DraftView) {
     let (view, document) = try drafted()
-    let placed = guests.place(on: document, view: view)
+    let placed = guests.place(on: document, view: view, events: nil)
     return (guests.compose(placed, view: view, preparing: false, answer: .everything).handed, view)
   }
 
@@ -48,7 +66,7 @@ private func fold(_ handed: DayGuests.Handed) -> GuestRow? {
     let lines = DraftFixtures.todayLines(inserted: [plantsWithChild])
     let (view, document) = try drafted(lines, draft: DraftFixtures.draft(items: DraftFixtures.draftItems() + [afterPlants]))
     var guests = DayGuests()
-    let placed = guests.place(on: document, view: view)
+    let placed = guests.place(on: document, view: view, events: nil)
     let places = Dictionary(uniqueKeysWithValues: placed.suggestions.map { ($0.id, $0.place) })
     #expect(places["i1"] == .replacing(lineID: slotId))
     #expect(places["i2"] == .after(lineID: slotId))
@@ -57,39 +75,48 @@ private func fold(_ handed: DayGuests.Handed) -> GuestRow? {
     // His typing took `Water the plants` away: `i5` is not placed until the next state.
     let typed = "[\(DraftFixtures.todayLines().joined(separator: ","))]"
     var later = DayGuests()
-    let placedLater = later.place(on: typed, view: view)
+    let placedLater = later.place(on: typed, view: view, events: nil)
     #expect(placedLater.suggestions.map(\.id) == everyItem)
   }
 
   @Test func n_more_open_goes_after_the_planning_part_and_at_the_start_with_neither() throws {
     var guests = DayGuests()
     let (view, document) = try drafted()
-    let placed = guests.place(on: document, view: view)
+    let placed = guests.place(on: document, view: view, events: nil)
     #expect(placed.moreOpenAt == .after(lineID: slotId))
 
     let plain = [line("a", "Walk")] + (1...30).map { line("f\($0)", "Line \($0)") }
     let (plainView, plainDocument) = try drafted(plain, draft: DraftFixtures.draft(items: []))
     var plainGuests = DayGuests()
-    let placedPlain = plainGuests.place(on: plainDocument, view: plainView)
+    let placedPlain = plainGuests.place(on: plainDocument, view: plainView, events: nil)
     #expect(placedPlain.moreOpenAt == .after(lineID: nil))
   }
 
   @Test func the_same_words_are_placed_once() throws {
     var guests = DayGuests()
     let (view, document) = try drafted()
-    let first = guests.place(on: document, view: view)
-    let second = guests.place(on: document, view: view)
+    let first = guests.place(on: document, view: view, events: nil)
+    let second = guests.place(on: document, view: view, events: nil)
     #expect(second == first)
     #expect(guests.placings == 1)
     guests.viewChanged()
-    _ = guests.place(on: document, view: view)
+    _ = guests.place(on: document, view: view, events: nil)
     #expect(guests.placings == 2)
+
+    // The events' source is of the key: the same source places nothing again, another workspace places again.
+    let drawn = try withEvents()
+    _ = guests.place(on: drawn.document, view: drawn.view, events: drawn.events)
+    _ = guests.place(on: drawn.document, view: drawn.view, events: drawn.events)
+    #expect(guests.placings == 3)
+    let later = try withEvents(revision: 2)
+    _ = guests.place(on: later.document, view: later.view, events: later.events)
+    #expect(guests.placings == 4, "the same words and view, another workspace")
   }
 
   @Test func everything_hands_the_suggestions_then_the_fold() throws {
     var guests = DayGuests()
     let (view, document) = try drafted()
-    let placed = guests.place(on: document, view: view)
+    let placed = guests.place(on: document, view: view, events: nil)
     let composed = guests.compose(placed, view: view, preparing: false, answer: .everything)
     #expect(view.suggestions.map(\.id) == everyItem)
     #expect(ids(composed.handed) == everyItem + [DayGuests.moreOpenID])
@@ -104,7 +131,7 @@ private func fold(_ handed: DayGuests.Handed) -> GuestRow? {
   @Test func held_hands_nothing_and_withholds_the_suggestions() throws {
     var guests = DayGuests()
     let (view, document) = try drafted()
-    let placed = guests.place(on: document, view: view)
+    let placed = guests.place(on: document, view: view, events: nil)
     let composed = guests.compose(placed, view: view, preparing: false, answer: .held(keepingMoreOpen: false))
     #expect(composed.handed == .none)
     #expect(composed.withheld.suggestionIDs == everyItem)
@@ -113,7 +140,7 @@ private func fold(_ handed: DayGuests.Handed) -> GuestRow? {
   @Test func held_keeping_the_fold_hands_the_fold_alone() throws {
     var guests = DayGuests()
     let (view, document) = try drafted()
-    let placed = guests.place(on: document, view: view)
+    let placed = guests.place(on: document, view: view, events: nil)
     let composed = guests.compose(placed, view: view, preparing: false, answer: .held(keepingMoreOpen: true))
     #expect(ids(composed.handed) == [DayGuests.moreOpenID])
     #expect(composed.handed.suggestionIDs.isEmpty)
@@ -123,7 +150,7 @@ private func fold(_ handed: DayGuests.Handed) -> GuestRow? {
   @Test func the_fold_is_not_drawn_while_preparing() throws {
     var guests = DayGuests()
     let (view, document) = try drafted()
-    let placed = guests.place(on: document, view: view)
+    let placed = guests.place(on: document, view: view, events: nil)
     let composed = guests.compose(placed, view: view, preparing: true, answer: .everything)
     #expect(ids(composed.handed) == everyItem)
   }
@@ -135,7 +162,7 @@ private func fold(_ handed: DayGuests.Handed) -> GuestRow? {
     #expect(guests.moreOpenIsOpen)
     let (emptied, document) = try drafted(draft: DraftFixtures.draft(moreOpen: []))
     guests.viewChanged()
-    let placed = guests.place(on: document, view: emptied)
+    let placed = guests.place(on: document, view: emptied, events: nil)
     _ = guests.compose(placed, view: emptied, preparing: false, answer: .everything)
     #expect(!guests.moreOpenIsOpen)
   }
@@ -181,5 +208,45 @@ private func fold(_ handed: DayGuests.Handed) -> GuestRow? {
     #expect(guests.moreOpenIsOpen)
     guests.visitEnded()
     #expect(!guests.moreOpenIsOpen)
+  }
+
+  @Test func events_follow_the_drafts_rows_in_every_answer_and_are_never_withheld() throws {
+    var guests = DayGuests()
+    let (view, document, events) = try withEvents()
+    let placed = guests.place(on: document, view: view, events: events)
+    let theEvents = [DayGuests.eventsLabelID, DayGuests.eventRowID("e-lunch")]
+    #expect(placed.events.map(\.id) == theEvents)
+
+    let whole = guests.compose(placed, view: view, preparing: false, answer: .everything)
+    #expect(ids(whole.handed) == everyItem + [DayGuests.moreOpenID] + theEvents)
+    #expect(whole.handed.suggestionIDs == everyItem)
+    #expect(whole.withheld == .none)
+
+    let keepingTheFold = guests.compose(placed, view: view, preparing: false, answer: .held(keepingMoreOpen: true))
+    #expect(ids(keepingTheFold.handed) == [DayGuests.moreOpenID] + theEvents)
+    #expect(keepingTheFold.handed.suggestionIDs.isEmpty)
+    #expect(ids(keepingTheFold.withheld) == everyItem, "the events are never withheld")
+
+    let held = guests.compose(placed, view: view, preparing: false, answer: .held(keepingMoreOpen: false))
+    #expect(ids(held.handed) == theEvents)
+    #expect(held.handed.suggestionIDs.isEmpty)
+    #expect(ids(held.withheld) == everyItem)
+
+    // The fold opened: its rows go before the events, as the fold does.
+    let opened = guests.toggleFold(in: whole.handed)
+    let open = try #require(opened)
+    #expect(
+      ids(open) == everyItem + [DayGuests.moreOpenID, "more-open:t-fix", "more-open:t-water"] + theEvents)
+    #expect(open.suggestionIDs == everyItem)
+  }
+
+  @Test func an_events_rows_report_reads_as_open_event() throws {
+    var guests = DayGuests()
+    let (view, document, events) = try withEvents()
+    let placed = guests.place(on: document, view: view, events: events)
+    let handed = guests.compose(placed, view: view, preparing: false, answer: .everything).handed
+    #expect(guests.meaning(of: "event:e-lunch", "open", in: handed) == .openEvent(eventId: "e-lunch"))
+    #expect(guests.meaning(of: "event:e-lunch", "toggle", in: handed) == .nothing)
+    #expect(guests.meaning(of: DayGuests.eventsLabelID, "open", in: handed) == .nothing)
   }
 }

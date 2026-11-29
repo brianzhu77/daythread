@@ -293,6 +293,14 @@ The middle dot is U+00B7 everywhere.
   today); the test reaches it through the calendar, since `Next day` is off on today (`DayContent.swift:33`).
 - **The typing budget's "skipped suggestion with `Another day`"** (§14.10) is 1d.3b's: 1d.3a measures twenty events
   rows.
+- **`DayFactsViewTests` gains a scroll, and no assertion changes** (found building Task 8): `AllThree`'s yesterday holds
+  `Lunch with Kathy`, all day today, so today's page draws its events row under `Events`, and on the 874-point window
+  `Notes` (the page's last line) moves under the window's bottom. The seven tests that type into it or read it
+  (`the_facts_are_not_worked_out_on_a_keystroke`, `typing_builds_no_index`, `a_state_his_words_are_ahead_of_builds_one_index`,
+  `a_merge_builds_the_states_index_and_the_merged_pages`, `the_strip_takes_the_headers_width_inside_the_rows_margins`,
+  `the_line_being_typed_stays_when_the_strip_changes`, `the_line_being_typed_stays_when_the_fold_opens_and_closes`)
+  first scroll the list no further than it takes to bring `Notes` on screen (`notesOnScreen`, to the list's bottom),
+  so the strip stays above it where they measure the line under it.
 - A correction found while building is written here with its reason before the code that follows it.
 
 ## Questions the plan raised (decided; the controller may overrule any)
@@ -1466,3 +1474,18 @@ Task 10 writes it.
 - **Task 4: `UIBackgroundConfiguration.listCell()`**, not `.listPlainCell()`: the latter is deprecated from iOS 18
   (its replacement is `listCell()`), and the minimum here is iOS 26. The tests compare with `listCell()` for the same
   state.
+- **Task 8: the placing's key is the words (code units), the draft view and the events' source** (the workspace drawn,
+  the page id and the day), as Question 13 settled. `viewChanged()` stays and forgets the placing whatever the key
+  says: no placing would be kept wrongly without it, since the view is in the key; it lets the words and rows go with
+  the view the screen let go, and Task 3's `the_same_words_are_placed_once` pins it.
+- **Task 8: the fold's tap keeps the events last**: `toggleFold` rebuilt the guests as the others then the fold, which
+  with events handed would put the fold and its rows after the events. It now hands the suggestions, the fold and its
+  rows, then the events (`DayGuestsTests.events_follow_the_drafts_rows_in_every_answer_and_are_never_withheld`).
+- **Task 8: the line's state is read before the hold decides**, as before Task 3 (`preparing` reads the model's clock;
+  Task 3 had moved it after `hold.draw`). Its own commit, first.
+- **Task 8: an events row's tap reads as `openEvent` and does nothing yet**: Task 9 opens its line. The row is a button
+  already (its tap is handed), so VoiceOver and the list's highlight are as they will be.
+- **Task 8: the counts tests read are the screen's `placings` and `eventRowsReads`**, read from `DayGuests`, where the
+  placing and `EventRows.of` run.
+- **Task 8: the events line's entry in `native-system.md` is unchanged**: "now a button whenever today's live page is
+  drawn" is Task 9's, and so is `Couldn't find that line`.

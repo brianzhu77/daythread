@@ -17,21 +17,9 @@ private let thursdayNoon = Date(timeIntervalSince1970: 1_795_694_400)
 
 private func type(of action: JSONValue) -> String? { action.objectValue?["type"]?.stringValue }
 
-private func heading(_ id: String, _ words: String) -> String {
-  #"{"id":"\#(id)","type":"heading","props":{"level":2},"content":[{"type":"text","text":"\#(words)","styles":{}}],"children":[]}"#
-}
-
-/// A bullet holding `words` then the chip, as an event is written on a page.
-private func event(_ id: String, _ words: String, _ chip: String) -> String {
-  #"{"id":"\#(id)","type":"bulletListItem","props":{},"content":[{"type":"text","text":"\#(words)","styles":{}},\#(chip)],"children":[]}"#
-}
-
-private func trashed(_ page: JSONValue) -> JSONValue {
-  var object = page.objectValue!
-  object["trashedAt"] = .string("2026-11-26T08:00:00.000Z")
-  object["trashId"] = .string("batch-1")
-  return .object(object)
-}
+private func heading(_ id: String, _ words: String) -> String { EventFixtures.heading(id, words) }
+private func event(_ id: String, _ words: String, _ chip: String) -> String { EventFixtures.event(id, words, chip) }
+private func trashed(_ page: JSONValue) -> JSONValue { EventFixtures.trashed(page) }
 
 /// The command the strip sends, written out as the server receives it: no `from`.
 private func planTask(_ taskId: String, on date: LocalDate) -> JSONValue {
