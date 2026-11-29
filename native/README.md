@@ -47,12 +47,17 @@ To run your own server on another port, start it the way `scripts/ui-test.sh` do
 native/scripts/ui-test.sh                                                       # unit and UI tests
 native/scripts/ui-test.sh -only-testing:DaythreadUITests                        # extra arguments go to xcodebuild
 native/scripts/ui-test.sh -only-testing:DaythreadUITests/TickUITests/test_a_tap_ticks_and_a_second_tap_unticks
+native/scripts/ui-test.sh -only-testing:DaythreadUITests/DraftUITests           # the day draft's UI tests only
 native/scripts/ui-test.sh --serve                                               # the seeded servers only, until Ctrl-C
 ```
 
-The wrapper starts three throwaway servers from this checkout, each on SQLite in a directory under the system temp
-directory: 3741 with sign-in off, seeded with today's page and its to-dos, 3742 with sign-in on, and 3743 with
-sign-in off, seeded for the strip above the page (below). "Water the
+The wrapper starts four throwaway servers from this checkout, each on SQLite in a directory under the system temp
+directory: 3741 with sign-in off, seeded with today's page and its to-dos, 3742 with sign-in on, 3743 with sign-in
+off, seeded for the strip above the page, and 3744 with sign-in off, seeded for the day draft (both below); and two
+proxies, 3745 in front of 3744 and 3746 in front of 3743. No server can reach a model: the wrapper removes every variable
+the server's model reads (`OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_BASE_URL`) from each server's
+environment, whatever the calling shell exports, so an ask for a day draft is answered without one. Today's page on 3741 holds an empty ready draft written by hand, so the app asks for none and draws no draft
+line there. "Water the
 plants" is only read by the tests; each test that ticks has a to-do of its own ("Tick me offline", "Tick me twice";
 "Tick me" is left for looking by hand), since the seed is shared by every test and never reset. For the to-do row
 (slice 1c) it adds, planned on today's page, rows with each kind of mark ("Pay the rent" due tomorrow, "File the
@@ -77,11 +82,38 @@ test that acts sets its to-do aside again when it ends, through the server's com
 `Not today · 3`; `test_twenty_due_soon_rows` adds seventeen to-dos due today, on a day page three days back that no other test
 looks at, and cancels them when it ends. Their
 screenshots are in `tests/evidence/native-phase-1d/`. The landscape test is skipped when the simulator does not turn
-the app.
+the app. No draft is seeded on 3743: the app asks for one, the server (no model) answers a failed draft, which the app
+stores, and the draft's line reads `Couldn’t draft · Retry` above the strip
+(`test_a_failed_draft_says_couldnt_draft_with_retry`).
+
+The day draft (slice 1d.2a, `UITests/DraftUITests.swift`) has a server of its own, 3744. Its seed, a third script run
+from the repository root, uses the server's own commands and a save: day pages eight, four and three days back and
+today; "Call the dentist", "Book the flights" and "Water the ferns" made and planned eight days back (so each
+suggestion's age is that day's, `Fri 11/20`, and an applied one reads `Since`); "Water the ferns" in a hand-written
+draft of four and of three days back, each skipped (`skipped Tue, Wed`); the template's line under `Notes` given the
+words "Read a chapter", for the test that puts the caret there; and today's draft, a hand-written `set-draft` (ready,
+recipe 5) of five items: `i1` "Book the flights" filling the template's empty to-do, `i2` "Call the dentist" after it,
+`i3` "Water the ferns" with no anchor, `i4` a new to-do "Renew the passport" and `i5` a bullet "Pack the charger" after
+the empty to-do. The web's placing puts `i3` right after `TODO` (an empty row is not a to-do of the run under the
+heading) and the four others after the empty to-do, in that order: `5 suggestions`. Each test that acts either ends
+with its `Undo` or has the server put the draft back when it ends (the server's `undo` of the operation that applied an
+item, named on the item as `by`; `reopen-draft` for a skip), so every test meets `5 suggestions`. The proxy on 3745
+passes everything on to 3744 and holds each `POST /api/v1/commands` 3 seconds, so a test sees an action while it is
+out (its row dimmed, the others held); the app's store for it is its own, the world the same. Their screenshots are in
+`tests/evidence/native-phase-1d2a/`. `Preparing…` is not seen on the simulator: a server with no model answers at
+once; the app's unit tests hold the ask out to see it. The proxy on 3746 passes everything on to the morning's server
+and counts the app's asks for a day draft (`POST /api/v1/day-draft`), answering the count at
+`GET /proxy/count?path=/api/v1/day-draft` (not passed on): `test_a_failed_draft_says_couldnt_draft_with_retry` runs
+through it, so it sees that `Retry` asked again, once. Every other morning test talks to 3743 directly.
+
+What the day draft costs (a keystroke, a state drawn, the first state of a run) is measured in
+`docs/plan/native-phase-1d2a.md`, "Cost, measured".
 
 The wrapper passes the
 addresses and the seeded day to the UI tests (`TEST_RUNNER_DAYTHREAD_SERVER_URL`,
-`TEST_RUNNER_DAYTHREAD_SIGN_IN_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_MORNING_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_TODAY`),
+`TEST_RUNNER_DAYTHREAD_SIGN_IN_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_MORNING_SERVER_URL`,
+`TEST_RUNNER_DAYTHREAD_DRAFT_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_SLOW_DRAFT_SERVER_URL`,
+`TEST_RUNNER_DAYTHREAD_COUNTED_MORNING_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_TODAY`),
 runs `xcodebuild test`, and on exit stops the servers, removes their directories and removes the stores the tests made in
 the app's container. Run any other way, the UI tests skip. The app hosting the unit tests is pointed at `127.0.0.1:9`,
 where nothing listens. A full run takes a few minutes; `-only-testing:` runs one class or one test.
@@ -116,24 +148,34 @@ TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1 xcodebuild test -project native/Daythread.xc
 ```
 
 The two typing tests type with the strip above the page on screen (100 to-dos set aside, 100 due, 200 date chips on the
-past pages), and print beside each median the time to the engine's state drawn, which is not budgeted: that is where
-the strip's facts show, since the day screen reads them for each state it draws. A third test,
+past pages) and with today's draft on it (four suggestions drawn as guest rows above the typed line, and a stored draft
+of 20 decided items on each of the 365 days before today); `TEST_RUNNER_DAYTHREAD_FEEL_DRAFT=off` runs the same with no
+draft in the workspace, to read the draft's cost from the difference. They print beside each median the time to the engine's state drawn, which is not budgeted: that is where
+the strip's facts show, since the day screen reads them for each state it draws. `test_the_draft_view_on_a_large_workspace` and
+`test_what_the_draft_adds_to_a_state` print the draft's index and view and what it adds to a state. A fourth test,
 `test_the_strips_facts_on_a_large_workspace`, prints the time to build the index of 3,000 to-dos and the time of
 today's facts read from it. A median is the middle of five runs; read the runs beside it, since a run that overlaps
 other work on the machine (another build, a simulator in use) reads high. The measurement must be run alone: check
 `pgrep -fl xcodebuild` first, and discard and repeat a run that overlapped another. The medians measured are written at
-the end of `docs/plan/native-phase-1d.md` ("Cost, measured"); in short, on an M4 Mac: the index of 3,000 to-dos on 300
+the end of `docs/plan/native-phase-1d.md` and `docs/plan/native-phase-1d2a.md` ("Cost, measured"); in short, on an M4 Mac: the index of 3,000 to-dos on 300
 pages about 55 ms a state (on the typing path the rows already read it; where the list takes the page, another page is
 opened or the day has no page, the strip's facts build one of their own), today's facts from it about 3.4 ms, the strip
 about 14 ms a state on the 300-line page in all, and a keystroke 9.3 ms (300 lines) and 3.3 ms (10 lines) against
-limits of 10.56 and 4.01, unchanged by the strip. A wait for the engine's state that fails says what the
-model held when it gave up and, after a further two minutes, whether the state came late or not at all.
+limits of 10.56 and 4.01, unchanged by the strip. The day draft (suggestions on the page, a year of stored drafts) costs
+no keystroke (9.6 and 3.4 ms, the same as without it), about 20 to 30 ms a state drawn (the draft view about 14 to 17 ms,
+the index reusing the one before it about 6 ms more), and about 120 ms more on the first state of a run, when the index
+reads the year of drafts whole (about 170 ms against 50). A wait for the engine's state that fails says what the
+model held when it gave up and, after a further two minutes, whether the state came late or not at all. A main thread
+held alone for 10 s or more is named by where it was, whether the wait saw it (while waiting for the state) or a
+keystroke's own call took that long (inside `insertText`, or the list's layout): it fails the test only with the
+budget enforced, and otherwise prints a line beginning `TypingFeel: main thread held`. A main thread that does not
+answer for 5 s has its stack printed once per test, under `TypingFeel: main thread stack while held`.
 
 Leave it off in CI and on other machines: their times differ, and a budget from this Mac would only be noise there.
 
-`--serve` seeds the same three servers and keeps them until Ctrl-C, for looking at the app by hand: launch it with
+`--serve` seeds the same four servers (and the proxy) and keeps them until Ctrl-C, for looking at the app by hand: launch it with
 `xcrun simctl launch <simulator> app.daythread.Daythread -DaythreadServerURL http://127.0.0.1:3741
--DaythreadStoreName test-<anything>` (3743 for the strip above the page; a `test-` store is removed when the wrapper
+-DaythreadStoreName test-<anything>` (3743 for the strip above the page, 3744 for the day draft; a `test-` store is removed when the wrapper
 stops). Screenshots:
 `xcrun simctl io <simulator> screenshot <file>.png`.
 

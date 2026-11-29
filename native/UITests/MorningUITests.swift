@@ -102,6 +102,36 @@ final class MorningUITests: XCTestCase {
     app.terminate()
   }
 
+  /// The morning's server has no model: the app's ask is answered with a failed draft, which it stores, and the draft's
+  /// line says so above the strip (§13.10). `Retry` asks again, once: seen through the proxy in front of the morning's
+  /// server (3746), which counts the asks it passes on. The line says `Preparing…` while that ask is out (too short to
+  /// see against a server that answers at once; the app's unit tests hold it) and `Couldn’t draft` again after.
+  @MainActor
+  func test_a_failed_draft_says_couldnt_draft_with_retry() async throws {
+    let counted = try Wrapper.value("DAYTHREAD_COUNTED_MORNING_SERVER_URL")
+    let app = try open(server: counted)
+    let couldNot = app.staticTexts["Couldn’t draft"]
+    let retry = app.buttons["Retry"]
+    XCTAssertTrue(couldNot.waitForExistence(timeout: 30), "the line's words")
+    XCTAssertTrue(retry.exists, "with Retry")
+    XCTAssertLessThan(couldNot.frame.maxY, app.buttons[Self.eventsLine].frame.minY, "above the strip")
+    keepScreenshot("couldn't draft, retry", of: app)
+    // The failed draft is stored and stands: nothing asks again by itself.
+    let before = try await Self.asks(through: counted)
+
+    retry.tap()
+    try await Self.waitForAsks(before + 1, through: counted)
+    XCTAssertTrue(couldNot.waitForExistence(timeout: 30), "the second ask failed too")
+    XCTAssertTrue(retry.waitForExistence(timeout: 10))
+    try await Task.sleep(nanoseconds: 2_000_000_000)
+    let after = try await Self.asks(through: counted)
+    XCTAssertEqual(after, before + 1, "Retry asked exactly once")
+    XCTAssertTrue(app.buttons[Self.eventsLine].exists, "the events line still there")
+    XCTAssertTrue(app.staticTexts["Due soon"].exists || app.staticTexts["DUE SOON"].exists, "Due soon still there")
+    XCTAssertTrue(app.buttons["Not today · 3"].exists, "Not today still there")
+    app.terminate()
+  }
+
   // MARK: The actions
 
   @MainActor
@@ -313,12 +343,33 @@ final class MorningUITests: XCTestCase {
   /// The app on the morning's server with today's strip drawn.
   @MainActor
   @discardableResult
-  private func open(store: String = Wrapper.storeName()) throws -> XCUIApplication {
-    let app = XCUIApplication.daythread(server: try morningServer().base, store: store)
+  private func open(server: String? = nil, store: String = Wrapper.storeName()) throws -> XCUIApplication {
+    let app = XCUIApplication.daythread(server: try server ?? morningServer().base, store: store)
     app.launch()
     XCTAssertTrue(app.buttons[dayHeader(try Wrapper.today())].waitForExistence(timeout: 30), "today's title")
     XCTAssertTrue(app.buttons[Self.eventsLine].waitForExistence(timeout: 30), "today's strip")
     return app
+  }
+
+  /// How many asks for a day draft (`POST /api/v1/day-draft`) the counting proxy at `base` has passed on.
+  private static func asks(through base: String) async throws -> Int {
+    let url = try XCTUnwrap(URL(string: "\(base)/proxy/count?path=/api/v1/day-draft"))
+    let (data, _) = try await URLSession.shared.data(from: url)
+    return try XCTUnwrap(Int(String(decoding: data, as: UTF8.self)), "the proxy's count")
+  }
+
+  /// Waits up to `timeout` seconds for the proxy at `base` to have passed on `count` asks.
+  private static func waitForAsks(
+    _ count: Int, through base: String, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line
+  ) async throws {
+    let deadline = Date().addingTimeInterval(timeout)
+    var last = 0
+    repeat {
+      last = try await Self.asks(through: base)
+      if last >= count { return }
+      try await Task.sleep(nanoseconds: 200_000_000)
+    } while Date() < deadline
+    XCTFail("the proxy passed on \(last) asks, not \(count)", file: file, line: line)
   }
 
   /// When the test ends, sets the to-do with these words aside again if it is not, so the next test meets the seed.
