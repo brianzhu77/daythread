@@ -184,6 +184,7 @@
       func when_the_caret_leaves_the_line_it_is_taken_out_on_the_next_turn(by way: String) throws {
         let (screen, line, watch) = try keptInT2()
         let list = screen.list
+        let deferred = screen.controller.deferredHidingDraws
         let target: LineTextView
         if way == "tap" {
           target = try lineView("p5", in: screen)
@@ -201,6 +202,7 @@
 
         oneTurn()
         #expect(screen.controller.hiddenLines == ["t2"])
+        #expect(screen.controller.deferredHidingDraws == deferred + 1)
         let first = drawnY(of: cell, in: list) - before
         let worst = worstDeviation(of: cell, in: list, from: before, for: 0.6)
 
@@ -209,6 +211,49 @@
         #expect(target.isFirstResponder)
         #expect(target.superview === cell, "the line's cell changed")
         #expect(screen.controller.appliedAnimated.last == false)
+        #expect(watch.droppedWhileTyping == 0, "the keyboard went down")
+      }
+
+      /// At the top of the list (the usual day page) the list cannot move to make up for the line taken out above the
+      /// one he moved to: that line goes up by the removed row's height and no more, in one update, keeping its cell and
+      /// the keyboard. Whether to animate it is judged on the real screen.
+      @Test func at_the_top_of_the_list_the_line_he_moved_to_goes_up_by_the_removed_row() throws {
+        let screen = try Screen.editing(dayBlocks(), tasks: dayTasks)
+        let watch = KeyboardWatch(screen)
+        let list = screen.list
+        let line = try screen.focus(try item("t2", in: screen))
+        #expect(screen.wait { list.contentInset.bottom > 100 }, "the keyboard did not come up")
+        _ = screen.wait(1) { false }
+        screen.controller.setGuestRows([guest(replacing: "t2")])
+        _ = screen.wait(0.5) { false }
+        let top = -list.adjustedContentInset.top
+        #expect(abs(list.contentOffset.y - top) < 0.5, "the list is at its top")
+        let removed = try #require(line.superview).frame.height
+        let snapshots = screen.controller.appliedSnapshots
+
+        let target = try lineView("p2", in: screen)
+        #expect(target.becomeFirstResponder())
+        let cell = try #require(target.superview)
+        let before = drawnY(of: cell, in: list)
+        oneTurn()
+        #expect(screen.controller.hiddenLines == ["t2"])
+        var highest: CGFloat = 0
+        var lowest: CGFloat = 0
+        let end = Date().addingTimeInterval(0.6)
+        while Date() < end {
+          RunLoop.current.run(until: Date().addingTimeInterval(1.0 / 120))
+          let moved = drawnY(of: cell, in: list) - before
+          highest = min(highest, moved)
+          lowest = max(lowest, moved)
+        }
+        let moved = drawnY(of: cell, in: list) - before
+
+        #expect(abs(moved + removed) < 0.5, "moved \(moved), the removed row was \(removed) tall")
+        #expect(highest > -removed - 0.5 && lowest < 0.5, "drawn between \(highest) and \(lowest)")
+        #expect(screen.controller.appliedSnapshots == snapshots + 1)
+        #expect(screen.controller.appliedAnimated.last == false)
+        #expect(target.isFirstResponder)
+        #expect(target.superview === cell, "the line's cell changed")
         #expect(watch.droppedWhileTyping == 0, "the keyboard went down")
       }
 
@@ -255,7 +300,9 @@
         #expect(screen.controller.document == document, "a paragraph was made")
       }
 
-      @Test func backspace_at_the_start_of_the_line_below_a_hidden_line_lands_on_a_listed_line() throws {
+      /// Backspace at the start of the bullet under the hidden `t2` makes it a paragraph where it is: no join, and `t2`
+      /// stays out of the list.
+      @Test func backspace_at_the_start_of_a_bullet_below_a_hidden_line_makes_it_a_paragraph_in_place() throws {
         let screen = try Screen.editing(dayBlocks(), tasks: dayTasks)
         screen.controller.setGuestRows([guest(replacing: "t2")])
         var expected = EditablePage(document: try #require(screen.controller.document), pageDate: nil)
@@ -266,8 +313,126 @@
         _ = screen.wait(0.3) { false }
 
         #expect(screen.controller.document == expected.document)
-        let caret = try #require(screen.controller.focusedLine?.rowID, "no line holds the caret")
-        #expect(screen.controller.orderedItems.contains(.line(caret)))
+        #expect(screen.controller.focusedLine?.rowID == "b1")
+        #expect(head(screen) == ["h1", "t1", "n1", "guest:g1", "b1"])
+        #expect(screen.controller.hiddenLines == ["t2"])
+      }
+
+      /// The day's page with `q1` right under the empty `t2`, `g1` in `t2`'s place, the caret at the start of `q1` and
+      /// the keyboard up; and what the page itself makes of Backspace there.
+      private func backspaceUnderT2(_ q1: Block, tasks: [JSONValue] = dayTasks) throws
+        -> (screen: Screen, line: LineTextView, watch: KeyboardWatch, expected: String)
+      {
+        var blocks = dayBlocks()
+        blocks.insert(q1, at: 3)
+        let screen = try Screen.editing(blocks, tasks: tasks)
+        let watch = KeyboardWatch(screen)
+        screen.controller.setGuestRows([guest(replacing: "t2")])
+        #expect(head(screen) == ["h1", "t1", "n1", "guest:g1", "q1", "b1"])
+        var expected = EditablePage(document: try #require(screen.controller.document), pageDate: nil)
+        _ = expected.press(.backspace, at: EditablePage.Caret(block: "q1", offset: 0))
+        let line = try screen.focus(try item("q1", in: screen), at: 0)
+        #expect(screen.wait { screen.list.contentInset.bottom > 100 }, "the keyboard did not come up")
+        _ = screen.wait(0.5) { false }
+        return (screen, line, watch, expected.document)
+      }
+
+      @Test func backspace_joining_words_into_a_hidden_line_lists_it_with_the_caret_in_it() throws {
+        let (screen, line, watch, expected) = try backspaceUnderT2(block("q1", "paragraph", text: "Some words"))
+        line.deleteBackward()
+        _ = screen.wait(0.5) { false }
+
+        #expect(screen.controller.document == expected)
+        #expect(try screen.blocks().first { $0.id == "t2" }.map { InlineContent($0.content).plain } == "Some words")
+        let caret = try #require(screen.controller.focusedLine, "no line holds the caret")
+        #expect(caret.rowID == "t2")
+        #expect(caret.selectedRange.location == 0)
+        #expect(screen.controller.orderedItems.contains(.line("t2")))
+        #expect(head(screen) == ["h1", "t1", "n1", "t2", "guest:g1", "b1"])
+        #expect(screen.controller.hiddenLines.isEmpty)
+        #expect(watch.droppedWhileTyping == 0, "the keyboard went down")
+      }
+
+      @Test(arguments: ["task", "paragraph"])
+      func backspace_removing_an_empty_line_under_a_hidden_line_puts_the_caret_in_it_listed_again(kind: String) throws
+      {
+        let q1 = kind == "task" ? todoRow("q1", "k3", "") : block("q1", "paragraph", text: "")
+        let (screen, line, watch, expected) = try backspaceUnderT2(q1, tasks: dayTasks + [openTodo("k3")])
+        let snapshots = screen.controller.appliedSnapshots
+        line.deleteBackward()
+        _ = screen.wait(0.5) { false }
+
+        #expect(screen.controller.document == expected)
+        #expect(screen.controller.appliedSnapshots == snapshots + 1, "the caret's line was listed in a draw of its own")
+        let caret = try #require(screen.controller.focusedLine, "no line holds the caret")
+        #expect(caret.rowID == "t2")
+        #expect(caret.selectedRange.location == 0)
+        #expect(head(screen) == ["h1", "t1", "n1", "t2", "guest:g1", "b1"])
+        #expect(screen.controller.hiddenLines.isEmpty)
+        #expect(watch.droppedWhileTyping == 0, "the keyboard went down")
+      }
+
+      /// A paragraph under a hidden empty paragraph moves up into its place (the page's own rule): the hidden line
+      /// leaves the document, its guest is drawn nowhere until the host hands guests again, and nothing else on the
+      /// screen moves but by that one row.
+      @Test func backspace_under_a_hidden_empty_paragraph_takes_it_out_of_the_page() throws {
+        let blocks =
+          [block("p1", "paragraph", text: "Line 1"), block("p2", "paragraph", text: "Line 2"),
+           Block(id: "e0", type: "paragraph", props: JSONObject(), content: .array([])),
+           block("q1", "paragraph", text: "Words under it")]
+          + (3...8).map { block("p\($0)", "paragraph", text: "Line \($0)") }
+        let screen = try Screen.editing(blocks)
+        let watch = KeyboardWatch(screen)
+        screen.controller.setGuestRows([guest(replacing: "e0")])
+        #expect(Array(listed(screen).prefix(4)) == ["p1", "p2", "guest:g1", "q1"])
+        var expected = EditablePage(document: try #require(screen.controller.document), pageDate: nil)
+        _ = expected.press(.backspace, at: EditablePage.Caret(block: "q1", offset: 0))
+        let list = screen.list
+        let line = try screen.focus(try item("q1", in: screen), at: 0)
+        #expect(screen.wait { list.contentInset.bottom > 100 }, "the keyboard did not come up")
+        _ = screen.wait(0.5) { false }
+        let cell = try #require(line.superview)
+        let above = try #require(try lineView("p2", in: screen).superview)
+        let guestHeight = try screen.cell(try item("guest:g1", in: screen)).frame.height
+        let lineY = drawnY(of: cell, in: list)
+        let aboveY = drawnY(of: above, in: list)
+        let snapshots = screen.controller.appliedSnapshots
+
+        line.deleteBackward()
+        _ = screen.wait(0.6) { false }
+
+        #expect(screen.controller.document == expected.document)
+        #expect(try !screen.blocks().contains { $0.id == "e0" })
+        #expect(listed(screen) == ["p1", "p2", "q1", "p3", "p4", "p5", "p6", "p7", "p8"])
+        #expect(screen.controller.hiddenLines.isEmpty)
+        #expect(screen.controller.appliedSnapshots == snapshots + 1)
+        #expect(line.isFirstResponder)
+        #expect(line.superview === cell, "the line's cell changed")
+        #expect(line.selectedRange.location == 0)
+        #expect(abs(drawnY(of: above, in: list) - aboveY) < 0.5, "a row above moved")
+        #expect(abs(drawnY(of: cell, in: list) - lineY + guestHeight) < 0.5, "his line moved by more than the guest")
+        #expect(watch.droppedWhileTyping == 0, "the keyboard went down")
+
+        // The host hands guests again.
+        screen.controller.setGuestRows([guest(replacing: "e0"), guest(replacing: "p2", id: "g2")])
+        #expect(Array(listed(screen).prefix(4)) == ["p1", "p2", "guest:g2", "q1"])
+      }
+
+      /// A guest placed after a line that a guest is in the place of is drawn in that line's place too, in the order
+      /// the guests are given.
+      @Test(arguments: [false, true])
+      func a_guest_after_a_hidden_line_is_drawn_in_its_place_in_guest_order(afterFirst: Bool) throws {
+        let screen = try Screen.editing(dayBlocks(), tasks: dayTasks)
+        let after = GuestRow(
+          id: "g2", place: .after(lineID: "t2"), kind: .line, words: "After t2", detail: "", spokenKind: "Suggestion",
+          actions: [])
+        let replacing = guest(replacing: "t2")
+        screen.controller.setGuestRows(afterFirst ? [after, replacing] : [replacing, after])
+        #expect(
+          head(screen)
+            == (afterFirst
+              ? ["h1", "t1", "n1", "guest:g2", "guest:g1", "b1"] : ["h1", "t1", "n1", "guest:g1", "guest:g2", "b1"]))
+        #expect(screen.controller.hiddenLines == ["t2"])
       }
 
       // MARK: changes from outside
@@ -441,10 +606,12 @@
 
       @Test func leaving_the_page_cancels_the_relist() throws {
         let (screen, _, _) = try keptInT2()
+        let deferred = screen.controller.deferredHidingDraws
         let other = try makePage(dayBlocks(), id: "other")
         screen.controller.edit(page: other, in: try makeWorkspace(tasks: dayTasks), guests: [guest(replacing: "t2")])
         #expect(screen.controller.hiddenLines == ["t2"])
         let snapshots = screen.controller.appliedSnapshots
+        defer { #expect(screen.controller.deferredHidingDraws == deferred, "the old page's deferred draw ran") }
         oneTurn()
         _ = screen.wait(0.3) { false }
         #expect(screen.controller.appliedSnapshots == snapshots)
