@@ -1008,8 +1008,8 @@ each run alone: main (1d.2a, at 17bd1213), the head before this section's fixtur
 
 The slice's shipped code costs a keystroke nothing: with 1d.2a's fixture it reads as main does. The 0.5 ms the head
 reads above main, on both pages and in every variant, is the empty to-do slot this section put on the page. With one
-part of the fixture switched off per run (10 lines, `off`): as it is 4.210 and 3.772; without the slot row 3.589 and
-3.173; with the default hold wait 3.738 and 3.737; without the relay 3.748 and 4.058. And main with the same empty
+part of the fixture switched off per run (10 lines, `off`): as it is 3.772 (an earlier run, 4.210, ran beside
+another build and is not counted); without the slot row 3.589 and 3.173; with the default hold wait 3.738 and 3.737; without the relay 3.748 and 4.058. And main with the same empty
 row put on its page reads 3.789 and 3.680, against 3.260 and 3.086 without it.
 
 The cause is older than this slice. On every keystroke the editor makes the page's rows again
@@ -1019,8 +1019,8 @@ the workspace (the empty slot the day's template leaves, or a to-do typed and no
 fixture's other to-do rows are found within the first hundred, because the fixture puts the page's to-dos first; a
 real workspace gives no such order, so on his data every to-do row of the page may cost what the slot costs here.
 This is not fixed in this slice; it is the next piece of work (a lookup by id made once per workspace drawn), and
-until it lands the 10-line limit is not safe: two of the eight budgeted 10-line runs of this sitting read over it
-(4.210 and 4.058 of 4.01).
+until it lands the 10-line limit is not safe: of the seven budgeted 10-line runs of this sitting that ran alone, one
+read over it (4.058 of 4.01).
 
 **A state drawn** (milliseconds per keystroke to the engine's state drawn, not budgeted):
 
