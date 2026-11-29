@@ -983,8 +983,10 @@ below and 0.06 above `off` and `held` 0.06 to 0.14 above, with a spread of 0.5 m
 variants across the two invocations is not the same, and the second invocation of each is lower than its first. This
 is §13.1's anti-goal kept: a guest is a row of the list, a hidden line is a row left out of it, and a hold is decided
 when a state is drawn, never on a key. Against 1d.2a the 10-line figures are 0.2 to 0.5 ms higher in all three
-variants including `off`, which has no draft, so it is the day's machine (or the slot row) and not the draft; the
-300-line figures are the same to within 0.3. (The unbudgeted run of `held` that checked the fixture, the first after a
+variants including `off`, which has no draft, so it is not the draft; whether it is the day's machine or this
+fixture (the slot row on the page, the model's states passing through the test's relay) the six runs cannot say:
+the comparison with 1d.2a is not like for like, and only 1d.2a's own test run on the same day could tell. The
+300-line figures are within 0.3 of 1d.2a's "with" figures. (The unbudgeted run of `held` that checked the fixture, the first after a
 build, read 10.436 and 4.215: the 10-line figure was over its limit, as a run that is not alone or not warm can be, and
 it is not one of the six.) The margins left: on 300 lines 0.64 to 0.87 ms (6 to 8 percent), on 10
 lines 0.06 to 0.29 ms (1.5 to 7 percent; `held`'s first invocation read 3.952, the closest). They are thinner than
@@ -999,8 +1001,9 @@ were not changed.
 | 10 lines | 87.752, 87.457 | 88.586, 88.054 | 67.967, 67.721 | about 20 | about 20 to 21 |
 
 1d.2a measured the draft's addition at about 24 to 38 ms (300 lines) and 19 ms (10 lines); a fill, a fold and a hold
-add nothing to that. In `held` the figure includes the test's own relay, which appends the draft's page to every
-state the model is handed (a rebuild of the workspace's page list, 670 pages), so it is, if anything, an upper bound.
+add nothing to that. The test's relay passes every state in all three variants; in `held` it also appends the
+draft's page to every state the model is handed (a rebuild of the workspace's page list, 670 pages), so `held`'s
+figure is, if anything, an upper bound.
 
 **The first state of a run** (the index built whole, the screen's first layout; one sample a run, milliseconds):
 
@@ -1012,10 +1015,10 @@ state the model is handed (a rebuild of the workspace's page list, 670 pages), s
 In `held` the first state has no draft for today, only the year of stored ones, so it reads as 1d.2a's "with" less
 today's draft view; in `placed` it is 1d.2a's figures again (692 and 512 ms on 300 lines, 329 and 321 on 10).
 
-**What the three cost on a keystroke: nothing.** A suggestion drawn in the place of the empty row it fills (the
+**What the three cost on a keystroke: nothing that can be told from noise.** A suggestion drawn in the place of the empty row it fills (the
 slot is out of the list, the guest is in), a hold pending on a draft that arrived while he types (the guests and the
 fold are not drawn, the strip says `Suggestions ready · Show`), and the fold `N more open` on the page cost no
 keystroke: every budgeted run held its limit, and the differences between the variants are smaller than the spread
-inside one invocation. They cost what a draft costs a state drawn (about 20 ms on the 10-line page and 27 to 29 on
+inside one invocation (`held` is the variant that sits closest to the 10-line limit in both). They cost what a draft costs a state drawn (about 20 ms on the 10-line page and 27 to 29 on
 the 300-line one, as in 1d.2a) and nothing more, and a draft shown at the first state costs the launch's first state
 what 1d.2a's did.
