@@ -200,6 +200,9 @@ The middle dot is U+00B7 everywhere. `Added` stays 8 seconds, as `Applied`.
 - **While his draft is behind and the list keeps what it was handed, the line keeps its words too** (`Offline` and a
   Retry's `Preparing…` included), and a release of the hold, by the 3 seconds or by `Show`, takes effect when the merge
   is drawn: `Show` then stays `Suggestions ready · Show` until the composition ends.
+- **A suggestion that comes back by Undo is held like any that arrives while he types** (the last one skipped, or
+  `Apply all` of all of them, then Undo within 3 seconds of a key), as the web holds it: the web forgets `revealed`
+  when nothing is ready.
 - A correction found while building is written here with its reason before the code that follows it.
 
 ## Review Focus

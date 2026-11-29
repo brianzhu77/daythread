@@ -373,8 +373,9 @@ extension SyncEngine {
       // Checked in the section it leaves the queue in: until then its page's words are due at once (`isDue`), and a
       // draft he starts after this is one on the page as it was, merged onto the page the answer brings (§10.6).
       let overtaking = overtakes(performance)
-      // Read in the same section: a load since it was asked may have brought another account's copy, and once it
-      // has left the queue nothing else checks before it is sent.
+      // Read in the same section: a load since it was asked may have brought another account's copy. After this,
+      // passes are serialized and every section a pass enters (`enter`) checks the epoch each owner change bumps, a
+      // second send re-checks the copy's owner, and the request carries `expectedOwner` for the server to refuse.
       let shown = isShown(performance.owner)
       release()
       guard performance.epoch == pass.epoch, shown else {
