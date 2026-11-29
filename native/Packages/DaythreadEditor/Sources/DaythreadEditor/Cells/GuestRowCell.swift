@@ -119,6 +119,9 @@
         }
     }
 
+    /// Whether the row holds itself a touch target tall: only while its guest has a tap (tests read it).
+    var holdsTouchTargetHeight: Bool { minimumHeight?.isActive == true }
+
     /// The chevron, while the guest has a disclosure (tests read it).
     var chevron: UIImageView? { disclosure.isHidden ? nil : disclosure }
 
