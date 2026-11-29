@@ -101,9 +101,10 @@ to-do's place (slice 1d.2b) and the three others after it, in that order: `5 sug
 ends (the server's `undo` of the operation that applied an item, named on the item as `by`; `reopen-draft` for a skip;
 the server's `undo` of `plus`'s plan of `Fix the bike`), so every test meets `5 suggestions` and `1 more open`. The
 tests of the hold (`Suggestions ready · Show`) skip the five on the server before the launch, type a key every half
-second in the line under `Events` (the words are left there: no test reads it), and reopen the five on the server
-meanwhile: the app learns of it when it loads the workspace after the next save, whose answer does not start from its
-copy. The proxies are `native/scripts/ui-proxy.mjs` (its tests: `node --test native/scripts/ui-proxy.test.mjs`). The one
+second in the line under `Events`, and reopen the five on the server meanwhile: the app learns of it when it loads the
+workspace after the next save, whose answer does not start from its copy. Each takes its characters out again with
+the Delete key at the end and waits until the server holds the line as it was, so the next test loads the page as
+seeded (a test that fails halfway may leave them). The proxies are `native/scripts/ui-proxy.mjs` (its tests: `node --test native/scripts/ui-proxy.test.mjs`). The one
 on 3745 passes everything on to 3744 and holds each `POST /api/v1/commands` 3 seconds, so a test sees an action while
 it is out (its row dimmed, the others held); the app's store for it is its own, the world the same. Both proxies answer
 `GET /proxy/idle` themselves, with `idle` once no command they hold is open and none came in the last second (503
