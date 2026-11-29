@@ -8,7 +8,7 @@ import Testing
 
   @Test func the_line_is_the_webs() throws {
     let cases = try Fixtures.cases("draft/line.json")
-    #expect(cases.count == 18)
+    #expect(cases.count == 21)
     for entry in cases {
       let name = entry["name"]?.stringValue ?? "?"
       let view = try entry["view"]?.objectValue.map { try Self.view($0, name) }
