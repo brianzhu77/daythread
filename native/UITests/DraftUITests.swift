@@ -391,6 +391,7 @@ final class DraftUITests: XCTestCase {
   /// drawn while they wait; `Show` draws them, his line staying where it is.
   @MainActor
   func test_suggestions_arriving_while_he_types_are_held_until_show() async throws {
+    keepsGoingAfterAFailure()
     let server = try draftServer()
     putTheDraftBackWhenDone(on: server)
     let (app, typed) = try await typeUntilTheSuggestionsAreHeld(on: server)
@@ -401,84 +402,109 @@ final class DraftUITests: XCTestCase {
     let before = typed.frame
     app.buttons["Show"].tap()
 
-    XCTAssertTrue(app.staticTexts["5 suggestions"].waitForExistence(timeout: 10), "Show draws them")
+    guard anySuggestion(in: app).waitForExistence(timeout: 10) else {
+      return failKeepingTheScreen("Show drew no suggestion", of: app)
+    }
     XCTAssertFalse(app.staticTexts["Suggestions ready"].exists)
     XCTAssertEqual(typed.frame.minY, before.minY, accuracy: 1, "his line where it was: \(typed.frame) against \(before)")
     XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard still up")
+    try expectTheLineCountsFive(in: app)
     app.terminate()
   }
 
   /// §13.6: held suggestions show once he has not typed for 3 seconds.
   @MainActor
   func test_held_suggestions_show_after_three_quiet_seconds() async throws {
+    keepsGoingAfterAFailure()
     let server = try draftServer()
     putTheDraftBackWhenDone(on: server)
     let (app, _) = try await typeUntilTheSuggestionsAreHeld(on: server)
 
-    XCTAssertTrue(app.staticTexts["5 suggestions"].waitForExistence(timeout: 10), "shown with no key for 3 seconds")
+    guard anySuggestion(in: app).waitForExistence(timeout: 10) else {
+      return failKeepingTheScreen("not shown 10 seconds after the last key", of: app)
+    }
     XCTAssertFalse(app.buttons["Show"].exists)
     XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard still up")
+    try expectTheLineCountsFive(in: app)
     app.terminate()
   }
 
-  /// §13.5: the caret in the empty to-do the draft fills keeps that row on the page, the suggestion drawn after it;
-  /// once the caret leaves it for a line below, the row is taken out and the suggestion is in its place. The two
-  /// screenshots, just before the tap and just after, are for judging how the line he moved to goes up by that row.
+  /// The line, read at the top of the page: once they are drawn above his line, the page moves up under it, so the
+  /// header that holds the line has left the screen. Scrolling there puts the keyboard away.
+  @MainActor
+  private func expectTheLineCountsFive(in app: XCUIApplication) throws {
+    app.scrollToTheTop()
+    XCTAssertTrue(app.staticTexts["5 suggestions"].waitForExistence(timeout: 10), "the line counts the five")
+    XCTAssertEqual(
+      try cellLabels(in: app, from: "TODO", to: "Events").filter { $0.hasPrefix("Suggestion, ") }.count, 5,
+      "five drawn")
+  }
+
+  /// §13.5, at the top of the page: the caret in the empty to-do the draft fills keeps that row on the page, the
+  /// suggestion drawn after it; once the caret leaves it for a line below, the row is taken out and the suggestion is in
+  /// its place, and the line he moved to goes up by that row, not animated (Corrections). It is the only suggestion
+  /// open, so `Events` is above the keyboard with the page at its top. The screenshots just before the tap and
+  /// just after, and how far `Events` moved, are for the owner's judgement.
   @MainActor
   func test_the_caret_leaving_the_slot_the_draft_fills() async throws {
+    keepsGoingAfterAFailure()
     let server = try draftServer()
     let today = try Wrapper.today()
+    let page = Self.todayPage(today)
     let made = Words.shortLabel(today, adding: -8)
+    let fill = "Suggestion, Book the flights, \(made)"
     putTheDraftBackWhenDone(on: server)
-    // `Book the flights` skipped, so the empty to-do is drawn and he can put the caret in it.
-    try await server.send(["type": "skip-draft", "pageId": Self.todayPage(today), "itemIds": ["i1"]])
+    // `Book the flights` skipped on its own (so its skip can be reopened alone), the four others too.
+    try await server.send(["type": "skip-draft", "pageId": page, "itemIds": ["i1"]])
+    try await server.send(["type": "skip-draft", "pageId": page, "itemIds": ["i2", "i3", "i4", "i5"]])
     let app = XCUIApplication.daythread(server: server.base, store: Wrapper.storeName())
     app.launch()
-    XCTAssertTrue(app.staticTexts["4 suggestions"].waitForExistence(timeout: 30), "four open")
-    let heading = app.cells.matching(NSPredicate(format: "label == %@", "TODO")).firstMatch
-    let slot = try XCTUnwrap(
-      app.textViews.allElementsBoundByIndex
-        .filter { $0.exists && ($0.value as? String ?? "").isEmpty && $0.frame.minY > heading.frame.maxY }
-        .min { $0.frame.minY < $1.frame.minY },
-      "the empty to-do under TODO")
+    XCTAssertTrue(fold(in: app).waitForExistence(timeout: 30), "nothing open but the fold")
+    guard let slot = app.lines.first(where: { ($0.value as? String ?? "").isEmpty }) else {
+      return failKeepingTheScreen("no empty to-do under TODO", of: app)
+    }
     slot.tap()
     XCTAssertTrue(app.focusedLine.waitForExistence(timeout: 10), "the caret in the empty to-do")
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard up")
 
-    // Reopened on the server; the app learns of it when it becomes active again, as it refreshes then.
-    try await server.reopenTodaysDraft(today: today)
+    // `Book the flights` reopened on the server; the app learns of it when it becomes active again, as it refreshes.
+    let items = try await server.draftItems(on: page)
+    let skippedBy = try XCTUnwrap(items.first { $0["id"] as? String == "i1" }?["by"] as? String)
+    let planned: Any = try await server.plannedDay(of: "Book the flights") ?? NSNull()
+    try await server.send([
+      "type": "reopen-draft", "pageId": page, "itemIds": ["i1"], "skippedBy": skippedBy, "seen": ["i1": planned],
+    ])
     XCUIDevice.shared.press(.home)
     app.activate()
-    XCTAssertTrue(app.staticTexts["5 suggestions"].waitForExistence(timeout: 30), "the fill back")
+    guard app.staticTexts["1 suggestion"].waitForExistence(timeout: 30) else {
+      return failKeepingTheScreen("the fill did not come back", of: app)
+    }
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard up")
-    let kept = try cellLabels(in: app, from: "TODO", to: "Events")
-    let fill = "Suggestion, Book the flights, \(made)"
     XCTAssertEqual(
-      kept.firstIndex(of: fill).map { kept[$0 - 1] }, Self.emptyRow, "the row he is in stays, the fill after it: \(kept)")
+      try cellLabels(in: app, from: "TODO", to: "Events"),
+      ["TODO", Self.emptyRow, fill, Self.moreOpen, "Events"], "the row he is in stays, the fill after it")
     XCTAssertEqual(app.focusedLine.value as? String ?? "", "", "the caret still in it")
 
-    // The first line under the fold, on the screen.
-    let fold = app.buttons[Self.moreOpen]
-    XCTAssertTrue(fold.exists, "the fold")
-    let below = try XCTUnwrap(
-      app.lines.first { $0.frame.minY >= fold.frame.maxY && $0.isHittable }, "a line under the fold on the screen")
-    let frameBefore = below.frame
+    let events = app.line("Events")
+    guard events.exists, events.isHittable else {
+      return failKeepingTheScreen("Events is under the keyboard", of: app)
+    }
+    let before = events.frame
     keepScreenshot("the caret in the empty to-do, the fill after it", of: app)
-    below.tapAtTheEnd()
+    events.tapAtTheEnd()
     keepScreenshot("right after the caret left the empty to-do", of: app)
-    let frameAfter = below.frame
+    // Found again by its words: the slot gone, an element bound by its place would be another line.
+    let after = app.line("Events").frame
     let moved = XCTAttachment(
-      string: "the line tapped: \(frameBefore) before the tap, \(frameAfter) right after (\(frameAfter.minY - frameBefore.minY) points)")
+      string: "Events: \(before) before the tap, \(after) right after (\(after.minY - before.minY) points)")
     moved.name = "how far the line tapped moved"
     moved.lifetime = .keepAlways
     add(moved)
 
-    let taken = try cellLabels(in: app, from: "TODO", to: "Events")
     XCTAssertEqual(
-      taken.firstIndex(of: fill).map { taken[$0 - 1] }, "Suggestion, Water the ferns, \(Self.skippedFull(today))",
-      "the fill in the empty to-do's place once the caret left it: \(taken)")
-    XCTAssertFalse(taken.contains(Self.emptyRow), "the empty to-do taken out: \(taken)")
-    XCTAssertTrue(app.focusedLine.exists, "the caret in the line tapped")
+      try cellLabels(in: app, from: "TODO", to: "Events"), ["TODO", fill, Self.moreOpen, "Events"],
+      "the empty to-do taken out once the caret left it, the fill in its place")
+    XCTAssertEqual(app.focusedLine.value as? String, "Events", "the caret in the line tapped")
     XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard still up")
     app.terminate()
   }
@@ -489,15 +515,16 @@ final class DraftUITests: XCTestCase {
   /// (`Added`, with `Undo`), and `Undo` puts it back under the fold. The fold's tap and the `plus` are real touches.
   @MainActor
   func test_n_more_open_then_add_then_undo() async throws {
+    keepsGoingAfterAFailure()
     let server = try draftServer()
     let today = try Wrapper.today()
     undoTheAddWhenDone(on: server)
     let app = try open()
 
-    let fold = app.buttons[Self.moreOpen]
-    XCTAssertTrue(fold.exists, "the fold, a button")
+    let theFold = fold(in: app)
+    XCTAssertTrue(theFold.exists, "the fold")
     XCTAssertFalse(app.buttons["Add \(Self.fixTheBike) to today"].exists, "folded when the page opens")
-    fold.tap()
+    theFold.tap()
     let made = Words.shortLabel(today, adding: -8)
     XCTAssertTrue(
       openRow("\(Self.fixTheBike), \(made)", in: app).waitForExistence(timeout: 10), "its row, read with no word before it")
@@ -513,7 +540,7 @@ final class DraftUITests: XCTestCase {
     undo.tap()
 
     XCTAssertTrue(app.showsNotice("Undone", timeout: 30), "the notice")
-    XCTAssertTrue(app.buttons[Self.moreOpen].waitForExistence(timeout: 30), "back under the fold")
+    XCTAssertTrue(fold(in: app).waitForExistence(timeout: 30), "back under the fold")
     XCTAssertFalse(app.line(Self.fixTheBike).exists, "its row gone")
     try await server.waitForPlannedDay(of: Self.fixTheBike, nil, timeout: 30)
     app.terminate()
@@ -522,13 +549,14 @@ final class DraftUITests: XCTestCase {
   /// `Added` with `Undo`, kept as a screenshot: the to-do's row on the page, and the fold gone with its only to-do.
   @MainActor
   func test_n_more_open_add() async throws {
+    keepsGoingAfterAFailure()
     let server = try draftServer()
     let today = try Wrapper.today()
     undoTheAddWhenDone(on: server)
     let app = try open()
 
     keepScreenshot("1 more open, folded", of: app)
-    app.buttons[Self.moreOpen].tap()
+    fold(in: app).tap()
     let add = app.buttons["Add \(Self.fixTheBike) to today"]
     XCTAssertTrue(add.waitForExistence(timeout: 10), "open")
     keepScreenshot("1 more open, open", of: app)
@@ -538,7 +566,7 @@ final class DraftUITests: XCTestCase {
     XCTAssertTrue(app.buttons["Undo"].exists, "with Undo")
     keepScreenshot("added, with undo", of: app)
     XCTAssertTrue(app.line(Self.fixTheBike).waitForExistence(timeout: 10), "a row of it on the page")
-    XCTAssertFalse(app.buttons[Self.moreOpen].exists, "the fold leaves with its only to-do")
+    XCTAssertFalse(fold(in: app).exists, "the fold leaves with its only to-do")
     XCTAssertTrue(app.staticTexts["5 suggestions"].exists, "the suggestions stay")
     try await server.waitForPlannedDay(of: Self.fixTheBike, Words.iso(today), timeout: 30)
     app.terminate()
@@ -631,15 +659,22 @@ final class DraftUITests: XCTestCase {
     app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", "Suggestion, ")).firstMatch
   }
 
+  /// The fold `1 more open`: a cell of the list with the button trait (which UI automation still lists as a cell; the
+  /// editor's `GuestTapTests` hold the trait and the expanded status).
+  @MainActor
+  private func fold(in app: XCUIApplication) -> XCUIElement {
+    app.cells.matching(NSPredicate(format: "label == %@", Self.moreOpen)).firstMatch
+  }
+
   /// A row under `N more open`, which VoiceOver reads as `<title>, <age>`.
   @MainActor
   private func openRow(_ label: String, in app: XCUIApplication) -> XCUIElement {
     app.cells.matching(NSPredicate(format: "label == %@", label)).firstMatch
   }
 
-  /// The five suggestions skipped on the server before the launch (only `1 more open` is drawn), the caret on a line of
-  /// its own at the end of the page, under `Notes`, and a key every half second; meanwhile the server reopens the five,
-  /// which the app learns of through the answer to a save of his words. Returns once the line says `Suggestions
+  /// The five suggestions skipped on the server before the launch (only `1 more open` is drawn), the caret in the line
+  /// under `Events`, and a key every half second; meanwhile the server reopens the five, which the app learns of when
+  /// it loads the workspace after a save of his words (the save's answer does not start from its copy). Returns once the line says `Suggestions
   /// ready`, with `Show`, and no suggestion is drawn: the app and the line he types in, keys still coming until then.
   @MainActor
   private func typeUntilTheSuggestionsAreHeld(on server: SeededServer) async throws -> (XCUIApplication, XCUIElement) {
@@ -648,20 +683,28 @@ final class DraftUITests: XCTestCase {
     let app = XCUIApplication.daythread(server: server.base, store: Wrapper.storeName())
     app.launch()
     XCTAssertTrue(app.buttons[dayHeader(today)].waitForExistence(timeout: 30), "today's title")
-    XCTAssertTrue(app.buttons[Self.moreOpen].waitForExistence(timeout: 30), "the fold, with nothing else open")
+    XCTAssertTrue(fold(in: app).waitForExistence(timeout: 30), "the fold, with nothing else open")
     XCTAssertFalse(anySuggestion(in: app).exists, "no suggestion")
     XCTAssertFalse(app.buttons["Apply all"].exists, "no line")
 
-    let typed = app.startLineAtTheEnd()
-    XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard up")
+    // The line under `Events`, near the top: the line above the page stays on the screen while he types there (at the
+    // end of the page the list scrolls it away). The words typed are left there; no test reads that line.
+    let events = app.line("Events")
+    XCTAssertTrue(events.exists, "the Events heading")
+    let line = try XCTUnwrap(
+      app.lines.first { $0.frame.minY >= events.frame.maxY && $0.isHittable }, "the line under Events")
+    line.tapAtTheEnd()
+    let typed = app.focusedLine
+    XCTAssertTrue(typed.waitForExistence(timeout: 10), "the caret in the line under Events")
+    app.useKeyboard(.english)
     let letters = Array("held while i type ")
     let ready = app.staticTexts["Suggestions ready"]
     let deadline = Date().addingTimeInterval(20)
     var keys = 0
     while !ready.exists {
       guard Date() < deadline else {
-        XCTFail("no Suggestions ready within 20 seconds of typing")
-        break
+        failKeepingTheScreen("no Suggestions ready within 20 seconds of typing", of: app)
+        throw XCTestError(.failureWhileWaiting)
       }
       typed.typeText(String(letters[keys % letters.count]))
       keys += 1
@@ -671,7 +714,7 @@ final class DraftUITests: XCTestCase {
     XCTAssertTrue(app.buttons["Show"].exists, "with Show")
     XCTAssertFalse(anySuggestion(in: app).exists, "no suggestion is drawn while they are held")
     XCTAssertFalse(app.buttons["Apply all"].exists, "the held line has no Apply all")
-    XCTAssertTrue(app.buttons[Self.moreOpen].exists, "the fold drawn before they came stays")
+    XCTAssertTrue(fold(in: app).exists, "the fold drawn before they came stays")
     return (app, typed)
   }
 
@@ -732,6 +775,32 @@ final class DraftUITests: XCTestCase {
       try await server.reopenTodaysDraft(today: today)
       try await server.waitForDraftItems(["i1", "i2", "i3", "i4", "i5"], "open", on: Self.todayPage(today))
     }
+  }
+
+  /// For the async tests of 1d.2b: a failure, an `XCTUnwrap`'s included, records and goes on rather than stopping the
+  /// test, since with `continueAfterFailure` false a failure stopped in an async test while its `@MainActor` teardown
+  /// block waits for the main actor never reaches the teardown (the run hangs in `Tear Down`, the draft never put back).
+  /// Each step a later one needs returns through `failKeepingTheScreen` when it is not met.
+  @MainActor
+  private func keepsGoingAfterAFailure() {
+    continueAfterFailure = true
+  }
+
+  /// A failure of an async test that keeps the screen and the accessibility tree first, and returns rather than
+  /// throws: with `continueAfterFailure` false, a failure thrown from an async test while a `@MainActor` teardown block
+  /// waits for the main actor never reaches the teardown (the run hangs in `Tear Down`).
+  @MainActor
+  private func failKeepingTheScreen(
+    _ message: String, of app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+  ) {
+    keepScreenshot("failed: \(message)", of: app)
+    let tree = XCTAttachment(string: app.debugDescription)
+    tree.name = "the accessibility tree when it failed"
+    tree.lifetime = .keepAlways
+    add(tree)
+    print("DraftUITests: the accessibility tree when it failed:\n\(app.debugDescription)")
+    continueAfterFailure = true
+    XCTFail(message, file: file, line: line)
   }
 
   /// The screen as it is now, kept in the test's results under `name` (the evidence of `tests/evidence/`).

@@ -119,7 +119,7 @@ final class MorningUITests: XCTestCase {
     keepScreenshot("couldn't draft, retry", of: app)
     // §13.4: `N more open` for a failed draft too, when the server's failed draft lists to-dos still offered.
     let offered = try await morningServer().offeredMoreOpen(today: try Wrapper.today())
-    let fold = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+ more open")).firstMatch
+    let fold = app.cells.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+ more open")).firstMatch
     if offered.isEmpty {
       XCTAssertFalse(fold.exists, "no fold: the failed draft offers nothing more")
     } else {

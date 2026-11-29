@@ -11,7 +11,8 @@
 #         answers a failed one, and the draft's line reads "Couldn’t draft · Retry" above the strip
 #   3744  sign-in off, seeded for the day draft (slice 1d.2a): three to-dos made eight days ago and planned then, one
 #         of them skipped in the drafts of four and three days ago, and today's draft written by hand (no model is
-#         ever configured): five open suggestions under TODO
+#         ever configured): five open suggestions under TODO, and "Fix the bike" (made then, planned on no day) under
+#         `1 more open`
 #   3745  the same world as 3744, through a proxy that holds each command (POST /api/v1/commands) 3 seconds before
 #         passing it on, so a test sees an action while it is out: its row dimmed, the other suggestions held
 #   3746  the same world as 3743, through a proxy that counts the app's asks for a day draft (POST /api/v1/day-draft)
@@ -391,6 +392,9 @@ for (const [index, title] of ['Call the dentist', 'Book the flights', 'Water the
 }
 const dentist = await taskId('Call the dentist'), flights = await taskId('Book the flights')
 const ferns = await taskId('Water the ferns')
+// Made eight days ago and planned on no day: listed by today's draft under `1 more open`, placed nowhere.
+await send('draft-more-open', { type: 'add-task', pageId: `day:${made}`, title: 'Fix the bike' })
+const bike = await taskId('Fix the bike')
 
 // Skipped in the drafts of four and three days ago: `skipped <weekday>, <weekday>`.
 for (const days of [-4, -3]) {
@@ -416,12 +420,14 @@ for (const days of [-4, -3]) {
   })
 }
 
-// Today's draft: i1 fills the template's empty to-do (in 1d.2a drawn after it), i2 after that slot, i3 with no anchor
-// (after the planning heading's run of to-dos: the slot), i4 a new to-do and i5 a bullet after the slot.
+// Today's draft: i1 fills the template's empty to-do (drawn in its place), i2 after that slot, i3 with no anchor
+// (after the planning heading's run of to-dos: the slot), i4 a new to-do and i5 a bullet after the slot; and
+// `Fix the bike` under `1 more open`.
 const slot = `${todayPage}:r0`
 const words = text => [{ type: 'text', text, styles: {} }]
 await send('draft-today', {
-  type: 'set-draft', pageId: todayPage, status: 'ready', moreOpen: [], allowedTaskIds: [dentist, flights, ferns],
+  type: 'set-draft', pageId: todayPage, status: 'ready', moreOpen: [bike],
+  allowedTaskIds: [dentist, flights, ferns, bike],
   recipe: 5,
   items: [
     { id: 'i1', anchor: slot, place: 'fill', taskId: flights, source: 'model', state: 'open' },
