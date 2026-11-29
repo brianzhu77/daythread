@@ -313,3 +313,34 @@ extension Fixtures {
       ticket: object["ticket"]?.objectValue)
   }
 }
+
+/// `draft/more-open.json`: the words of `N more open`, its rows' `plus` label, their custom action and the notice.
+struct MoreOpenWords {
+  var words: [(count: Int, text: String)]
+  var add: [(title: String, label: String)]
+  var added: String
+  var addToday: String
+}
+
+extension Fixtures {
+  static func moreOpenWords() throws -> MoreOpenWords {
+    let object = try #require(try json("draft/more-open.json").objectValue)
+    let words = try (object["words"]?.arrayValue ?? []).map { pair in
+      let entry = try #require(pair.arrayValue, "words: \(pair)")
+      return (
+        count: try #require(entry.first?.intValue, "count: \(pair)"),
+        text: try #require(entry.last?.stringValue, "text: \(pair)")
+      )
+    }
+    let add = try (object["add"]?.arrayValue ?? []).map { pair in
+      let entry = try #require(pair.arrayValue, "add: \(pair)")
+      return (
+        title: try #require(entry.first?.stringValue, "title: \(pair)"),
+        label: try #require(entry.last?.stringValue, "label: \(pair)")
+      )
+    }
+    return MoreOpenWords(
+      words: words, add: add, added: try #require(object["added"]?.stringValue, "added"),
+      addToday: try #require(object["addToday"]?.stringValue, "addToday"))
+  }
+}
