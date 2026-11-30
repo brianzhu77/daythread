@@ -1449,7 +1449,70 @@ Nothing here is code, and Brian does the tapping: the app writes nothing in this
 
 ## Cost, measured
 
-Task 10 writes it.
+Measured 2026-11-29 on an Apple M4 Mac (macOS 27.0.1, Xcode 27.2), the iPhone 17 simulator on iOS 26.5, a Debug build,
+as 1d.2b measured (`docs/plan/native-phase-1d2b.md`, "Cost, measured"): the README's budgeted command
+(`TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1 xcodebuild test ... -only-testing:DaythreadTests/TypingFeelTests`), each run inside
+the simulator's lock and bounded to ten minutes, the figure of a run its median of five inner runs. Main was exported to
+a folder of its own (`ac602dbf`, the commit this slice branched from), as was the slice's head before the fixture change
+(`f683bae7`, Tasks 1 to 9); the fixture change is `fd1a0094`. One unbudgeted warm-up per tree came first and is not
+counted. The sampler beside each run (`ps` every 5 s) saw no other `xcodebuild` in any counted run but one, named below.
+
+**Step 1: main and the head, the old fixture** (ms per keystroke on 300 lines / 10 lines; to the engine's state drawn on
+300 / 10; limits 10.56 and 4.01). All eight held their budget:
+
+| tree | draft | first run | second run |
+|---|---|---|---|
+| main | `placed` | 7.786 / 3.266; 149.4 / 90.5 | 7.828 / 3.282; 151.1 / 90.9 |
+| main | `off` | 7.707 / 3.289; 120.6 / 71.6 | 7.724 / 3.452; 123.5 / 71.9 |
+| head, 1d.3a | `placed` | 7.721 / 3.413; 151.0 / 92.3 | 7.741 / 3.280; 149.3 / 90.6 |
+| head, 1d.3a | `off` | 7.747 / 3.288; 126.0 / 72.1 | 7.759 / 3.769; 127.2 / 76.1 |
+
+The head's typed page already shows the events label and two rows, so the head's keystroke is main's: 7.72 to 7.83 on
+300 lines and 3.27 to 3.41 on 10 in `placed`, against 7.79 to 7.83 and 3.27 to 3.28 on main. The two rows add 0 to 1 ms
+to a state drawn on 300 lines (head 149.3 to 151.0, main 149.4 to 151.1) and nothing that can be told on 10. The one
+reading out of family, `off` on 10 lines, second run, 3.769 (twin 3.288), held its budget; it was repeated at once and
+that repeat (10.700 / 4.425, drawn 166 / 82, a main thread held and its stack printed) overlapped heavy load from
+other work on the Mac (load average 13 to 15; no other `xcodebuild` in the sampler) and failed its budget, so it is
+discarded; a later repeat of the same run read 7.740 / 3.270; 125.0 / 71.4, the head's figures again. The 3.769 is
+therefore noise, not the events rows.
+
+**Step 2: the fixture with twenty events rows.** `TEST_RUNNER_DAYTHREAD_FEEL_EVENTS=twenty` has twenty chips dated
+today (ten on past day pages, ten on two-a-page document pages): the typed page shows the label and twenty event rows
+above the typed line (the screen asserts twenty `event:` guests before the typing and after it). With the head at
+`fd1a0094`, `placed`, budgeted, in the order made:
+
+| run | events | keystroke 300 / 10 | state drawn 300 / 10 | held budget |
+|---|---|---|---|---|
+| 1 | `twenty` | 8.837 / 3.985 | 170.8 / 97.9 | yes (the 10-line figure 0.03 ms under) |
+| 2 | `few` | 8.305 / 3.572 | 157.5 / 93.9 | yes |
+| 3 | `twenty` | 8.031 / 3.615 | 151.6 / 93.5 | yes |
+| 4 | `few` | 8.038 / 3.536 | 154.7 / 93.8 | yes |
+
+The Mac read slower at the time of runs 1 and 2 than in Step 1 (`few` is the head's old fixture, and it read 8.3 and
+3.57 against 7.7 and 3.3 an hour before), so the four were put beside the old head once more, back to back, bounded the
+same: old head 7.969 / 3.528; 151.7 / 93.7, `few` 7.873 / 3.445; 151.8 / 93.2, old head 7.951 / 3.350; 152.7 / 92.0 (a
+second `xcodebuild`, another session's editor tests, appeared in the sampler for 3 s of this run; its figures are in
+family with its twin and it is kept, flagged), `twenty` 8.123 / 3.533; 156.4 / 95.9. All held their budget. `few` on
+the new fixture reads as the old head does in the same conditions (7.87 against 7.97 and 7.95; 3.45 against 3.53 and
+3.35): the fixture change itself (the line is looked up among the list's items; nothing else for `few`) costs
+nothing.
+
+**What twenty rows add**, `twenty` against `few` of the same sitting: on a keystroke +0.53, -0.01 and +0.25 ms on 300
+lines, +0.41, +0.08 and +0.09 on 10, so 0 to 0.5 ms (a median of about 0.25 and 0.09), inside the spread between runs
+of one kind (0.3 to 0.5 ms), and every `twenty` held its budget (limits 10.56 and 4.01; the closest, 10 lines in run 1,
+read 3.985, which is the one run of the sitting that read slow throughout). A row is a row of the list, drawn once per
+state and not on a key: a keystroke costs what the page's other rows cost it, which is §14.1's anti-goal kept. On a
+state drawn they add +13.2, -3.1 and +4.6 ms on 300 lines, +4.0, -0.3 and +2.7 on 10: about 5 ms on 300 lines, 3 on
+10, 0.15 to 0.25 ms a row, which the spread between runs (the same fixture reads 151.6 to 170.8) hides in its larger
+part. The twenty event rows are read from the index the state already builds (`EventRows.of`), so no per-row search of
+the workspace is made.
+
+**Not counted:** the warm-up runs, one per tree (main 7.834 / 3.380; 150.6 / 90.7; the old head 7.944 / 3.491;
+153.5 / 94.0, with a second `xcodebuild` of another session in the sampler; the new head, `twenty`, 8.535 / 4.327;
+167.9 / 104.3, which also was over the 10-line limit with no budget asked); a first `twenty` warm-up that failed at its
+first assertion (the test took the list's item `target - 1` for line 150, and with twenty rows above it that item is
+another line) and was ended by the controller after it hung; its lookup is now by the line's id. The discarded
+repeat named above.
 
 ## Decisions made while building
 
