@@ -13,7 +13,7 @@ Home Screen app) and in a Mac browser, to start and end his day, keep notes, and
 records he used to keep in Notion and Craft. He writes notes in Chinese and English; the interface is English.
 
 **A native app:** a native app for iPhone and Mac is being built in Swift (`docs/design/native-app.md`). Phase 0,
-phases 1a, 1b, 1c, 1d.1, 1d.2a and 1d.2b are built: it signs in, shows any day from a copy on the device, offline too, and ticks a to-do
+phases 1a, 1b, 1c, 1d.1, 1d.2a, 1d.2b and 1d.3a are built: it signs in, shows any day from a copy on the device, offline too, and ticks a to-do
 in the frame it is tapped; a tick made offline is kept and sent when the server can be reached, and a tick the server
 will not take is named, with Keep mine and Discard. Since 1b he types into a day's lines (Return, Backspace, the typed
 shortcuts, a new to-do that can be ticked at once, Chinese through the system's input methods); what he types is on
@@ -21,16 +21,18 @@ the device at once, saved on its own, and merged line by line with what another 
 1c a to-do's row shows the web's marks (dates, Since, the repeat, Blocked by) on a line under its words, and from a
 swipe or a touch and hold on its circle it can be moved to another day, brought to today, set aside, cancelled and
 restored, with a notice and Undo; these wait for the server, so they need a connection. Since 1d.1 the web's phone
-layout above the page is there under the title: today's events in one line (a tap goes to the page's `Events`
-heading), `Due soon`, and the folded `Not today · N`, whose to-dos he brings back or plans for another day, with Undo
+layout above the page is there under the title: today's events in one line, `Due soon`, and the folded `Not today · N`, whose to-dos he brings back or plans for another day, with Undo
 and a connection, as a row's actions. Since 1d.2a the day's draft is there on today: the app asks the server for it,
 a line under the title says where it stands (`Preparing…`, `5 suggestions · Apply all · Dismiss`, `Couldn’t draft ·
 Retry`), and each open suggestion is a row in the page where it would land, which he applies or skips one at a time or
 all at once, with the web's notices and Undo. Since 1d.2b a suggestion that fills an empty row is drawn in its place,
 suggestions that arrive while he types wait behind `Suggestions ready · Show` until he taps `Show` or stops typing for
 3 seconds, and the to-dos the draft lists but does not place sit under a fold, `N more open`, each with a `plus` that
-adds it to today (`Added`, with Undo); `Retry` is disabled offline. Moving from the draft and the events rows come with
-1d.3. Pages
+adds it to today (`Added`, with Undo); `Retry` is disabled offline. Since 1d.3a a day's events are rows of its page,
+as on the web: under its `Events` heading (or a quiet `Events` label), each with its time, its title and where its line
+is; a tap goes to that line, on this page or another day's, a third of the way down and tinted for a moment, and the
+events line above the page lands on the first of them. A row pressed shows the system's list highlight. Moving from the
+draft comes with 1d.3b. Pages
 that are not days, chips, links and the formatting bar are not editable yet. The web app and the Home Screen app
 remain what he uses daily until phase 1 is done.
 
@@ -77,7 +79,7 @@ model configured and says "Simulated" when none is set. A mocked reply is never 
   when it can be, offline too; a day's lines are typed into, kept on the device as he types and saved 450 ms after
   the last change, offline too; a to-do's row shows its marks and can be moved, set aside, cancelled and restored,
   with Undo, while online; above the page, today's events, `Due soon` and `Not today` (bring back, another day); today's draft, its suggestions
-  in the page, applied or skipped with Undo.
+  in the page, applied or skipped with Undo; a day's events as rows of its page, each going to its line.
   Its list of what is built is `docs/plan/native-parity.md`.
 - **Offline:** the shell and the last loaded workspace open offline; drafts are kept and retried; failures are shown
   quietly with Retry.

@@ -37,7 +37,9 @@ here too. Where any of these disagrees with the code, the code wins.
 `BlockRows.rows(…, index:)` at `BlockRows.swift:30`; the typing fixture's to-dos last). Task 5 and Task 8 consume
 `TodoIndex.task(_:)`.
 
-**Status (2026-11-29):** planned, and revised after the pre-flight scan; nothing built.
+**Status (2026-11-29):** Tasks 1 to 9 and 11 built; the events rows seen on the simulator against the seeded morning
+server (`MorningUITests`, screenshots in `tests/evidence/native-phase-1d3a/`). Task 10 (the cost) is measured on its own
+branch; Task 12 (his data) to come.
 
 ## Global Constraints
 
@@ -1522,3 +1524,17 @@ Task 10 writes it.
   Undo included. From a real tap that needs the line to have left the list after the rows were composed, in the
   instant before the next draw, with a `Skipped` notice's Undo showing. Cost if wrong: that Undo is lost in that
   instant.
+- **Task 11: the new UI tests were green at once**, since Tasks 1 to 9 built what they read; the red is Step 0's run (the
+  seed alone: every `MorningUITests` test failed at `open()`'s wait for `+1 more`, the only `+1 more` the tests read
+  before Step 1). Each new test was then seen to fail once against the rule it pins turned the other way, a change not
+  committed (as Tasks 2 and 3): the events line landing at the top (`the first events row a third down (341.0): (0.0,
+  116.0, …)`), every row given a tap (`[true, true, true, true]`), no `open(day)` (`yesterday`), no `endEditing`
+  (`the keyboard down`), the label without the header trait (`the label is a header`).
+- **Task 11: a cell's button and header traits are read from the snapshot's own `traits`** (`MorningUITests.traits(of:)`):
+  UI automation lists a list cell with the button trait as a cell and has no public reading of its traits. The key's
+  absence fails the test rather than skipping it.
+- **Task 11: the tests reach the rows by the events line** (it lands on them), and the tap with the keyboard up drags
+  the page only within the space above the keyboard (a drag into it puts the keyboard away, `keyboardDismissMode =
+  .interactive`).
+- **Task 11: no other `MorningUITests` test moved with the rows**: the thirteen other 1d.1 tests pass with the seed's new
+  rows unchanged but for `+4 more`.

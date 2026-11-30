@@ -1,7 +1,7 @@
 # The native app's system
 
-- Author: Claude · 2026-11-25 · status: **started in phase 0; the strings of phases 1a, 1b and 1c added and seen on the simulator** (1c's
-  screenshots in `tests/evidence/native-phase-1c/`). Brian's rule (2026-11-25): where a system component
+- Author: Claude · 2026-11-25 · status: **started in phase 0; the strings of phases 1a to 1d.3a added and seen on the
+  simulator** (1c's screenshots in `tests/evidence/native-phase-1c/`, 1d.3a's in `tests/evidence/native-phase-1d3a/`). Brian's rule (2026-11-25): where a system component
   and the web's look conflict, native wins. The rule and its table are in `docs/design/native-app.md` section 9.
   `DESIGN.md` stays the web app's system.
 
