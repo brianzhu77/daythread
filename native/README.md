@@ -73,15 +73,23 @@ The strip above the page (slice 1d.1, `UITests/MorningUITests.swift`) has a serv
 tests of 3741 reach do not move down by the strip's height. Its seed, a second script run from the repository root
 (it imports the web's `pageContentKey` to save a page), uses the server's own commands and saves: today's page with
 two events under its template's `Events` heading and sixteen lines of notes (so the heading can reach the top of the
-screen), yesterday's page with an all-day event of today's (the events line reads `Lunch with Kathy · 10:30 AM
-Standup with Lu`, `+1 more`); on yesterday's page "Pay the gas bill" due today, "Start the essay" started today and
+screen), yesterday's page with an all-day event of today's; and for the events rows (slice 1d.3a) three more events
+of today's, each after 10:30, so the events line reads `Lunch with Kathy · 10:30 AM Standup with Lu`, `+4 more`:
+"Pick up the kids" at 16:00 at the end of today's `Notes`, "Flight to Lisbon" at 17:30 on a document page "Trip notes"
+(a row with no tap), and a chip at 19:00 in the row of the to-do "Book the table", planned today. These three, with
+`Lunch with Kathy` (on yesterday's page, dated today), are the four events rows under today's `Events` heading;
+`Standup with Lu` and `Dentist`, whose chips are in that section, are his own lines there and no rows. The day after tomorrow has a page with its `Events` heading
+taken out and an all-day event of its own, "Call the plumber", whose chip is at the end of today's `Notes`: its row is
+led by the `Events` label (reached through the calendar, as `Next day` is off on today). The events rows' tests reach
+the rows through the events line, which lands on them, and read a cell's button and header traits from UI
+automation's snapshot (`traits`, which it does not document: a test fails if it is gone). On yesterday's page "Pay the gas bill" due today, "Start the essay" started today and
 "Call the insurance company about the claim from last spring" due today (its tag goes under its words); on today's
 page "Return the library books", due the day before yesterday, which is yesterday's `Due soon`; and three to-dos set
 aside, one for each test that acts ("Fix the bike", "Bring me back later", "Plan me for later": `Not today · 3`). A
 test that acts sets its to-do aside again when it ends, through the server's commands, so every test meets
 `Not today · 3`; `test_twenty_due_soon_rows` adds seventeen to-dos due today, on a day page three days back that no other test
 looks at, and cancels them when it ends. Their
-screenshots are in `tests/evidence/native-phase-1d/`. The landscape test is skipped when the simulator does not turn
+screenshots are in `tests/evidence/native-phase-1d/`, and the events rows' in `tests/evidence/native-phase-1d3a/`. The landscape test is skipped when the simulator does not turn
 the app. No draft is seeded on 3743: the app asks for one, the server (no model) answers a failed draft, which the app
 stores, and the draft's line reads `Couldn’t draft · Retry` above the strip
 (`test_a_failed_draft_says_couldnt_draft_with_retry`).
