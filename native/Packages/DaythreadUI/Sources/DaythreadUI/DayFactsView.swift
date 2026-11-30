@@ -103,11 +103,18 @@
 
     /// `onAnotherDay` for `.move(date)`, `onPickDate` for `.pickDate`; the menu offers nothing else.
     func choose(_ item: RowMenu.Item, for taskId: String) {
-      guard enabled else { return }
       switch item.action {
-      case .move(let date): onAnotherDay?(taskId, date)
-      case .pickDate: onPickDate?(taskId)
+      case .move(let date): choose(.day(date), for: taskId)
+      case .pickDate: choose(.pick, for: taskId)
       default: break
+      }
+    }
+
+    func choose(_ choice: DayMenu.Choice, for taskId: String) {
+      guard enabled else { return }
+      switch choice {
+      case .day(let date): onAnotherDay?(taskId, date)
+      case .pick: onPickDate?(taskId)
       }
     }
 
@@ -157,7 +164,7 @@
             // Air between one row's buttons and the next row's words, so each row reads as one.
             VStack(alignment: .leading, spacing: 12) {
               ForEach(notToday.rows, id: \.taskId) { row in
-                NotTodayRowView(row: row, menu: notToday.menu, model: model)
+                NotTodayRowView(row: row, menu: DayMenu.notToday(notToday.menu), model: model)
               }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -454,7 +461,7 @@
   /// A `Not today` row: its words and tag, then under them `Bring back` and the `Another day` menu.
   private struct NotTodayRowView: View {
     let row: DayFacts.Row
-    let menu: RowMenu.Group
+    let menu: DayMenu
     let model: DayFactsModel
 
     var body: some View {
@@ -471,9 +478,9 @@
             .accessibilityLabel(row.bringBackLabel)
             .accessibilityInputLabels(row.bringBackInputLabels)
           Menu {
-            Section(menu.title ?? "") {
-              ForEach(menu.items, id: \.self) { item in
-                Button(item.title) { model.choose(item, for: row.taskId) }
+            Section(menu.title) {
+              ForEach(menu.items) { item in
+                Button(item.title) { model.choose(item.choice, for: row.taskId) }
               }
             }
           } label: {

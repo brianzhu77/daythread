@@ -29,6 +29,10 @@ struct DayGuests {
     static let add = "add"
     /// An events row's tap.
     static let open = "open"
+
+    /// A menu of days' items (`DayMenu`): `day:<date>`, and `pick`.
+    static func day(_ date: LocalDate) -> String { "day:\(date.value)" }
+    static func pickDay() -> String { "pick" }
   }
 
   /// The time column's width samples handed to the editor: with tabular figures every time of one half of the day is
