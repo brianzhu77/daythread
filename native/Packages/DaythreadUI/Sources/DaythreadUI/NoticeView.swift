@@ -73,6 +73,8 @@ final class NoticeView: UIView {
   private var button: UIButton?
   /// The menu button; nil whenever no notice with choices is shown.
   private(set) var choicesButton: UIButton?
+  /// The menu button of a notice dismissed, drawn until its surface has faded.
+  private var leavingChoices: UIButton?
   private var timer: Task<Void, Never>?
   /// Counts the notices shown, so a button or a wait of an earlier one can tell it is no longer the one showing.
   private var generation = 0
@@ -103,7 +105,6 @@ final class NoticeView: UIView {
     timer = nil
     generation += 1
     let wasShowing = shown != nil
-    choicesButton?.contextMenuInteraction?.dismissMenu()
     shown = notice
     apply(notice)
     surface.layer.removeAllAnimations()
@@ -125,7 +126,6 @@ final class NoticeView: UIView {
   func withdrawUndo() {
     guard let notice = shown, notice.undoing != nil else { return }
     let rest = Notice(text: notice.text, kind: notice.kind, undoing: nil)
-    choicesButton?.contextMenuInteraction?.dismissMenu()
     shown = rest
     apply(rest)
     // Counted from now, when the timer was held back for the button.
@@ -139,9 +139,12 @@ final class NoticeView: UIView {
     timer = nil
     generation += 1
     shown = nil
+    // The property goes at once; the view stays, and keeps its place in the line, until the surface has faded, so
+    // nothing shifts under the fade and an open menu's dismissal still has its source view.
+    leavingChoices = choicesButton
     choicesButton?.contextMenuInteraction?.dismissMenu()
-    choicesButton?.removeFromSuperview()
     choicesButton = nil
+    let leaving = leavingChoices
     // Gone for VoiceOver at once, not when the fade ends: its words and their action would otherwise still be read.
     surface.accessibilityElements = []
     label.accessibilityCustomActions = nil
@@ -149,7 +152,10 @@ final class NoticeView: UIView {
       withDuration: 0.2,
       animations: { self.surface.alpha = 0 },
       completion: { [weak self] _ in
-        guard let self, shown == nil else { return }
+        leaving?.removeFromSuperview()
+        guard let self else { return }
+        if leavingChoices === leaving { leavingChoices = nil }
+        guard shown == nil else { return }
         surface.isHidden = true
       })
     onChange?(nil)
@@ -298,6 +304,8 @@ final class NoticeView: UIView {
     choicesButton?.contextMenuInteraction?.dismissMenu()
     choicesButton?.removeFromSuperview()
     choicesButton = nil
+    leavingChoices?.removeFromSuperview()
+    leavingChoices = nil
     button?.removeFromSuperview()
     button = nil
     let mine = generation

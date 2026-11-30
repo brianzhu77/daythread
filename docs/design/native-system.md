@@ -297,7 +297,7 @@ says what a row action did:
   least 44 points high. Its time is its kind's and is not paused by the menu. VoiceOver: the words carry the custom
   actions `Undo`, then one per day (`Move to Sat, Nov 28`) and `Move to another day`; the elements are the words,
   `Move to`, `Undo`. The menu and its button go with the notice: dismissed, replaced, timed out or its `Undo`
-  withdrawn (an open menu is dismissed with them), and a day chosen after that reports nothing.
+  withdrawn (an open menu is dismissed with them), and a day chosen after that reports nothing. The menu's dismissal with its notice is not covered by a unit test (a menu that is not open ignores the call); the UI test of Task 9 sees it.
 
 ## Not decided yet
 
