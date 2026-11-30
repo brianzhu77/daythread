@@ -573,7 +573,11 @@ private struct DraftScreen {
     ])
     await h.server.release()
     try await soon { day.notice != nil }
-    #expect(day.notice == Notice(text: "Skipped", kind: .skipped, undoing: skip))
+    #expect(
+      day.notice
+        == Notice(
+          text: "Skipped", kind: .skipped, undoing: skip,
+          choices: Notice.Choices(title: "Move to", menu: DayMenu.draftMove(label: "Move to", today: today, on: today))))
     #expect(!h.model.holdsUndoSlot)
 
     // The ask's answer arrives: its `set-draft` goes without waiting for the notice.
