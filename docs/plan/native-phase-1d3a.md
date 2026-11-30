@@ -37,9 +37,9 @@ here too. Where any of these disagrees with the code, the code wins.
 `BlockRows.rows(…, index:)` at `BlockRows.swift:30`; the typing fixture's to-dos last). Task 5 and Task 8 consume
 `TodoIndex.task(_:)`.
 
-**Status (2026-11-29):** Tasks 1 to 9 and 11 built; the events rows seen on the simulator against the seeded morning
-server (`MorningUITests`, screenshots in `tests/evidence/native-phase-1d3a/`). Task 10 (the cost) is measured on its own
-branch; Task 12 (his data) to come.
+**Status (2026-11-29):** Tasks 1 to 11 built, with the whole-branch review's fix wave; the events rows seen on the
+simulator against the seeded morning server (`MorningUITests`, screenshots in `tests/evidence/native-phase-1d3a/`); the
+cost measured ("Cost, measured"). Task 12 (his data) is Brian's, by hand.
 
 ## Global Constraints
 

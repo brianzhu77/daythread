@@ -186,8 +186,10 @@
     /// Scrolls the list so the row's top is where `position` puts it (by default at the top of what the list shows,
     /// under its top inset), as far as its content allows. False, and nothing moves, when the list has no row of that
     /// id (a line a guest is in the place of among them). `rowID` is a row's id. After `.thirdDown`, the row is kept
-    /// where it was put through the header's layouts (`headerDidChange`) until a drag begins, another scroll, or another
-    /// page.
+    /// where it was put through the header's layouts (`headerDidChange`) until any scroll that is not the jump's own (a
+    /// drag, the status bar's, the host's, the editor's for a caret), a line holding the keyboard, its row leaving the
+    /// list, or another page. A `.thirdDown` jump is made without animation: an animated one's keep can outlive a
+    /// host's scroll that interrupts it.
     ///
     /// It does not reveal or move the caret: a host that scrolls while a line holds the keyboard decides what to do
     /// about it. The animated form moves once, on the row heights known then, so a far row can land a little off;
@@ -314,7 +316,8 @@
     private lazy var tapsUnderLines = TapsUnderLines(self)
     private lazy var listTouches = ListTouches(self)
     /// The row the last jump put a third of the way down, and how far under the top of the list's frame: kept there
-    /// through the header's layouts until a drag begins, another scroll, or another page.
+    /// through the header's layouts until a scroll that is not the jump's own, a line holding the keyboard, its row
+    /// leaving the list, or another page (`scroll(toRow:animated:position:)`).
     private var jumpKept: (item: ListItem, onScreen: CGFloat)?
     /// The list is on its way to a jump's place, animated: the end of that animation is the jump's own and ends nothing.
     private var jumpAnimating = false
@@ -406,10 +409,11 @@
       }
     }
 
-    /// Lays the header out again after its host changed what it holds or its height changed. After a jump a third of the
-    /// way down (`scroll(toRow:animated:position:)`), until he drags, the row jumped to stays where the jump put it on
-    /// the screen; else while a line holds the keyboard, the list's offset moves by as much as that line moved, so it
-    /// stays where it is on the screen (within the list's top and bottom); otherwise the rows move with the header.
+    /// Lays the header out again after its host changed what it holds or its height changed. While a line holds the
+    /// keyboard, the list's offset moves by as much as that line moved, so it stays where it is on the screen (within
+    /// the list's top and bottom), and a jump is no longer kept; else after a jump a third of the way down
+    /// (`scroll(toRow:animated:position:)`), while it is kept, the row jumped to stays where the jump put it on the
+    /// screen; otherwise the rows move with the header.
     /// Never animated; never reconfigures a row. A tint goes with its row.
     ///
     /// It lays the list out, so it is called outside the list's own layout pass and outside a snapshot's apply (the
