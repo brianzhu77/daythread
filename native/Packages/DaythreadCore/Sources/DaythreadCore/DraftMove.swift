@@ -23,7 +23,11 @@ public enum DraftMove {
     return "\(head) \(DayWords.longLabel(date))" + (left > 0 ? " · \(left) changed elsewhere" : "")
   }
 
-  /// `moveDayLabel`, `moveAnotherDayLabel`.
+  /// How many of the ticket's to-dos the answer did not move (`day-draft.tsx`'s `left`): `seen` holds one per to-do,
+  /// not per item, so a ticket with a line does not count it.
+  public static func left(ticket: DraftTicket, moved: Int) -> Int { ticket.seen.count - moved }
+
+  /// `moveDayLabel`,`moveAnotherDayLabel`.
   public static func dayName(label: String, date: LocalDate) -> String { "\(label) \(DayWords.longLabel(date))" }
   public static func anotherDayName(label: String) -> String { "\(label) another day" }
 
