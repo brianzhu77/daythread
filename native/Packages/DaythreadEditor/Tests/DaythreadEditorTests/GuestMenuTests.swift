@@ -193,6 +193,104 @@
         }
         let string = try #require(smallText(cell)).string
         #expect(!string.contains("\u{00B7}"), "a dot in \(string.debugDescription)")
+        let drawn = try titlePixels(cell, clipped: true)
+        #expect(drawn == (try titlePixels(cell, clipped: false)), "the title is drawn cut")
+      }
+
+      /// The cell drawn (as the screen draws its layers) inside the title's rect, as RGBA bytes at scale 2; with
+      /// `clipped` false the view the button clips its title with lets everything through.
+      private func titlePixels(_ cell: GuestRowCell, clipped: Bool) throws -> [UInt8] {
+        let container = try #require(cell.menuButton.titleLabel?.superview, "the title is in no view")
+        let was = container.clipsToBounds
+        container.clipsToBounds = clipped && was
+        defer { container.clipsToBounds = was }
+        let rect = cell.menuTitleRect.integral
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(bounds: rect, format: format).image { context in
+          UIColor.black.setFill()
+          context.fill(rect)
+          cell.layer.render(in: context.cgContext)
+        }
+        let picture = try #require(image.cgImage)
+        let (width, height) = (picture.width, picture.height)
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let bitmap = try #require(
+          CGContext(
+            data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        bitmap.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return bytes
+      }
+
+      /// After the words, on a line of its own, and wrapped at the largest size on a narrow screen: the title's glyphs
+      /// are drawn whole, nothing of them cut by the button's own clip.
+      @Test(arguments: [
+        (UIContentSizeCategory.large, CGFloat(390)),
+        (UIContentSizeCategory.accessibilityExtraExtraExtraLarge, CGFloat(390)),
+        (UIContentSizeCategory.accessibilityExtraExtraExtraLarge, CGFloat(320)),
+      ])
+      func the_title_is_drawn_whole(category: UIContentSizeCategory, width: CGFloat) throws {
+        let screen = try showing(width: width, category: category)
+        let cell = try guestCell("s1", in: screen)
+        let drawn = try titlePixels(cell, clipped: true)
+        #expect(drawn == (try titlePixels(cell, clipped: false)), "\(category) \(width): the title is drawn cut")
+      }
+
+      // MARK: the join
+
+      /// The join of `skipped Sun, Mon` with a title `titleWidth` wide (its indicator included) in a column `column`
+      /// wide, at the default text size.
+      private func join(column: CGFloat, titleWidth: CGFloat = 90, detail: String = "skipped Sun, Mon")
+        -> GuestRowCell.MenuJoin
+      {
+        let traits = UITraitCollection(preferredContentSizeCategory: .large)
+        let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
+        let words = detail.isEmpty ? nil : NSAttributedString(string: detail, attributes: [.font: font])
+        return GuestRowCell.decideJoin(
+          after: words, title: "Another day", titleWidth: titleWidth, column: column, traits: traits)
+      }
+
+      /// Decided from the words, the column, the title and the text size alone, never from where the label drew the
+      /// text last: after the words while they and the title fit the column, on its own line when not, wrapped (one
+      /// place a line, the column less a point wide) when the title alone is wider.
+      @Test func the_join_is_decided_by_the_column_alone() throws {
+        let font = UIFont.preferredFont(
+          forTextStyle: .footnote, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
+        let needed = ceil(textWidth("skipped Sun, Mon \u{00B7}\u{00A0}", font)) + 90
+        #expect(join(column: needed + 1) == .inline)
+        #expect(join(column: 400) == .inline)
+        #expect(join(column: needed - 2) == .ownLine)
+        #expect(join(column: 91) == .ownLine, "the title fits a column of its own width")
+        #expect(join(column: 80) == .wrapped(lines: 2, width: 79))
+        #expect(join(column: 60, detail: "") == .wrapped(lines: 2, width: 59))
+        #expect(join(column: 200, detail: "") == .inline)
+      }
+
+      /// Once the list has settled, more layout passes lay nothing out again and change no join, in each layout.
+      @Test(arguments: [
+        ("skipped Sun, Mon", UIContentSizeCategory.large, CGFloat(390)),
+        ("skipped 11/14, 11/15, Mon", UIContentSizeCategory.accessibilityLarge, CGFloat(390)),
+        ("skipped Sun, Mon", UIContentSizeCategory.accessibilityExtraExtraExtraLarge, CGFloat(320)),
+      ])
+      func a_settled_row_places_its_button_once(detail: String, category: UIContentSizeCategory, width: CGFloat) throws {
+        let screen = try showing(detail: detail, width: width, category: category)
+        let cell = try guestCell("s1", in: screen)
+        let copies = cell.menuTextLayouts
+        let settledJoin = cell.menuJoin
+        let text = smallText(cell)?.string
+        for _ in 0..<5 {
+          cell.setNeedsLayout()
+          cell.contentView.setNeedsLayout()
+          screen.list.collectionViewLayout.invalidateLayout()
+          screen.window.layoutIfNeeded()
+          _ = screen.wait(0.1) { false }
+        }
+        #expect(try guestCell("s1", in: screen) === cell)
+        #expect(cell.menuTextLayouts == copies, "\(detail) \(category): \(cell.menuTextLayouts - copies) more copies")
+        #expect(cell.menuJoin == settledJoin)
+        #expect(smallText(cell)?.string == text)
       }
 
       @Test func the_copy_breaks_lines_as_the_label_does() throws {
