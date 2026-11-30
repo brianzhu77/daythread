@@ -1,0 +1,85 @@
+{
+  "labels": [
+    [
+      1,
+      1,
+      "Move to"
+    ],
+    [
+      2,
+      2,
+      "Move to"
+    ],
+    [
+      1,
+      2,
+      "Move the to-do to"
+    ],
+    [
+      2,
+      3,
+      "Move 2 to-dos to"
+    ]
+  ],
+  "moved": [
+    [
+      1,
+      "2026-11-30",
+      0,
+      "Moved to Mon, Nov 30"
+    ],
+    [
+      2,
+      "2026-11-30",
+      0,
+      "Moved 2 to Mon, Nov 30"
+    ],
+    [
+      1,
+      "2026-11-28",
+      1,
+      "Moved to Sat, Nov 28 · 1 changed elsewhere"
+    ],
+    [
+      0,
+      "2026-11-28",
+      2,
+      "Moved to Sat, Nov 28 · 2 changed elsewhere"
+    ]
+  ],
+  "dayNames": [
+    [
+      "Move to",
+      "2026-11-28",
+      "Move to Sat, Nov 28"
+    ],
+    [
+      "Move the to-do to",
+      "2026-11-28",
+      "Move the to-do to Sat, Nov 28"
+    ],
+    [
+      "Move 2 to-dos to",
+      "2026-11-30",
+      "Move 2 to-dos to Mon, Nov 30"
+    ]
+  ],
+  "anotherDay": [
+    [
+      "Move to",
+      "Move to another day"
+    ],
+    [
+      "Move the to-do to",
+      "Move the to-do to another day"
+    ],
+    [
+      "Move 2 to-dos to",
+      "Move 2 to-dos to another day"
+    ]
+  ],
+  "moveTo": "Move to",
+  "anotherDayTitle": "Another day",
+  "notMovedLater": "Not moved · pick a later day",
+  "notMovedElsewhere": "Not moved · changed elsewhere"
+}

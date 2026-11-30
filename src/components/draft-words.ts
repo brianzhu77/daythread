@@ -2,7 +2,8 @@
 // scripts/export-core-fixtures.ts reach it (the native app is held to the cases made from it).
 import type { DraftView } from '../domain/day-draft.ts'
 import type { LocalDate } from '../domain/types.ts'
-import { daysBetween, fromIso, shortLabel, weekday } from './dates.ts'
+import { addDays, anotherDayOptions, daysBetween, fromIso, shortLabel, weekday } from './dates.ts'
+import { noticeDate } from './row-menu-model.ts'
 
 export type DayDraftState = 'none' | 'preparing' | 'ready' | 'failed' | 'offline'
 
@@ -27,6 +28,10 @@ export const draftWords = {
   cantUndo: "Can't undo · edited since",
   added: 'Added',
   addToday: 'Add to today',
+  moveTo: 'Move to',
+  anotherDay: 'Another day',
+  notMovedLater: 'Not moved · pick a later day',
+  notMovedElsewhere: 'Not moved · changed elsewhere',
 } as const
 
 /** "3 more open": the fold of the to-dos the draft lists but does not place (`MoreOpen`'s toggle). */
@@ -71,3 +76,29 @@ export function draftLineWords(state: DayDraftState, shown: number, held: boolea
   const failed = state === 'failed', offline = state === 'offline'
   return count || failed || offline ? { kind: 'segments', count, failed, offline } : null
 }
+
+/**
+ * The days Another day and Move to offer: the row menu's Another day options for `today`, less tomorrow (a skip already
+ * means "not today"), after `on` (the draft's day). Monday to Thursday: the Saturday and the next Monday; Friday and
+ * Saturday: the next Monday; Sunday: none.
+ */
+export function moveDays(today: LocalDate, on: LocalDate): LocalDate[] {
+  return anotherDayOptions(today).map(o => o.date).filter(d => d !== addDays(today, 1) && d > on)
+}
+/** The first day Pick… lets him choose: the day after the later of today and the draft's day. */
+export function pickerFirstDay(today: LocalDate, on: LocalDate): LocalDate {
+  return addDays(today > on ? today : on, 1)
+}
+
+/** The row's label (`todos` ≥ 1 of `items`): `Move to` when every item is a to-do, `Move the to-do to` for one of several, `Move 2 to-dos to`. */
+export function moveLabel(todos: number, items: number): string {
+  return todos === items ? draftWords.moveTo : todos === 1 ? 'Move the to-do to' : `Move ${todos} to-dos to`
+}
+/** `Moved to Mon, Nov 30`, `Moved 2 to Mon, Nov 30`, then ` · 1 changed elsewhere` when `left` > 0 (`noticeDate`). */
+export function movedNotice(moved: number, date: LocalDate, left: number): string {
+  return `${moved > 1 ? `Moved ${moved} to` : 'Moved to'} ${noticeDate(date)}${left > 0 ? ` · ${left} changed elsewhere` : ''}`
+}
+/** A day's accessible name in a row of days: `Move to Sat, Nov 28`. */
+export const moveDayLabel = (label: string, date: LocalDate): string => `${label} ${noticeDate(date)}`
+/** Pick…'s accessible name: `Move to another day`. */
+export const moveAnotherDayLabel = (label: string): string => `${label} another day`
