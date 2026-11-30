@@ -6,11 +6,17 @@
   /// account has it, and the shown day selected. Picking a day, a future one too, hands it to `onPick`. For `Pick
   /// date…` no day is selected and the days before today cannot be picked.
   @MainActor
-  final class DayPickerViewController: UIViewController, UICalendarViewDelegate, UICalendarSelectionSingleDateDelegate {
+  final class DayPickerViewController: UIViewController, UICalendarViewDelegate, UICalendarSelectionSingleDateDelegate,
+    UIPopoverPresentationControllerDelegate, UISheetPresentationControllerDelegate
+  {
     private let selected: LocalDate?
     private let notBefore: LocalDate?
     private let written: Set<LocalDate>
     private let onPick: (LocalDate) -> Void
+    /// The calendar closed with nothing picked: the popover or sheet dismissed by a tap or a swipe.
+    private let onCancel: (() -> Void)?
+    /// A day was picked, or the cancel was reported: either way nothing more is reported.
+    private var ended = false
     let calendarView = UICalendarView()
     /// In the account's zone, so the day the system marks as today is the app's Today. A `LocalDate` goes in and comes
     /// out as year, month and day only, so the zone never moves the day tapped.
@@ -18,22 +24,23 @@
 
     convenience init(
       selected: LocalDate, written: Set<LocalDate>, weekStartsOnMonday: Bool, timezone: String,
-      onPick: @escaping (LocalDate) -> Void
+      onPick: @escaping (LocalDate) -> Void, onCancel: (() -> Void)? = nil
     ) {
       self.init(
         selected: selected, notBefore: nil, written: written, weekStartsOnMonday: weekStartsOnMonday,
-        timezone: timezone, onPick: onPick)
+        timezone: timezone, onPick: onPick, onCancel: onCancel)
     }
 
     /// `selected` nil selects no day; `notBefore` makes the days before it unselectable (`availableDateRange`).
     init(
       selected: LocalDate?, notBefore: LocalDate?, written: Set<LocalDate>, weekStartsOnMonday: Bool,
-      timezone: String, onPick: @escaping (LocalDate) -> Void
+      timezone: String, onPick: @escaping (LocalDate) -> Void, onCancel: (() -> Void)? = nil
     ) {
       self.selected = selected
       self.notBefore = notBefore
       self.written = written
       self.onPick = onPick
+      self.onCancel = onCancel
       var calendar = Calendar(identifier: .gregorian)
       calendar.timeZone = TimeZone(identifier: timezone) ?? .gmt
       calendar.firstWeekday = weekStartsOnMonday ? 2 : 1
@@ -107,6 +114,7 @@
     func dateSelection(_ selection: UICalendarSelectionSingleDate, didSelectDate dateComponents: DateComponents?) {
       // A tap on the shown day may clear the selection; it still means that day.
       guard let day = dateComponents.flatMap(localDate(of:)) ?? selected else { return }
+      ended = true
       onPick(day)
     }
 
@@ -116,6 +124,16 @@
       guard let notBefore else { return true }
       guard let day = dateComponents.flatMap(localDate(of:)) else { return false }
       return !(day < notBefore)
+    }
+
+    // MARK: UIAdaptivePresentationControllerDelegate (popover and sheet)
+
+    /// Called only for a dismissal the system made (a tap outside, a swipe down), never for one the code asked for.
+    /// (`popoverPresentationControllerDidDismissPopover` is deprecated since iOS 13 in favour of this.)
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+      guard !ended else { return }
+      ended = true
+      onCancel?()
     }
   }
 #endif

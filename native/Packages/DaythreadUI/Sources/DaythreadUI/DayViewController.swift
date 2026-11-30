@@ -1030,25 +1030,22 @@
     /// `Pick date…`: the system's calendar, nothing selected, no day before today; a day picked closes it and moves
     /// the to-do there. A popover from the row on a wide screen, a sheet on the phone.
     private func presentDatePicker(for request: RowRequest) {
-      let workspace = model.workspace
-      let picker = DayPickerViewController(
-        selected: nil, notBefore: model.today, written: workspace?.writtenDays() ?? [],
-        weekStartsOnMonday: workspace?.weekStartsOnMonday ?? false,
-        timezone: workspace?.timezone ?? TimeZone.current.identifier
+      let rowAnchor: DayCalendar.Anchor =
+        list.map { list in
+          .view(
+            list,
+            document.sourceRect(ofRow: request.rowID)
+              ?? CGRect(x: list.bounds.midX, y: list.bounds.midY, width: 0, height: 0))
+        } ?? .view(view, .zero)
+      let picker = DayCalendar.picker(
+        selected: nil, notBefore: model.today, in: model.workspace,
+        contentSize: traitCollection.preferredContentSizeCategory, anchor: rowAnchor
       ) { [weak self] day in
         guard let self else { return }
         self.dismiss(animated: true)
         // The calendar can stay open for as long as he likes: the row, its to-do and today are read again.
         guard self.rowStillOffers(.pickDate, for: request), !(day < self.model.today) else { return }
         self.run(.move(day), on: request, offeredAs: .pickDate)
-      }
-      picker.modalPresentationStyle = .popover
-      if let popover = picker.popoverPresentationController {
-        anchor(popover, to: request.rowID)
-        let sheet = popover.adaptiveSheetPresentationController
-        sheet.detents = [.medium(), .large()]
-        sheet.selectedDetentIdentifier = DayPickerViewController.firstDetent(
-          for: traitCollection.preferredContentSizeCategory)
       }
       present(picker, animated: true)
     }
@@ -1273,27 +1270,17 @@
     /// today, today selectable), from the row's menu button; a sheet on the phone.
     private func presentStripDatePicker(for taskId: String) {
       guard actionOut == nil, presentedViewController == nil, date == model.today, isListedAside(taskId) else { return }
-      let workspace = model.workspace
-      let picker = DayPickerViewController(
-        selected: nil, notBefore: model.today, written: workspace?.writtenDays() ?? [],
-        weekStartsOnMonday: workspace?.weekStartsOnMonday ?? false,
-        timezone: workspace?.timezone ?? TimeZone.current.identifier
+      let stripRect =
+        factsModel.menuFrames[taskId]
+        ?? CGRect(x: factsView.bounds.midX, y: factsView.bounds.midY, width: 0, height: 0)
+      let picker = DayCalendar.picker(
+        selected: nil, notBefore: model.today, in: model.workspace,
+        contentSize: traitCollection.preferredContentSizeCategory, anchor: .view(factsView, stripRect)
       ) { [weak self] day in
         guard let self else { return }
         self.dismiss(animated: true)
         // The calendar can stay open for as long as he likes: `plan` reads the list and today again.
         self.plan(taskId, on: day)
-      }
-      picker.modalPresentationStyle = .popover
-      if let popover = picker.popoverPresentationController {
-        popover.sourceView = factsView
-        popover.sourceRect =
-          factsModel.menuFrames[taskId]
-          ?? CGRect(x: factsView.bounds.midX, y: factsView.bounds.midY, width: 0, height: 0)
-        let sheet = popover.adaptiveSheetPresentationController
-        sheet.detents = [.medium(), .large()]
-        sheet.selectedDetentIdentifier = DayPickerViewController.firstDetent(
-          for: traitCollection.preferredContentSizeCategory)
       }
       present(picker, animated: true)
     }
@@ -1498,23 +1485,12 @@
     }
 
     private func pickDay() {
-      let workspace = model.workspace
-      let picker = DayPickerViewController(
-        selected: date, written: workspace?.writtenDays() ?? [],
-        weekStartsOnMonday: workspace?.weekStartsOnMonday ?? false,
-        timezone: workspace?.timezone ?? TimeZone.current.identifier
+      let picker = DayCalendar.picker(
+        selected: date, notBefore: nil, in: model.workspace,
+        contentSize: traitCollection.preferredContentSizeCategory, anchor: .item(headerView.titleButton)
       ) { [weak self] day in
         self?.dismiss(animated: true)
         self?.open(day)
-      }
-      picker.modalPresentationStyle = .popover
-      if let popover = picker.popoverPresentationController {
-        popover.sourceItem = headerView.titleButton
-        // On the phone the popover becomes a sheet; the calendar needs about half the screen, not all of it.
-        let sheet = popover.adaptiveSheetPresentationController
-        sheet.detents = [.medium(), .large()]
-        sheet.selectedDetentIdentifier = DayPickerViewController.firstDetent(
-          for: traitCollection.preferredContentSizeCategory)
       }
       present(picker, animated: true)
     }
