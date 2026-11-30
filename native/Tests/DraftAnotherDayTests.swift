@@ -152,7 +152,8 @@ private func moveDraft(to date: String) throws -> JSONValue {
     try await soon { day.notice != nil }
     let sent = await sentAfter(h, before)
     #expect(sent.map { World.type(of: $0) } == ["save-editor", "move-draft"])
-    #expect(words(of: sent.first?.objectValue?["document"]?.stringValue).contains("Walk!"))
+    let saved = words(of: sent.first?.objectValue?["document"]?.stringValue)
+    #expect(saved.contains("Walk!"))
     #expect(sent.last == (try moveDraft(to: "2026-11-28")))
     try await World.settled(day)
     #expect(day.screen.drawnSuggestions == ["i4"])
@@ -205,17 +206,24 @@ private func moveDraft(to date: String) throws -> JSONValue {
   // MARK: Refusals
 
   @Test func a_choice_for_a_suggestion_gone_meanwhile_sends_nothing() async throws {
-    let h = try await World.skippedHarness()
+    let relay = StateRelay()
+    let h = try await World.skippedHarness(relay: relay)
     let day = try await shown(h)
-    await h.server.holdSaves()
+    // Another device applied `i2`: the load saying so reaches the model, held back from the screen, which still shows
+    // the suggestion when the day is chosen; it is drawn before the state that ends the hand-over of his words.
+    relay.hold()
+    let elsewhere = World.skippedWorld(draft: World.skippedDraft(["i2": "applied"]))
+    await h.server.add([.workspace(.full(try copy(revision: 2, pages: elsewhere, tasks: World.tasks), owner: "one"))])
+    await h.model.refresh()
+    try await soon { !relay.kept.isEmpty }
+    // Were the move sent, the server would take his words first.
+    await h.server.add([savedAs(try changes(from: 2, to: 3, pages: [World.todayPage(walk: "Walk!")]))])
+
     try day.type("!", atEndOf: "Walk")
     day.editor.onGuestAction?("i2", "day:2026-11-28@2026-11-26")
-    try await World.held(h)
-    // The state answering his save shows `i2` applied on another device meanwhile.
-    await h.server.add([
-      savedAs(try changes(from: 1, to: 2, pages: [World.todayPage(walk: "Walk!"), World.skippedDraft(["i2": "applied"])]))
-    ])
-    await h.server.release()
+    #expect(day.screen.actingSuggestion == "i2", "chosen while the page still shows it")
+    try await soon { relay.kept.contains { !$0.drafts.isEmpty } }
+    relay.release()
     try await soon { day.notice != nil }
     #expect(day.notice == Notice(text: "Not moved · changed elsewhere", kind: .failed, undoing: nil))
     #expect(await h.server.sent.allSatisfy { World.type(of: $0) != "move-draft" })

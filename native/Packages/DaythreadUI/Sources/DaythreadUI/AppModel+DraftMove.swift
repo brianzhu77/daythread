@@ -36,4 +36,28 @@ extension AppModel {
       return .notDone
     }
   }
+
+  /// §14.6: hands his words over (today unchanged since the call, else `.notDone`), asks `stillShown` whether the page
+  /// still shows the suggestion (no: `Not moved · changed elsewhere`, nothing sent), sends `move-draft`, `pageId` not
+  /// overtaken, and waits for the state that holds the answer: `Moved to …` of the one item. A state with no copy in it
+  /// is `.notDone`, as `snooze`'s. A refusal reads `DraftMove.refusal(_:)`, else `.notDone`.
+  public func move(
+    _ itemId: String, to date: LocalDate, pageId: String, owner: String, stillShown: @MainActor () -> Bool
+  ) async -> MoveActed {
+    let today = today
+    guard await handOverHisWords(owner: owner), self.today == today else { return .notDone }
+    guard stillShown() else { return .refused(text: DraftMove.notMovedElsewhere) }
+    let command = Command.moveDraft(pageId: pageId, itemId: itemId, date: date, today: today)
+    switch await engine.perform(action: command, expectedOwner: owner, notOvertaking: pageId) {
+    case .applied(let answer):
+      guard let held = await stateReached(answer.published, madeUnder: owner), held.workspace != nil else {
+        return .notDone
+      }
+      return .moved(text: DraftMove.movedNotice(moved: 1, date: date, left: 0), operationId: answer.operationId)
+    case .refused(let reason):
+      return DraftMove.refusal(reason).map { .refused(text: $0) } ?? .notDone
+    case .offline, .signedOut, .notSent:
+      return .notDone
+    }
+  }
 }

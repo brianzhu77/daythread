@@ -150,6 +150,8 @@
     var eventRowsReads: Int { dayGuests.eventRowsReads }
     /// The suggestions the list was handed last, by item id (tests read it).
     var drawnSuggestions: [String] { handed.suggestionIDs }
+    /// The guest rows the list was handed last (tests read them).
+    var handedGuests: [GuestRow] { handed.guests }
     /// The jump waiting for its day's draw: that day and the line. Set by `openEvent`; settable so a test can pin the
     /// draw's check alone. It belongs to the account it was made under (`pendingJumpOwner`).
     var pendingJump: (day: LocalDate, blockId: String)? {
@@ -691,11 +693,11 @@
       eventsIndex = events.index
       guard day == model.today else {
         // Another day: no draft, no hold, no `N more open`; the events alone.
-        let placed = dayGuests.place(on: document, view: nil, events: events)
+        let placed = dayGuests.place(on: document, view: nil, events: events, today: model.today)
         return dayGuests.compose(placed, view: nil, preparing: false, answer: .everything).handed
       }
       readDraft(of: page, in: workspace)
-      let placed = dayGuests.place(on: document, view: draftView, events: events)
+      let placed = dayGuests.place(on: document, view: draftView, events: events, today: model.today)
       // Read before the hold decides, so the model's clock is read in the order it was before `DayGuests`.
       let preparing =
         DraftLine.state(
@@ -721,6 +723,8 @@
       switch dayGuests.meaning(of: guestID, actionID, in: handed) {
       case .apply(let itemId): suggestionTapped(itemId, .apply)
       case .skip(let itemId): suggestionTapped(itemId, .skip)
+      case .moveTo(let itemId, let day, let madeFor): moveSuggestion(itemId, to: day, madeFor: madeFor)
+      case .pickDay(let itemId, let madeFor): presentSuggestionCalendar(for: itemId, madeFor: madeFor)
       case .toggleFold: toggleMoreOpen()
       case .add(let taskId): addOpen(taskId)
       case .openEvent(let eventId): openEvent(eventId)
@@ -1548,6 +1552,75 @@
     private func notDone() {
       notice.show(Notice(text: RowNotice.notDone, kind: .failed, undoing: nil))
       noticeOf = nil
+    }
+
+    // MARK: Another day (§14.6)
+
+    /// Whether a choice of `itemId`'s `Another day` may go now. A menu made for another today says `Not done · your text
+    /// is kept`; otherwise only with no action out, nothing presented, today's page shown, nothing held and the
+    /// suggestion drawn (as `decide` and `suggestionTapped` check), silent else.
+    private func canMoveSuggestion(_ itemId: String, madeFor: LocalDate?) -> Bool {
+      let today = model.today
+      guard madeFor == today else {
+        notDone()
+        return false
+      }
+      guard actionOut == nil, presentedViewController == nil, date == today, case .page? = content, !hold.held else {
+        return false
+      }
+      return drawnSuggestions.contains { $0.utf8.elementsEqual(itemId.utf8) }
+    }
+
+    /// `Pick date…` of a suggestion's `Another day`: the calendar, nothing selected, the day after the day the menu was
+    /// made for first, anchored on the button's title in the list (the row's, from VoiceOver). Cancelling sends nothing.
+    private func presentSuggestionCalendar(for itemId: String, madeFor: LocalDate?) {
+      guard canMoveSuggestion(itemId, madeFor: madeFor), let madeFor, let list else { return }
+      let rect =
+        document.sourceRect(ofGuest: itemId) ?? CGRect(x: list.bounds.midX, y: list.bounds.midY, width: 0, height: 0)
+      let picker = DayCalendar.picker(
+        selected: nil, notBefore: DraftMove.pickerFirstDay(today: madeFor, on: madeFor), in: model.workspace,
+        contentSize: traitCollection.preferredContentSizeCategory, anchor: .view(list, rect),
+        onPick: { [weak self] day in
+          // Sent from the dismissal's completion: nothing is presented then, as the move requires.
+          self?.dismiss(animated: true) { [weak self] in self?.moveSuggestion(itemId, to: day, madeFor: madeFor) }
+        })
+      present(picker, animated: true)
+    }
+
+    /// §14.6: `move-draft` of the suggestion to `day`, sent and waited for as its `checkmark` is (its row dimmed while it
+    /// is out); the guard asked again, as the calendar can stay up across a draw. A move that cannot go says `Not done ·
+    /// your text is kept`. `Moved to …` is said as an apply's answer: the server's `undo`, `Undone`, `Can't undo · edited
+    /// since`.
+    private func moveSuggestion(_ itemId: String, to day: LocalDate, madeFor: LocalDate?) {
+      let today = model.today
+      guard canMoveSuggestion(itemId, madeFor: madeFor), case .page(let page)? = content, let owner = model.state.owner
+      else {
+        // A menu made for another today has said so already.
+        if madeFor == today { notDone() }
+        return
+      }
+      document.commitComposition()
+      let origin = ActionOrigin.suggestion(itemId)
+      actionOut = origin
+      // The command about to go takes the server's slot: an Undo of the action before would be refused.
+      notice.withdrawUndo()
+      noticeOf = nil
+      Task { [weak self, model] in
+        let acted = await model.move(itemId, to: day, pageId: page.id, owner: owner) { [weak self] in
+          self?.stillShown([itemId], today: today).isEmpty == false
+        }
+        guard let self else { return }
+        self.actionOut = nil
+        guard self.date == today, model.today == today, model.state.owner == owner else { return }
+        switch acted {
+        case .moved(let text, let operationId):
+          self.say(RowActed.done(text: text, operationId: operationId), of: origin, pageId: page.id, date: today, owner: owner)
+        case .refused(let text):
+          self.notice.show(Notice(text: text, kind: .failed, undoing: nil))
+        case .notDone:
+          self.notDone()
+        }
+      }
     }
 
     /// Of `itemIds`, those today's page still shows as suggestions (`draftNow`).
