@@ -17,8 +17,8 @@ import { dayEvents } from '../src/domain/chip-events.ts'
 import { writtenDays } from '../src/domain/page-tree.ts'
 import { DRAFT_RECIPE, draftOf, draftPageId, draftSettled, draftStale, draftView, moreOpenAfterIndex, planningEndIndex, planningRange, sameWords, skippedDays, type DraftItem, type DraftItemView } from '../src/domain/day-draft.ts'
 import { buildDayDraftRequest, itemsFromModel, withSkippedPlan, type ModelSuggestion } from '../src/server/model/day-draft.ts'
-import { addOpenLabel, appliedNotice, draftLineState, draftLineWords, draftWords, moreOpenWords, skippedLabel, skippedNotice, type DraftAskSummary } from '../src/components/draft-words.ts'
-import { applyDraftAction, draftTicket, reopenDraftAction, skipDraftAction, type DraftTicket } from '../src/components/draft-actions.ts'
+import { addOpenLabel, appliedNotice, draftLineState, draftLineWords, draftWords, moreOpenWords, moveAnotherDayLabel, moveDayLabel, moveDays, moveLabel, movedNotice, pickerFirstDay, skippedLabel, skippedNotice, type DraftAskSummary } from '../src/components/draft-words.ts'
+import { applyDraftAction, draftTicket, moveDraftAction, reopenDraftAction, skipDraftAction, snoozeDraftAction, type DraftTicket } from '../src/components/draft-actions.ts'
 import { labelFor } from '../src/components/outbox.ts'
 import { carriedSince } from '../src/domain/carried.ts'
 import { repeatWords, type TodoRepeatRule } from '../src/domain/todo-repeats.ts'
@@ -2210,6 +2210,46 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
     put('draft/notices.json', notices)
   }
 
+  // draft/move-days.json: the days Another day and Move to offer, and where Pick… starts.
+  {
+    const cases = Array.from({ length: 7 }, (_, i) => addDays('2026-11-23', i)).flatMap(today => [today, addDays(today, -1)].map(on => {
+      const days = moveDays(today, on)
+      return { today, on, days, labels: days.map(shortLabel), pickerFirstDay: pickerFirstDay(today, on) }
+    }))
+    const SAT_MON = ['2026-11-28', '2026-11-30'], MON_ONLY = ['2026-11-30']
+    const wantedDays: Record<string, string[]> = { '2026-11-23': SAT_MON, '2026-11-24': SAT_MON, '2026-11-25': SAT_MON, '2026-11-26': SAT_MON, '2026-11-27': MON_ONLY, '2026-11-28': MON_ONLY, '2026-11-29': [] }
+    const wantedLabels: Record<string, string[]> = { '2026-11-28': ['Sat 11/28'], '2026-11-30': ['Mon 11/30'] }
+    for (const c of cases) {
+      const days = wantedDays[c.today]!
+      expect(`draft/move-days ${c.today} on ${c.on}`, [c.days, c.pickerFirstDay], [days, addDays(c.today, 1)])
+      expect(`draft/move-days ${c.today} labels`, c.labels, days.map(d => wantedLabels[d]![0]))
+    }
+    expect('draft/move-days: how many', cases.length, 14)
+    put('draft/move-days.json', cases)
+  }
+
+  // draft/move-words.json: the row's label, the notice, the accessible names, and the refusals of Move to and Another day.
+  {
+    const words = {
+      labels: ([[1, 1], [2, 2], [1, 2], [2, 3]] as const).map(([todos, items]) => [todos, items, moveLabel(todos, items)]),
+      moved: ([[1, '2026-11-30', 0], [2, '2026-11-30', 0], [1, '2026-11-28', 1], [0, '2026-11-28', 2]] as const).map(([moved, date, left]) => [moved, date, left, movedNotice(moved, date, left)]),
+      dayNames: ([['Move to', '2026-11-28'], ['Move the to-do to', '2026-11-28'], ['Move 2 to-dos to', '2026-11-30']] as const).map(([label, date]) => [label, date, moveDayLabel(label, date)]),
+      anotherDay: ['Move to', 'Move the to-do to', 'Move 2 to-dos to'].map(label => [label, moveAnotherDayLabel(label)]),
+      moveTo: draftWords.moveTo,
+      anotherDayTitle: draftWords.anotherDay,
+      notMovedLater: draftWords.notMovedLater,
+      notMovedElsewhere: draftWords.notMovedElsewhere,
+    }
+    expect('draft/move-words', words, {
+      labels: [[1, 1, 'Move to'], [2, 2, 'Move to'], [1, 2, 'Move the to-do to'], [2, 3, 'Move 2 to-dos to']],
+      moved: [[1, '2026-11-30', 0, 'Moved to Mon, Nov 30'], [2, '2026-11-30', 0, 'Moved 2 to Mon, Nov 30'], [1, '2026-11-28', 1, 'Moved to Sat, Nov 28 · 1 changed elsewhere'], [0, '2026-11-28', 2, 'Moved to Sat, Nov 28 · 2 changed elsewhere']],
+      dayNames: [['Move to', '2026-11-28', 'Move to Sat, Nov 28'], ['Move the to-do to', '2026-11-28', 'Move the to-do to Sat, Nov 28'], ['Move 2 to-dos to', '2026-11-30', 'Move 2 to-dos to Mon, Nov 30']],
+      anotherDay: [['Move to', 'Move to another day'], ['Move the to-do to', 'Move the to-do to another day'], ['Move 2 to-dos to', 'Move 2 to-dos to another day']],
+      moveTo: 'Move to', anotherDayTitle: 'Another day', notMovedLater: 'Not moved · pick a later day', notMovedElsewhere: 'Not moved · changed elsewhere',
+    })
+    put('draft/move-words.json', words)
+  }
+
   // draft/more-open.json: the fold of the open to-dos the draft lists but does not place, and the notice of adding one.
   {
     const moreOpen = {
@@ -2243,7 +2283,7 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
     const mix = () => [carried('i1', flights), carried('i2', bed), line('i3', 'Stretch')]
     const itemOf = (ws: Workspace, id: string) => draftOf(ws, todayPage)!.items.find(i => i.id === id)!
     const todayRows = (ws: Workspace) => pageNodes(ws.pages.find(p => p.id === todayPage)!)
-    const actionCase = (name: string, h: World, itemIds: string[], action: Action, skip: boolean) => {
+    const actionCase = (name: string, h: World, itemIds: string[], action: Action, skip: boolean, extra?: (r: { after: Workspace; receipt: unknown; refusal: string | null }) => Record<string, unknown>) => {
       const before = forBrowser(h.ws)
       let receipt: unknown = null, refusal: string | null = null, after = before
       try {
@@ -2257,7 +2297,7 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
         refusal = e.message
       }
       const ticket: DraftTicket | null = skip && !refusal ? draftTicket(after, todayPage, itemIds, `cmd-${name}`) : null
-      put(`draft/actions/${name}.json`, { before, pageId: todayPage, itemIds, today: TODAY, action, receipt, refusal, after, ticket })
+      put(`draft/actions/${name}.json`, { before, pageId: todayPage, itemIds, today: TODAY, action, receipt, refusal, after, ticket, ...extra?.({ after, receipt, refusal }) })
       return { before, after, receipt: receipt as { message: string } | null, refusal, ticket }
     }
     const apply = (name: string, h: World, itemIds: string[]) => actionCase(name, h, itemIds, applyDraftAction(todayPage, itemIds, TODAY), false)
@@ -2333,6 +2373,96 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
       const r = actionCase('reopen-after-a-later-change', h, ['i1'], reopenDraftAction(todayPage, ticket), false)
       expect('draft/actions reopen-after-a-later-change', r.refusal, 'Cannot undo after later changes; current values kept')
     }
+
+    // Move to (snooze-draft) and the row's Another day (move-draft). The skip comes first, under the operation `skip-1`.
+    // `date`, `moved`, `left` and `notice` are the web's: what the notice says is computed from the result as the web does.
+    const skippedWorld = (items: DraftItem[], itemIds: string[]) => {
+      const h = actionWorld(items)
+      h.run(skipDraftAction(todayPage, itemIds), 'skip-1')
+      return { h, ticket: draftTicket(h.ws, todayPage, itemIds, 'skip-1') }
+    }
+    const NOT_MOVED = { date: null, moved: null, left: null, notice: null }
+    const snooze = (name: string, h: World, ticket: DraftTicket, date: string) => {
+      let said: { moved: string[] | null; left: number | null; notice: string } | null = null
+      const r = actionCase(name, h, ticket.itemIds, snoozeDraftAction(todayPage, ticket, date, TODAY), false, ({ after, refusal }) => {
+        const moved = refusal ? null : ticket.itemIds.filter(id => { const i = itemOf(after, id); return i.until === date && i.by === `cmd-${name}` })
+        const left = moved ? Object.keys(ticket.seen).length - moved.length : null
+        const notice = moved ? movedNotice(moved.length, date, left!) : /later day/i.test(refusal!) ? draftWords.notMovedLater : draftWords.notMovedElsewhere
+        said = { moved, left, notice }
+        return { date, moved, left, notice }
+      })
+      return { ...r, ...said! }
+    }
+    const SAT = '2026-11-28', MON = '2026-11-30'
+    {
+      const { h, ticket } = skippedWorld([carried('i1', flights)], ['i1'])
+      const r = snooze('snooze-one', h, ticket, SAT)
+      const i1 = itemOf(r.after, 'i1')
+      expect('draft/actions snooze-one', [r.receipt?.message, i1.state, i1.until, i1.by, plannedOn(r.after, flights), r.moved, r.left, r.notice], ['Moved to 2026-11-28', 'skipped', SAT, 'cmd-snooze-one', SAT, ['i1'], 0, 'Moved to Sat, Nov 28'])
+      // undo-a-snooze-then-reopen: its `before` is snooze-one's `after`; then the reopen of the same ticket.
+      let then: { action: Action; receipt: unknown; refusal: null; after: Workspace } | null = null
+      const u = actionCase('undo-a-snooze-then-reopen', h, ['i1'], { type: 'undo', targetOperationId: 'cmd-snooze-one' }, false, () => {
+        const action = reopenDraftAction(todayPage, ticket)
+        const result = applyCommand(h.ws, { operationId: 'cmd-undo-a-snooze-then-reopen-then', expectedRevision: h.ws.revision, action })
+        h.ws = result.workspace
+        then = { action, receipt: result.receipt, refusal: null, after: forBrowser(result.workspace) }
+        return { ...NOT_MOVED, then }
+      })
+      const back = itemOf(u.after, 'i1')
+      expect('draft/actions undo-a-snooze-then-reopen', [back.state, back.until ?? null, back.by, plannedOn(u.after, flights)], ['skipped', null, 'skip-1', YESTERDAY])
+      expect('draft/actions undo-a-snooze-then-reopen then', [(then!.receipt as { message: string }).message, itemOf(then!.after, 'i1').state], ['Brought back', 'open'])
+    }
+    {
+      const { h, ticket } = skippedWorld(mix(), ['i1', 'i2', 'i3'])
+      const r = snooze('snooze-a-mix', h, ticket, MON)
+      const i3 = itemOf(r.after, 'i3')
+      expect('draft/actions snooze-a-mix', [r.receipt?.message, i3.state, i3.by, i3.until ?? null, r.notice], ['Moved 2 to 2026-11-30', 'skipped', 'skip-1', null, 'Moved 2 to Mon, Nov 30'])
+    }
+    {
+      const { h, ticket } = skippedWorld(mix(), ['i1', 'i2', 'i3'])
+      h.run({ type: 'plan-task', taskId: bed, date: SAT, today: TODAY })
+      const r = snooze('snooze-some-changed', h, ticket, MON)
+      expect('draft/actions snooze-some-changed', [r.receipt?.message, r.moved, r.left, r.notice], ['Moved to 2026-11-30', ['i1'], 1, 'Moved to Mon, Nov 30 · 1 changed elsewhere'])
+    }
+    {
+      const { h, ticket } = skippedWorld([carried('i1', flights)], ['i1'])
+      h.run({ type: 'plan-task', taskId: flights, date: SAT, from: YESTERDAY, today: TODAY })
+      const r = snooze('snooze-planned-elsewhere-since', h, ticket, MON)
+      expect('draft/actions snooze-planned-elsewhere-since', [r.refusal, r.notice], ['Changed elsewhere since; nothing moved', 'Not moved · changed elsewhere'])
+    }
+    {
+      const { h, ticket } = skippedWorld([carried('i1', flights)], ['i1'])
+      const r = snooze('snooze-not-later', h, ticket, TODAY)
+      expect('draft/actions snooze-not-later', [r.refusal, r.notice], ['Pick a later day', 'Not moved · pick a later day'])
+    }
+    {
+      const { h, ticket } = skippedWorld([carried('i1', flights)], ['i1'])
+      h.run({ type: 'task-status', taskId: flights, status: 'done', today: TODAY })
+      const r = snooze('snooze-nothing-to-move', h, ticket, MON)
+      expect('draft/actions snooze-nothing-to-move', [r.refusal, r.notice], ['Nothing to move', 'Not moved · changed elsewhere'])
+    }
+    const move = (name: string, h: World, date: string) => actionCase(name, h, ['i1'], moveDraftAction(todayPage, 'i1', date, TODAY), false, ({ refusal }) => ({
+      date, moved: null, left: null, notice: refusal ? (/later day/i.test(refusal) ? draftWords.notMovedLater : draftWords.notMovedElsewhere) : movedNotice(1, date, 0),
+    }))
+    {
+      const h = actionWorld([carried('i1', flights)])
+      const r = move('move-one', h, SAT)
+      const i1 = itemOf(r.after, 'i1') as DraftItem & { via?: string }
+      expect('draft/actions move-one', [r.receipt?.message, i1.state, i1.until, i1.via, i1.by, plannedOn(r.after, flights)], ['Moved to 2026-11-28', 'skipped', SAT, 'row', 'cmd-move-one', SAT])
+      // undo-a-move: its `before` is move-one's `after`.
+      const u = actionCase('undo-a-move', h, ['i1'], { type: 'undo', targetOperationId: 'cmd-move-one' }, false, () => NOT_MOVED)
+      const back = itemOf(u.after, 'i1') as DraftItem & { via?: string }
+      expect('draft/actions undo-a-move', [back.state, back.until ?? null, back.via ?? null, back.by ?? null, plannedOn(u.after, flights)], ['open', null, null, null, YESTERDAY])
+    }
+    {
+      const h = actionWorld([carried('i1', flights)])
+      h.run({ type: 'plan-task', taskId: flights, date: SAT, from: YESTERDAY, today: TODAY })
+      expect('draft/actions move-not-offered', move('move-not-offered', h, MON).refusal, 'Changed elsewhere since; nothing moved')
+    }
+    {
+      const h = actionWorld([carried('i1', flights)])
+      expect('draft/actions move-not-later', move('move-not-later', h, TODAY).refusal, 'Pick a later day')
+    }
   }
 }
 
@@ -2391,7 +2521,9 @@ The day draft. A case that mirrors a web test names it as \`test\` and is built 
 - \`draft/line.json\`: \`{ name, view, ask, offline, held, state, words }\`, the line's state (\`draftLineState\`, \`view\` as \`{ status, items: <count> }\` or \`null\`, \`ask\` one of \`in-flight\`, \`lost\`, \`failed\`, \`done\` or \`null\`) and its words (\`draftLineWords\`, with the view's count shown).
 - \`draft/notices.json\`: \`{ applied, skipped, notApplied, notSkipped, cantUndo }\`, the notices' words (\`appliedNotice\`, \`skippedNotice\` as \`[n, text]\`, and \`draftWords\`).
 - \`draft/more-open.json\`: \`{ words, add, added, addToday }\`, the fold of the open to-dos below the page (\`moreOpenWords\` as \`[n, text]\`), the \`+\` button's accessible name (\`addOpenLabel\` as \`[title, text]\`), and the notice and hover of adding one (\`draftWords\`).
-- \`draft/actions/\`: one file per draft command. \`{ before, pageId, itemIds, today, action, receipt, refusal, after, ticket }\`: \`action\` is the web's builder's (\`applyDraftAction\`, \`skipDraftAction\`, \`reopenDraftAction\`, or an \`undo\`); \`receipt\` is \`null\` and \`refusal\` the server's message when it is refused, and \`after\` is then \`before\`; otherwise \`after\` holds the Undo marker \`{ operationId: "cmd-<name>", revision }\`. \`ticket\` is \`draftTicket\`'s for a skip, read from \`after\`, else \`null\`.
+- \`draft/move-days.json\`: \`{ today, on, days, labels, pickerFirstDay }\`, \`moveDays\` (the days Move to and Another day offer after the draft's day \`on\`), their \`shortLabel\`s, and \`pickerFirstDay\`, for each day of a week with \`on\` today and the day before.
+- \`draft/move-words.json\`: \`{ labels, moved, dayNames, anotherDay, moveTo, anotherDayTitle, notMovedLater, notMovedElsewhere }\`, the words of Move to and Another day: \`moveLabel\` as \`[todos, items, text]\`, \`movedNotice\` as \`[moved, date, left, text]\`, \`moveDayLabel\` as \`[label, date, text]\`, \`moveAnotherDayLabel\` as \`[label, text]\`, and \`draftWords\`.
+- \`draft/actions/\`: one file per draft command. \`{ before, pageId, itemIds, today, action, receipt, refusal, after, ticket }\`: \`action\` is the web's builder's (\`applyDraftAction\`, \`skipDraftAction\`, \`reopenDraftAction\`, \`snoozeDraftAction\`, \`moveDraftAction\`, or an \`undo\`); \`receipt\` is \`null\` and \`refusal\` the server's message when it is refused, and \`after\` is then \`before\`; otherwise \`after\` holds the Undo marker \`{ operationId: "cmd-<name>", revision }\`. \`ticket\` is \`draftTicket\`'s for a skip, read from \`after\`, else \`null\`. The cases of Move to and Another day add \`date\` (the command's, \`null\` for an undo), \`moved\` and \`left\` (a done Move to: the ticket's items moved to \`date\` by this command, and the ticket's to-dos less that count; else \`null\`) and \`notice\` (what the web says: \`movedNotice\`, or a refusal's \`draftWords\`; \`null\` for an undo); \`undo-a-snooze-then-reopen\` adds \`then: { action, receipt, refusal, after }\`, the reopen of the same ticket after the undo.
 
 These files are generated. Never edit them by hand; CI fails when they differ from the domain. To regenerate them:
 

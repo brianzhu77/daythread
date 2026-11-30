@@ -4,7 +4,14 @@ import Testing
 
 @Suite struct DraftActionTests {
   static func cases() throws -> [DraftActionCase] {
-    let names = try Fixtures.draftActionNames()
+    // 1d.3b's cases (Move to, Another day) carry fields these tests do not read; their own tests do.
+    let first = [
+      "apply-a-carried-to-do-after-its-anchor", "apply-a-line", "apply-a-new-to-do", "apply-all-partly",
+      "apply-fills-an-empty-slot", "apply-nothing", "dismiss-a-mix", "reopen-after-a-later-change",
+      "reopen-after-a-skip", "skip-nothing", "skip-one", "undo-an-apply",
+    ]
+    #expect(try Fixtures.draftActionNames().count == 23)
+    let names = try Fixtures.draftActionNames().filter(first.contains)
     #expect(names.count == 12)
     return try names.map(Fixtures.draftActionCase)
   }
