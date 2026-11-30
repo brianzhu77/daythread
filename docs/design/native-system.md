@@ -290,6 +290,14 @@ says what a row action did:
   Undo is out, its row is dimmed and no other row action runs. A draft's skip (slice 1d.2a) is the exception: its
   `Undo` is `reopen-draft`, which the server checks against what changed since rather than the slot, so it stays
   until the notice goes or another action starts.
+- **A second control, `Move to`** (slice 1d.3b; the `Skipped` notice of a skip that set aside a to-do): a plain system
+  button in the system's tint, footnote text like `Undo`, with the pop-up indicator, whose tap opens a system menu of
+  days (`Sat 11/28`, `Mon 11/30`, `Pick date…`). One line, in this order: the words, `Move to`, `Undo` at the trailing
+  end. From the accessibility text sizes the three go one under the other, each at the leading edge, each control at
+  least 44 points high. Its time is its kind's and is not paused by the menu. VoiceOver: the words carry the custom
+  actions `Undo`, then one per day (`Move to Sat, Nov 28`) and `Move to another day`; the elements are the words,
+  `Move to`, `Undo`. The menu and its button go with the notice: dismissed, replaced, timed out or its `Undo`
+  withdrawn (an open menu is dismissed with them), and a day chosen after that reports nothing.
 
 ## Not decided yet
 
