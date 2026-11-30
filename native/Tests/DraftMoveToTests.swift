@@ -245,8 +245,11 @@ private func movedAnswer(
     try day.type("!", atEndOf: "Walk")
     try await soon { day.notice?.undoing == nil }
     #expect(day.notice == Notice(text: "Moved to Sat, Nov 28", kind: .done, undoing: nil), "the words stay")
+    // The harness's save never comes by itself: his words are sent now.
+    h.model.saveNow()
+    try await eventually { await sentAfter(h, before).contains { World.type(of: $0) == "save-editor" } }
     try await turns()
-    #expect(await sentAfter(h, before).allSatisfy { World.type(of: $0) == "save-editor" }, "nothing but his save")
+    #expect(await sentAfter(h, before).map { World.type(of: $0) } == ["save-editor"], "nothing but his save")
     #expect(day.notice?.kind != .skipped, "no Skipped comes back")
     day.close()
   }
@@ -343,7 +346,9 @@ private func movedAnswer(
     #expect(!calendar.dateSelection(single, canSelectDate: DateComponents(year: 2026, month: 11, day: 26)))
     #expect(calendar.dateSelection(single, canSelectDate: DateComponents(year: 2026, month: 11, day: 27)))
     let popover = try #require(calendar.popoverPresentationController)
-    #expect(popover.sourceView === moveToButton, "anchored on Move to")
+    // The notice view stays in the window when the notice and its button go; the button's rect is taken into it.
+    #expect(popover.sourceView === day.screen.notice, "anchored in the notice view")
+    #expect(popover.sourceRect == moveToButton.convert(moveToButton.bounds, to: day.screen.notice), "at Move to")
     #expect(await h.server.sent.count == before, "opening it sends nothing")
     #expect(day.notice?.kind == .skipped, "the notice still shows")
     day.close()
@@ -429,6 +434,87 @@ private func movedAnswer(
       #expect(await h.server.sent.allSatisfy { World.type(of: $0) != "snooze-draft" }, "\(ending): nothing sent")
       day.close()
     }
+  }
+
+  @Test func the_calendars_anchor_stays_in_the_window_after_the_notice_has_gone() async throws {
+    let waits = Waits()
+    let h = try await World.harness()
+    let day = try RowScreen(h.model, noticeSleep: { try await waits.wait($0) })
+    try await World.settled(day)
+    _ = try await skipOne(h, day)
+    let moveToButton = try #require(day.screen.notice.choicesButton)
+    let calendar = try await pickDate(day)
+    try await eventually { await waits.requested == [.seconds(10)] }
+    await waits.release(0)
+    try await soon { day.notice == nil }
+    // The fade has ended: the button's view has left its place.
+    try await soon { moveToButton.superview == nil }
+
+    let popover = try #require(calendar.popoverPresentationController)
+    #expect(popover.sourceView?.window != nil, "the popover's source is still on screen")
+    day.close()
+  }
+
+  @Test func a_calendar_cancelled_while_skipped_still_shows_gives_it_ten_seconds_again() async throws {
+    let waits = Waits()
+    let h = try await World.harness()
+    let day = try RowScreen(h.model, noticeSleep: { try await waits.wait($0) })
+    try await World.settled(day)
+    let skip = try await skipOne(h, day)
+    let calendar = try await pickDate(day)
+    try await eventually { await waits.requested == [.seconds(10)] }
+    #expect(day.notice?.kind == .skipped, "still showing")
+
+    let presentation = try #require(calendar.presentationController)
+    calendar.dismiss(animated: false)
+    calendar.presentationControllerDidDismiss(presentation)
+    try await eventually { await waits.requested == [.seconds(10), .seconds(10)] }
+    #expect(day.notice == Notice(text: "Skipped", kind: .skipped, undoing: skip, choices: moveChoices("Move to")))
+    #expect(day.screen.notice.choicesButton != nil, "Move to")
+    try day.undo()
+    try await soon { day.notice?.kind != .skipped }
+    #expect(await h.server.sent.last.flatMap { World.type(of: $0) } == "reopen-draft", "and its Undo")
+    day.close()
+  }
+
+  /// A day chosen while a sheet is up (a row's `More`) cannot be sent: it says so.
+  @Test func a_day_chosen_while_something_is_presented_says_not_done() async throws {
+    let h = try await World.harness()
+    let day = try RowScreen(h.model)
+    try await World.settled(day)
+    _ = try await skipOne(h, day)
+    try day.swipe("Water the plants", "More")
+    try await soon { day.screen.presentedViewController != nil }
+
+    #expect(day.screen.notice.choose("day:2026-11-28@2026-11-26"))
+    try await soon { day.notice?.kind == .failed }
+    #expect(day.notice == Notice(text: "Not done · your text is kept", kind: .failed, undoing: nil))
+    try await turns()
+    #expect(await h.server.sent.allSatisfy { World.type(of: $0) != "snooze-draft" })
+    day.close()
+  }
+
+  /// The state that holds the move's answer has no copy: nothing can be read of what moved, so it says not done.
+  @Test func a_move_whose_answer_holds_no_copy_says_not_done() async throws {
+    let relay = StateRelay()
+    let h = try await World.harness(relay: relay)
+    let day = try RowScreen(h.model)
+    try await World.settled(day)
+    _ = try await skipOne(h, day)
+
+    await h.server.holdCommands()
+    #expect(day.screen.notice.choose("day:2026-11-28@2026-11-26"))
+    try await World.answerHeld(h) { operationId in
+      relay.hold()
+      return try movedAnswer(from: 2, operationId, moved: ["i2"], skipped: ["i2"], to: "2026-11-28")
+    }
+    await h.engine.settled()
+    try await soon { !relay.kept.isEmpty }
+    relay.changeKept { $0.workspace = nil }
+    relay.release()
+    try await soon { day.notice != nil }
+    #expect(day.notice == Notice(text: "Not done · your text is kept", kind: .failed, undoing: nil))
+    day.close()
   }
 
   @Test func a_menu_made_yesterday_sends_nothing() async throws {
