@@ -9,7 +9,8 @@ import UIKit
 
 /// The world the draft's decisions are tested in (`DraftDecisionTests`, `DraftMoveToTests`): Thursday, Nov 26 2026;
 /// today's page with its empty slot, `Water the plants` and `Walk`; a draft of four suggestions (`i1` and `i2` carried
-/// to-dos, `i3` a new to-do, `i4` a bullet). Not `DraftFixtures`' world, which has no slot.
+/// to-dos, `i3` a new to-do, `i4` a bullet). Not `DraftFixtures`' world, which has no slot. `skippedWorld` is the same
+/// page with `Call the dentist` skipped on two earlier days (`DraftAnotherDayTests`).
 enum DraftDecisionFixtures {
   /// Thursday, the day these tests run on.
   static let today = LocalDate("2026-11-26")!
@@ -141,6 +142,61 @@ enum DraftDecisionFixtures {
     day.drawn()
     try await turns()
     day.drawn()
+  }
+
+  // MARK: The skipped world (§14.6)
+
+  /// `Call the dentist` was planned on Monday, Nov 23, and skipped from the drafts of Tuesday and Wednesday.
+  static let monday = LocalDate("2026-11-23")!
+  static let tuesday = LocalDate("2026-11-24")!
+
+  /// The draft of the day page of `date`, ready, holding `items` (JSON text).
+  static func dayDraft(of date: LocalDate, items: [String]) -> JSONValue {
+    .object([
+      "id": .string("draft:day:\(date.value)"), "type": .string("draft"), "parentId": .string("day:\(date.value)"),
+      "title": .string(""),
+      "document": .string(
+        #"{"status":"ready","recipe":\#(DayDraft.currentRecipe),"moreOpen":[],"items":[\#(items.joined(separator: ","))]}"#),
+    ])
+  }
+
+  /// The day page of `date`, one line, and its draft, whose item `s1` carried `Call the dentist` and was skipped.
+  static func skippedOn(_ date: LocalDate) -> [JSONValue] {
+    let lineId = "l-\(date.value)"
+    return [
+      page(date, [line(lineId, "A line")]),
+      dayDraft(
+        of: date,
+        items: [#"{"id":"s1","anchor":"\#(lineId)","place":"after","taskId":"t2","source":"model","state":"skipped"}"#]),
+    ]
+  }
+
+  /// Today's draft in the skipped world, its two items open unless `states` names them: `i2` carries `Call the dentist`
+  /// after the slot, `i4` is a bullet `Pack the charger`. `fields` adds string fields to an item (`until`, `by`, `via`).
+  static func skippedDraft(_ states: [String: String] = [:], fields: [String: [String: String]] = [:]) -> JSONValue {
+    func state(_ id: String) -> String { states[id] ?? "open" }
+    func extra(_ id: String) -> String {
+      (fields[id] ?? [:]).sorted { $0.key < $1.key }.map { #","\#($0.key)":"\#($0.value)""# }.joined()
+    }
+    return draftPage(items: [
+      #"{"id":"i2","anchor":"\#(slotId)","place":"after","taskId":"t2","source":"model","state":"\#(state("i2"))"\#(extra("i2"))}"#,
+      #"{"id":"i4","anchor":"\#(slotId)","place":"after","block":\#(bullet("b-i4", "Pack the charger")),"source":"model","state":"\#(state("i4"))"\#(extra("i4"))}"#,
+    ])
+  }
+
+  /// Thursday's page and `draft` (none: no draft yet); Monday's page planning `Call the dentist`; Tuesday's and
+  /// Wednesday's pages, each with a draft that skipped it. `i2` reads `skipped Tue, Wed`.
+  static func skippedWorld(draft: JSONValue? = skippedDraft()) -> [JSONValue] {
+    [todayPage(), page(monday, [row("m2", "t2", "Call the dentist", on: monday)])] + skippedOn(tuesday)
+      + skippedOn(yesterday) + (draft.map { [$0] } ?? [])
+  }
+
+  @MainActor static func skippedHarness(
+    draft: JSONValue? = skippedDraft(), clock: Clock? = nil, relay: StateRelay? = nil
+  ) async throws -> Harness {
+    try await Harness(
+      copy: try copy(pages: skippedWorld(draft: draft), tasks: tasks), clock: clock ?? thursday, sleep: neverEnding,
+      relay: relay, draftSleep: neverEnding)
   }
 
   /// Returns once a call waits at the server, or records an issue after ten seconds: a command never sent fails the
