@@ -50,6 +50,7 @@ extension AppModel {
     let command = Command.moveDraft(pageId: pageId, itemId: itemId, date: date, today: today)
     switch await engine.perform(action: command, expectedOwner: owner, notOvertaking: pageId) {
     case .applied(let answer):
+      // As `snooze`: a state holding the answer with no copy in it shows nothing moved, so it is not called moved.
       guard let held = await stateReached(answer.published, madeUnder: owner), held.workspace != nil else {
         return .notDone
       }

@@ -204,11 +204,15 @@ struct DayGuests {
   }
 
   /// A guest's report as what it means, against what was handed (a suggestion's only while it is among
-  /// `handed.suggestionIDs`; an id of a suggestion that is no button and no item of its menu means nothing).
+  /// `handed.suggestionIDs`; a day or `Pick date…` only from one handed with a menu; any other id means nothing).
   func meaning(of guestID: String, _ actionID: String, in handed: Handed) -> Meaning {
     if handed.suggestionIDs.contains(where: { $0.utf8.elementsEqual(guestID.utf8) }) {
       if actionID == ActionID.apply { return .apply(itemId: guestID) }
       if actionID == ActionID.skip { return .skip(itemId: guestID) }
+      // A menu's choice only from a suggestion handed with a menu.
+      guard handed.guests.contains(where: { $0.menu != nil && $0.id.utf8.elementsEqual(guestID.utf8) }) else {
+        return .nothing
+      }
       switch ActionID.choice(of: actionID) {
       case (.day(let date), let madeFor)?: return .moveTo(itemId: guestID, date: date, madeFor: madeFor)
       case (.pick, let madeFor)?: return .pickDay(itemId: guestID, madeFor: madeFor)

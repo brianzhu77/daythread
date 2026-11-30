@@ -1560,15 +1560,26 @@
     /// is kept`; otherwise only with no action out, nothing presented, today's page shown, nothing held and the
     /// suggestion drawn (as `decide` and `suggestionTapped` check), silent else.
     private func canMoveSuggestion(_ itemId: String, madeFor: LocalDate?) -> Bool {
-      let today = model.today
-      guard madeFor == today else {
+      switch whyNotMove(itemId, madeFor: madeFor) {
+      case nil: return true
+      case .staleMenu:
         notDone()
         return false
+      case .notNow, .gone: return false
       }
+    }
+
+    /// Why a choice of `itemId`'s `Another day` cannot go now: its menu was made for another today; something else is
+    /// out, presented or held, or today's page is not shown; or the suggestion is no longer drawn (decided elsewhere).
+    private enum MoveRefusal { case staleMenu, notNow, gone }
+
+    private func whyNotMove(_ itemId: String, madeFor: LocalDate?) -> MoveRefusal? {
+      let today = model.today
+      guard madeFor == today else { return .staleMenu }
       guard actionOut == nil, presentedViewController == nil, date == today, case .page? = content, !hold.held else {
-        return false
+        return .notNow
       }
-      return drawnSuggestions.contains { $0.utf8.elementsEqual(itemId.utf8) }
+      return drawnSuggestions.contains { $0.utf8.elementsEqual(itemId.utf8) } ? nil : .gone
     }
 
     /// `Pick date…` of a suggestion's `Another day`: the calendar, nothing selected, the day after the day the menu was
@@ -1588,17 +1599,21 @@
     }
 
     /// §14.6: `move-draft` of the suggestion to `day`, sent and waited for as its `checkmark` is (its row dimmed while it
-    /// is out); the guard asked again, as the calendar can stay up across a draw. A move that cannot go says `Not done ·
-    /// your text is kept`. `Moved to …` is said as an apply's answer: the server's `undo`, `Undone`, `Can't undo · edited
+    /// is out); the guard asked again, as the calendar can stay up across a draw. A suggestion no longer drawn says `Not
+    /// moved · changed elsewhere`; any other move that cannot go, `Not done · your text is kept`. `Moved to …` is said as an apply's answer: the server's `undo`, `Undone`, `Can't undo · edited
     /// since`.
     private func moveSuggestion(_ itemId: String, to day: LocalDate, madeFor: LocalDate?) {
       let today = model.today
-      guard canMoveSuggestion(itemId, madeFor: madeFor), case .page(let page)? = content, let owner = model.state.owner
-      else {
-        // A menu made for another today has said so already.
-        if madeFor == today { notDone() }
+      switch whyNotMove(itemId, madeFor: madeFor) {
+      case nil: break
+      case .staleMenu, .notNow: return notDone()
+      // Gone while the calendar was open (a state drawn without it): the words of its going during the hand-over.
+      case .gone:
+        notice.show(Notice(text: DraftMove.notMovedElsewhere, kind: .failed, undoing: nil))
+        noticeOf = nil
         return
       }
+      guard case .page(let page)? = content, let owner = model.state.owner else { return notDone() }
       document.commitComposition()
       let origin = ActionOrigin.suggestion(itemId)
       actionOut = origin
