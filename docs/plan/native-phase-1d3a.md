@@ -1529,7 +1529,8 @@ Task 10 writes it.
   before Step 1). Each new test was then seen to fail once against the rule it pins turned the other way, a change not
   committed (as Tasks 2 and 3): the events line landing at the top (`the first events row a third down (341.0): (0.0,
   116.0, …)`), every row given a tap (`[true, true, true, true]`), no `open(day)` (`yesterday`), no `endEditing`
-  (`the keyboard down`), the label without the header trait (`the label is a header`).
+  (`the keyboard down`), the label without the header trait (`the label is a header`). Accepted by the controller: the behaviour was built red-first in Tasks 5 to 9; here the red
+  is the seed alone and five mutations each seen failing.
 - **Task 11: a cell's button and header traits are read from the snapshot's own `traits`** (`MorningUITests.traits(of:)`):
   UI automation lists a list cell with the button trait as a cell and has no public reading of its traits. The key's
   absence fails the test rather than skipping it.

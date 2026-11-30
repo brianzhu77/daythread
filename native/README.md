@@ -76,8 +76,9 @@ two events under its template's `Events` heading and sixteen lines of notes (so 
 screen), yesterday's page with an all-day event of today's; and for the events rows (slice 1d.3a) three more events
 of today's, each after 10:30, so the events line reads `Lunch with Kathy · 10:30 AM Standup with Lu`, `+4 more`:
 "Pick up the kids" at 16:00 at the end of today's `Notes`, "Flight to Lisbon" at 17:30 on a document page "Trip notes"
-(a row with no tap), and a chip at 19:00 in the row of the to-do "Book the table", planned today; under today's `Events`
-heading they and `Lunch with Kathy` are its four rows. The day after tomorrow has a page with its `Events` heading
+(a row with no tap), and a chip at 19:00 in the row of the to-do "Book the table", planned today. These three, with
+`Lunch with Kathy` (on yesterday's page, dated today), are the four events rows under today's `Events` heading;
+`Standup with Lu` and `Dentist`, whose chips are in that section, are his own lines there and no rows. The day after tomorrow has a page with its `Events` heading
 taken out and an all-day event of its own, "Call the plumber", whose chip is at the end of today's `Notes`: its row is
 led by the `Events` label (reached through the calendar, as `Next day` is off on today). The events rows' tests reach
 the rows through the events line, which lands on them, and read a cell's button and header traits from UI
