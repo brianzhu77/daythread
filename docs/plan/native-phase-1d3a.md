@@ -1522,3 +1522,20 @@ Task 10 writes it.
   Undo included. From a real tap that needs the line to have left the list after the rows were composed, in the
   instant before the next draw, with a `Skipped` notice's Undo showing. Cost if wrong: that Undo is lost in that
   instant.
+- **Final wave, item 1: the keep ends with any scroll that is not its own, by callbacks, not by comparing offsets.**
+  `scrollViewDidEndScrollingAnimation` ends it unless the animation is the jump's own (a flag set only when an animated
+  `.thirdDown` scroll actually started; any move without animation, or another animated move, clears it); a drag, the
+  status bar's scroll to the top, every move the editor makes itself (`setContentOffset(clamped:)`, the
+  `scrollToItem` that brings a line given the caret on screen) and a snapshot after which its row is not listed end it
+  too. The calls found that move the offset outside the editor: the day screen's `scrollToTop()` (animated: now ended
+  when its animation ends) and `showDay`'s scroll to the top on another day (not animated, after `edit` of another
+  page, which already ends the jump). No jump is animated today (both callers of `.thirdDown` pass `animated: false`).
+  Comparing "where the keep left him" with the offset found in `headerDidChange` was not used: between the strip's
+  height change and the deferred `headerDidChange`, a layout pass can already move the rows (the list keeps the rows
+  it shows when a header above scrolls off, and moves them when the header is on screen), so a keep that should hold
+  would read as broken. Cost if wrong: a scroll that is neither animated nor a drag nor the editor's own (none in this
+  codebase; VoiceOver's and the keyboard's page scrolls are animated, a hand check on a device) leaves the keep set.
+- **Final wave, item 2: while a line has the keyboard, `headerDidChange` keeps the typed line and ends the keep.**
+  The jump is honoured only with no line holding the keyboard, and once one holds it at a header change it is not
+  honoured later either. Cost if wrong: after the events line is tapped with the keyboard up, the strip's later layout
+  can move the rows jumped to (his line stays where it is).

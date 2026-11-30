@@ -179,9 +179,12 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
 - **A jump to a row** (slice 1d.3a; a line or a guest): the list scrolls, not animated, so the row's top is a third
   of the way down what it shows (under its top inset, above its bottom safe area; the keyboard not counted), as far
   as the content allows, as the web's `jumpToBlock`; it stays there while the header above the page changes height,
-  until he drags, a tap on the status bar takes the page to its top, a line takes the keyboard, the list scrolls by
-  itself (to his caret, or keeping his line as guests come), another scroll, another page, or the row leaves the list
-  (it is not kept again if it comes back); then a header change keeps his typed line, as before. The row is then
+  and only while no line has the keyboard (his typed line wins). The keep ends when he drags, a tap on the status bar
+  takes the page to its top, any animated scroll that is not the jump's own ends (the Today tab tapped again,
+  VoiceOver's or the keyboard's scroll), a line takes the keyboard or holds it at a header change, the list scrolls by
+  itself (to his caret, to a line given the caret, or keeping his line as guests come), another scroll to a row,
+  another page or another account's page of the same id, or the row leaves the list (it is not kept again if it comes
+  back); then a header change keeps his typed line, as before. The row is then
   tinted: the accent colour at 0.15 opacity over the row's frame, fading out over 1.5 seconds (ease out), as the
   web's `block-flash`; with Reduce Motion it shows for 1.5 seconds and goes, with no fade. It takes no touch, follows
   its row when the rows above it change, and goes with its row if the row leaves the list; a redraw of the row does
