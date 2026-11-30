@@ -709,7 +709,9 @@
         _ = try focus(screen, item)
         _ = screen.wait(0.5) { false }
         if lineAbove == "scrolled off" {
-          #expect(screen.list.cellForItem(at: IndexPath(item: 0, section: 0)) == nil, "the line above is still shown")
+          #expect(
+            screen.list.cellForItem(at: IndexPath(item: 0, section: 0)).map(\.isHidden) ?? true,
+            "the line above is still shown")
         }
         let watch = KeyboardWatch(screen)
 
@@ -720,6 +722,44 @@
         let line = try #require(screen.controller.focusedLine, "no line has the keyboard")
         #expect(line.rowID == "a")
         #expect(line.selectedRange == NSRange(location: 3, length: 0))
+        _ = screen.wait(0.5) { false }
+        #expect(watch.droppedWhileTyping == 0, "the keyboard went down")
+        #expect(screen.controller.focusedLine === line)
+      }
+
+      /// UIKit keeps a cell it moved off screen, hidden, until it reuses it, and `cellForItem` still answers with it: a
+      /// slow device scrolled far, and a row leaves under the caret a moment later. The line above, whose cell is that
+      /// hidden one, is not on screen: the list scrolls to it, it takes the keyboard, and the keyboard never goes down.
+      @Test func a_line_whose_cell_is_hidden_is_not_taken_for_one_on_screen() throws {
+        let between = (0..<40).map { block("d\($0)", "divider") }
+        let rows = [block("a", "paragraph", text: "one")] + between + [todo("t", "Call"), block("c", "paragraph", text: "three")]
+        let screen = try editing(rows, tasks: tasks("t"))
+        let list = screen.list
+        let item = between.count + 1
+        list.scrollToItem(at: IndexPath(item: item, section: 0), at: .centeredVertically, animated: false)
+        let typed = try focus(screen, item)
+        _ = screen.wait(0.5) { false }
+        // To the top and back to his line twice, each laid out at once, as a quick scroll would: the list keeps the
+        // first line's cell, hidden (found by trying: one round trip leaves no cell).
+        let atHisLine = list.contentOffset.y
+        let top = -list.adjustedContentInset.top
+        for offset in [top, atHisLine, top, atHisLine] {
+          list.contentOffset.y = offset
+          list.layoutIfNeeded()
+        }
+        let hidden = try #require(list.cellForItem(at: IndexPath(item: 0, section: 0)), "the list has no cell for it")
+        try #require(hidden.isHidden, "the first line's cell is not hidden")
+        try #require(typed.isFirstResponder)
+        let watch = KeyboardWatch(screen)
+
+        let moved = rows.filter { $0.id != "t" }
+        screen.controller.replace(document: Document.write(moved), in: try makeWorkspace(tasks: tasks("t")))
+        _ = screen.list
+
+        let line = try #require(screen.controller.focusedLine, "no line has the keyboard")
+        #expect(line.rowID == "a")
+        #expect(line.selectedRange == NSRange(location: 3, length: 0))
+        #expect(screen.list.cellForItem(at: IndexPath(item: 0, section: 0))?.isHidden == false, "the line is not shown")
         _ = screen.wait(0.5) { false }
         #expect(watch.droppedWhileTyping == 0, "the keyboard went down")
         #expect(screen.controller.focusedLine === line)
