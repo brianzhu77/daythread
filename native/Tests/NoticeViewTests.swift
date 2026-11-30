@@ -604,6 +604,23 @@ private let saturday = "day:2026-11-28@2026-11-26"
     #expect(moveFrame.height >= 44 && undoFrame.height >= 44)
   }
 
+  /// Seen on the simulator's screen: the buttons' own 12-point inset left their titles indented under the words.
+  @Test func at_the_accessibility_sizes_the_buttons_titles_start_where_the_words_do() throws {
+    let fixture = try NoticeFixture()
+    fixture.host.view.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+
+    fixture.show(skippedWithChoices)
+    fixture.layout()
+
+    let surface = try #require(fixture.surface)
+    let label = try #require(fixture.label)
+    let wordsStart = label.convert(label.bounds, to: surface).minX
+    for button in fixture.buttons {
+      let title = try #require(descendants(of: button).compactMap { $0 as? UILabel }.first)
+      #expect(abs(title.convert(title.bounds, to: surface).minX - wordsStart) <= 1)
+    }
+  }
+
   @Test func choosing_reports_the_item_once_and_never_for_a_notice_no_longer_shown() throws {
     let fixture = try NoticeFixture()
     fixture.show(skippedWithChoices)
