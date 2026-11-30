@@ -1140,7 +1140,7 @@
       // A press that came down on another row than the one there now is nobody's. A selection with no press at that
       // place (the keyboard's) is the row's.
       if let began, began.indexPath == indexPath, began.item != screen?.listItem(at: indexPath) { return }
-      (collectionView.cellForItem(at: indexPath) as? GuestRowCell)?.rowWasTapped()
+      (screen?.shownCell(at: indexPath) as? GuestRowCell)?.rowWasTapped()
     }
   }
 
@@ -1205,7 +1205,7 @@
       tintView = view
       tinted = item
       // VoiceOver goes to the row pointed at, so his next swipe goes on from there.
-      if let cell = list.cellForItem(at: indexPath) { postsAccessibilityNotification(.layoutChanged, cell) }
+      if let cell = shownCell(at: indexPath) { postsAccessibilityNotification(.layoutChanged, cell) }
       if !reducesMotion() {
         UIView.animate(
           withDuration: Self.seconds(Self.tintDuration), delay: 0,
@@ -1685,13 +1685,13 @@
       }
       guard let indexPath = indexPath(ofLine: id) else { return }
       collectionView.layoutIfNeeded()
-      if collectionView.cellForItem(at: indexPath) == nil {
+      if shownCell(at: indexPath) == nil {
         // The list moves itself to the line: a jump is no longer kept.
         endJumpKeep()
         collectionView.scrollToItem(at: indexPath, at: [], animated: false)
         collectionView.layoutIfNeeded()
       }
-      guard let cell = collectionView.cellForItem(at: indexPath) as? LineBlockCell, cell.line.isEditable else { return }
+      guard let cell = shownCell(at: indexPath) as? LineBlockCell, cell.line.isEditable else { return }
       cell.updateConfiguration(using: cell.configurationState)
       if !cell.line.isFirstResponder { cell.line.becomeFirstResponder() }
       let length = (cell.line.text as NSString).length
@@ -1704,9 +1704,15 @@
       (cell(for: id) as? LineBlockCell)?.line
     }
 
-    /// A row's cell, if the list has made one.
+    /// A row's cell, if the list shows one.
     private func cell(for id: String) -> UICollectionViewCell? {
-      indexPath(ofLine: id).flatMap { collectionView.cellForItem(at: $0) }
+      indexPath(ofLine: id).flatMap(shownCell(at:))
+    }
+
+    /// The cell the list shows at `indexPath`. Not one it keeps hidden: UIKit keeps a cell it moved off screen, hidden,
+    /// until it reuses it, and `cellForItem` still answers with it; a text view in it cannot take the keyboard.
+    fileprivate func shownCell(at indexPath: IndexPath) -> UICollectionViewCell? {
+      collectionView.cellForItem(at: indexPath).flatMap { $0.isHidden ? nil : $0 }
     }
 
     // MARK: the row's actions

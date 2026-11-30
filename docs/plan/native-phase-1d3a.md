@@ -1547,3 +1547,12 @@ Task 10 writes it.
   `reducesMotion` and `tintSleep` are), so VoiceOver's cursor moves to the row pointed at; nothing is posted for a row
   not listed, or one with no cell drawn. What VoiceOver then reads, on this page and after another day is drawn, is a
   hand check on a device. Cost if wrong: VoiceOver's cursor stays where the activation left it.
+- **Final wave, item 6 (found by CI): a hidden cell is not a line on screen.** UIKit keeps a cell it moved off screen,
+  hidden, until it reuses it, and `cellForItem` still answers with it; the list's offset set to the top and back to
+  his line twice, each laid out at once, leaves the first line's cell so (found by trying, reproduced every run). When
+  the caret's row left, the editor took that line for one on screen, gave the keyboard to its text view in the hidden
+  cell, which cannot take it, and the keyboard was lost. Every lookup now goes through `shownCell(at:)`, which answers
+  nil for a hidden cell: the caret's hand-over (`place(caretIn:)`, the successor line read before a redraw), the
+  composing row's look and read, `sourceRect(ofRow:)`, the tint's VoiceOver post and the press's report. `scroll(to:)`,
+  `placeTint()` and `revealCaret` read layout attributes or the focused line, never a cell. Cost if wrong: none seen;
+  a line whose only cell is hidden is scrolled to first, as one with no cell always was.
