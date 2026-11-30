@@ -622,6 +622,54 @@ private let saturday = "day:2026-11-28@2026-11-26"
     }
   }
 
+  /// The menu button view the surface holds, whatever `choicesButton` says.
+  private func moveToViews(_ fixture: NoticeFixture) throws -> [UIButton] {
+    let surface = try #require(fixture.surface)
+    return descendants(of: surface).compactMap { $0 as? UIButton }.filter { $0.configuration?.title == "Move to" }
+  }
+
+  @Test func the_menu_button_leaves_the_property_at_once_and_the_view_when_the_fade_ends() async throws {
+    let fixture = try NoticeFixture()
+    fixture.show(skippedWithChoices)
+    let view = try #require(fixture.notice.choicesButton)
+
+    fixture.notice.dismiss()
+
+    #expect(fixture.notice.choicesButton == nil)
+    #expect(try moveToViews(fixture) == [view], "still drawn while the surface fades")
+    try await fixture.stays { (try? self.moveToViews(fixture))?.isEmpty == true }
+  }
+
+  @Test func a_notice_shown_during_the_fade_leaves_no_stale_menu_button() throws {
+    let fixture = try NoticeFixture()
+    fixture.show(skippedWithChoices)
+    fixture.notice.dismiss()
+
+    fixture.show(moved)
+
+    #expect(try moveToViews(fixture).isEmpty)
+    fixture.show(skippedWithChoices)
+    #expect(try moveToViews(fixture) == [try #require(fixture.notice.choicesButton)])
+  }
+
+  /// `fitContent` now runs for every notice: a lone `Undo` is drawn as it was before the second control.
+  @Test func at_the_accessibility_sizes_a_lone_undo_is_as_it_was() throws {
+    let fixture = try NoticeFixture()
+    fixture.host.view.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+
+    fixture.show(moved)
+    fixture.layout()
+
+    let surface = try #require(fixture.surface)
+    let undo = try #require(fixture.buttons.first)
+    #expect(fixture.buttons.count == 1)
+    let frame = undo.convert(undo.bounds, to: surface)
+    #expect(abs(frame.minX - 16) <= 1 && abs(frame.maxX - (surface.bounds.width - 16)) <= 1, "fills the width: \(frame)")
+    #expect(frame.height >= 44)
+    #expect(undo.configuration?.contentInsets == UIButton.Configuration.plain().contentInsets)
+    #expect(undo.contentHorizontalAlignment == .center)
+  }
+
   @Test func choosing_reports_the_item_once_and_never_for_a_notice_no_longer_shown() throws {
     let fixture = try NoticeFixture()
     fixture.show(skippedWithChoices)
