@@ -20,6 +20,8 @@
     case draftLine
     /// `plus` on a row under `N more open`: its to-do's id.
     case moreOpen(taskId: String)
+    /// A choice of the notice's menu (`Move to`): nothing on the page is dimmed.
+    case notice
   }
 
   @MainActor
@@ -198,7 +200,7 @@
       /// The operation the notice's `Undo` names: the one undone, or the skip reopened.
       var operationId: String {
         switch undo {
-        case .server(let operationId): operationId
+        case .server(let operationId), .snooze(let operationId, _): operationId
         case .reopen(let ticket): ticket.skippedBy
         }
       }
@@ -206,14 +208,30 @@
 
     /// What an Undo sends: the server's `undo` of the operation, offered while the server's one slot holds it; or a
     /// skip's `reopen-draft` (§13.8), which does not use the slot, so it is not withdrawn when the slot moves and does
-    /// not hold an answer's `set-draft` back.
+    /// not hold an answer's `set-draft` back; or a move's `undo` (§14.5), offered as `.server`'s, whose done answer
+    /// shows `back`, the `Skipped` notice it was chosen from, again.
     private enum UndoOf {
       case server(String)
       case reopen(DraftTicket)
+      case snooze(operationId: String, back: Skip)
 
       var holdsUndoSlot: Bool {
-        if case .server = self { true } else { false }
+        switch self {
+        case .server, .snooze: true
+        case .reopen: false
+        }
       }
+    }
+
+    /// A `Skipped` notice (§13.8, §14.5): its words, the skip's ticket, where it was made, the page, day and account it
+    /// was made under. What `Move to` sends, and what its move's Undo shows again.
+    private struct Skip: Equatable {
+      let text: String
+      let ticket: DraftTicket
+      let origin: ActionOrigin
+      let pageId: String
+      let date: LocalDate
+      let owner: String
     }
 
     /// The notice, over the page (on a phone under the status bar, at regular width under the navigation bar); it says
@@ -236,7 +254,7 @@
         switch actionOut {
         case .row(let id), .suggestion(let id): document.actingRow = id
         case .moreOpen(let taskId): document.actingRow = DayGuests.moreOpenRowID(taskId)
-        case .strip, .draftLine, nil: document.actingRow = nil
+        case .strip, .draftLine, .notice, nil: document.actingRow = nil
         }
         document.pausesRowActions = actionOut != nil
         if case .strip(let taskId) = actionOut { factsModel.acting = taskId } else { factsModel.acting = nil }
@@ -307,6 +325,7 @@
       document.onRowAction = { [weak self] request in self?.rowRequested(request) }
       document.onGuestAction = { [weak self] guestID, actionID in self?.guestTapped(guestID, actionID) }
       notice.onUndo = { [weak self] operationId in self?.undo(operationId) }
+      notice.onChoose = { [weak self] operationId, item in self?.chose(item, onNoticeOf: operationId) }
       notice.onChange = { [weak self] _ in self?.noteUndoSlot() }
       document.onChange = { [weak self] document, singleDeleteIds in self?.wrote(document, singleDeleteIds) }
       // The hold is decided when a state is drawn; a key only notes the time.
@@ -1156,8 +1175,7 @@
       case .applied(let text, let operationId):
         say(.done(text: text, operationId: operationId), of: origin, pageId: pageId, date: date, owner: owner)
       case .skipped(let text, let ticket):
-        notice.show(Notice(text: text, kind: .skipped, undoing: ticket.skippedBy))
-        noticeOf = Acted(origin: origin, pageId: pageId, date: date, owner: owner, undo: .reopen(ticket))
+        showSkipped(Skip(text: text, ticket: ticket, origin: origin, pageId: pageId, date: date, owner: owner))
       case .refused(let text):
         notice.show(Notice(text: text, kind: .failed, undoing: nil))
       case .notDone:
@@ -1201,19 +1219,23 @@
       // once they are reported the Undo is not offered and nothing is sent. A skip's reopen does not use the slot.
       document.commitComposition()
       // The button can be tapped in the turn after it stopped being offered, before the observation withdraws it.
-      if case .server(let undone) = acted.undo, !model.offersUndo(undone) {
-        notice.withdrawUndo()
-        return
+      switch acted.undo {
+      case .server(let undone), .snooze(let undone, _):
+        guard model.offersUndo(undone) else {
+          notice.withdrawUndo()
+          return
+        }
+      case .reopen: break
       }
       // A draft's refused undo or reopen says the web's words for it; a row's and the strip's keep slice 1c's.
       let refused: String =
         switch acted.origin {
         case .row, .strip: RowNotice.cantUndo
-        case .suggestion, .draftLine, .moreOpen: DraftNotice.cantUndo
+        case .suggestion, .draftLine, .moreOpen, .notice: DraftNotice.cantUndo
         }
       let send: () async -> Notice
       switch acted.undo {
-      case .server(let undone):
+      case .server(let undone), .snooze(let undone, _):
         send = { [model] in await model.undo(undone, pageId: acted.pageId, owner: acted.owner, refused: refused) }
       case .reopen(let ticket):
         // A decision always names its page.
@@ -1237,7 +1259,7 @@
         if !handed.guests.contains(where: { $0.id.utf8.elementsEqual(DayGuests.moreOpenRowID(taskId).utf8) }) {
           document.actingRow = nil
         }
-      case .draftLine:
+      case .draftLine, .notice:
         break
       }
       Task { [weak self, model] in
@@ -1245,7 +1267,12 @@
         guard let self else { return }
         self.actionOut = nil
         guard self.stillShows(acted), model.state.owner == acted.owner else { return }
-        self.notice.show(said)
+        // A move undone: the skip it was chosen from stands again, and so does its notice (the web's `showSkipped`).
+        if case .snooze(_, let back) = acted.undo, said.kind == .undone {
+          self.showSkipped(back)
+        } else {
+          self.notice.show(said)
+        }
       }
     }
 
@@ -1253,7 +1280,7 @@
     private func stillShows(_ acted: Acted) -> Bool {
       switch acted.origin {
       case .row: openPage?.id == acted.pageId
-      case .strip, .suggestion, .draftLine, .moreOpen: date == acted.date && date == model.today
+      case .strip, .suggestion, .draftLine, .moreOpen, .notice: date == acted.date && date == model.today
       }
     }
 
@@ -1403,6 +1430,121 @@
         guard self.date == today, model.today == today, model.state.owner == owner else { return }
         self.say(acted, of: origin, pageId: page.id, date: today, owner: owner)
       }
+    }
+
+    // MARK: Move to (§14.5)
+
+    /// The `Skipped` notice showing, while its Undo stands: derived from `noticeOf` and the notice, never stored, so no
+    /// site that forgets `noticeOf` can leave a copy of it behind.
+    private var skipShown: Skip? {
+      guard let acted = noticeOf, case .reopen(let ticket) = acted.undo, let pageId = acted.pageId,
+        let shown = notice.shown, shown.undoing?.utf8.elementsEqual(ticket.skippedBy.utf8) == true
+      else { return nil }
+      return Skip(
+        text: shown.text, ticket: ticket, origin: acted.origin, pageId: pageId, date: acted.date, owner: acted.owner)
+    }
+
+    /// The `Skipped` notice of `skip`, for its 10 seconds: its `Undo` reopens, and with a to-do in its ticket it offers
+    /// `Move to`, whose menu is made now, for today.
+    private func showSkipped(_ skip: Skip) {
+      let ticket = skip.ticket
+      let choices =
+        ticket.seen.isEmpty
+        ? nil
+        : Notice.Choices(
+          title: DraftMove.moveTo,
+          menu: DayMenu.draftMove(
+            label: DraftMove.label(todos: ticket.seen.count, of: ticket.itemIds.count), today: model.today,
+            on: skip.date))
+      notice.show(Notice(text: skip.text, kind: .skipped, undoing: ticket.skippedBy, choices: choices))
+      noticeOf = Acted(
+        origin: skip.origin, pageId: skip.pageId, date: skip.date, owner: skip.owner, undo: .reopen(ticket))
+    }
+
+    /// The calendar opened from `Move to` was cancelled: the same notice again, while the screen still shows the day
+    /// it was made on, as today, under the same account; at midnight it went with the day, and stays gone.
+    private func showSkippedAgain(_ skip: Skip) {
+      guard date == skip.date, skip.date == model.today, model.state.owner == skip.owner else { return }
+      showSkipped(skip)
+    }
+
+    /// An item of the notice's menu, chosen while the notice of `operationId` shows it. The day the menu was made for is
+    /// read from the item's id, so no menu needs to be kept.
+    private func chose(_ item: DayMenu.Item, onNoticeOf operationId: String) {
+      guard let skip = skipShown, skip.ticket.skippedBy.utf8.elementsEqual(operationId.utf8),
+        let chosen = DayGuests.ActionID.choice(of: item.id)
+      else { return }
+      switch chosen.choice {
+      case .day(let day):
+        snooze(skip, to: day, madeFor: chosen.madeFor)
+      case .pick:
+        guard let madeFor = chosen.madeFor, madeFor == model.today else { return notDone() }
+        presentMoveCalendar(for: skip, madeFor: madeFor)
+      }
+    }
+
+    /// `Pick date…` of `Move to`: the calendar, nothing selected, the day after the day the menu was made for first,
+    /// anchored on the notice's `Move to`. The notice is not paused: a day picked is sent once the calendar has closed,
+    /// even when the notice has gone meanwhile (nothing else can start while it is up); a cancel shows it again.
+    private func presentMoveCalendar(for skip: Skip, madeFor: LocalDate) {
+      guard actionOut == nil, presentedViewController == nil, let button = notice.choicesButton else { return }
+      let picker = DayCalendar.picker(
+        selected: nil, notBefore: DraftMove.pickerFirstDay(today: madeFor, on: madeFor), in: model.workspace,
+        contentSize: traitCollection.preferredContentSizeCategory, anchor: .view(button, button.bounds),
+        onPick: { [weak self] day in
+          // Sent from the dismissal's completion: nothing is presented then, as the send requires.
+          self?.dismiss(animated: true) { [weak self] in self?.snooze(skip, to: day, madeFor: madeFor) }
+        },
+        onCancel: { [weak self] in self?.showSkippedAgain(skip) })
+      present(picker, animated: true)
+    }
+
+    /// §14.5: `snooze-draft` of the skip's ticket to `day`, sent and waited for as a draft's decision is, its origin the
+    /// notice. Not sent (`Not done · your text is kept`) when today is no longer the day the menu was made for, or the
+    /// screen no longer shows the skip's day as today.
+    private func snooze(_ skip: Skip, to day: LocalDate, madeFor: LocalDate?) {
+      let today = model.today
+      guard madeFor == today, date == skip.date, skip.date == today else { return notDone() }
+      guard actionOut == nil, presentedViewController == nil else { return }
+      document.commitComposition()
+      // The Skipped notice leaves at once, its Undo and `Move to` with it.
+      notice.dismiss()
+      noticeOf = nil
+      actionOut = .notice
+      Task { [weak self, model] in
+        let acted = await model.snooze(skip.ticket, to: day, pageId: skip.pageId, owner: skip.owner)
+        guard let self else { return }
+        self.actionOut = nil
+        // Said only while the screen shows the today it was made on, under the account it was made under.
+        guard self.date == today, model.today == today, model.state.owner == skip.owner else { return }
+        self.say(acted, of: skip)
+      }
+    }
+
+    /// The notice of a move's answer: `Moved to …` with the move's `Undo` while the server would take it, which shows
+    /// `skip`'s notice again once done; a refusal's words, or `Not done`, with no button and no `Skipped` brought back.
+    private func say(_ acted: MoveActed, of skip: Skip) {
+      switch acted {
+      case .moved(let text, let operationId):
+        let offers = model.offersUndo(operationId)
+        notice.show(Notice(text: text, kind: .done, undoing: offers ? operationId : nil))
+        if offers {
+          noticeOf = Acted(
+            origin: .notice, pageId: skip.pageId, date: skip.date, owner: skip.owner,
+            undo: .snooze(operationId: operationId, back: skip))
+          followUndo(operationId)
+        }
+      case .refused(let text):
+        notice.show(Notice(text: text, kind: .failed, undoing: nil))
+      case .notDone:
+        notDone()
+      }
+    }
+
+    /// `Not done · your text is kept`, of nothing an Undo could reach.
+    private func notDone() {
+      notice.show(Notice(text: RowNotice.notDone, kind: .failed, undoing: nil))
+      noticeOf = nil
     }
 
     /// Of `itemIds`, those today's page still shows as suggestions (`draftNow`).
