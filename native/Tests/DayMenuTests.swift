@@ -71,4 +71,22 @@ private let today = LocalDate("2026-11-26")!
     #expect(bare?.choice == .day(LocalDate("2026-11-28")!) && bare?.madeFor == nil)
     #expect(DayGuests.ActionID.choice(of: "apply") == nil)
   }
+
+  @Test func an_id_that_is_not_a_days_reads_as_nothing() {
+    for id in ["pick@x", "day:bad", "day:2026-11-28@", "@2026-11-26", "skip", "open", "toggle", "add", ""] {
+      #expect(DayGuests.ActionID.choice(of: id) == nil, "\(id)")
+    }
+    let bare = DayGuests.ActionID.choice(of: "pick")
+    #expect(bare?.choice == .pick && bare?.madeFor == nil)
+  }
+
+  @Test func the_calendars_first_day_follows_the_draft_and_today() {
+    let friday = LocalDate("2026-11-27")!
+    #expect(DayMenu.draftMove(label: "Move to", today: friday, on: friday).firstPickable == LocalDate("2026-11-28"))
+    let sunday = LocalDate("2026-11-29")!
+    #expect(DayMenu.draftMove(label: "Move to", today: sunday, on: sunday).firstPickable == LocalDate("2026-11-30"))
+    // A draft on a day after today: the day after the draft's day.
+    let later = LocalDate("2026-11-30")!
+    #expect(DayMenu.draftMove(label: "Move to", today: today, on: later).firstPickable == LocalDate("2026-12-01"))
+  }
 }
