@@ -20,6 +20,25 @@ import Testing
     }
   }
 
+  /// The fixture's `on` is never after today. Worked from `moveDays` by hand: Monday 2026-11-23 offers Tomorrow
+  /// (11-24, dropped), This weekend (Sat 11-28) and Next week (Mon 11-30); each day must be after `on`, and the
+  /// picker starts the day after the later of today and `on`.
+  @Test func a_draft_day_after_today_takes_the_days_it_has_passed() throws {
+    let monday = try #require(LocalDate("2026-11-23"))
+    let expectations: [(on: String, days: [String], pickerFirstDay: String)] = [
+      ("2026-11-27", ["2026-11-28", "2026-11-30"], "2026-11-28"),
+      ("2026-11-28", ["2026-11-30"], "2026-11-29"),
+      ("2026-11-29", ["2026-11-30"], "2026-11-30"),
+      ("2026-11-30", [], "2026-12-01"),
+    ]
+    for expected in expectations {
+      let on = try #require(LocalDate(expected.on))
+      #expect(DraftMove.days(today: monday, on: on).map(\.value) == expected.days, "days on \(expected.on)")
+      #expect(
+        DraftMove.pickerFirstDay(today: monday, on: on).value == expected.pickerFirstDay, "picker on \(expected.on)")
+    }
+  }
+
   @Test func the_words_are_the_webs() throws {
     let words = try Fixtures.object("draft/move-words.json")
     for triple in words["labels"]?.arrayValue ?? [] {

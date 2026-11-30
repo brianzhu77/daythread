@@ -22,9 +22,12 @@ import Testing
         built = Command.moveDraft(
           pageId: entry.pageId, itemId: try #require(object["itemId"]?.stringValue, "\(entry.name)"),
           date: try #require(entry.date, "date: \(entry.name)"), today: entry.today)
-      default:
+      case "undo":
         built = Command.undo(
           targetOperationId: try #require(object["targetOperationId"]?.stringValue, "\(entry.name)"))
+      default:
+        Issue.record("a command this suite does not know: \(entry.name)")
+        continue
       }
       #expect(JSON.write(built) == JSON.write(entry.action), "command: \(entry.name)")
       if let then = entry.then {
@@ -45,7 +48,7 @@ import Testing
       let index = TodoIndex(entry.after)
       let count = DraftMove.moved(ticket, to: date, by: "cmd-\(entry.name)", in: index.dayDraft(of: entry.pageId))
       #expect(count == moved.count, "moved: \(entry.name)")
-      #expect(ticket.seen.count - count == left, "left: \(entry.name)")
+      #expect(DraftMove.left(ticket: ticket, moved: count) == left, "left: \(entry.name)")
       #expect(DraftMove.movedNotice(moved: count, date: date, left: left) == entry.notice, "notice: \(entry.name)")
     }
     #expect(read == 3)
