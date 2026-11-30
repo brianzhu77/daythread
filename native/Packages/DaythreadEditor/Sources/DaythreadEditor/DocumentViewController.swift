@@ -112,11 +112,12 @@
       guestsByID = byID
     }
 
-    /// Hands a guest's action or its tap to the host, unless an action is out or the guest is no longer drawn with it.
-    /// True when it was handed on.
+    /// Hands a guest's action, its tap or an item of its menu to the host, unless an action is out or the guest is no
+    /// longer drawn with it. True when it was handed on.
     private func reportGuestAction(_ actionID: String, of guestID: String) -> Bool {
       guard !actionsHeld, let onGuestAction, let guest = guestsByID[guestID],
-        guest.actions.contains(where: { $0.id == actionID }) || guest.tap?.id == actionID,
+        guest.actions.contains(where: { $0.id == actionID }) || guest.tap?.id == actionID
+          || guest.menu?.items.contains(where: { $0.id == actionID }) == true,
         dataSource.indexPath(for: .guest(guestID)) != nil
       else { return false }
       onGuestAction(guestID, actionID)
@@ -181,6 +182,16 @@
     /// The row's frame in the list's coordinates, for a popover; nil when it is not drawn.
     public func sourceRect(ofRow rowID: String) -> CGRect? {
       cell(for: rowID)?.frame
+    }
+
+    /// Where the guest's menu button draws its title, in the list's coordinates (not its larger touch area, so a
+    /// popover points at the title), else its cell's frame; nil when the list does not draw it.
+    public func sourceRect(ofGuest guestID: String) -> CGRect? {
+      guard let indexPath = dataSource.indexPath(for: .guest(guestID)), let cell = shownCell(at: indexPath) else {
+        return nil
+      }
+      guard let guestCell = cell as? GuestRowCell, let title = guestCell.shownMenuTitle else { return cell.frame }
+      return guestCell.convert(title, to: collectionView)
     }
 
     /// Scrolls the list so the row's top is where `position` puts it (by default at the top of what the list shows,
