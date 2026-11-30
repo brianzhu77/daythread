@@ -314,6 +314,26 @@
         #expect(line.isFirstResponder)
       }
 
+      /// Another account's page with the same id (`edit` afresh): nothing of the jump on the page before is kept.
+      @Test func an_afresh_edit_of_the_same_page_ends_the_jump_and_the_tint() throws {
+        let (screen, header, sleep) = try page()
+        defer { sleep.release() }
+        #expect(screen.controller.scroll(toRow: "p2", animated: false, position: .thirdDown))
+        #expect(screen.controller.tint(row: "p2"))
+        let list = screen.list
+        #expect(screen.wait { abs(list.contentOffset.y + list.adjustedContentInset.top) < 0.5 }, "at its top")
+
+        let blocks = try screen.blocks()
+        screen.controller.edit(page: try makePage(blocks), in: try makeWorkspace(), afresh: true)
+        _ = screen.wait(0.3) { false }
+        #expect(screen.controller.tintView == nil, "the tint carried over")
+        let put = try onScreen(.line("p2"), in: screen)
+
+        header.constant = 320
+        screen.controller.headerDidChange()
+        #expect(settles(.line("p2"), at: put + 200, in: screen), "the keep carried over")
+      }
+
       // MARK: the tint
 
       /// The tint's view: over the row's frame, the accent colour at 0.15, taking no touch.
