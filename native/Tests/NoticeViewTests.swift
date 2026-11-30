@@ -1,3 +1,4 @@
+import DaythreadCore
 import Testing
 import UIKit
 
@@ -42,6 +43,12 @@ final class Switches {
   var voiceOver = false
   var announced: [String] = []
   var undone: [String] = []
+  var chosen: [Chosen] = []
+
+  struct Chosen: Equatable {
+    let operation: String
+    let item: DayMenu.Item
+  }
 }
 
 /// A notice over a screen in a window, with a text field that holds the keyboard.
@@ -63,6 +70,7 @@ final class NoticeFixture {
       voiceOverRunning: { switches.voiceOver },
       announce: { switches.announced.append($0) })
     notice.onUndo = { switches.undone.append($0) }
+    notice.onChoose = { switches.chosen.append(.init(operation: $0, item: $1)) }
     window = try testWindow(width: width)
     host.additionalSafeAreaInsets.top = navigationBar
     host.view.addSubview(field)
@@ -169,6 +177,13 @@ private func descendants(of view: UIView) -> [UIView] {
 }
 
 private let moved = Notice(text: "Moved to Fri, Nov 27", kind: .done, undoing: "op-1")
+
+private let thursday = LocalDate("2026-11-26")!
+private let skippedWithChoices = Notice(
+  text: "Skipped", kind: .skipped, undoing: "op",
+  choices: Notice.Choices(
+    title: "Move to", menu: DayMenu.draftMove(label: "Move to", today: thursday, on: thursday)))
+private let saturday = "day:2026-11-28@2026-11-26"
 
 @MainActor
 @Suite struct NoticeViewTests {
@@ -534,5 +549,164 @@ private let moved = Notice(text: "Moved to Fri, Nov 27", kind: .done, undoing: "
     #expect(fixture.field.isFirstResponder)
     fixture.notice.dismiss()
     #expect(fixture.field.isFirstResponder)
+  }
+
+  // MARK: The second control: a menu of days before Undo
+
+  @Test func a_notice_with_choices_shows_the_words_then_move_to_then_undo() throws {
+    let fixture = try NoticeFixture()
+
+    fixture.show(skippedWithChoices)
+
+    let surface = try #require(fixture.surface)
+    let label = try #require(fixture.label)
+    let moveTo = try #require(fixture.notice.choicesButton)
+    let undo = try #require(fixture.buttons.last)
+    #expect(fixture.buttons == [moveTo, undo])
+    #expect(moveTo.configuration?.title == "Move to")
+    #expect(moveTo.configuration?.indicator == .popup)
+    #expect(moveTo.showsMenuAsPrimaryAction)
+    let menu = try #require(moveTo.menu)
+    #expect(menu.title == "Move to")
+    #expect(menu.children.map(\.title) == ["Sat 11/28", "Mon 11/30", "Pick date…"])
+    #expect(undo.configuration?.title == "Undo")
+
+    let words = label.convert(label.bounds, to: surface)
+    let moveFrame = moveTo.convert(moveTo.bounds, to: surface)
+    let undoFrame = undo.convert(undo.bounds, to: surface)
+    #expect(words.maxX <= moveFrame.minX)
+    #expect(moveFrame.maxX <= undoFrame.minX)
+    #expect(abs(words.midY - moveFrame.midY) <= 1 && abs(moveFrame.midY - undoFrame.midY) <= 1)
+
+    let title = try #require(descendants(of: undo).compactMap { $0 as? UILabel }.first)
+    let titleFrame = title.convert(title.bounds, to: surface)
+    #expect(abs((surface.bounds.width - titleFrame.maxX) - words.minX) <= 1.5)
+  }
+
+  @Test func at_the_accessibility_sizes_the_three_go_one_under_the_other_at_the_leading_edge() throws {
+    let fixture = try NoticeFixture()
+    fixture.host.view.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+
+    fixture.show(skippedWithChoices)
+    fixture.layout()
+
+    let surface = try #require(fixture.surface)
+    let label = try #require(fixture.label)
+    let moveTo = try #require(fixture.notice.choicesButton)
+    let undo = try #require(fixture.buttons.last)
+    let words = label.convert(label.bounds, to: surface)
+    let moveFrame = moveTo.convert(moveTo.bounds, to: surface)
+    let undoFrame = undo.convert(undo.bounds, to: surface)
+    #expect(words.maxY <= moveFrame.minY)
+    #expect(moveFrame.maxY <= undoFrame.minY)
+    #expect(abs(moveFrame.minX - words.minX) <= 1)
+    #expect(abs(undoFrame.minX - words.minX) <= 1)
+    #expect(moveFrame.height >= 44 && undoFrame.height >= 44)
+  }
+
+  @Test func choosing_reports_the_item_once_and_never_for_a_notice_no_longer_shown() throws {
+    let fixture = try NoticeFixture()
+    fixture.show(skippedWithChoices)
+    let item = try #require(skippedWithChoices.choices?.menu.item(saturday))
+
+    #expect(fixture.notice.choose(saturday))
+    #expect(fixture.switches.chosen == [.init(operation: "op", item: item)])
+    #expect(!fixture.notice.choose("day:2026-12-25@2026-11-26"))
+
+    fixture.show(moved)
+    #expect(!fixture.notice.choose(saturday))
+    #expect(fixture.switches.chosen.count == 1)
+  }
+
+  @Test func a_menu_item_of_the_button_reports_through_the_notice() throws {
+    let fixture = try NoticeFixture()
+    fixture.show(skippedWithChoices)
+    let moveTo = try #require(fixture.notice.choicesButton)
+    let action = try #require(moveTo.menu?.children.first as? UIAction)
+
+    action.performWithSender(nil, target: nil)
+
+    #expect(fixture.switches.chosen.map(\.item.id) == [saturday])
+    fixture.show(moved)
+    action.performWithSender(nil, target: nil)
+    #expect(fixture.switches.chosen.count == 1)
+  }
+
+  @Test func withdrawn_the_menu_and_undo_both_go() throws {
+    let fixture = try NoticeFixture()
+    fixture.show(skippedWithChoices)
+
+    fixture.notice.withdrawUndo()
+    fixture.layout()
+
+    #expect(fixture.notice.choicesButton == nil)
+    #expect(fixture.notice.shown?.choices == nil)
+    #expect(fixture.notice.shown?.undoing == nil)
+    #expect(!fixture.notice.choose(saturday))
+    #expect(fixture.buttons.isEmpty)
+    #expect(fixture.words == ["Skipped"])
+    #expect(fixture.label?.accessibilityCustomActions?.isEmpty ?? true)
+  }
+
+  @Test func voiceover_actions_undo_then_each_day_then_another_day() throws {
+    let fixture = try NoticeFixture()
+    fixture.show(skippedWithChoices)
+    let surface = try #require(fixture.surface)
+    let label = try #require(fixture.label)
+    let moveTo = try #require(fixture.notice.choicesButton)
+    let undo = try #require(fixture.buttons.last)
+
+    let actions = try #require(label.accessibilityCustomActions)
+    #expect(actions.map(\.name) == ["Undo", "Move to Sat, Nov 28", "Move to Mon, Nov 30", "Move to another day"])
+    #expect(moveTo.isAccessibilityElement)
+    #expect((surface.accessibilityElements ?? []).compactMap { $0 as? UIView } == [label, moveTo, undo])
+
+    #expect(actions[1].actionHandler?(actions[1]) == true)
+    #expect(fixture.switches.chosen.map(\.item.id) == [saturday])
+  }
+
+  @Test func it_leaves_on_its_time_with_its_choices() async throws {
+    let fixture = try NoticeFixture()
+    fixture.show(skippedWithChoices)
+    #expect(try await fixture.requestedWaits(1) == [.seconds(10)])
+    #expect(fixture.notice.choicesButton != nil)
+
+    await fixture.waits.release(0)
+    try await fixture.stays { fixture.notice.shown == nil }
+
+    #expect(fixture.notice.choicesButton == nil)
+    #expect(!fixture.notice.choose(saturday))
+
+    fixture.show(skippedWithChoices)
+    fixture.notice.dismiss()
+    #expect(fixture.notice.choicesButton == nil)
+    #expect(!fixture.notice.choose(saturday))
+  }
+
+  @Test func replaced_by_a_notice_without_choices_the_menu_button_goes() throws {
+    let fixture = try NoticeFixture()
+    fixture.show(skippedWithChoices)
+
+    fixture.show(moved)
+
+    #expect(fixture.notice.choicesButton == nil)
+    #expect(fixture.buttons.map { $0.configuration?.title } == ["Undo"])
+  }
+
+  @Test func with_voiceover_it_stays_while_it_has_its_buttons() async throws {
+    let fixture = try NoticeFixture()
+    fixture.switches.voiceOver = true
+
+    fixture.show(skippedWithChoices)
+    try await fixture.settle()
+
+    #expect(fixture.switches.announced == ["Skipped"])
+    #expect(await fixture.waits.requested.isEmpty)
+    #expect(fixture.notice.shown == skippedWithChoices)
+  }
+
+  @Test func a_notice_made_without_choices_equals_one_that_has_none() {
+    #expect(Notice(text: "a", kind: .done, undoing: "x") == Notice(text: "a", kind: .done, undoing: "x", choices: nil))
+    #expect(skippedWithChoices != Notice(text: "Skipped", kind: .skipped, undoing: "op"))
   }
 }
