@@ -1488,9 +1488,12 @@
     /// even when the notice has gone meanwhile (nothing else can start while it is up); a cancel shows it again.
     private func presentMoveCalendar(for skip: Skip, madeFor: LocalDate) {
       guard actionOut == nil, presentedViewController == nil, let button = notice.choicesButton else { return }
+      // Anchored in the notice view, which never leaves the window, at the button's place now: the button's own view
+      // leaves when the notice's fade ends, and the calendar may still be open then.
+      let anchor = DayCalendar.Anchor.view(notice, button.convert(button.bounds, to: notice))
       let picker = DayCalendar.picker(
         selected: nil, notBefore: DraftMove.pickerFirstDay(today: madeFor, on: madeFor), in: model.workspace,
-        contentSize: traitCollection.preferredContentSizeCategory, anchor: .view(button, button.bounds),
+        contentSize: traitCollection.preferredContentSizeCategory, anchor: anchor,
         onPick: { [weak self] day in
           // Sent from the dismissal's completion: nothing is presented then, as the send requires.
           self?.dismiss(animated: true) { [weak self] in self?.snooze(skip, to: day, madeFor: madeFor) }
@@ -1505,7 +1508,7 @@
     private func snooze(_ skip: Skip, to day: LocalDate, madeFor: LocalDate?) {
       let today = model.today
       guard madeFor == today, date == skip.date, skip.date == today else { return notDone() }
-      guard actionOut == nil, presentedViewController == nil else { return }
+      guard actionOut == nil, presentedViewController == nil else { return notDone() }
       document.commitComposition()
       // The Skipped notice leaves at once, its Undo and `Move to` with it.
       notice.dismiss()
