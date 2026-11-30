@@ -105,7 +105,12 @@ private let setDraftText = DraftDecisionFixtures.setDraftText
       applied(try changes(from: 1, to: 2, pages: [draftPage(skipped)], undo: $0), receipt: said("Skipped 4"))
     }
     try await soon { day.notice != nil }
-    #expect(day.notice == Notice(text: "Skipped 4", kind: .skipped, undoing: operationId))
+    #expect(
+      day.notice
+        == Notice(
+          text: "Skipped 4", kind: .skipped, undoing: operationId,
+          choices: Notice.Choices(
+            title: "Move to", menu: DayMenu.draftMove(label: "Move 2 to-dos to", today: today, on: today))))
     return operationId
   }
 
@@ -175,7 +180,11 @@ private let setDraftText = DraftDecisionFixtures.setDraftText
     try await soon { day.notice != nil }
 
     #expect(await h.server.sent == [try skipDraft(["i2"])])
-    #expect(day.notice == Notice(text: "Skipped", kind: .skipped, undoing: operationId))
+    #expect(
+      day.notice
+        == Notice(
+          text: "Skipped", kind: .skipped, undoing: operationId,
+          choices: Notice.Choices(title: "Move to", menu: DayMenu.draftMove(label: "Move to", today: today, on: today))))
     try await eventually { await waits.requested == [.seconds(10)] }
     try await settled(day)
     #expect(suggestionIds(day) == ["i1", "i3", "i4"])
@@ -266,7 +275,11 @@ private let setDraftText = DraftDecisionFixtures.setDraftText
     // He types: his words will take the server's slot. The skip's Undo does not use it.
     try day.type("!", atEndOf: "Walk")
     try await turns()
-    #expect(day.notice == Notice(text: "Skipped", kind: .skipped, undoing: skip))
+    #expect(
+      day.notice
+        == Notice(
+          text: "Skipped", kind: .skipped, undoing: skip,
+          choices: Notice.Choices(title: "Move to", menu: DayMenu.draftMove(label: "Move to", today: today, on: today))))
     #expect(!h.model.holdsUndoSlot, "a skip's notice does not hold the slot")
 
     // His words go first, then the apply of `i3`.
