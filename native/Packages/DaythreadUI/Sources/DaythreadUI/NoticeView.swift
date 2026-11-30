@@ -10,6 +10,22 @@ struct Notice: Equatable {
   let kind: Kind
   /// The operation an `Undo` would undo; nil for no button.
   let undoing: String?
+  /// A second control before `Undo`: only with an operation to undo.
+  let choices: Choices?
+
+  /// A menu button titled `title` (`Move to`) with the pop-up indicator.
+  struct Choices: Equatable {
+    let title: String
+    let menu: DayMenu
+  }
+
+  init(text: String, kind: Kind, undoing: String?, choices: Choices? = nil) {
+    assert(choices == nil || undoing != nil, "a notice has choices only with an Undo")
+    self.text = text
+    self.kind = kind
+    self.undoing = undoing
+    self.choices = choices
+  }
 }
 
 extension Notice.Kind {
@@ -41,6 +57,8 @@ final class NoticeView: UIView {
   static let widest: CGFloat = 560
 
   var onUndo: ((_ operationId: String) -> Void)?
+  /// The notice's `undoing` and the item chosen from its menu.
+  var onChoose: ((_ operationId: String, _ item: DayMenu.Item) -> Void)?
   /// Called whenever what it shows changes: shown, its Undo withdrawn, timed out, swiped away, dismissed.
   var onChange: ((Notice?) -> Void)?
   private(set) var shown: Notice?
@@ -53,6 +71,10 @@ final class NoticeView: UIView {
   private let content = UIStackView()
   private let label = UILabel()
   private var button: UIButton?
+  /// The menu button; nil whenever no notice with choices is shown.
+  private(set) var choicesButton: UIButton?
+  /// The menu button of a notice dismissed, drawn until its surface has faded.
+  private var leavingChoices: UIButton?
   private var timer: Task<Void, Never>?
   /// Counts the notices shown, so a button or a wait of an earlier one can tell it is no longer the one showing.
   private var generation = 0
@@ -117,6 +139,12 @@ final class NoticeView: UIView {
     timer = nil
     generation += 1
     shown = nil
+    // The property goes at once; the view stays, and keeps its place in the line, until the surface has faded, so
+    // nothing shifts under the fade and an open menu's dismissal still has its source view.
+    leavingChoices = choicesButton
+    choicesButton?.contextMenuInteraction?.dismissMenu()
+    choicesButton = nil
+    let leaving = leavingChoices
     // Gone for VoiceOver at once, not when the fade ends: its words and their action would otherwise still be read.
     surface.accessibilityElements = []
     label.accessibilityCustomActions = nil
@@ -124,7 +152,10 @@ final class NoticeView: UIView {
       withDuration: 0.2,
       animations: { self.surface.alpha = 0 },
       completion: { [weak self] _ in
-        guard let self, shown == nil else { return }
+        leaving?.removeFromSuperview()
+        guard let self else { return }
+        if leavingChoices === leaving { leavingChoices = nil }
+        guard shown == nil else { return }
         surface.isHidden = true
       })
     onChange?(nil)
@@ -197,7 +228,6 @@ final class NoticeView: UIView {
     let axis: NSLayoutConstraint.Axis = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
     if content.axis != axis {
       content.axis = axis
-      content.alignment = axis == .vertical ? .fill : .center
       fitContent()
       setNeedsLayout()
     }
@@ -249,48 +279,72 @@ final class NoticeView: UIView {
     ])
   }
 
-  /// Draws `notice`: its words, its button if it has an operation to undo, and what VoiceOver reads.
+  /// A plain button of footnote text in the system's tint, in the size its own traits give: the plain style's title is
+  /// body text.
+  private func footnoteButton(title: String, primaryAction: UIAction? = nil) -> UIButton {
+    var configuration = UIButton.Configuration.plain()
+    configuration.title = title
+    let made = UIButton(configuration: configuration, primaryAction: primaryAction)
+    // Read when the title is drawn and sized, so the button's width follows the same font its title is drawn in.
+    configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { [weak made] in
+      var attributes = $0
+      attributes.font = .preferredFont(forTextStyle: .footnote, compatibleWith: made?.traitCollection)
+      return attributes
+    }
+    made.configuration = configuration
+    made.isAccessibilityElement = true
+    made.setContentCompressionResistancePriority(.required, for: .horizontal)
+    made.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+    return made
+  }
+
+  /// Draws `notice`: its words, its buttons if it has an operation to undo, and what VoiceOver reads.
   private func apply(_ notice: Notice) {
     label.text = notice.text
+    choicesButton?.contextMenuInteraction?.dismissMenu()
+    choicesButton?.removeFromSuperview()
+    choicesButton = nil
+    leavingChoices?.removeFromSuperview()
+    leavingChoices = nil
     button?.removeFromSuperview()
     button = nil
+    let mine = generation
     if let operation = notice.undoing {
-      let mine = generation
-      var configuration = UIButton.Configuration.plain()
-      configuration.title = Self.undoTitle
-      let undo = UIButton(
-        configuration: configuration,
-        primaryAction: UIAction { [weak self] _ in self?.undo(operation, of: mine) })
-      // The plain style's title is body text; footnote like the words, in the size this button's own traits give.
-      undo.configurationUpdateHandler = { button in
-        let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: button.traitCollection)
-        button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer {
-          var attributes = $0
-          attributes.font = font
-          return attributes
-        }
+      if let choices = notice.choices {
+        let moveTo = footnoteButton(title: choices.title)
+        moveTo.configuration?.indicator = .popup
+        moveTo.showsMenuAsPrimaryAction = true
+        moveTo.menu = choices.menu.uiMenu { [weak self] item in self?.choose(item.id, of: mine) }
+        content.addArrangedSubview(moveTo)
+        choicesButton = moveTo
       }
-      undo.isAccessibilityElement = true
-      undo.setContentCompressionResistancePriority(.required, for: .horizontal)
-      undo.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+      let undo = footnoteButton(
+        title: Self.undoTitle,
+        primaryAction: UIAction { [weak self] _ in self?.undo(operation, of: mine) })
       content.addArrangedSubview(undo)
       button = undo
     }
     fitContent()
 
-    // The words are the element VoiceOver reads and the one that carries the action; the button stays an element of
-    // its own so Voice Control and Full Keyboard Access reach it.
+    // The words are the element VoiceOver reads and the one that carries the actions; the buttons stay elements of
+    // their own so Voice Control and Full Keyboard Access reach them.
     surface.isAccessibilityElement = false
-    surface.accessibilityElements = [label] + (button.map { [$0] } ?? [])
+    surface.accessibilityElements = [label] + [choicesButton, button].compactMap { $0 }
     label.isAccessibilityElement = true
     label.accessibilityLabel = notice.text
     if let operation = notice.undoing {
-      let mine = generation
-      label.accessibilityCustomActions = [
+      var actions = [
         UIAccessibilityCustomAction(name: Self.undoTitle) { [weak self] _ in
           self?.undo(operation, of: mine) ?? false
         }
       ]
+      for item in notice.choices?.menu.items ?? [] {
+        actions.append(
+          UIAccessibilityCustomAction(name: item.spokenName) { [weak self] _ in
+            self?.choose(item.id, of: mine) ?? false
+          })
+      }
+      label.accessibilityCustomActions = actions
     } else {
       label.accessibilityCustomActions = nil
     }
@@ -300,6 +354,8 @@ final class NoticeView: UIView {
   /// own 12-point inset ends 16 points from the surface's edge, as the words start 16 points from the other.
   private func fitContent() {
     let hasButton = button != nil
+    // Three controls one under the other each start where the words do; one button fills the width.
+    content.alignment = content.axis == .horizontal ? .center : (choicesButton == nil ? .fill : .leading)
     if content.axis == .vertical {
       content.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 16, leading: 16, bottom: 4, trailing: 16)
     } else {
@@ -309,7 +365,17 @@ final class NoticeView: UIView {
     }
     // Beside the words it keeps its own width; under them it takes the surface's, which the words' hugging would
     // otherwise pull narrow.
-    button?.setContentHuggingPriority(content.axis == .vertical ? .defaultLow : .required, for: .horizontal)
+    let fills = content.axis == .vertical && choicesButton == nil
+    button?.setContentHuggingPriority(fills ? .defaultLow : .required, for: .horizontal)
+    choicesButton?.setContentHuggingPriority(.required, for: .horizontal)
+    // One under the other at the leading edge, a title would sit in its button's own inset, under the words' start.
+    var insets = UIButton.Configuration.plain().contentInsets
+    if content.axis == .vertical && choicesButton != nil { insets.leading = 0 }
+    let atLeadingEdge = content.axis == .vertical && choicesButton != nil
+    for control in [choicesButton, button] {
+      control?.configuration?.contentInsets = insets
+      control?.contentHorizontalAlignment = atLeadingEdge ? .leading : .center
+    }
   }
 
   /// Reports `operation` once, and only while it is the notice showing and its button still stands.
@@ -318,6 +384,18 @@ final class NoticeView: UIView {
     guard notice == generation, shown?.undoing == operation else { return false }
     withdrawUndo()
     onUndo?(operation)
+    return true
+  }
+
+  /// Reports `itemID` of the menu once, and only while the notice it came from is the one showing with its choices.
+  @discardableResult
+  func choose(_ itemID: String) -> Bool { choose(itemID, of: generation) }
+
+  private func choose(_ itemID: String, of notice: Int) -> Bool {
+    guard notice == generation, let shown, let operation = shown.undoing,
+      let item = shown.choices?.menu.item(itemID)
+    else { return false }
+    onChoose?(operation, item)
     return true
   }
 
