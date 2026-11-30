@@ -24,9 +24,10 @@ extension AppModel {
     switch await engine.perform(action: command, expectedOwner: owner, notOvertaking: pageId) {
     case .applied(let answer):
       // Read from the state that holds the answer, not a newer one that arrived before this resumed.
-      guard let held = await stateReached(answer.published, madeUnder: owner) else { return .notDone }
-      let moved = DraftMove.moved(
-        ticket, to: date, by: answer.operationId, in: held.workspace?.dayDraft(of: pageId))
+      // With no copy in it, nothing can be read of what moved (as `decide`'s skip reads its ticket).
+      guard let held = await stateReached(answer.published, madeUnder: owner), let workspace = held.workspace
+      else { return .notDone }
+      let moved = DraftMove.moved(ticket, to: date, by: answer.operationId, in: workspace.dayDraft(of: pageId))
       let text = DraftMove.movedNotice(moved: moved, date: date, left: DraftMove.left(ticket: ticket, moved: moved))
       return .moved(text: text, operationId: answer.operationId)
     case .refused(let reason):
