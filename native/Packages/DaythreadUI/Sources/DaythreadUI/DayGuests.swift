@@ -30,9 +30,27 @@ struct DayGuests {
     /// An events row's tap.
     static let open = "open"
 
-    /// A menu of days' items (`DayMenu`): `day:<date>`, and `pick`.
-    static func day(_ date: LocalDate) -> String { "day:\(date.value)" }
-    static func pickDay() -> String { "pick" }
+    /// A menu of days' items (`DayMenu`): `day:2026-11-28@2026-11-26`, or `day:2026-11-28` with no `madeFor`; `pick@2026-11-26`
+    /// or `pick`. The `@` day is the app's today when the menu was made (§14.4).
+    static func day(_ date: LocalDate, madeFor: LocalDate? = nil) -> String {
+      "day:\(date.value)" + (madeFor.map { "@\($0.value)" } ?? "")
+    }
+
+    static func pickDay(madeFor: LocalDate? = nil) -> String { "pick" + (madeFor.map { "@\($0.value)" } ?? "") }
+
+    /// Reads either back; nil for any other id.
+    static func choice(of id: String) -> (choice: DayMenu.Choice, madeFor: LocalDate?)? {
+      let parts = id.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
+      var madeFor: LocalDate?
+      if parts.count == 2 {
+        guard let made = LocalDate(String(parts[1])) else { return nil }
+        madeFor = made
+      }
+      let head = String(parts[0])
+      if head == "pick" { return (.pick, madeFor) }
+      guard head.hasPrefix("day:"), let date = LocalDate(String(head.dropFirst(4))) else { return nil }
+      return (.day(date), madeFor)
+    }
   }
 
   /// The time column's width samples handed to the editor: with tabular figures every time of one half of the day is

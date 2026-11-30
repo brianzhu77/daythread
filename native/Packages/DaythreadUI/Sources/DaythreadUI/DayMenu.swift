@@ -26,6 +26,22 @@ struct DayMenu: Equatable, Sendable {
   /// The calendar's first day; nil for `Not today`'s, whose calendar maker passes `notBefore: model.today` itself.
   let firstPickable: LocalDate?
 
+  /// The draft's (§14.4): titled `label` (`DraftMove.label`, or `Move to`); `DraftMove.days(today:on:)` titled by
+  /// `DayWords.shortLabel`, then `Pick date…`; ids carry `today`, the day the menu is made for.
+  static func draftMove(label: String, today: LocalDate, on day: LocalDate) -> DayMenu {
+    let days = DraftMove.days(today: today, on: day).map { date in
+      Item(
+        id: DayGuests.ActionID.day(date, madeFor: today), title: DayWords.shortLabel(date),
+        spokenName: DraftMove.dayName(label: label, date: date), choice: .day(date))
+    }
+    let pick = Item(
+      id: DayGuests.ActionID.pickDay(madeFor: today), title: DraftMove.pickDate,
+      spokenName: DraftMove.anotherDayName(label: label), choice: .pick)
+    return DayMenu(
+      title: label, items: days + [pick], madeFor: today,
+      firstPickable: DraftMove.pickerFirstDay(today: today, on: day))
+  }
+
   /// `Not today`'s: the Core's group as it is (`Another day`, `Tomorrow · Fri 11/27` … `Pick date…`), each named by its
   /// title; `.move(d)` is `.day(d)`, `.pickDate` is `.pick`, any other action is left out.
   static func notToday(_ group: RowMenu.Group) -> DayMenu {
