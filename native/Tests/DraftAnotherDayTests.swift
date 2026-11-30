@@ -341,6 +341,29 @@ private func moveDraft(to date: String) throws -> JSONValue {
     cancelling.close()
   }
 
+  /// §14.6: the suggestion gone while its calendar was open (another device applied it, and that state was drawn):
+  /// nothing sent, `Not moved · changed elsewhere`, as when it goes during the hand-over.
+  @Test func a_suggestion_gone_while_its_calendar_was_open_is_not_moved() async throws {
+    let h = try await World.skippedHarness()
+    let day = try await shown(h)
+    let before = await h.server.sent.count
+    let calendar = try await pickDate(day)
+
+    let elsewhere = World.skippedWorld(draft: World.skippedDraft(["i2": "applied"]))
+    await h.server.add([.workspace(.full(try copy(revision: 2, pages: elsewhere, tasks: World.tasks), owner: "one"))])
+    await h.model.refresh()
+    try await soon { h.model.state.workspace?.revision == 2 }
+    try await World.settled(day)
+    #expect(day.screen.drawnSuggestions == ["i4"], "the state without i2 is drawn under the calendar")
+
+    calendar.dateSelection(try selection(of: calendar), didSelectDate: DateComponents(year: 2026, month: 12, day: 1))
+    try await soon { day.screen.presentedViewController == nil }
+    try await soon { day.notice != nil }
+    #expect(day.notice == Notice(text: "Not moved · changed elsewhere", kind: .failed, undoing: nil))
+    #expect(await sentAfter(h, before).allSatisfy { World.type(of: $0) != "move-draft" })
+    day.close()
+  }
+
   @Test func pick_date_has_the_moves_guards() async throws {
     // An action out: an apply of `i4` held at the server.
     let h = try await World.skippedHarness()
@@ -360,7 +383,8 @@ private func moveDraft(to date: String) throws -> JSONValue {
     try await soon { day.notice?.text == "Applied" }
     day.close()
 
-    // Held.
+    // Held. While held no suggestion is handed (the hold keeps none drawn while others wait), so the check that the
+    // suggestion is drawn refuses this too: this part does not tell the hold's own check apart from it.
     let (heldHarness, heldDay) = try await heldScreen(World.thursday)
     let heldBefore = await heldHarness.server.sent.count
     heldDay.editor.onGuestAction?("i2", "pick@2026-11-26")
@@ -374,9 +398,17 @@ private func moveDraft(to date: String) throws -> JSONValue {
     let otherDay = try await shown(other)
     let otherBefore = await other.server.sent.count
     let calendar = try await pickDate(otherDay)
+    // UIKit itself refuses a second presentation, so this alone does not show the guard; a day chosen from the menu
+    // meanwhile does: it would be sent without it.
     otherDay.editor.onGuestAction?("i2", "pick@2026-11-26")
     try await turns()
     #expect(otherDay.screen.presentedViewController === calendar, "the calendar already up")
+    otherDay.editor.onGuestAction?("i2", "day:2026-11-28@2026-11-26")
+    try await soon { otherDay.notice != nil }
+    #expect(otherDay.notice == Notice(text: "Not done · your text is kept", kind: .failed, undoing: nil))
+    #expect(await other.server.sent.count == otherBefore, "nothing sent while the calendar is up")
+    otherDay.screen.notice.dismiss()
+    try await soon { otherDay.notice == nil }
     calendar.dismiss(animated: false)
     try await soon { otherDay.screen.presentedViewController == nil }
     otherDay.editor.onGuestAction?("i9", "pick@2026-11-26")
