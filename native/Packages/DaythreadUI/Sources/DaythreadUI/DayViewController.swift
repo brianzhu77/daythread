@@ -149,8 +149,12 @@
     /// The suggestions the list was handed last, by item id (tests read it).
     var drawnSuggestions: [String] { handed.suggestionIDs }
     /// The jump waiting for its day's draw: that day and the line. Set by `openEvent`; settable so a test can pin the
-    /// draw's check alone.
-    var pendingJump: (day: LocalDate, blockId: String)?
+    /// draw's check alone. It belongs to the account it was made under (`pendingJumpOwner`).
+    var pendingJump: (day: LocalDate, blockId: String)? {
+      didSet { pendingJumpOwner = pendingJump == nil ? nil : model.state.owner }
+    }
+    /// The account the pending jump was made under: a draw of another account's copy drops it.
+    private var pendingJumpOwner: String?
     /// How many times the header was laid out (`layOutHeader`): what a test waits on for the strip's later layout.
     private(set) var headerLayouts = 0
     /// The index the events rows were last composed with: an events row's tap reads its event again from it.
@@ -714,7 +718,8 @@
     // MARK: An events row's line (§14.7)
 
     /// An events row's tap (`DayGuests.Meaning.openEvent`), also from tests: the event read again by its id
-    /// (`index.event(eventId)`, then `index.target(ofEvent:)`) from the index the rows were last composed with. None, or
+    /// (`index.target(ofEvent:)`, nil for an id the index has no event of) from the index the rows were last composed
+    /// with. None, or
     /// not `opensADay`: `Couldn't find that line`. His composition committed and the keyboard put away, then on this
     /// day's page the line scrolled a third of the way down and tinted (`Couldn't find that line` when the list does not
     /// draw it); another day shown in place (`open`), the jump pending for the `showDay` that draws it. Nothing while an
@@ -722,7 +727,7 @@
     func openEvent(_ eventId: String) {
       // A guest is held while an action is out and takes no press: this is a call made meanwhile.
       guard actionOut == nil else { return }
-      guard let index = eventsIndex, index.event(eventId) != nil, let target = index.target(ofEvent: eventId),
+      guard let index = eventsIndex, let target = index.target(ofEvent: eventId),
         target.opensADay, let day = target.day, let blockId = target.blockId
       else { return lineNotFound() }
       document.commitComposition()
@@ -740,8 +745,11 @@
     /// way down and tinted, or `Couldn't find that line`; at any other draw (another day, no live page) dropped.
     private func takePendingJump() {
       guard let jump = pendingJump, !merging else { return }
+      let owner = pendingJumpOwner
       pendingJump = nil
-      guard jump.day == date, case .page? = content, !document.lineHasKeyboard else { return }
+      guard owner == model.state.owner, jump.day == date, case .page? = content, !document.lineHasKeyboard else {
+        return
+      }
       if document.scroll(toRow: jump.blockId, animated: false, position: .thirdDown) {
         document.tint(row: jump.blockId)
       } else {

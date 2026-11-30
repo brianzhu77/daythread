@@ -17,6 +17,20 @@ struct DayGuests {
 
   static func eventRowID(_ eventId: String) -> String { eventRowPrefix + eventId }
 
+  /// The ids of the actions and taps the guests report (`GuestRow.Action.id`, `GuestRow.Tap.id`), made here and read
+  /// back by `meaning(of:_:in:)`.
+  enum ActionID {
+    /// A suggestion's `checkmark` and `xmark`.
+    static let apply = "apply"
+    static let skip = "skip"
+    /// The fold's tap.
+    static let toggle = "toggle"
+    /// A row under the fold: its `plus`.
+    static let add = "add"
+    /// An events row's tap.
+    static let open = "open"
+  }
+
   /// The time column's width samples handed to the editor: with tabular figures every time of one half of the day is
   /// as wide as `12:00` of it, and `AM` is wider than `PM`.
   static let timeColumn = ["12:00 AM", "12:00 PM", "All day"]
@@ -155,12 +169,12 @@ struct DayGuests {
   /// `handed.suggestionIDs`).
   func meaning(of guestID: String, _ actionID: String, in handed: Handed) -> Meaning {
     if handed.suggestionIDs.contains(where: { $0.utf8.elementsEqual(guestID.utf8) }) {
-      return actionID == "apply" ? .apply(itemId: guestID) : .skip(itemId: guestID)
+      return actionID == ActionID.apply ? .apply(itemId: guestID) : .skip(itemId: guestID)
     } else if guestID.utf8.elementsEqual(Self.moreOpenID.utf8) {
-      return actionID == "toggle" ? .toggleFold : .nothing
-    } else if guestID.utf8.starts(with: Self.moreOpenRowPrefix.utf8), actionID == "add" {
+      return actionID == ActionID.toggle ? .toggleFold : .nothing
+    } else if guestID.utf8.starts(with: Self.moreOpenRowPrefix.utf8), actionID == ActionID.add {
       return .add(taskId: String(guestID.dropFirst(Self.moreOpenRowPrefix.count)))
-    } else if guestID.utf8.starts(with: Self.eventRowPrefix.utf8), actionID == "open" {
+    } else if guestID.utf8.starts(with: Self.eventRowPrefix.utf8), actionID == ActionID.open {
       return .openEvent(eventId: String(guestID.dropFirst(Self.eventRowPrefix.count)))
     }
     return .nothing
@@ -191,7 +205,7 @@ struct DayGuests {
           id: Self.eventRowID(row.eventId), place: place,
           kind: .timed(GuestRow.LeadingText(text: row.time, quiet: row.timeIsQuiet, widest: Self.timeColumn)),
           words: row.title, detail: row.place, spokenKind: "", actions: [],
-          tap: row.target == nil ? nil : GuestRow.Tap(id: "open"), wordsInk: Self.ink(row.titleInk),
+          tap: row.target == nil ? nil : GuestRow.Tap(id: ActionID.open), wordsInk: Self.ink(row.titleInk),
           detailInk: .tertiary, detailSymbol: "arrow.turn.down.right")
       }
   }
@@ -233,7 +247,7 @@ struct DayGuests {
   private func moreOpenGuests(_ tasks: [DraftView.OpenTask], at place: GuestRow.Place) -> [GuestRow] {
     let fold = GuestRow(
       id: Self.moreOpenID, place: place, kind: .line, words: DraftMoreOpen.words(tasks.count), detail: "",
-      spokenKind: "", actions: [], tap: GuestRow.Tap(id: "toggle", disclosure: moreOpenIsOpen ? .open : .folded))
+      spokenKind: "", actions: [], tap: GuestRow.Tap(id: ActionID.toggle, disclosure: moreOpenIsOpen ? .open : .folded))
     guard moreOpenIsOpen else { return [fold] }
     return [fold]
       + tasks.map { task in
@@ -242,7 +256,7 @@ struct DayGuests {
           detail: task.since.map(DayWords.shortLabel) ?? "", spokenKind: "",
           actions: [
             GuestRow.Action(
-              id: "add", symbol: "plus", label: DraftMoreOpen.addLabel(task.title), spokenName: DraftMoreOpen.addToday)
+              id: ActionID.add, symbol: "plus", label: DraftMoreOpen.addLabel(task.title), spokenName: DraftMoreOpen.addToday)
           ])
       }
   }
@@ -286,8 +300,8 @@ extension DraftView.Suggestion {
       id: id, place: place, kind: kind, depth: 0, words: words, detail: detail ?? "", spokenDetail: spokenDetail,
       spokenKind: "Suggestion",
       actions: [
-        GuestRow.Action(id: "apply", symbol: "checkmark", label: applyLabel, spokenName: "Apply"),
-        GuestRow.Action(id: "skip", symbol: "xmark", label: skipLabel, spokenName: "Skip"),
+        GuestRow.Action(id: DayGuests.ActionID.apply, symbol: "checkmark", label: applyLabel, spokenName: "Apply"),
+        GuestRow.Action(id: DayGuests.ActionID.skip, symbol: "xmark", label: skipLabel, spokenName: "Skip"),
       ])
   }
 }

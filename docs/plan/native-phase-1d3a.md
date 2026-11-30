@@ -1629,3 +1629,37 @@ repeat named above.
   .interactive`).
 - **Task 11: no other `MorningUITests` test moved with the rows**: the thirteen other 1d.1 tests pass with the seed's new
   rows unchanged but for `+4 more`.
+- **Final wave, item 1: the keep ends with any scroll that is not its own, by callbacks, not by comparing offsets.**
+  `scrollViewDidEndScrollingAnimation` ends it unless the animation is the jump's own (a flag set only when an animated
+  `.thirdDown` scroll actually started; any move without animation, or another animated move, clears it); a drag, the
+  status bar's scroll to the top, every move the editor makes itself (`setContentOffset(clamped:)`, the
+  `scrollToItem` that brings a line given the caret on screen) and a snapshot after which its row is not listed end it
+  too. The calls found that move the offset outside the editor: the day screen's `scrollToTop()` (animated: now ended
+  when its animation ends) and `showDay`'s scroll to the top on another day (not animated, after `edit` of another
+  page, which already ends the jump). No jump is animated today (both callers of `.thirdDown` pass `animated: false`).
+  Comparing "where the keep left him" with the offset found in `headerDidChange` was not used: between the strip's
+  height change and the deferred `headerDidChange`, a layout pass can already move the rows (the list keeps the rows
+  it shows when a header above scrolls off, and moves them when the header is on screen), so a keep that should hold
+  would read as broken. Cost if wrong: a scroll that is neither animated nor a drag nor the editor's own (none in this
+  codebase; VoiceOver's and the keyboard's page scrolls are animated, a hand check on a device) leaves the keep set.
+- **Final wave, item 2: while a line has the keyboard, `headerDidChange` keeps the typed line and ends the keep.**
+  The jump is honoured only with no line holding the keyboard, and once one holds it at a header change it is not
+  honoured later either. Cost if wrong: after the events line is tapped with the keyboard up, the strip's later layout
+  can move the rows jumped to (his line stays where it is).
+- **Final wave, item 3: an account change ends the jump.** `edit(…, afresh: true)` ends the kept jump and the tint
+  even for the same page id; the screen's `pendingJump` records the owner of the state it was set under (a `didSet`,
+  so the existing tests that set it by hand keep their tuple), and `takePendingJump` drops a jump whose owner is not
+  the state's. Cost if wrong: none seen; a jump set while no owner is known (nil) is taken only under nil.
+- **Final wave, item 4: a tint posts `.layoutChanged` with the tinted row's cell** (through an injectable poster, as
+  `reducesMotion` and `tintSleep` are), so VoiceOver's cursor moves to the row pointed at; nothing is posted for a row
+  not listed, or one with no cell drawn. What VoiceOver then reads, on this page and after another day is drawn, is a
+  hand check on a device. Cost if wrong: VoiceOver's cursor stays where the activation left it.
+- **Final wave, item 6 (found by CI): a hidden cell is not a line on screen.** UIKit keeps a cell it moved off screen,
+  hidden, until it reuses it, and `cellForItem` still answers with it; the list's offset set to the top and back to
+  his line twice, each laid out at once, leaves the first line's cell so (found by trying, reproduced every run). When
+  the caret's row left, the editor took that line for one on screen, gave the keyboard to its text view in the hidden
+  cell, which cannot take it, and the keyboard was lost. Every lookup now goes through `shownCell(at:)`, which answers
+  nil for a hidden cell: the caret's hand-over (`place(caretIn:)`, the successor line read before a redraw), the
+  composing row's look and read, `sourceRect(ofRow:)`, the tint's VoiceOver post and the press's report. `scroll(to:)`,
+  `placeTint()` and `revealCaret` read layout attributes or the focused line, never a cell. Cost if wrong: none seen;
+  a line whose only cell is hidden is scrolled to first, as one with no cell always was.

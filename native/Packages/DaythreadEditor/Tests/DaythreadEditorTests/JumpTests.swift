@@ -270,6 +270,97 @@
         #expect(settles(.guest("g1"), at: back + 200, in: screen), "the keep came back with its row")
       }
 
+      // MARK: the wave's keep
+
+      /// The row jumped to leaves the list and comes back before any change of the header: it is not kept.
+      @Test func a_row_removed_and_restored_between_header_changes_is_not_kept() throws {
+        let (screen, header, _) = try page()
+        let early = GuestRow(
+          id: "g1", place: .after(lineID: "p1"), kind: .line, words: "A guest", detail: "", spokenKind: "", actions: [])
+        screen.controller.setGuestRows([early])
+        #expect(screen.controller.scroll(toGuest: "g1", animated: false, position: .thirdDown))
+        let list = screen.list
+        #expect(screen.wait { abs(list.contentOffset.y + list.adjustedContentInset.top) < 0.5 }, "at its top")
+        screen.controller.setGuestRows([])
+        screen.controller.setGuestRows([early])
+        _ = screen.wait(0.3) { false }
+        let back = try onScreen(.guest("g1"), in: screen)
+
+        header.constant = 320
+        screen.controller.headerDidChange()
+        #expect(settles(.guest("g1"), at: back + 200, in: screen), "the keep came back with its row")
+      }
+
+      /// He types in a line above the row jumped to, and his line grows by a line: a change of the header keeps his
+      /// line where it is, not the row jumped to.
+      @Test func the_line_he_types_in_wins_over_a_kept_jump() throws {
+        let (screen, header, _) = try page()
+        _ = screen.controller.scroll(toRow: "p30", animated: false)
+        let line = try type(in: "p31", on: screen)
+        #expect(screen.controller.scroll(toRow: "p34", animated: false, position: .thirdDown))
+        #expect(settles(.line("p34"), at: thirdDown(screen.list), in: screen))
+        let below = try onScreen(.line("p34"), in: screen)
+
+        line.selectedRange = NSRange(location: (line.text as NSString).length, length: 0)
+        line.insertText(" and a few more words, enough of them to wrap this line onto another one")
+        #expect(screen.wait { ((try? onScreen(.line("p34"), in: screen)) ?? below) > below + 10 }, "his line did not grow")
+        _ = screen.wait(0.3) { false }
+        let before = frameInWindow(line)
+
+        header.constant = 320
+        screen.controller.headerDidChange()
+        _ = screen.wait(0.3) { false }
+        #expect(abs(frameInWindow(line).minY - before.minY) < 0.5, "\(frameInWindow(line)) was \(before)")
+        #expect(line.isFirstResponder)
+      }
+
+      /// Another account's page with the same id (`edit` afresh): nothing of the jump on the page before is kept.
+      @Test func an_afresh_edit_of_the_same_page_ends_the_jump_and_the_tint() throws {
+        let (screen, header, sleep) = try page()
+        defer { sleep.release() }
+        #expect(screen.controller.scroll(toRow: "p2", animated: false, position: .thirdDown))
+        #expect(screen.controller.tint(row: "p2"))
+        let list = screen.list
+        #expect(screen.wait { abs(list.contentOffset.y + list.adjustedContentInset.top) < 0.5 }, "at its top")
+
+        let blocks = try screen.blocks()
+        screen.controller.edit(page: try makePage(blocks), in: try makeWorkspace(), afresh: true)
+        _ = screen.wait(0.3) { false }
+        #expect(screen.controller.tintView == nil, "the tint carried over")
+        let put = try onScreen(.line("p2"), in: screen)
+
+        header.constant = 320
+        screen.controller.headerDidChange()
+        #expect(settles(.line("p2"), at: put + 200, in: screen), "the keep carried over")
+      }
+
+      // MARK: VoiceOver
+
+      @Test func a_tint_tells_voiceover_where_it_is() throws {
+        let (screen, _, sleep) = try page()
+        defer { sleep.release() }
+        var posted: [(UIAccessibility.Notification, UIView?)] = []
+        screen.controller.postsAccessibilityNotification = { posted.append(($0, $1 as? UIView)) }
+
+        _ = screen.controller.scroll(toRow: "p40", animated: false, position: .thirdDown)
+        #expect(screen.controller.tint(row: "p40"))
+        let row = try screen.cell(try index(.line("p40"), in: screen).item)
+        #expect(posted.count == 1)
+        #expect(posted.first?.0 == .layoutChanged)
+        #expect(posted.first?.1 === row, "not the row's cell")
+
+        _ = screen.controller.scroll(toGuest: "g1", animated: false, position: .thirdDown)
+        #expect(screen.controller.tint(guest: "g1"))
+        let guest = try screen.cell(try index(.guest("g1"), in: screen).item)
+        #expect(posted.count == 2)
+        #expect(posted.last?.0 == .layoutChanged)
+        #expect(posted.last?.1 === guest, "not the guest's cell")
+
+        #expect(!screen.controller.tint(row: "nowhere"))
+        #expect(!screen.controller.tint(guest: "nowhere"))
+        #expect(posted.count == 2, "posted for a row not listed")
+      }
+
       // MARK: the tint
 
       /// The tint's view: over the row's frame, the accent colour at 0.15, taking no touch.

@@ -70,7 +70,7 @@ public struct GuestRow: Hashable, Sendable {
   }
 
   /// What a tap on the row itself does (its buttons excepted), and VoiceOver's activation: reported through
-  /// `onGuestAction(guestID, tap.id)`. 1d.2b's fold; 1d.3's events rows.
+  /// `onGuestAction(guestID, tap.id)`: a row pressed as a whole, such as a fold or a row that opens what it names.
   public struct Tap: Hashable, Sendable {
     public let id: String
     /// A fold's state, drawn as the system's disclosure chevron at the row's trailing end; nil: no chevron.

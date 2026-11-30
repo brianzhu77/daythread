@@ -433,6 +433,25 @@ private actor NoticeWaits {
     day.close()
   }
 
+  /// A jump waiting for its draw was made under one account; the engine moves to another account's copy (with a page
+  /// of the same day) before the draw: the jump is dropped there, nothing scrolls and nothing is tinted.
+  @Test func a_pending_jump_made_under_one_account_is_not_taken_under_another() async throws {
+    let h = try await harness()
+    let day = try screen(h)
+    try await settled(day)
+    day.screen.pendingJump = (today, "n1")
+
+    await h.server.add([.workspace(.full(try copy(revision: 7, pages: pages, tasks: tasks), owner: "two"))])
+    await h.model.refresh()
+    try await soon { h.model.state.owner == "two" }
+    try await settled(day)
+    #expect(day.screen.pendingJump == nil)
+    #expect(day.editor.tintView == nil, "another account's page jumped")
+    #expect(try atItsTop(day))
+    #expect(day.notice == nil)
+    day.close()
+  }
+
   @Test func a_deferred_jump_is_dropped_when_the_screen_goes_away() async throws {
     let h = try await harness()
     let day = try screen(h)

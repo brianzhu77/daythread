@@ -60,7 +60,7 @@
         guard !listed.isEmpty else { return }
         snapshot.reconfigureItems(listed)
         dataSource.apply(snapshot, animatingDifferences: false)
-        placeTint()
+        snapshotApplied()
       }
     }
 
@@ -172,7 +172,7 @@
       guard !listed.isEmpty else { return }
       snapshot.reconfigureItems(listed)
       dataSource.apply(snapshot, animatingDifferences: false)
-      placeTint()
+      snapshotApplied()
     }
 
     /// Every row's actions are held: one is out for a row, or the host paused them.
@@ -213,7 +213,8 @@
       // it: after the move it is read again, and the list moved again by what the measuring changed.
       for _ in 0..<(animated ? 1 : 3) {
         let before = list.contentOffset.y
-        setContentOffset(clamped: row.minY - place, animated: animated, keepsJump: true)
+        let moved = setContentOffset(clamped: row.minY - place, animated: animated, keepsJump: true)
+        jumpAnimating = animated && moved && position == .thirdDown
         guard !animated else { break }
         list.layoutIfNeeded()
         guard abs(list.contentOffset.y - before) > 0.5, let measured = list.layoutAttributesForItem(at: indexPath)
@@ -315,8 +316,14 @@
     /// The row the last jump put a third of the way down, and how far under the top of the list's frame: kept there
     /// through the header's layouts until a drag begins, another scroll, or another page.
     private var jumpKept: (item: ListItem, onScreen: CGFloat)?
+    /// The list is on its way to a jump's place, animated: the end of that animation is the jump's own and ends nothing.
+    private var jumpAnimating = false
     /// Whether Reduce Motion is on (tests replace it).
     var reducesMotion: () -> Bool = { UIAccessibility.isReduceMotionEnabled }
+    /// How the list tells assistive technology what changed (tests read what it posted).
+    var postsAccessibilityNotification: (UIAccessibility.Notification, Any?) -> Void = {
+      UIAccessibility.post(notification: $0, argument: $1)
+    }
     /// How a tint waits its time out, off the main actor (tests hold it).
     var tintSleep: @Sendable (Duration) async throws -> Void = { duration in
       let (seconds, attoseconds) = duration.components
@@ -417,6 +424,8 @@
       func onScreen(_ item: IndexPath) -> CGFloat? {
         list.layoutAttributesForItem(at: item).map { $0.frame.minY - list.contentOffset.y }
       }
+      // The line he types in wins: a kept jump is honoured only while no line has the keyboard, and ends once one has.
+      if focusedLine != nil { jumpKept = nil }
       let jumped = jumpKept.flatMap { kept in
         dataSource.indexPath(for: kept.item).map { (indexPath: $0, onScreen: kept.onScreen) }
       }
@@ -572,6 +581,8 @@
         return
       }
       finishEditing()
+      // Another account's page, even with the same id: nothing of a jump on the one before is kept or tinted.
+      if afresh { endJump() }
       adopt(index, of: workspace)
       take(guests, for: page.id, afresh: afresh)
       editedPage = EditablePage(document: page.document, pageDate: page.date)
@@ -806,7 +817,7 @@
       } else {
         dataSource.apply(snapshot, animatingDifferences: animated)
       }
-      placeTint()
+      snapshotApplied()
       if let focus, rebuilt {
         place(caretIn: focus.id, selection: focus.selection)
         releaseKeyboardHold()
@@ -1113,6 +1124,10 @@
       screen?.endJumpKeep()
     }
 
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+      screen?.scrollAnimationEnded()
+    }
+
     func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
       // A tap on the status bar took the page to its top: the same.
       screen?.endJumpKeep()
@@ -1125,7 +1140,7 @@
       // A press that came down on another row than the one there now is nobody's. A selection with no press at that
       // place (the keyboard's) is the row's.
       if let began, began.indexPath == indexPath, began.item != screen?.listItem(at: indexPath) { return }
-      (collectionView.cellForItem(at: indexPath) as? GuestRowCell)?.rowWasTapped()
+      (screen?.shownCell(at: indexPath) as? GuestRowCell)?.rowWasTapped()
     }
   }
 
@@ -1189,6 +1204,8 @@
       list.addSubview(view)
       tintView = view
       tinted = item
+      // VoiceOver goes to the row pointed at, so his next swipe goes on from there.
+      if let cell = shownCell(at: indexPath) { postsAccessibilityNotification(.layoutChanged, cell) }
       if !reducesMotion() {
         UIView.animate(
           withDuration: Self.seconds(Self.tintDuration), delay: 0,
@@ -1240,11 +1257,29 @@
 
     fileprivate func endJumpKeep() {
       jumpKept = nil
+      jumpAnimating = false
+    }
+
+    /// After a snapshot applied: the tint over its row or gone with it, and the jump no longer kept when its row is not
+    /// listed (nor kept again should it come back).
+    fileprivate func snapshotApplied() {
+      placeTint()
+      if let kept = jumpKept, dataSource.indexPath(for: kept.item) == nil { endJumpKeep() }
+    }
+
+    /// A scroll animation ended (`scrollViewDidEndScrollingAnimation`): the jump's own leaves its keep; any other (the
+    /// host's, the Today tab tapped again; VoiceOver's or the keyboard's scroll) ends it.
+    fileprivate func scrollAnimationEnded() {
+      if jumpAnimating {
+        jumpAnimating = false
+      } else {
+        jumpKept = nil
+      }
     }
 
     /// Another page: nothing of the jump on the one before is kept.
     fileprivate func endJump() {
-      jumpKept = nil
+      endJumpKeep()
       endTint()
     }
   }
@@ -1650,11 +1685,13 @@
       }
       guard let indexPath = indexPath(ofLine: id) else { return }
       collectionView.layoutIfNeeded()
-      if collectionView.cellForItem(at: indexPath) == nil {
+      if shownCell(at: indexPath) == nil {
+        // The list moves itself to the line: a jump is no longer kept.
+        endJumpKeep()
         collectionView.scrollToItem(at: indexPath, at: [], animated: false)
         collectionView.layoutIfNeeded()
       }
-      guard let cell = collectionView.cellForItem(at: indexPath) as? LineBlockCell, cell.line.isEditable else { return }
+      guard let cell = shownCell(at: indexPath) as? LineBlockCell, cell.line.isEditable else { return }
       cell.updateConfiguration(using: cell.configurationState)
       if !cell.line.isFirstResponder { cell.line.becomeFirstResponder() }
       let length = (cell.line.text as NSString).length
@@ -1667,9 +1704,15 @@
       (cell(for: id) as? LineBlockCell)?.line
     }
 
-    /// A row's cell, if the list has made one.
+    /// A row's cell, if the list shows one.
     private func cell(for id: String) -> UICollectionViewCell? {
-      indexPath(ofLine: id).flatMap { collectionView.cellForItem(at: $0) }
+      indexPath(ofLine: id).flatMap(shownCell(at:))
+    }
+
+    /// The cell the list shows at `indexPath`. Not one it keeps hidden: UIKit keeps a cell it moved off screen, hidden,
+    /// until it reuses it, and `cellForItem` still answers with it; a text view in it cannot take the keyboard.
+    fileprivate func shownCell(at indexPath: IndexPath) -> UICollectionViewCell? {
+      collectionView.cellForItem(at: indexPath).flatMap { $0.isHidden ? nil : $0 }
     }
 
     // MARK: the row's actions
@@ -1831,12 +1874,17 @@
     /// Moves the list to `offset`, kept between its top (under its top inset) and its bottom (above the keyboard).
     /// Any move but the jump's own and the header's keep of it (`keepsJump`) ends the jump's keep: the list moved for
     /// something else (his caret, his line kept as guests come), and that is what it keeps from then on.
-    private func setContentOffset(clamped offset: CGFloat, animated: Bool, keepsJump: Bool = false) {
+    @discardableResult
+    private func setContentOffset(clamped offset: CGFloat, animated: Bool, keepsJump: Bool = false) -> Bool {
       let list = collectionView
       let offset = clamped(offset)
-      guard abs(offset - list.contentOffset.y) > 0.5 else { return }
+      guard abs(offset - list.contentOffset.y) > 0.5 else { return false }
       if !keepsJump { jumpKept = nil }
+      // A move without animation ends an animation under way, which then says nothing of its end; one with animation
+      // that is not the jump's replaces the jump's.
+      if !animated || !keepsJump { jumpAnimating = false }
       list.setContentOffset(CGPoint(x: list.contentOffset.x, y: offset), animated: animated)
+      return true
     }
 
     /// `offset` kept between the list's top (under its top inset) and its bottom (above the keyboard).
