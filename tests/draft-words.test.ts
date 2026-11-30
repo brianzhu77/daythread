@@ -2,7 +2,7 @@
 // days, and the notices.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addOpenLabel, appliedNotice, draftLineState, draftLineWords, draftWords, moreOpenWords, skippedLabel, skippedNotice } from '../src/components/draft-words.ts'
+import { addOpenLabel, appliedNotice, draftLineState, draftLineWords, draftWords, moreOpenWords, moveAnotherDayLabel, moveDayLabel, moveDays, moveLabel, movedNotice, pickerFirstDay, skippedLabel, skippedNotice } from '../src/components/draft-words.ts'
 import type { DraftItemView } from '../src/domain/day-draft.ts'
 
 const ON = '2026-11-26'
@@ -62,4 +62,26 @@ test('N more open, the + button\'s name, and the Added notice', () => {
 test('draftLineWords: held wins over a failed state but not over preparing', () => {
   assert.deepEqual(draftLineWords('failed', 2, true), { kind: 'held' })
   assert.deepEqual(draftLineWords('preparing', 0, true), { kind: 'preparing' })
+})
+
+test('moveDays: the Saturday and the next Monday, then the next Monday, then none, after the draft\'s day', () => {
+  assert.deepEqual(moveDays('2026-11-26', '2026-11-26'), ['2026-11-28', '2026-11-30'])
+  assert.deepEqual(moveDays('2026-11-27', '2026-11-27'), ['2026-11-30'])
+  assert.deepEqual(moveDays('2026-11-29', '2026-11-29'), [])
+})
+
+test('pickerFirstDay is the day after the later of today and the draft\'s day', () => {
+  assert.equal(pickerFirstDay('2026-11-26', '2026-11-25'), '2026-11-27')
+  assert.equal(pickerFirstDay('2026-11-26', '2026-11-28'), '2026-11-29')
+})
+
+test('the move words: the row\'s label, the notice, and the accessible names', () => {
+  assert.equal(moveLabel(1, 2), 'Move the to-do to')
+  assert.equal(moveLabel(2, 3), 'Move 2 to-dos to')
+  assert.equal(moveLabel(2, 2), 'Move to')
+  assert.equal(movedNotice(1, '2026-11-28', 1), 'Moved to Sat, Nov 28 · 1 changed elsewhere')
+  assert.equal(movedNotice(2, '2026-11-30', 0), 'Moved 2 to Mon, Nov 30')
+  assert.equal(moveDayLabel('Move to', '2026-11-28'), 'Move to Sat, Nov 28')
+  assert.equal(moveAnotherDayLabel('Move 2 to-dos to'), 'Move 2 to-dos to another day')
+  assert.deepEqual([draftWords.moveTo, draftWords.anotherDay, draftWords.notMovedLater, draftWords.notMovedElsewhere], ['Move to', 'Another day', 'Not moved · pick a later day', 'Not moved · changed elsewhere'])
 })

@@ -9,7 +9,7 @@ import { draftOf, draftStale, draftView, type DraftItemView } from '../domain/da
 import type { Action, LocalDate, Page, Task, Workspace } from '../domain/types'
 import { prepareDayDraft } from '../server/functions'
 import { todayIso } from './dates'
-import { applyDraftAction, draftTicket, reopenDraftAction, skipDraftAction, type DraftTicket } from './draft-actions'
+import { applyDraftAction, draftTicket, moveDraftAction, reopenDraftAction, skipDraftAction, snoozeDraftAction, type DraftTicket } from './draft-actions'
 import { draftLineState, draftWords, type DayDraftState, type DraftAskSummary } from './draft-words'
 import { flushEditor } from './editor-flush'
 import { newOperationId, useWorkspace, workspaceOwner } from './use-day'
@@ -200,7 +200,7 @@ export function useDayDraft(page: Page): DayDraftHook {
     let refused = false, reason = ''
     const movedNow = () => ticket.itemIds.filter(id => draftOf(latest()!, page.id)?.items.some(i => i.id === id && i.until === date && i.by === operationId))
     // The `Moved to …` notice is the day-draft UI's: its Undo brings the Skipped notice back (day-draft.tsx).
-    const receipt = await write({ type: 'snooze-draft', pageId: page.id, itemIds: ticket.itemIds, date, today: todayIso(), skippedBy: ticket.skippedBy, seen: ticket.seen }, undefined, operationId, { inlineRefusal: /Nothing to move|Pick a later day|Changed elsewhere/, onRefused: message => { refused = true; reason = message } })
+    const receipt = await write(snoozeDraftAction(page.id, ticket, date, todayIso()), undefined, operationId, { inlineRefusal: /Nothing to move|Pick a later day|Changed elsewhere/, onRefused: message => { refused = true; reason = message } })
     const moved = receipt ? movedNow() : []
     return { status: receipt ? 'done' as const : refused ? 'refused' as const : 'failed' as const, moved, dropped: ticket.itemIds.filter(id => !moved.includes(id)), operationId, ...(refused ? { reason } : {}) }
   }, [latest, page.id, write])
@@ -222,7 +222,7 @@ export function useDayDraft(page: Page): DayDraftHook {
   const move = useCallback(async (itemId: string, date: LocalDate, hooks?: DecisionHooks) => {
     const operationId = newOperationId()
     let stored = false, refused = false, held = false, reason = ''
-    const receipt = await write({ type: 'move-draft', pageId: page.id, itemId, date, today: todayIso() }, undefined, operationId, {
+    const receipt = await write(moveDraftAction(page.id, itemId, date, todayIso()), undefined, operationId, {
       inlineRefusal: /Nothing to move|Pick a later day|Changed elsewhere/, onRefused: message => { refused = true; reason = message; hooks?.onRefused?.() },
       onHeld: () => { held = true; hooks?.onHeld?.() }, onStored: () => { stored = true; hooks?.onStored?.(operationId) },
     })

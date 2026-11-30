@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { harness, dayId, todo, under, text } from './v2-helpers.ts'
-import { applyDraftAction, draftTicket, reopenDraftAction, skipDraftAction } from '../src/components/draft-actions.ts'
+import { applyDraftAction, draftTicket, moveDraftAction, reopenDraftAction, skipDraftAction, snoozeDraftAction } from '../src/components/draft-actions.ts'
 import type { DraftItem } from '../src/domain/day-draft.ts'
 
 const TODAY = '2026-11-26', YESTERDAY = '2026-11-25', page = dayId(TODAY)
@@ -36,4 +36,12 @@ test('draftTicket keys seen by item, only for to-do items, in the draft\'s order
 test('reopenDraftAction names the skip and what its notice saw, skippedBy and seen last', () => {
   const ticket = { itemIds: ['i1', 'i2', 'i3'], skippedBy: 'op', seen: { i1: '2026-11-25', i2: null } }
   assert.equal(JSON.stringify(reopenDraftAction(page, ticket)), '{"type":"reopen-draft","pageId":"day:2026-11-26","itemIds":["i1","i2","i3"],"skippedBy":"op","seen":{"i1":"2026-11-25","i2":null}}')
+})
+
+test('snoozeDraftAction and moveDraftAction keep the web key order', () => {
+  const ticket = { itemIds: ['i1', 'i2'], skippedBy: 'op', seen: { i1: '2026-11-25', i2: null } }
+  assert.deepEqual(Object.keys(snoozeDraftAction(page, ticket, '2026-11-28', TODAY)), ['type', 'pageId', 'itemIds', 'date', 'today', 'skippedBy', 'seen'])
+  assert.equal(JSON.stringify(snoozeDraftAction(page, ticket, '2026-11-28', TODAY)), '{"type":"snooze-draft","pageId":"day:2026-11-26","itemIds":["i1","i2"],"date":"2026-11-28","today":"2026-11-26","skippedBy":"op","seen":{"i1":"2026-11-25","i2":null}}')
+  assert.deepEqual(Object.keys(moveDraftAction(page, 'i1', '2026-11-28', TODAY)), ['type', 'pageId', 'itemId', 'date', 'today'])
+  assert.equal(JSON.stringify(moveDraftAction(page, 'i1', '2026-11-28', TODAY)), '{"type":"move-draft","pageId":"day:2026-11-26","itemId":"i1","date":"2026-11-28","today":"2026-11-26"}')
 })

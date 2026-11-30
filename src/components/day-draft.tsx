@@ -11,10 +11,10 @@ import { createPortal } from 'react-dom'
 import { inlineText, type EditorNode } from '../domain/editor-document'
 import type { LocalDate, Page, Workspace } from '../domain/types'
 import { Button, toast } from '@heroui/react'
-import { addDays, anotherDayOptions, shortLabel, todayIso } from './dates'
-import { addOpenLabel, appliedNotice as appliedWords, draftLineWords, draftWords, moreOpenWords, skippedLabel, skippedNotice } from './draft-words'
+import { shortLabel, todayIso } from './dates'
+import { addOpenLabel, appliedNotice as appliedWords, draftLineWords, draftWords, moreOpenWords, moveAnotherDayLabel, moveDayLabel, moveDays, moveLabel, movedNotice, pickerFirstDay, skippedLabel, skippedNotice } from './draft-words'
 import { NoticeRow } from './notice-row'
-import { noticeDate, pickDate } from './row-actions'
+import { pickDate } from './row-actions'
 import { useDayDraft as useRealDayDraft, type DecisionHooks, type DecisionOutcome, type DraftTicket } from './use-day-draft'
 import { HOLD_MS as TICK_HOLD_MS } from './task-ticks'
 
@@ -130,9 +130,9 @@ const REFUSAL_MS = 6000
 function showSkipped(draft: DayDraft, ticket: DraftTicket): string {
   const day = todayIso(), n = ticket.itemIds.length, todos = Object.keys(ticket.seen).length
   const title = skippedNotice(n)
-  const label = todos === n ? 'Move to' : todos === 1 ? 'Move the to-do to' : `Move ${todos} to-dos to`
+  const label = moveLabel(todos, n)
   // The choices "Another day" offers, less Tomorrow: a plain ✕ already brings it back tomorrow.
-  const days = anotherDayOptions(day).map(o => o.date).filter(d => d !== addDays(day, 1))
+  const days = moveDays(day, day)
   let key = ''
   const move = (date: LocalDate) => { toast.close(key); void moveTo(draft, ticket, date) }
   const options = (timeout: number) => ({
@@ -140,9 +140,9 @@ function showSkipped(draft: DayDraft, ticket: DraftTicket): string {
     actionProps: { children: 'Undo', onPress: () => { toast.close(key); forget(ticket.itemIds); void draft.reopen(ticket).then(r => { if (r === 'refused') toast(draftWords.cantUndo, { timeout: REFUSAL_MS }) }) } },
     description: todos ? (
       <NoticeRow label={label}>
-        {days.map(d => <Button key={d} size="sm" variant="ghost" className="toast-row-button" aria-label={`${label} ${noticeDate(d)}`} onPress={() => move(d)}>{shortLabel(d)}</Button>)}
+        {days.map(d => <Button key={d} size="sm" variant="ghost" className="toast-row-button" aria-label={moveDayLabel(label, d)} onPress={() => move(d)}>{shortLabel(d)}</Button>)}
         {/* The native picker can stay open a while: the notice waits for it instead of leaving under it. */}
-        <Button size="sm" variant="ghost" className="toast-row-button" aria-label={`${label} another day`} onPress={e => { toast.update(key, title, options(0)); pickDate(addDays(day, 1), move, { at: e.target as Element }) }}>Pick…</Button>
+        <Button size="sm" variant="ghost" className="toast-row-button" aria-label={moveAnotherDayLabel(label)} onPress={e => { toast.update(key, title, options(0)); pickDate(pickerFirstDay(day, day), move, { at: e.target as Element }) }}>Pick…</Button>
       </NoticeRow>
     ) : undefined,
   })
@@ -155,12 +155,11 @@ function showSkipped(draft: DayDraft, ticket: DraftTicket): string {
 async function moveTo(draft: DayDraft, ticket: DraftTicket, date: LocalDate) {
   const r = await draft.snooze(ticket, date)
   // A day that isn't later than this one is refused for that, not for a change elsewhere: say which.
-  if (r.status === 'refused') { toast(/later day/i.test(r.reason ?? '') ? 'Not moved · pick a later day' : 'Not moved · changed elsewhere', { timeout: REFUSAL_MS }); return }
+  if (r.status === 'refused') { toast(/later day/i.test(r.reason ?? '') ? draftWords.notMovedLater : draftWords.notMovedElsewhere, { timeout: REFUSAL_MS }); return }
   // 'failed': nothing was stored, and the save bar already says so.
   if (r.status !== 'done') return
   const moved = r.moved.length, left = Object.keys(ticket.seen).length - moved
-  const text = `${moved > 1 ? `Moved ${moved} to` : 'Moved to'} ${noticeDate(date)}${left > 0 ? ` · ${left} changed elsewhere` : ''}`
-  const key: string = toast(text, {
+  const key: string = toast(movedNotice(moved, date, left), {
     timeout: NOTICE_MS,
     actionProps: { children: 'Undo', onPress: () => { toast.close(key); void draft.undoMove(r.operationId).then(u => { if (u === 'done') showSkipped(draft, ticket); else if (u === 'refused') toast(draftWords.cantUndo, { timeout: REFUSAL_MS }) }) } },
   })
@@ -219,7 +218,7 @@ function bandsOf(pageId: string, items: DraftItem[], decided: DayDraft['decided'
   for (const item of items) known.set(item.id, item)
   // Held: said for as long as it's held, not 4 s (Jazz 93fbd48f); a refusal's note lasts 4 s. A batch's rows say
   // nothing: they show as open again, and the draft line says it once (B109, Jazz e28c328e).
-  const heldNote = (id: string) => held[id] && !held[id].batch ? (held[id].kind === 'apply' ? draftWords.notApplied : held[id].kind === 'move' ? 'Not moved · changed elsewhere' : draftWords.notSkipped) : undefined
+  const heldNote = (id: string) => held[id] && !held[id].batch ? (held[id].kind === 'apply' ? draftWords.notApplied : held[id].kind === 'move' ? draftWords.notMovedElsewhere : draftWords.notSkipped) : undefined
   const noteOf = (id: string) => { const n = notes.get(id); return heldNote(id) || (n && n.until > now ? n.text : undefined) }
   for (const item of items) {
     seen.add(item.id)
@@ -344,16 +343,10 @@ async function skipAndTell(draft: DayDraft, pageId: string, wanted: string[]) {
 let choices: { itemId: string; pageId: string } | null = null
 const closeChoices = () => { choices = null; bump() }
 
-/** The days Another day offers: the notice's Move to choices (less Tomorrow, which ✕ already means), after the draft's day. */
-const moveDays = (on: LocalDate): LocalDate[] => {
-  const day = todayIso()
-  return anotherDayOptions(day).map(o => o.date).filter(d => d !== addDays(day, 1) && d > on)
-}
-
 /** `Moved to Mon, Nov 30 · Undo`: one Undo takes back the skip and the move, before or after it has landed. */
 function showMoved(draft: DayDraft, item: DraftItem, date: LocalDate, operationId: string): string {
   if (appliedNotice) toast.close(appliedNotice)
-  const key: string = toast(`Moved to ${noticeDate(date)}`, {
+  const key: string = toast(movedNotice(1, date, 0), {
     timeout: NOTICE_MS,
     actionProps: { children: 'Undo', onPress: () => { toast.close(key); forget([item.id]); void draft.undoApply(operationId).then(u => { if (u === 'refused') toast(draftWords.cantUndo, { timeout: REFUSAL_MS }) }) } },
   })
@@ -380,7 +373,7 @@ async function moveAndTell(draft: DayDraft, pageId: string, item: DraftItem, dat
     local.delete(item.id)
     if (key) toast.close(key)
     if (choices?.itemId === item.id) choices = null
-    noteFor([item], pageId, !r.refused ? 'Not moved · try again' : /later day/i.test(r.reason ?? '') ? 'Not moved · pick a later day' : 'Not moved · changed elsewhere')
+    noteFor([item], pageId, !r.refused ? 'Not moved · try again' : /later day/i.test(r.reason ?? '') ? draftWords.notMovedLater : draftWords.notMovedElsewhere)
   }
   bump()
 }
@@ -420,23 +413,23 @@ function handFocusOn(ids: string[]) {
 
 /** Under the band: `Move to  Sat 11/28  Mon 11/30  Pick…`. Decided: the day he picked stays marked, the rest fade. */
 function DayChoices({ draft, item, on, title, until }: { draft: DayDraft; item: DraftItem; on: LocalDate; title: string; until?: LocalDate }) {
-  const days = moveDays(on)
+  const days = moveDays(todayIso(), on)
   const pick = (date: LocalDate) => { if (!until) void moveAndTell(draft, draft.pageId, item, date) }
   const back = () => document.querySelector<HTMLElement>(`[data-draft-item="${CSS.escape(item.id)}"] .draft-another`)?.focus()
   // Esc collapses the choices and focus goes back to Another day, while the row is still there.
   const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape' && !until) { e.preventDefault(); closeChoices(); requestAnimationFrame(back) } }
   return (
     <div className={`draft-days${until ? ' is-held' : ''}`} role="group" aria-label={`Move ${title} to`} data-draft-choices={item.id} onKeyDown={onKeyDown}>
-      <span className="draft-days-label">Move to</span>
-      {days.map(d => <button key={d} type="button" className={until === d ? 'is-chosen' : undefined} aria-label={`Move ${title} to ${noticeDate(d)}`} aria-disabled={until ? true : undefined} onClick={() => pick(d)}>{shortLabel(d)}</button>)}
+      <span className="draft-days-label">{draftWords.moveTo}</span>
+      {days.map(d => <button key={d} type="button" className={until === d ? 'is-chosen' : undefined} aria-label={moveDayLabel(`Move ${title} to`, d)} aria-disabled={until ? true : undefined} onClick={() => pick(d)}>{shortLabel(d)}</button>)}
       {/* The native picker: cancelling it stores nothing and the choices stay open. Focus goes back to Pick… only for a
           keyboard cancel, never on touch: on a phone a focused band button brings up the editor's toolbar (Jazz 5b6ce414). */}
-      <button type="button" className={until && !days.includes(until) ? 'is-chosen' : undefined} aria-label={`Move ${title} to another day`} aria-disabled={until ? true : undefined}
+      <button type="button" className={until && !days.includes(until) ? 'is-chosen' : undefined} aria-label={moveAnotherDayLabel(`Move ${title} to`)} aria-disabled={until ? true : undefined}
         onClick={e => {
           if (until) return
           const self = e.currentTarget, fromKeys = e.detail === 0
           const keyboard = (by: 'key' | 'pointer' | 'other') => by === 'key' || (by === 'other' && fromKeys)
-          pickDate(addDays(todayIso() > on ? todayIso() : on, 1), d => (d > on ? pick(d) : undefined), { at: self, onCancel: by => { if (keyboard(by) && self.isConnected && (!document.activeElement || document.activeElement === document.body)) self.focus({ preventScroll: true }) } })
+          pickDate(pickerFirstDay(todayIso(), on), d => (d > on ? pick(d) : undefined), { at: self, onCancel: by => { if (keyboard(by) && self.isConnected && (!document.activeElement || document.activeElement === document.body)) self.focus({ preventScroll: true }) } })
         }}>Pick…</button>
     </div>
   )
@@ -598,7 +591,7 @@ function Band({ band, workspace, edits, draft, on, onApply, onSkip }: { band: Sh
         ? <span className="m-seg draft-moved">moved to {shortLabel(until)}</span>
         : <span className="m-seg draft-skips" title={skips.full}><span aria-hidden="true">{skips.text}</span><span className="sr-only">{skips.full}</span></span>}
       <span className="m-seg is-another"><span className="m-dot"> · </span><button type="button" className="draft-another" aria-expanded={open} disabled={decided} onClick={toggle}
-        onKeyDown={e => { if (e.key === 'Escape' && open) { e.preventDefault(); closeChoices() } }}>Another day<span className="draft-chev" aria-hidden="true">▸</span></button></span>
+        onKeyDown={e => { if (e.key === 'Escape' && open) { e.preventDefault(); closeChoices() } }}>{draftWords.anotherDay}<span className="draft-chev" aria-hidden="true">▸</span></button></span>
     </span>
   )
   // Through the hold after a day is picked the band keeps the height it had, so nothing below moves under his finger.

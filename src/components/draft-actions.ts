@@ -30,3 +30,13 @@ export function draftTicket(ws: Workspace, pageId: string, itemIds: string[], sk
 export function reopenDraftAction(pageId: string, ticket: DraftTicket): Action {
   return { type: 'reopen-draft', pageId, itemIds: ticket.itemIds, skippedBy: ticket.skippedBy, seen: ticket.seen }
 }
+
+/** The skip notice's Move to: the ticket's to-dos planned on `date`, each only if it is as the notice saw it. */
+export function snoozeDraftAction(pageId: string, ticket: DraftTicket, date: LocalDate, today: LocalDate): Action {
+  return { type: 'snooze-draft', pageId, itemIds: ticket.itemIds, date, today, skippedBy: ticket.skippedBy, seen: ticket.seen }
+}
+
+/** The row's Another day (#377): skipped here and planned on `date` in one write. */
+export function moveDraftAction(pageId: string, itemId: string, date: LocalDate, today: LocalDate): Action {
+  return { type: 'move-draft', pageId, itemId, date, today }
+}
