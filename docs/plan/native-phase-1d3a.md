@@ -1491,7 +1491,9 @@ The head's typed page already shows the events label and two rows, so the head i
   still parses once, so `placed` does not change. This is the likely cause and is consistent in size with the 300-line
   figure. The cost is **on a page with no draft, one parse of the page per state drawn (about 4 to 5 ms on 300 lines,
   under 1 ms on 10), and none on a keystroke**: `place` is called when a state is drawn or a page merged, never from a
-  key, and `off`'s keystroke is main's. Every day but today, and today before its draft arrives, has no draft.
+  key, and `off`'s keystroke is main's. A day with no event at all pays nothing: `place` takes an events source whose day has no event in the index as no source, so
+  such a page is not parsed (pinned by `a_day_with_no_event_and_no_draft_parses_nothing`). The 4 to 5 ms is for a page
+  with no draft on a day that has an event, elsewhere or on the page. The fixture has events, so every figure stands.
 
 **The discarded repeat.** The second `off` run of the head read 3.769 on 10 lines (its twin 3.288), within its budget.
 It was repeated at once and that repeat read 10.700 / 4.425 with a state drawn at 166 / 82: it failed its budget on both
