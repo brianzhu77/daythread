@@ -263,8 +263,10 @@
         #expect(join(column: 400) == .inline)
         #expect(join(column: needed - 2) == .ownLine)
         #expect(join(column: 91) == .ownLine, "the title fits a column of its own width")
-        #expect(join(column: 80) == .wrapped(lines: 2, width: 79))
-        #expect(join(column: 60, detail: "") == .wrapped(lines: 2, width: 59))
+        let narrow = join(column: 80)
+        #expect(narrow == .wrapped(lines: 2, width: 79), "\(narrow)")
+        let alone = join(column: 70, detail: "")
+        #expect(alone == .wrapped(lines: 2, width: 69), "\(alone)")
         #expect(join(column: 200, detail: "") == .inline)
       }
 

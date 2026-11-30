@@ -466,7 +466,7 @@
     }
 
     /// How the button's place follows the small text's words.
-    private enum MenuJoin: Equatable {
+    enum MenuJoin: Equatable {
       /// ` ·` and a no-break space, then the place: on the words' last line.
       case inline
       /// A line break, then the place: the place would start a line, and no dot leads a line.
@@ -475,8 +475,22 @@
       case wrapped(lines: Int, width: CGFloat)
     }
 
-    /// The join the next small text is built with, as the last placing found it.
-    private var menuJoin = MenuJoin.inline
+    /// The join the small text is built with: decided for the guest configured at the column last laid out (`after`
+    /// the words until a column is known), never carried from another guest (tests read it).
+    private(set) var menuJoin = MenuJoin.inline
+    /// The column's width the small text last had, from the content's trailing margin to where the text starts.
+    private var menuColumn: CGFloat?
+
+    /// What a join was decided from, and the join: a decision is made once for its inputs.
+    private struct JoinInputs: Equatable {
+      var detail: String
+      var title: String
+      var titleWidth: CGFloat
+      var column: CGFloat
+      var contentSize: UIContentSizeCategory
+    }
+
+    private var joinDecided: (inputs: JoinInputs, join: MenuJoin)?
     /// The small text as last configured with the menu's place, its join, where its words end and where the place
     /// starts; nil without a menu.
     private var shownSmallText: ShownSmallText?
@@ -529,7 +543,6 @@
       var contentSize: UIContentSizeCategory
       var legibilityWeight: UILegibilityWeight
       var ink: UIColor
-      var wraps: Bool
     }
 
     private var menuLook: MenuLook?
@@ -539,10 +552,9 @@
     /// The title in the footnote at the text size, in the small text's ink, with the pop-up indicator; wrapping by word
     /// only when it is wider than the column.
     private func drawMenuButton(_ menu: GuestRow.Menu, traits: UITraitCollection) {
-      let wraps = if case .wrapped = menuJoin { true } else { false }
       let look = MenuLook(
         title: menu.title, contentSize: traits.preferredContentSizeCategory, legibilityWeight: traits.legibilityWeight,
-        ink: color(guest?.detailInk ?? .secondary), wraps: wraps)
+        ink: color(guest?.detailInk ?? .secondary))
       guard look != menuLook else { return }
       var configuration = UIButton.Configuration.plain()
       var title = AttributedString(menu.title)
@@ -551,13 +563,16 @@
       configuration.baseForegroundColor = look.ink
       configuration.indicator = .popup
       configuration.contentInsets = .zero
+      // The plain style draws no background, but its dynamic corner (half the height, at the largest sizes) still
+      // rounds the view that clips the title: where the touch area is the title itself, it cut the first glyph.
+      configuration.cornerStyle = .fixed
+      configuration.background.cornerRadius = 0
       configuration.titleLineBreakMode = .byClipping
       // Wrapped, its lines start where the small text's do.
       configuration.titleAlignment = .leading
       menuButton.configuration = configuration
       // Measured on one line, so the place kept for it is the same whether it wraps.
       menuTitleSize = menuButton.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-      if wraps { menuButton.configuration?.titleLineBreakMode = .byWordWrapping }
       menuLook = look
       menuPlacedFor = nil
     }
@@ -569,6 +584,12 @@
     /// The small text with the menu's place at its end, all of it breaking lines by word with no strategy of the
     /// system's, so the label and the cell's copy break alike.
     private func reserveMenu(after detail: NSAttributedString?, traits: UITraitCollection) -> NSAttributedString {
+      menuJoin = menuColumn.map { join(after: detail, column: $0, traits: traits) } ?? .inline
+      // Wrapped, the title wraps by word in its frame; on one line it never wraps.
+      let lineBreak: NSLineBreakMode = if case .wrapped = menuJoin { .byWordWrapping } else { .byClipping }
+      if menuButton.configuration?.titleLineBreakMode != lineBreak {
+        menuButton.configuration?.titleLineBreakMode = lineBreak
+      }
       let built = Self.withMenuPlace(after: detail, join: menuJoin, titleWidth: menuTitleSize.width, traits: traits)
       if built.text.string != shownSmallText?.text.string { smallTextVersion += 1 }
       shownSmallText = ShownSmallText(
@@ -651,9 +672,8 @@
       let margins = content.layoutMarginsGuide.layoutFrame
       let rightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
       let column = rightToLeft ? guide.maxX - margins.minX : margins.maxX - guide.minX
-      let join = self.join(shown, copy: copy, column: column)
-      if join != menuJoin {
-        menuJoin = join
+      menuColumn = column
+      if join(after: shown.detail, column: column, traits: traitCollection) != shown.join {
         setNeedsUpdateConfiguration()
       }
 
@@ -680,34 +700,58 @@
       menuButton.isHidden = false
     }
 
-    /// The join the small text needs: wrapped when the title is wider than the column; else after the words when the
-    /// place falls on their last line, laid out as the label lays it (the copy of the shown text when that is inline,
-    /// else another copy with the place after the words at the column's width), and on its own line when it does not.
-    private func join(_ shown: ShownSmallText, copy: TextCopy, column: CGFloat) -> MenuJoin {
-      let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traitCollection)
-      if ceil(menuTitleSize.width) > column + 0.5 {
+    /// The join for this guest's words in a column `column` wide, decided once for its inputs (a decision after the
+    /// words lays the text out: it counts as a copy).
+    private func join(after detail: NSAttributedString?, column: CGFloat, traits: UITraitCollection) -> MenuJoin {
+      let title = guest?.menu?.title ?? ""
+      let inputs = JoinInputs(
+        detail: detail?.string ?? "", title: title, titleWidth: menuTitleSize.width, column: column,
+        contentSize: traits.preferredContentSizeCategory)
+      if let decided = joinDecided, decided.inputs == inputs { return decided.join }
+      let decided = Self.decideJoin(
+        after: detail, title: title, titleWidth: menuTitleSize.width, column: column, traits: traits)
+      if detail != nil, ceil(menuTitleSize.width) <= column + 0.5 { menuTextLayouts += 1 }
+      joinDecided = (inputs, decided)
+      return decided
+    }
+
+    /// The join a menu's place needs, from the words, the title (`titleWidth` wide with its indicator), the column's
+    /// width and the text size alone, never from where the label drew the text last: wrapped when the title is wider
+    /// than the column (each place the column less a point wide, as many as the title's lines); else after the words
+    /// when the words with the place after them, laid out at the column's width as the label lays them, end on one
+    /// line; else on a line of its own.
+    static func decideJoin(
+      after detail: NSAttributedString?, title: String, titleWidth: CGFloat, column: CGFloat, traits: UITraitCollection
+    ) -> MenuJoin {
+      let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
+      if ceil(titleWidth) > column + 0.5 {
         let width = floor(column) - 1
-        return .wrapped(lines: titleLines(width: width, font: font), width: width)
+        return .wrapped(lines: titleLines(title, titleWidth: titleWidth, in: width, font: font), width: width)
       }
-      guard shown.detailEnd > 0 else { return .inline }
-      if shown.join == .inline { return copy.placeOnWordsLine ? .inline : .ownLine }
-      let inline = Self.withMenuPlace(
-        after: shown.detail, join: .inline, titleWidth: menuTitleSize.width, traits: traitCollection)
-      let tried = Self.copy(of: inline.text, width: column, detailEnd: inline.detailEnd, placeAt: inline.placeAt)
-      menuTextLayouts += 1
+      guard let detail, detail.length > 0 else { return .inline }
+      let inline = withMenuPlace(after: detail, join: .inline, titleWidth: titleWidth, traits: traits)
+      let tried = copy(of: inline.text, width: column, detailEnd: inline.detailEnd, placeAt: inline.placeAt)
       return tried.placeOnWordsLine ? .inline : .ownLine
     }
 
-    /// The lines the title needs wrapped in `width`, beside its indicator.
-    private func titleLines(width: CGFloat, font: UIFont) -> Int {
-      guard let title = guest?.menu?.title else { return 1 }
-      let titleWidth = (title as NSString).size(withAttributes: [.font: font]).width
-      let indicator = max(0, menuTitleSize.width - titleWidth)
-      let needed = (title as NSString).boundingRect(
-        with: CGSize(width: max(1, width - indicator - 1), height: .greatestFiniteMagnitude),
-        options: .usesLineFragmentOrigin, attributes: [.font: font], context: nil
-      ).height
-      return max(1, Int(ceil(needed / font.lineHeight - 0.1)))
+    /// The lines the title needs wrapped in `width`, beside its indicator (what `titleWidth` holds past the words).
+    private static func titleLines(_ title: String, titleWidth: CGFloat, in width: CGFloat, font: UIFont) -> Int {
+      let words = (title as NSString).size(withAttributes: [.font: font]).width
+      let indicator = max(0, titleWidth - words)
+      let style = NSMutableParagraphStyle()
+      style.lineBreakMode = .byWordWrapping
+      let text = NSAttributedString(string: title, attributes: [.font: font, .paragraphStyle: style])
+      // Counted as lines, not by height: TextKit's lines are taller than the label's.
+      let storage = NSTextStorage(attributedString: text)
+      let manager = NSLayoutManager()
+      storage.addLayoutManager(manager)
+      let container = NSTextContainer(
+        size: CGSize(width: max(1, width - indicator - 1), height: .greatestFiniteMagnitude))
+      container.lineFragmentPadding = 0
+      manager.addTextContainer(container)
+      var lines = 0
+      manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { _, _, _, _, _ in lines += 1 }
+      return max(1, lines)
     }
 
     private struct TextCopy {
