@@ -65,6 +65,14 @@
       disclosure.contentMode = .center
       disclosure.isHidden = true
       for view in [wordsLabel, timeLabel, mark, buttons, disclosure] as [UIView] { addSubview(view) }
+      // Placed by frame in `layoutSubviews`, over the place its small text keeps for it.
+      menuButton.isHidden = true
+      menuButton.showsMenuAsPrimaryAction = true
+      menuButton.contentHorizontalAlignment = .leading
+      menuButton.contentVerticalAlignment = .top
+      // The row is the one element; the menu's items are its custom actions.
+      menuButton.isAccessibilityElement = false
+      addSubview(menuButton)
       isAccessibilityElement = true
       accessibilityTraits = []
       // Pressed, a row tapped as a whole draws the list's own highlight, in the system's colour and timing.
@@ -97,10 +105,16 @@
       setDepth(guest.depth)
       if guest.actions != shownActions { makeButtons(guest.actions) }
       for button in actionButtons where button.isEnabled == held { button.isEnabled = !held }
+      configureMenu(guest)
       accessibilityLabel = guest.spokenLabel
-      accessibilityCustomActions = guest.actions.map { action in
-        UIAccessibilityCustomAction(name: action.spokenName) { [weak self] _ in self?.report(action.id) ?? false }
-      }
+      let guestID = guest.id
+      accessibilityCustomActions =
+        guest.actions.map { action in
+          UIAccessibilityCustomAction(name: action.spokenName) { [weak self] _ in self?.report(action.id) ?? false }
+        }
+        + (guest.menu?.items ?? []).map { item in
+          UIAccessibilityCustomAction(name: item.spokenName) { [weak self] _ in self?.chose(item.id, of: guestID) ?? false }
+        }
       assert(
         guest.kind != .label || (guest.tap == nil && guest.actions.isEmpty),
         "a label guest has no tap and no actions (\(guest.id))")
@@ -318,8 +332,14 @@
       content.attributedText = NSAttributedString(
         string: guest.words.isEmpty ? "\u{200B}" : guest.words, attributes: [.font: font, .foregroundColor: UIColor.clear])
       content.textProperties.adjustsFontForContentSizeCategory = false
-      content.secondaryAttributedText = Self.smallText(
-        guest.detail, symbol: guest.detailSymbol, ink: color(guest.detailInk), traits: traits)
+      let detail = Self.smallText(guest.detail, symbol: guest.detailSymbol, ink: color(guest.detailInk), traits: traits)
+      if let menu = guest.menu {
+        drawMenuButton(menu, traits: traits)
+        content.secondaryAttributedText = reserveMenu(after: detail, traits: traits)
+      } else {
+        content.secondaryAttributedText = detail
+        shownSmallText = nil
+      }
       let column = drawLeadingText(guest.kind, traits: traits)
       let timeAbove = column > 0 && Self.stacks(traits)
       if timeAbove {
@@ -383,7 +403,7 @@
     // MARK: the small text
 
     /// The small text: ONE attributed string, led by the symbol (a text attachment at the footnote's size) and a space,
-    /// all in its ink; nil for none. Its end is left free: a later control's room is appended there.
+    /// all in its ink; nil for none. Its end is left free: a menu's place is appended there (`reserveMenu`).
     private static func smallText(_ detail: String, symbol: String?, ink: UIColor, traits: UITraitCollection)
       -> NSAttributedString?
     {
@@ -412,6 +432,343 @@
       bringSubviewToFront(mark)
       bringSubviewToFront(buttons)
       bringSubviewToFront(disclosure)
+      if guest?.menu != nil {
+        bringSubviewToFront(menuButton)
+        placeMenu()
+      }
+    }
+
+    // MARK: the menu button
+
+    /// The guest's menu button, on the cell over the place its small text keeps for it; hidden without a menu.
+    let menuButton = UIButton(configuration: .plain())
+    /// Where the button's title is drawn, in the cell (tests read it).
+    private(set) var menuTitleRect = CGRect.null
+    /// The TextKit copies of the small text made to place the button (tests read it).
+    private(set) var menuTextLayouts = 0
+    /// The line count of the copy at its last layout; 0 before any (tests read it).
+    private(set) var menuCopyLines = 0
+
+    /// The menu button, while it is drawn (laid out first).
+    var shownMenuButton: UIButton? {
+      guard guest?.menu != nil else { return nil }
+      layoutIfNeeded()
+      return menuButton.isHidden ? nil : menuButton
+    }
+
+    /// What each item of the menu calls: reported only while this cell is configured for `guestID` and the item is its
+    /// menu's (an open menu keeps the items it was made with after the cell is reused).
+    func chose(_ itemID: String, of guestID: String) -> Bool {
+      guard let guest, guest.id == guestID, guest.menu?.items.contains(where: { $0.id == itemID }) == true else {
+        return false
+      }
+      return report(itemID)
+    }
+
+    /// How the button's place follows the small text's words.
+    private enum MenuJoin: Equatable {
+      /// ` ·` and a no-break space, then the place: on the words' last line.
+      case inline
+      /// A line break, then the place: the place would start a line, and no dot leads a line.
+      case ownLine
+      /// A line break, then `lines` places `width` wide, one a line: the title is wider than the column, and wraps.
+      case wrapped(lines: Int, width: CGFloat)
+    }
+
+    /// The join the next small text is built with, as the last placing found it.
+    private var menuJoin = MenuJoin.inline
+    /// The small text as last configured with the menu's place, its join, where its words end and where the place
+    /// starts; nil without a menu.
+    private var shownSmallText: ShownSmallText?
+
+    private struct ShownSmallText {
+      var text: NSAttributedString
+      /// The small text before the menu's place.
+      var detail: NSAttributedString?
+      var join: MenuJoin
+      /// Where the words end, and where the place starts.
+      var detailEnd: Int
+      var placeAt: Int
+    }
+    /// Bumped when the small text's string changes, so a layout compares a number, not the text.
+    private var smallTextVersion = 0
+
+    private struct MenuMadeFor: Equatable {
+      var guestID: String
+      var menu: GuestRow.Menu
+    }
+
+    private var menuMadeFor: MenuMadeFor?
+
+    /// The menu, one action per item, each calling `chose` for this guest; disabled while the actions are held.
+    private func configureMenu(_ guest: GuestRow) {
+      guard let menu = guest.menu else {
+        if menuMadeFor != nil {
+          menuButton.menu = nil
+          menuMadeFor = nil
+        }
+        menuButton.isHidden = true
+        return
+      }
+      let madeFor = MenuMadeFor(guestID: guest.id, menu: menu)
+      if madeFor != menuMadeFor {
+        let guestID = guest.id
+        menuButton.menu = UIMenu(
+          title: menu.menuTitle,
+          children: menu.items.map { item in
+            UIAction(title: item.title) { [weak self] _ in _ = self?.chose(item.id, of: guestID) }
+          })
+        menuButton.accessibilityLabel = menu.label
+        menuMadeFor = madeFor
+      }
+      if menuButton.isEnabled == held { menuButton.isEnabled = !held }
+    }
+
+    private struct MenuLook: Equatable {
+      var title: String
+      var contentSize: UIContentSizeCategory
+      var legibilityWeight: UILegibilityWeight
+      var ink: UIColor
+      var wraps: Bool
+    }
+
+    private var menuLook: MenuLook?
+    /// The title and its indicator at the text size, on one line.
+    private var menuTitleSize = CGSize.zero
+
+    /// The title in the footnote at the text size, in the small text's ink, with the pop-up indicator; wrapping by word
+    /// only when it is wider than the column.
+    private func drawMenuButton(_ menu: GuestRow.Menu, traits: UITraitCollection) {
+      let wraps = if case .wrapped = menuJoin { true } else { false }
+      let look = MenuLook(
+        title: menu.title, contentSize: traits.preferredContentSizeCategory, legibilityWeight: traits.legibilityWeight,
+        ink: color(guest?.detailInk ?? .secondary), wraps: wraps)
+      guard look != menuLook else { return }
+      var configuration = UIButton.Configuration.plain()
+      var title = AttributedString(menu.title)
+      title.font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
+      configuration.attributedTitle = title
+      configuration.baseForegroundColor = look.ink
+      configuration.indicator = .popup
+      configuration.contentInsets = .zero
+      configuration.titleLineBreakMode = .byClipping
+      // Wrapped, its lines start where the small text's do.
+      configuration.titleAlignment = .leading
+      menuButton.configuration = configuration
+      // Measured on one line, so the place kept for it is the same whether it wraps.
+      menuTitleSize = menuButton.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+      if wraps { menuButton.configuration?.titleLineBreakMode = .byWordWrapping }
+      menuLook = look
+      menuPlacedFor = nil
+    }
+
+    /// An empty image for the place's attachments: drawn as it is (never tinted by the text's ink), so nothing shows.
+    private static let clearImage = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
+      .withRenderingMode(.alwaysOriginal)
+
+    /// The small text with the menu's place at its end, all of it breaking lines by word with no strategy of the
+    /// system's, so the label and the cell's copy break alike.
+    private func reserveMenu(after detail: NSAttributedString?, traits: UITraitCollection) -> NSAttributedString {
+      let built = Self.withMenuPlace(after: detail, join: menuJoin, titleWidth: menuTitleSize.width, traits: traits)
+      if built.text.string != shownSmallText?.text.string { smallTextVersion += 1 }
+      shownSmallText = ShownSmallText(
+        text: built.text, detail: detail, join: menuJoin, detailEnd: built.detailEnd, placeAt: built.placeAt)
+      return built.text
+    }
+
+    private static func withMenuPlace(
+      after detail: NSAttributedString?, join: MenuJoin, titleWidth: CGFloat, traits: UITraitCollection
+    ) -> (text: NSAttributedString, detailEnd: Int, placeAt: Int) {
+      let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
+      let text = NSMutableAttributedString(attributedString: detail ?? NSAttributedString())
+      let detailEnd = text.length
+      let attributes = text.length > 0 ? text.attributes(at: 0, effectiveRange: nil) : [.font: font]
+      func place(width: CGFloat) -> NSAttributedString {
+        let attachment = NSTextAttachment()
+        attachment.image = clearImage
+        // Cap-height tall on the baseline: it never makes its line taller than the words'.
+        attachment.bounds = CGRect(x: 0, y: 0, width: width, height: font.capHeight)
+        return NSAttributedString(attachment: attachment)
+      }
+      let places: [NSAttributedString]
+      switch join {
+      case .inline:
+        if detailEnd > 0 { text.append(NSAttributedString(string: " \u{00B7}\u{00A0}")) }
+        places = [place(width: ceil(titleWidth))]
+      case .ownLine:
+        if detailEnd > 0 { text.append(NSAttributedString(string: "\n")) }
+        places = [place(width: ceil(titleWidth))]
+      case .wrapped(let lines, let width):
+        if detailEnd > 0 { text.append(NSAttributedString(string: "\n")) }
+        places = Array(repeating: place(width: width), count: max(1, lines))
+      }
+      let placeAt = text.length
+      for (index, place) in places.enumerated() {
+        if index > 0 { text.append(NSAttributedString(string: "\n")) }
+        text.append(place)
+      }
+      let whole = NSRange(location: 0, length: text.length)
+      text.addAttributes(attributes.filter { $0.key == .font || $0.key == .foregroundColor }, range: whole)
+      let style = NSMutableParagraphStyle()
+      style.lineBreakMode = .byWordWrapping
+      style.lineBreakStrategy = []
+      text.addAttribute(.paragraphStyle, value: style, range: whole)
+      return (text, detailEnd, placeAt)
+    }
+
+    /// What the last placing was made for: the small text's string, its frame, the cell's size and the text size.
+    private struct MenuPlacedFor: Equatable {
+      var text: Int
+      var guide: CGRect
+      var size: CGSize
+      var contentSize: UIContentSizeCategory
+    }
+
+    private var menuPlacedFor: MenuPlacedFor?
+
+    /// Puts the button over its place: across from a TextKit 1 copy of the small text at its frame's width, down from
+    /// the frame's bottom (the place's lines are the last; TextKit 1's line heights differ from the label's). Its touch
+    /// area is the title grown to 44 by 44 where the cell has room, kept in the cell and off the guest's buttons. Done
+    /// again only when what it was made for changed; a join the copy finds wrong is set, and the row configured once more.
+    private func placeMenu() {
+      guard let shown = shownSmallText, let content = contentView as? UIListContentView else {
+        menuButton.isHidden = true
+        return
+      }
+      content.layoutIfNeeded()
+      guard let guide = content.secondaryTextLayoutGuide?.layoutFrame, guide.width > 0 else {
+        menuButton.isHidden = true
+        return
+      }
+      let key = MenuPlacedFor(
+        text: smallTextVersion, guide: guide, size: bounds.size, contentSize: traitCollection.preferredContentSizeCategory)
+      guard key != menuPlacedFor else { return }
+      menuPlacedFor = key
+      let copy = Self.copy(of: shown.text, width: guide.width, detailEnd: shown.detailEnd, placeAt: shown.placeAt)
+      menuTextLayouts += 1
+      menuCopyLines = copy.lines
+
+      let margins = content.layoutMarginsGuide.layoutFrame
+      let rightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
+      let column = rightToLeft ? guide.maxX - margins.minX : margins.maxX - guide.minX
+      let join = self.join(shown, copy: copy, column: column)
+      if join != menuJoin {
+        menuJoin = join
+        setNeedsUpdateConfiguration()
+      }
+
+      let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traitCollection)
+      let titleInContent: CGRect
+      if case .wrapped(let lines, _) = shown.join {
+        let height = min(guide.height, CGFloat(lines) * font.lineHeight)
+        titleInContent = CGRect(x: guide.minX, y: guide.maxY - height, width: guide.width, height: height)
+      } else {
+        let height = min(guide.height, font.lineHeight)
+        titleInContent = CGRect(
+          x: guide.minX + copy.placeX, y: guide.maxY - height, width: ceil(menuTitleSize.width), height: height)
+      }
+      let title = content.convert(titleInContent, to: self)
+      menuTitleRect = title
+      let target = touchArea(of: title)
+      menuButton.frame = target
+      let insets = NSDirectionalEdgeInsets(
+        top: title.minY - target.minY,
+        leading: rightToLeft ? target.maxX - title.maxX : title.minX - target.minX,
+        bottom: max(0, target.maxY - title.maxY),
+        trailing: max(0, rightToLeft ? title.minX - target.minX : target.maxX - title.maxX))
+      if menuButton.configuration?.contentInsets != insets { menuButton.configuration?.contentInsets = insets }
+      menuButton.isHidden = false
+    }
+
+    /// The join the small text needs: wrapped when the title is wider than the column; else after the words when the
+    /// place falls on their last line, laid out as the label lays it (the copy of the shown text when that is inline,
+    /// else another copy with the place after the words at the column's width), and on its own line when it does not.
+    private func join(_ shown: ShownSmallText, copy: TextCopy, column: CGFloat) -> MenuJoin {
+      let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traitCollection)
+      if ceil(menuTitleSize.width) > column + 0.5 {
+        let width = floor(column) - 1
+        return .wrapped(lines: titleLines(width: width, font: font), width: width)
+      }
+      guard shown.detailEnd > 0 else { return .inline }
+      if shown.join == .inline { return copy.placeOnWordsLine ? .inline : .ownLine }
+      let inline = Self.withMenuPlace(
+        after: shown.detail, join: .inline, titleWidth: menuTitleSize.width, traits: traitCollection)
+      let tried = Self.copy(of: inline.text, width: column, detailEnd: inline.detailEnd, placeAt: inline.placeAt)
+      menuTextLayouts += 1
+      return tried.placeOnWordsLine ? .inline : .ownLine
+    }
+
+    /// The lines the title needs wrapped in `width`, beside its indicator.
+    private func titleLines(width: CGFloat, font: UIFont) -> Int {
+      guard let title = guest?.menu?.title else { return 1 }
+      let titleWidth = (title as NSString).size(withAttributes: [.font: font]).width
+      let indicator = max(0, menuTitleSize.width - titleWidth)
+      let needed = (title as NSString).boundingRect(
+        with: CGSize(width: max(1, width - indicator - 1), height: .greatestFiniteMagnitude),
+        options: .usesLineFragmentOrigin, attributes: [.font: font], context: nil
+      ).height
+      return max(1, Int(ceil(needed / font.lineHeight - 0.1)))
+    }
+
+    private struct TextCopy {
+      var lines: Int
+      /// Where the place starts across, from the copy's leading edge.
+      var placeX: CGFloat
+      /// The place is on the line the words end on.
+      var placeOnWordsLine: Bool
+    }
+
+    /// The text laid out by TextKit 1 at `width`, with no padding, as the label lays it.
+    private static func copy(of text: NSAttributedString, width: CGFloat, detailEnd: Int, placeAt: Int) -> TextCopy {
+      let storage = NSTextStorage(attributedString: text)
+      let manager = NSLayoutManager()
+      storage.addLayoutManager(manager)
+      let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+      container.lineFragmentPadding = 0
+      manager.addTextContainer(container)
+      let glyphs = manager.glyphRange(for: container)
+      var lines = 0
+      manager.enumerateLineFragments(forGlyphRange: glyphs) { _, _, _, _, _ in lines += 1 }
+      let place = manager.glyphIndexForCharacter(at: placeAt)
+      let placeX = manager.boundingRect(forGlyphRange: NSRange(location: place, length: 1), in: container).minX
+      var onWordsLine = false
+      if detailEnd > 0 {
+        let wordsEnd = manager.glyphIndexForCharacter(at: detailEnd - 1)
+        let wordsLine = manager.lineFragmentRect(forGlyphAt: wordsEnd, effectiveRange: nil)
+        let placeLine = manager.lineFragmentRect(forGlyphAt: place, effectiveRange: nil)
+        onWordsLine = abs(wordsLine.minY - placeLine.minY) < 0.5
+      }
+      return TextCopy(lines: lines, placeX: placeX, placeOnWordsLine: onWordsLine)
+    }
+
+    /// The title grown to a touch target where the cell has room, inside the cell, and cut back at any of the guest's
+    /// buttons it would reach (grown again the other way where that leaves room).
+    private func touchArea(of title: CGRect) -> CGRect {
+      let side = Self.minimumTouchTarget
+      var area = title.insetBy(dx: min(0, (title.width - side) / 2), dy: min(0, (title.height - side) / 2))
+      // Moved, not cut, at the cell's edges, so it stays a target tall while the cell is.
+      if area.maxY > bounds.maxY { area.origin.y = max(bounds.minY, min(title.minY, bounds.maxY - area.height)) }
+      if area.minY < bounds.minY { area.origin.y = bounds.minY }
+      area = area.intersection(bounds)
+      for button in actionButtons {
+        let other = button.convert(button.bounds, to: self)
+        guard other.intersects(area) else { continue }
+        if other.minY >= title.maxY - 0.5 {
+          let bottom = other.minY
+          area.origin.y = max(bounds.minY, min(title.minY, bottom - side))
+          area.size.height = bottom - area.minY
+        } else if other.maxY <= title.minY + 0.5 {
+          let top = other.maxY
+          area.size.height = min(bounds.maxY, max(title.maxY, top + side)) - top
+          area.origin.y = top
+        } else if other.minX >= title.maxX - 0.5 {
+          area.size.width = other.minX - area.minX
+        } else if other.maxX <= title.minX + 0.5 {
+          area.size.width = area.maxX - other.maxX
+          area.origin.x = other.maxX
+        }
+      }
+      return area
     }
 
     // MARK: placing

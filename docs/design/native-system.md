@@ -221,6 +221,20 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
     start, with no mark, no tap, no highlight and no actions; VoiceOver reads it as a header. Only the to-do circle's
     width is reserved before it, not its height, so at the accessibility sizes the row is as tall as its words and the
     content's margins; at the smaller sizes it is the list's own minimum row height, as every line is.
+  - **A guest's menu button** (slice 1d.3b; a suggestion's `Another day`): a plain system button at the end of the
+    small text, its title in the footnote at the text size in the small text's ink (tertiary while dimmed), with the
+    system's pop-up indicator; it opens its menu (`Move to`) on a tap and is disabled while the actions are held. The
+    small text stays one attributed string: a clear text attachment as wide as the title keeps the button's place at its
+    end, and the button sits on the cell over that place (found through the content's secondary text layout guide and a
+    TextKit copy of the same text). After the words when both fit (`skipped Sun, Mon · Another day`, the row no taller);
+    on a line of its own under them when not, with no dot (the row one footnote line taller); when the title is wider
+    than the column (the largest sizes on a narrow screen) it wraps on lines of its own at the column's width, never
+    cut. Its line breaking is by word with no strategy of the system's, so the label and the copy agree. Its touch
+    target is the title grown to 44 by 44 points where the row has room, inside the row, and never over `checkmark` or
+    `xmark`. The row stays one VoiceOver element, read as before; the menu's items are its custom actions after the
+    buttons' (`Move to Sat, Nov 28`, `Move to another day`), and the button's own label (`Another day`) is for Voice
+    Control and Full Keyboard Access. Placed again only when the text, its frame, the row's size or the text size
+    changes: a keystroke lays nothing out for it. A host anchors a popover on it (`sourceRect(ofGuest:)`).
 
 The strip above a day's page (`DayFactsView`, in `native/Packages/DaythreadUI`, slice 1d.1), the one SwiftUI view on
 the day screen, under the title's stack in the page's header, so it scrolls away with the title:
