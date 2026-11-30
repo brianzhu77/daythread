@@ -68,6 +68,8 @@ test('moveDays: the Saturday and the next Monday, then the next Monday, then non
   assert.deepEqual(moveDays('2026-11-26', '2026-11-26'), ['2026-11-28', '2026-11-30'])
   assert.deepEqual(moveDays('2026-11-27', '2026-11-27'), ['2026-11-30'])
   assert.deepEqual(moveDays('2026-11-29', '2026-11-29'), [])
+  assert.deepEqual(moveDays('2026-11-26', '2026-11-28'), ['2026-11-30'], 'a draft day after today drops the days before it')
+  assert.deepEqual(moveDays('2026-11-26', '2026-11-25'), ['2026-11-28', '2026-11-30'], 'a draft day before today drops nothing')
 })
 
 test('pickerFirstDay is the day after the later of today and the draft\'s day', () => {
