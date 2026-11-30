@@ -1,7 +1,7 @@
 # The native app's system
 
-- Author: Claude · 2026-11-25 · status: **started in phase 0; the strings of phases 1a, 1b and 1c added and seen on the simulator** (1c's
-  screenshots in `tests/evidence/native-phase-1c/`). Brian's rule (2026-11-25): where a system component
+- Author: Claude · 2026-11-25 · status: **started in phase 0; the strings of phases 1a to 1d.3a added and seen on the
+  simulator** (1c's screenshots in `tests/evidence/native-phase-1c/`, 1d.3a's in `tests/evidence/native-phase-1d3a/`). Brian's rule (2026-11-25): where a system component
   and the web's look conflict, native wins. The rule and its table are in `docs/design/native-app.md` section 9.
   `DESIGN.md` stays the web app's system.
 
@@ -78,6 +78,7 @@
 | · Next Mon, Dec 7 | Added to `Cancelled` when the server's receipt names exactly one next to-do of a repeat (`Cancelled · Next Mon, Dec 7`; the year only when it is not this one's) |
 | Restored | The notice after `Restore`. 8 seconds, with `Undo` |
 | Undone | The notice after `Undo` went through. 4 seconds, no button |
+| Couldn't find that line | The notice when an events row's tap finds no line to go to (`native-phase-1.md` §14.7, the web's `line-ref-chip.tsx`; ASCII apostrophe): the event is read again from the state drawn last, and its line is gone, on no live day page, or not drawn by the list once its day is shown. 4 seconds, no button. A tap that finds its line commits his composition, puts the keyboard away and scrolls the line a third of the way down, tinted for 1.5 seconds; on another day that day is shown first, then the line, after its draw |
 | Can't undo · changed since | The notice when the server refused the Undo because something changed since ("Cannot undo after later changes"). 6 seconds, no button; a straight apostrophe, as the web |
 | Couldn't undo · your text is kept | The notice when the Undo failed for any other reason (no connection, his words not saved first). 6 seconds, no button |
 | Not done · your text is kept | The notice when a row action, a strip action (`Bring back`, a day of `Another day`) or a draft's decision (a suggestion's `checkmark` or `xmark`, `Apply all`, `Dismiss`) was not sent (the page's words could not be saved first, or no connection), failed or was refused for another reason than the two below: nothing changed. 6 seconds, no button. The web's words |
@@ -120,11 +121,16 @@
 | Fix the bike, Thu 11/19 | A row under the open fold, one per to-do: as a suggestion is drawn, a dashed circle, the to-do's title in the secondary colour, under it the short date of the day it was made (or nothing), and at its trailing end the quiet `plus` button (44 by 44 points; from the accessibility text sizes under the words). `plus` plans the to-do for today (`plan-task` with today, no `from`), sent and waited for as `Bring back` is: nothing is drawn ahead, the to-do comes onto the page with the server's state and leaves the list then. While it is out its row is dimmed and every other control of the screen is held. A to-do that comes onto today's page another way leaves the list too. VoiceOver: `Fix the bike, Thu 11/19` (no word before it), the custom action `Add to today` |
 | Add Fix the bike to today | The `plus` button's label (`Add <title> to today`), for Voice Control and Full Keyboard Access |
 | Suggestion, Book the flights, Thu 11/19 | A suggestion's VoiceOver label: `Suggestion, <words>, <age>`, the age left out when there is none; a skipped one `Suggestion, Call the dentist, skipped Sat 11/21, Sun 11/22` (the days in full). Its custom actions are `Apply` and `Skip` |
+| Events | The label row of the day's events rows (`native-phase-1.md` §14.7, the web's `event-rows-label`), on any day page with no top-level `Events` heading: footnote, secondary colour, where a to-do's words start, after the carried and brought rows (at the start of a page with neither); VoiceOver reads it as a header. With that heading there is no label and the rows follow the heading. At one position the draft's rows come first: the suggestions, then `N more open`, then the label and the rows. The rows are read when a state is drawn, never on a key |
+| 10:30 AM, 3:00 PM, 12:00 PM, 12:15 AM, All day | An events row's time (the web's `rowTime`): hours and minutes always; `All day` in the tertiary colour for an event with no time |
+| Standup with Lu, Untitled event | An events row's title: its line's words; `Untitled event` (tertiary colour) for none; in the secondary colour when its chip is on this same page |
+| Thu, Oct 22 · Notes, Thu, Oct 22, Trip notes, Untitled, in Notes, on this page | An events row's place, under its title, after the `arrow.turn.down.right` symbol (the web's line-link icon), footnote, tertiary colour: another day page, with and without the line's section; a page that is not a day page, by its title (`Untitled` for none); this page, with and without a section (the web's `backLabel`) |
+| 10:30 AM, Standup with Lu, Thu, Oct 22 · Notes | An events row for VoiceOver: one element, its time, title and place, no word before it; a button when its line is on a live day page |
 | Lunch with Kathy · 10:30 AM Standup with Lu | The events line, the strip's first part, on today when today has an event: the `calendar` symbol and the first two events, each `10:30 AM Standup with Lu` (`3 PM` on the hour; the title alone when it has no time), joined by ` · `, on one line cut at its end; at the accessibility text sizes the words take the whole width after the symbol, on up to three lines, then cut (a word that fits on a line is never broken), with `+N more` and the chevron on a line of their own under them. A plain system `Label`, subheadline text, the words and the symbol in the secondary colour: quieter and a little smaller than the page's text, as on the web |
 | Untitled event | An event in that line whose line has no words |
 | · All day | Added to that line when today has exactly one event and it has no time: `Lunch with Kathy · All day` |
 | +1 more (+N more) | After that line's words when there are more than two events, at the end of the line; at the accessibility text sizes on a line of its own under the words, at their leading edge, with the chevron. Never cut |
-| `chevron.right` | After the events line only when it is a button (the page has a top-level heading `Events`, which a tap scrolls to); small, in the secondary colour, never cut. With no such heading the line is words, with no chevron |
+| `chevron.right` | After the events line only when it is a button: whenever today's live page is drawn (not above today's page being made, a day with no page or a page in Trash). A tap goes to the page's first events row (the `Events` label, when the rows are labelled) a third of the way down, tinted, the keyboard left as it is; with no row (every event in the page's own `Events` section), to that heading at the top, as in 1d.1. Small, in the secondary colour, never cut |
 | Lunch with Kathy · 10:30 AM Standup with Lu, +1 more | The events line's VoiceOver label: one element, its words then `, +N more`; the button trait only when it is a button |
 | DUE SOON | The label of the strip's second part (a system `GroupBox`): `Due soon` drawn in capitals (`.textCase(.uppercase)`), footnote semibold in the secondary colour, as the web's small label, so it does not compete with the page's headings. On today and any past day, and on a later day only when it has a page: every open to-do due or started by that day that has no row on that day's page, its words then its tag. Each row of `Due soon` and of `Not today` is at least 44 points tall with its content centred, as the web's rows; a tag under its words stays with them, closer to them than to the next row |
 | Due today, Was due Mon, Start today, Due that day, Unscheduled | A `Due soon` or `Not today` row's tag, the web's `taskDateTag` (footnote, secondary colour, one line, at the row's end, or under the words when the two do not fit; the words wrap. At the largest text sizes a tag wider than the strip itself, such as `Not today · Due today`, wraps under the words rather than be cut). None is red: the strip does not mark a passed date, as on the web (a page's row does). A row whose tag is empty shows its words alone |
@@ -170,14 +176,51 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
     it; it takes its own touches, and a touch on the
     marks line goes to the words (the caret at their end). While an action is out, its row's words and marks are
     drawn in the tertiary label colour, in place.
+- **A jump to a row** (slice 1d.3a; a line or a guest): the list scrolls, not animated, so the row's top is a third
+  of the way down what it shows (under its top inset, above its bottom safe area; the keyboard not counted), as far
+  as the content allows, as the web's `jumpToBlock`; it stays there while the header above the page changes height,
+  and only while no line has the keyboard (his typed line wins). The keep ends when he drags, a tap on the status bar
+  takes the page to its top, any animated scroll that is not the jump's own ends (the Today tab tapped again,
+  VoiceOver's or the keyboard's scroll), a line takes the keyboard or holds it at a header change, the list scrolls by
+  itself (to his caret, to a line given the caret, or keeping his line as guests come), another scroll to a row,
+  another page or another account's page of the same id, or the row leaves the list (it is not kept again if it comes
+  back); then a header change keeps his typed line, as before. The row is then
+  tinted: the accent colour at 0.15 opacity over the row's frame, fading out over 1.5 seconds (ease out), as the
+  web's `block-flash`; with Reduce Motion it shows for 1.5 seconds and goes, with no fade. It takes no touch, follows
+  its row when the rows above it change, and goes with its row if the row leaves the list; a redraw of the row does
+  not cut it short; a second tint replaces the first. VoiceOver is told the layout changed, pointed at the row.
 - **Separator:** one hairline in the system's separator colour.
 - **Placeholder:** a `rectangle.dashed` symbol and the block's name in secondary colour.
 - **Guest row** (slice 1d.2a; today's draft's suggestions): a list cell that is no line of the page. The system's
   list content configuration lays it out as his row of that kind (the words where his words start, the small text
   as its secondary text); over it the words in the secondary colour, the kind's mark drawn dashed (circle, dot, or
   none), and its buttons on the cell, with the content's trailing margin widened by their size. The caret never
-  enters it; it is not saved, selected, copied or dragged. Guests that come, go or change while a line holds the
-  keyboard do not move that line on the screen, and a line being composed in is not touched.
+  enters it; it is not saved, copied or dragged. Guests that come, go or change while a line holds the
+  keyboard do not move that line on the screen, and a line being composed in is not touched. A guest tapped as a
+  whole (slice 1d.3a) takes the list's own highlight while it is pressed (the list's selection, with the system's
+  list cell background: its colour and timing), and is let go of at once, so nothing stays selected; a guest with
+  only buttons, and every guest while the actions are held, takes no highlight. A line is never highlighted or
+  selected: its touches are its text view's.
+  - **A guest's inks** (slice 1d.3a): the host names the ink of its words and of its small text, each the label,
+    secondary label or tertiary label colour (a suggestion's are both secondary, as before); a guest whose action is
+    out draws everything in the tertiary colour. The small text may be led by a system symbol (a text attachment at
+    the footnote's size, then a space, in the small text's ink): it stays one attributed string, the content
+    configuration's secondary text, never split, its end left free.
+  - **An events row** (slice 1d.3a; a guest with a leading text column): no mark; the time (`10:30 AM`; `All day` in
+    the tertiary colour) starts where a to-do's words start, in body text with tabular figures, secondary colour, in
+    a column as wide as the widest of `12:00 AM`, `12:00 PM` and `All day` at the text size, so the rows' titles line
+    up and the time is never cut; the title starts 8 points after the column (the web's `column-gap`), on the time's
+    baseline, in the label colour (secondary when its line is on this same page; `Untitled event` tertiary), and
+    wraps under itself, never under the time. From the accessibility text sizes (where a guest's buttons go under its
+    words) the time is on a line of its own above the title, starting where a to-do's words start, and the title and
+    the place take the whole words column under it: the column beside the title would leave the title one letter
+    wide. Under the title, in its column, the place (`Thu, Oct 22 · Notes`, `in Notes`, `Trip notes`) in footnote,
+    tertiary colour, led by the `arrow.turn.down.right` symbol (the web's line-link icon). A tap opens its line (a
+    button to VoiceOver), read as `10:30 AM, Standup with Lu, Thu, Oct 22 · Notes`.
+  - **The label row** (slice 1d.3a): `Events`, footnote in the secondary colour, starting where a to-do's words
+    start, with no mark, no tap, no highlight and no actions; VoiceOver reads it as a header. Only the to-do circle's
+    width is reserved before it, not its height, so at the accessibility sizes the row is as tall as its words and the
+    content's margins; at the smaller sizes it is the list's own minimum row height, as every line is.
 
 The strip above a day's page (`DayFactsView`, in `native/Packages/DaythreadUI`, slice 1d.1), the one SwiftUI view on
 the day screen, under the title's stack in the page's header, so it scrolls away with the title:

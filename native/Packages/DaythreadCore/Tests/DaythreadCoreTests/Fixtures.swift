@@ -167,6 +167,11 @@ extension Fixtures {
     try #require(try json(path).arrayValue).compactMap(\.objectValue)
   }
 
+  /// A shared case file that is one object (`events/rows.json`: its `cases` and its `times`).
+  static func object(_ path: String) throws -> JSONObject {
+    try #require(try json(path).objectValue)
+  }
+
   /// A case's `workspace`, read as the app reads one from the server.
   static func workspace(of entry: JSONObject, _ name: String) throws -> Workspace {
     try #require(entry["workspace"].flatMap(Workspace.init), "workspace: \(name)")

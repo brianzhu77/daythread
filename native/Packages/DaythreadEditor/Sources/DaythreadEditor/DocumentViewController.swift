@@ -60,6 +60,7 @@
         guard !listed.isEmpty else { return }
         snapshot.reconfigureItems(listed)
         dataSource.apply(snapshot, animatingDifferences: false)
+        snapshotApplied()
       }
     }
 
@@ -171,6 +172,7 @@
       guard !listed.isEmpty else { return }
       snapshot.reconfigureItems(listed)
       dataSource.apply(snapshot, animatingDifferences: false)
+      snapshotApplied()
     }
 
     /// Every row's actions are held: one is out for a row, or the host paused them.
@@ -181,30 +183,60 @@
       cell(for: rowID)?.frame
     }
 
-    /// Scrolls the list so the row's top is at the top of what the list shows (under its top inset), as far as its
-    /// content allows. False, and nothing moves, when the list has no row of that id (a line a guest is in the place
-    /// of among them). `rowID` is a row's id.
+    /// Scrolls the list so the row's top is where `position` puts it (by default at the top of what the list shows,
+    /// under its top inset), as far as its content allows. False, and nothing moves, when the list has no row of that
+    /// id (a line a guest is in the place of among them). `rowID` is a row's id. After `.thirdDown`, the row is kept
+    /// where it was put through the header's layouts (`headerDidChange`) until any scroll that is not the jump's own (a
+    /// drag, the status bar's, the host's, the editor's for a caret), a line holding the keyboard, its row leaving the
+    /// list, or another page. A `.thirdDown` jump is made without animation: an animated one's keep can outlive a
+    /// host's scroll that interrupts it.
     ///
     /// It does not reveal or move the caret: a host that scrolls while a line holds the keyboard decides what to do
     /// about it. The animated form moves once, on the row heights known then, so a far row can land a little off;
     /// `animated: false` is exact.
-    @discardableResult public func scroll(toRow rowID: String, animated: Bool) -> Bool {
-      guard let indexPath = indexPath(ofLine: rowID) else { return false }
+    @discardableResult public func scroll(toRow rowID: String, animated: Bool, position: ScrollPosition = .top) -> Bool {
+      scroll(to: .line(rowID), animated: animated, position: position)
+    }
+
+    /// The same for a guest row, by its id. False, and nothing moves, when the list does not draw it.
+    @discardableResult public func scroll(toGuest guestID: String, animated: Bool, position: ScrollPosition = .top)
+      -> Bool
+    {
+      scroll(to: .guest(guestID), animated: animated, position: position)
+    }
+
+    private func scroll(to item: ListItem, animated: Bool, position: ScrollPosition) -> Bool {
+      guard let indexPath = dataSource.indexPath(for: item) else { return false }
       let list = collectionView
       list.layoutIfNeeded()
       guard var row = list.layoutAttributesForItem(at: indexPath)?.frame else { return false }
+      let place = place(of: position)
       // The rows between are measured only once they are laid out, so a row far off reads where their estimates put
       // it: after the move it is read again, and the list moved again by what the measuring changed.
       for _ in 0..<(animated ? 1 : 3) {
         let before = list.contentOffset.y
-        setContentOffset(clamped: row.minY - list.adjustedContentInset.top, animated: animated)
+        let moved = setContentOffset(clamped: row.minY - place, animated: animated, keepsJump: true)
+        jumpAnimating = animated && moved && position == .thirdDown
         guard !animated else { break }
         list.layoutIfNeeded()
         guard abs(list.contentOffset.y - before) > 0.5, let measured = list.layoutAttributesForItem(at: indexPath)
         else { break }
         row = measured.frame
       }
+      // Where it lands: the animated form is still on its way there.
+      jumpKept = position == .thirdDown ? (item, row.minY - clamped(row.minY - place)) : nil
       return true
+    }
+
+    /// How far under the top of the list's frame `position` puts a row's top.
+    private func place(of position: ScrollPosition) -> CGFloat {
+      let list = collectionView
+      let top = list.adjustedContentInset.top
+      switch position {
+      case .top: return top
+      // Above the bottom safe area, not the keyboard: the place does not change as the keyboard comes and goes.
+      case .thirdDown: return top + (list.bounds.height - top - list.safeAreaInsets.bottom) / 3
+      }
     }
 
     /// Called on the main actor after each change he makes, with the page's document and the rows he removed one at a
@@ -282,6 +314,32 @@
     private let keyboardEdge = UIView()
     private lazy var lineInput = LineInput(self)
     private lazy var tapsUnderLines = TapsUnderLines(self)
+    private lazy var listTouches = ListTouches(self)
+    /// The row the last jump put a third of the way down, and how far under the top of the list's frame: kept there
+    /// through the header's layouts until a scroll that is not the jump's own, a line holding the keyboard, its row
+    /// leaving the list, or another page (`scroll(toRow:animated:position:)`).
+    private var jumpKept: (item: ListItem, onScreen: CGFloat)?
+    /// The list is on its way to a jump's place, animated: the end of that animation is the jump's own and ends nothing.
+    private var jumpAnimating = false
+    /// Whether Reduce Motion is on (tests replace it).
+    var reducesMotion: () -> Bool = { UIAccessibility.isReduceMotionEnabled }
+    /// How the list tells assistive technology what changed (tests read what it posted).
+    var postsAccessibilityNotification: (UIAccessibility.Notification, Any?) -> Void = {
+      UIAccessibility.post(notification: $0, argument: $1)
+    }
+    /// How a tint waits its time out, off the main actor (tests hold it).
+    var tintSleep: @Sendable (Duration) async throws -> Void = { duration in
+      let (seconds, attoseconds) = duration.components
+      let nanoseconds = UInt64(max(0, seconds)) * 1_000_000_000 + UInt64(max(0, attoseconds) / 1_000_000_000)
+      try await Task.sleep(nanoseconds: nanoseconds)
+    }
+    /// The tint over a row, while it lasts (tests read it).
+    private(set) var tintView: UIView?
+    /// The row the tint is over.
+    private var tinted: ListItem?
+    private var tintWait: Task<Void, Never>?
+    /// Counts the tints, so a wait that returns late takes away only its own.
+    private var tints = 0
     /// How a composition's words and the changes held meanwhile are put together: base, his page, the latest outside
     /// page. Tests replace it to stand in for a merge the app does not make.
     var mergeAfterComposing: (_ base: String, _ mine: String, _ theirs: String) -> String = {
@@ -317,7 +375,9 @@
     private lazy var collectionView: UICollectionView = {
       let view = UICollectionView(frame: .zero, collectionViewLayout: Self.layout(using: listConfiguration))
       view.backgroundColor = .systemBackground
-      view.allowsSelection = false
+      // Only a guest tapped as a whole is ever highlighted or selected (`ListTouches`), so its press is the list's own;
+      // nothing stays selected.
+      view.allowsSelection = true
       view.alwaysBounceVertical = true
       // Dragging the page down puts the keyboard away.
       view.keyboardDismissMode = .interactive
@@ -351,7 +411,10 @@
 
     /// Lays the header out again after its host changed what it holds or its height changed. While a line holds the
     /// keyboard, the list's offset moves by as much as that line moved, so it stays where it is on the screen (within
-    /// the list's top and bottom); otherwise the rows move with the header. Never animated; never reconfigures a row.
+    /// the list's top and bottom), and a jump is no longer kept; else after a jump a third of the way down
+    /// (`scroll(toRow:animated:position:)`), while it is kept, the row jumped to stays where the jump put it on the
+    /// screen; otherwise the rows move with the header.
+    /// Never animated; never reconfigures a row. A tint goes with its row.
     ///
     /// It lays the list out, so it is called outside the list's own layout pass and outside a snapshot's apply (the
     /// host gathers its calls into one on the run loop's next turn). The offset is set without animation, which ends a
@@ -365,14 +428,22 @@
       func onScreen(_ item: IndexPath) -> CGFloat? {
         list.layoutAttributesForItem(at: item).map { $0.frame.minY - list.contentOffset.y }
       }
+      // The line he types in wins: a kept jump is honoured only while no line has the keyboard, and ends once one has.
+      if focusedLine != nil { jumpKept = nil }
+      let jumped = jumpKept.flatMap { kept in
+        dataSource.indexPath(for: kept.item).map { (indexPath: $0, onScreen: kept.onScreen) }
+      }
+      // A row no longer listed is not kept, nor kept again should it come back.
+      if jumped == nil { jumpKept = nil }
       let typed = focusedLine?.rowID.flatMap { indexPath(ofLine: $0) }.flatMap { indexPath in
         onScreen(indexPath).map { (indexPath: indexPath, onScreen: $0) }
       }
       list.collectionViewLayout.invalidateLayout()
-      guard let typed else { return }
+      defer { placeTint() }
+      guard let kept = jumped ?? typed else { return }
       list.layoutIfNeeded()
-      guard let now = onScreen(typed.indexPath) else { return }
-      setContentOffset(clamped: list.contentOffset.y + now - typed.onScreen, animated: false)
+      guard let now = onScreen(kept.indexPath) else { return }
+      setContentOffset(clamped: list.contentOffset.y + now - kept.onScreen, animated: false, keepsJump: jumped != nil)
     }
 
     private lazy var dataSource = makeDataSource()
@@ -404,6 +475,7 @@
       tap.delegate = tapsUnderLines
       tap.cancelsTouchesInView = false
       collectionView.addGestureRecognizer(tap)
+      collectionView.delegate = listTouches
       // A larger text size grows the rows above the line being typed and pushes it down, under the keyboard. The
       // rows are measured again in the layout after the cells take the new size, so the caret is looked for then.
       registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
@@ -513,6 +585,8 @@
         return
       }
       finishEditing()
+      // Another account's page, even with the same id: nothing of a jump on the one before is kept or tinted.
+      if afresh { endJump() }
       adopt(index, of: workspace)
       take(guests, for: page.id, afresh: afresh)
       editedPage = EditablePage(document: page.document, pageDate: page.date)
@@ -713,6 +787,7 @@
       // Another page (another day) is not a diff of the one before: animated, its rows would slide in as the old
       // ones slide out. Redraws of the same page animate, so a tick's symbol transition plays.
       let animated = pageID == shownPageID
+      if !animated { endJump() }
       shownPageID = pageID
       redrawnRows = redrawn
       redrawnGuests = changedGuests
@@ -746,6 +821,7 @@
       } else {
         dataSource.apply(snapshot, animatingDifferences: animated)
       }
+      snapshotApplied()
       if let focus, rebuilt {
         place(caretIn: focus.id, selection: focus.selection)
         releaseKeyboardHold()
@@ -952,6 +1028,8 @@
 
     func textViewDidBeginEditing(_ textView: UITextView) {
       guard let line = textView as? LineTextView else { return }
+      // His line, not a row jumped to, is what the list keeps from now on.
+      screen?.endJumpKeep()
       screen?.lineSelectionDidChange(line)
     }
 
@@ -1003,6 +1081,210 @@
     @objc func tapped(_ recognizer: UITapGestureRecognizer) {
       guard let screen, let list = recognizer.view, recognizer.state == .ended else { return }
       screen.tapUnderTheLastLine(at: recognizer.location(in: list))
+    }
+  }
+
+  /// Hears the list's own touches for the screen: a press on a guest tapped as a whole is highlighted and selected as
+  /// the system does it, then let go of at once, and is the guest's tap. The list's focus goes where its press goes.
+  @MainActor
+  private final class ListTouches: NSObject, UICollectionViewDelegate {
+    weak var screen: DocumentViewController?
+    /// Where the last press came down, and the item there then: a snapshot applied before the finger lifts can put
+    /// another row at that place.
+    private var pressed: (indexPath: IndexPath, item: ListItem)?
+
+    init(_ screen: DocumentViewController) {
+      self.screen = screen
+    }
+
+    func collectionView(_ collectionView: UICollectionView, shouldHighlightItemAt indexPath: IndexPath) -> Bool {
+      guard let item = screen?.listItem(at: indexPath), screen?.takesPress(item) == true else {
+        pressed = nil
+        return false
+      }
+      pressed = (indexPath, item)
+      return true
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didUnhighlightItemAt indexPath: IndexPath) {
+      // A press that ends without a tap (slid off, cancelled, a scroll) is forgotten, so a later selection with no
+      // press (the keyboard's) is the row's. On a tap this comes after the selection: UICollectionView.h gives "the
+      // sequence of calls leading to selection from a user touch" as shouldHighlight, didHighlight (the touch begins),
+      // then shouldSelect, didSelect, didUnhighlight (the touch lifts).
+      pressed = nil
+    }
+
+    func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
+      screen?.takesPress(at: indexPath) ?? false
+    }
+
+    func collectionView(_ collectionView: UICollectionView, canFocusItemAt indexPath: IndexPath) -> Bool {
+      // A line's cell never: its text view is what takes the keyboard.
+      screen?.takesPress(at: indexPath) ?? false
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+      // The page is his to move: a row a jump put in place is no longer kept there.
+      screen?.endJumpKeep()
+    }
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+      screen?.scrollAnimationEnded()
+    }
+
+    func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
+      // A tap on the status bar took the page to its top: the same.
+      screen?.endJumpKeep()
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+      collectionView.deselectItem(at: indexPath, animated: true)
+      let began = pressed
+      pressed = nil
+      // A press that came down on another row than the one there now is nobody's. A selection with no press at that
+      // place (the keyboard's) is the row's.
+      if let began, began.indexPath == indexPath, began.item != screen?.listItem(at: indexPath) { return }
+      (screen?.shownCell(at: indexPath) as? GuestRowCell)?.rowWasTapped()
+    }
+  }
+
+  extension DocumentViewController {
+    /// Whether a press on `item` is the list's: a guest tapped as a whole, while the actions are not held; never a line,
+    /// whose touches are its text view's.
+    func takesPress(_ item: ListItem) -> Bool {
+      guard !actionsHeld, case .guest(let id) = item else { return false }
+      return guestsByID[id]?.tap != nil
+    }
+
+    fileprivate func takesPress(at indexPath: IndexPath) -> Bool {
+      listItem(at: indexPath).map(takesPress) ?? false
+    }
+
+    fileprivate func listItem(at indexPath: IndexPath) -> ListItem? {
+      dataSource.itemIdentifier(for: indexPath)
+    }
+  }
+
+  // MARK: - The jump
+
+  extension DocumentViewController {
+    /// Where a scroll puts its row.
+    public enum ScrollPosition: Hashable, Sendable {
+      /// The row's top at the top of what the list shows, under its top inset (1d.1's, the default).
+      case top
+      /// The row's top a third of the way down the list's frame under its top inset and above its bottom safe area (the
+      /// keyboard not counted), as the web's `jumpToBlock`; as far as the content allows.
+      case thirdDown
+    }
+
+    /// 1.5 seconds (the web's `block-flash`).
+    public static let tintDuration: Duration = .seconds(1.5)
+
+    /// The row's background tinted the accent colour at 0.15 opacity, fading out over 1.5 seconds (ease out); with
+    /// Reduce Motion, shown for 1.5 seconds and gone. On a view of the list's own over the row's frame, so a
+    /// reconfigure or reload of the cell does not cut it short; a second tint replaces the first. False when the list
+    /// does not draw it. On both paths the view is taken away when `tintSleep(tintDuration)` returns (the fade runs
+    /// beside that wait), so the wait is the one clock tests hold.
+    @discardableResult public func tint(row rowID: String) -> Bool {
+      tint(.line(rowID))
+    }
+
+    /// The same for a guest row, by its id.
+    @discardableResult public func tint(guest guestID: String) -> Bool {
+      tint(.guest(guestID))
+    }
+
+    private func tint(_ item: ListItem) -> Bool {
+      guard let indexPath = dataSource.indexPath(for: item) else { return false }
+      let list = collectionView
+      list.layoutIfNeeded()
+      guard let row = list.layoutAttributesForItem(at: indexPath)?.frame else { return false }
+      endTint()
+      let view = UIView(frame: row)
+      view.backgroundColor = list.tintColor.withAlphaComponent(0.15)
+      view.isUserInteractionEnabled = false
+      // Above the cells, which the list may add after it as it scrolls.
+      view.layer.zPosition = 1
+      list.addSubview(view)
+      tintView = view
+      tinted = item
+      // VoiceOver goes to the row pointed at, so his next swipe goes on from there.
+      if let cell = shownCell(at: indexPath) { postsAccessibilityNotification(.layoutChanged, cell) }
+      if !reducesMotion() {
+        UIView.animate(
+          withDuration: Self.seconds(Self.tintDuration), delay: 0,
+          options: [.curveEaseOut, .allowUserInteraction]
+        ) { view.alpha = 0 }
+      }
+      tints += 1
+      let tint = tints
+      let sleep = tintSleep
+      let duration = Self.tintDuration
+      // The wait runs off the main actor, and its end comes back on the run loop: a test turns the run loop meanwhile.
+      tintWait = Task.detached { [weak self] in
+        do { try await sleep(duration) } catch { return }
+        let screen = self
+        RunLoop.main.perform(inModes: [.common]) {
+          MainActor.assumeIsolated { screen?.endTint(ifStill: tint) }
+        }
+      }
+      return true
+    }
+
+    private static func seconds(_ duration: Duration) -> TimeInterval {
+      Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+    }
+
+    private func endTint(ifStill tint: Int) {
+      guard tint == tints else { return }
+      endTint()
+    }
+
+    /// The tint goes at once, and its wait with it.
+    private func endTint() {
+      tintWait?.cancel()
+      tintWait = nil
+      tintView?.removeFromSuperview()
+      tintView = nil
+      tinted = nil
+    }
+
+    /// The tint over its row where the layout has the row now; gone with its row when the row leaves the list. Only
+    /// while a tint is shown, so a redraw with none pays nothing.
+    fileprivate func placeTint() {
+      guard let tintView, let tinted else { return }
+      guard let indexPath = dataSource.indexPath(for: tinted) else { return endTint() }
+      let list = collectionView
+      list.layoutIfNeeded()
+      if let row = list.layoutAttributesForItem(at: indexPath)?.frame { tintView.frame = row }
+    }
+
+    fileprivate func endJumpKeep() {
+      jumpKept = nil
+      jumpAnimating = false
+    }
+
+    /// After a snapshot applied: the tint over its row or gone with it, and the jump no longer kept when its row is not
+    /// listed (nor kept again should it come back).
+    fileprivate func snapshotApplied() {
+      placeTint()
+      if let kept = jumpKept, dataSource.indexPath(for: kept.item) == nil { endJumpKeep() }
+    }
+
+    /// A scroll animation ended (`scrollViewDidEndScrollingAnimation`): the jump's own leaves its keep; any other (the
+    /// host's, the Today tab tapped again; VoiceOver's or the keyboard's scroll) ends it.
+    fileprivate func scrollAnimationEnded() {
+      if jumpAnimating {
+        jumpAnimating = false
+      } else {
+        jumpKept = nil
+      }
+    }
+
+    /// Another page: nothing of the jump on the one before is kept.
+    fileprivate func endJump() {
+      endJumpKeep()
+      endTint()
     }
   }
 
@@ -1394,6 +1676,9 @@
       lines.first { $0.isFirstResponder }
     }
 
+    /// A line of the page has the keyboard.
+    public var lineHasKeyboard: Bool { focusedLine != nil }
+
     /// Gives the keyboard to a row's line, with `selection` clamped to its words. A line a guest is in the place of is
     /// listed again first; from then on it holds the caret, and so stays.
     private func place(caretIn id: String, selection: NSRange) {
@@ -1404,11 +1689,13 @@
       }
       guard let indexPath = indexPath(ofLine: id) else { return }
       collectionView.layoutIfNeeded()
-      if collectionView.cellForItem(at: indexPath) == nil {
+      if shownCell(at: indexPath) == nil {
+        // The list moves itself to the line: a jump is no longer kept.
+        endJumpKeep()
         collectionView.scrollToItem(at: indexPath, at: [], animated: false)
         collectionView.layoutIfNeeded()
       }
-      guard let cell = collectionView.cellForItem(at: indexPath) as? LineBlockCell, cell.line.isEditable else { return }
+      guard let cell = shownCell(at: indexPath) as? LineBlockCell, cell.line.isEditable else { return }
       cell.updateConfiguration(using: cell.configurationState)
       if !cell.line.isFirstResponder { cell.line.becomeFirstResponder() }
       let length = (cell.line.text as NSString).length
@@ -1421,9 +1708,15 @@
       (cell(for: id) as? LineBlockCell)?.line
     }
 
-    /// A row's cell, if the list has made one.
+    /// A row's cell, if the list shows one.
     private func cell(for id: String) -> UICollectionViewCell? {
-      indexPath(ofLine: id).flatMap { collectionView.cellForItem(at: $0) }
+      indexPath(ofLine: id).flatMap(shownCell(at:))
+    }
+
+    /// The cell the list shows at `indexPath`. Not one it keeps hidden: UIKit keeps a cell it moved off screen, hidden,
+    /// until it reuses it, and `cellForItem` still answers with it; a text view in it cannot take the keyboard.
+    fileprivate func shownCell(at indexPath: IndexPath) -> UICollectionViewCell? {
+      collectionView.cellForItem(at: indexPath).flatMap { $0.isHidden ? nil : $0 }
     }
 
     // MARK: the row's actions
@@ -1583,13 +1876,27 @@
     }
 
     /// Moves the list to `offset`, kept between its top (under its top inset) and its bottom (above the keyboard).
-    private func setContentOffset(clamped offset: CGFloat, animated: Bool) {
+    /// Any move but the jump's own and the header's keep of it (`keepsJump`) ends the jump's keep: the list moved for
+    /// something else (his caret, his line kept as guests come), and that is what it keeps from then on.
+    @discardableResult
+    private func setContentOffset(clamped offset: CGFloat, animated: Bool, keepsJump: Bool = false) -> Bool {
+      let list = collectionView
+      let offset = clamped(offset)
+      guard abs(offset - list.contentOffset.y) > 0.5 else { return false }
+      if !keepsJump { jumpKept = nil }
+      // A move without animation ends an animation under way, which then says nothing of its end; one with animation
+      // that is not the jump's replaces the jump's.
+      if !animated || !keepsJump { jumpAnimating = false }
+      list.setContentOffset(CGPoint(x: list.contentOffset.x, y: offset), animated: animated)
+      return true
+    }
+
+    /// `offset` kept between the list's top (under its top inset) and its bottom (above the keyboard).
+    private func clamped(_ offset: CGFloat) -> CGFloat {
       let list = collectionView
       let top = -list.adjustedContentInset.top
       let bottom = max(top, list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height)
-      let offset = min(max(offset, top), bottom)
-      guard abs(offset - list.contentOffset.y) > 0.5 else { return }
-      list.setContentOffset(CGPoint(x: list.contentOffset.x, y: offset), animated: animated)
+      return min(max(offset, top), bottom)
     }
   }
 

@@ -512,8 +512,9 @@ final class TypingFeelTests: XCTestCase {
     } else {
       XCTAssertTrue(editor.hiddenLines.isEmpty, "no line is taken out of the list")
       XCTAssertFalse(screen.suggestionsHeld)
-      XCTAssertTrue(Self.guestIDs(of: editor).isEmpty, "no guest on the page: \(Self.guestIDs(of: editor))")
+      XCTAssertTrue(Self.draftsGuests(of: editor).isEmpty, "no suggestion and no fold: \(Self.guestIDs(of: editor))")
     }
+    try expectTheEventsRows(of: editor, above: target, "before the typing")
     print(
       "TypingFeel: \(count) lines, first state drawn \(Self.shown([firstDraw / .milliseconds(1)])) ms,",
       "suggestions on the page: \(suggestions ?? 0), stored drafts: \(variant == .off ? 0 : Self.yearOfDrafts),",
@@ -521,7 +522,9 @@ final class TypingFeelTests: XCTestCase {
 
     let list = try XCTUnwrap(screen.list)
     XCTAssertEqual(editor.today, Self.today, "the rows' facts are read, as on the day screen")
-    list.scrollToItem(at: IndexPath(item: target - 1, section: 0), at: .centeredVertically, animated: false)
+    // The guests above the line (the events rows, a suggestion) are items of the list too, so the line is looked up.
+    let item = try XCTUnwrap(editor.orderedItems.firstIndex(of: .line("line-\(target)")), "line \(target) is listed")
+    list.scrollToItem(at: IndexPath(item: item, section: 0), at: .centeredVertically, animated: false)
     window.layoutIfNeeded()
     let words = Self.words(of: target)
     let line = try XCTUnwrap(
@@ -554,7 +557,9 @@ final class TypingFeelTests: XCTestCase {
       XCTAssertTrue(screen.suggestionsHeld, "the suggestions are held while he types")
       XCTAssertEqual(screen.draftView?.suggestions.count, Self.typingSuggestions, "ready, and held")
       XCTAssertTrue(editor.hiddenLines.isEmpty, "the slot is not hidden while they are held")
-      XCTAssertTrue(Self.guestIDs(of: editor).isEmpty, "no suggestion and no fold drawn: \(Self.guestIDs(of: editor))")
+      XCTAssertTrue(
+        Self.draftsGuests(of: editor).isEmpty, "no suggestion and no fold drawn: \(Self.guestIDs(of: editor))")
+      try expectTheEventsRows(of: editor, above: target, "while the suggestions are held")
       print("TypingFeel: \(count) lines, the draft's state drawn after the first keystroke, suggestions held")
     }
     for runIndex in 0..<Self.runs {
@@ -611,15 +616,43 @@ final class TypingFeelTests: XCTestCase {
     // What the typing ran with is still on the screen: nothing of the draft came or went meanwhile.
     XCTAssertEqual(screen.suggestionsHeld, variant == .held, "the hold is still pending, or never was")
     XCTAssertEqual(editor.hiddenLines, variant == .placed ? [slot] : [], "the slot is still filled, or never was")
+    try expectTheEventsRows(of: editor, above: target, "after the typing")
 
     let median = Self.median(runs)
     print(
-      "TypingFeel: \(count) lines, line \(target), draft \(variant.rawValue), \(suggestions ?? 0) suggestions on the page, ms per keystroke to the",
+      "TypingFeel: \(count) lines, line \(target), draft \(variant.rawValue), events \(Self.eventsVariant?.rawValue ?? "?"), \(suggestions ?? 0) suggestions on the page, ms per keystroke to the",
       "list laid out: runs \(Self.shown(runs)),",
       "median \(Self.shown([median])); to the engine's state drawn (not budgeted): runs \(Self.shown(drawnRuns)),",
       "median \(Self.shown([Self.median(drawnRuns)]))")
     window.endEditing(true)
     return median
+  }
+
+  /// The events rows are all on the screen, labelled, above line `target` (the one typed into).
+  private func expectTheEventsRows(of editor: DocumentViewController, above target: Int, _ place: String) throws {
+    let rows = try XCTUnwrap(Self.eventsVariant, "DAYTHREAD_FEEL_EVENTS is few or twenty").rows
+    let guests = Self.eventsGuests(of: editor)
+    XCTAssertEqual(
+      guests.filter { $0.hasPrefix("event:") }.count, rows, "\(place): today's events, rows of its page: \(guests)")
+    XCTAssertEqual(guests.first, DayGuests.eventsLabelID, "\(place): labelled")
+    let items = editor.orderedItems
+    let typed = try XCTUnwrap(items.firstIndex(of: .line("line-\(target)")), "\(place): line \(target) is listed")
+    let last = try XCTUnwrap(items.lastIndex { item in
+      if case .guest(let id) = item { id.hasPrefix("event:") } else { false }
+    }, "\(place): an events row is listed")
+    let label = try XCTUnwrap(items.firstIndex(of: .guest(DayGuests.eventsLabelID)), "\(place): the label is listed")
+    XCTAssertLessThan(label, last, "\(place): the label comes before its rows")
+    XCTAssertLessThan(last, typed, "\(place): the events rows are above the typed line")
+  }
+
+  /// The events rows the list draws (their label and rows), in order.
+  private static func eventsGuests(of editor: DocumentViewController) -> [String] {
+    guestIDs(of: editor).filter { $0 == DayGuests.eventsLabelID || $0.hasPrefix("event:") }
+  }
+
+  /// The draft's guests the list draws (the suggestions and `N more open`): every guest but the events rows.
+  private static func draftsGuests(of editor: DocumentViewController) -> [String] {
+    guestIDs(of: editor).filter { $0 != DayGuests.eventsLabelID && !$0.hasPrefix("event:") }
   }
 
   /// The ids of the guests the list draws, in order.
@@ -986,6 +1019,21 @@ final class TypingFeelTests: XCTestCase {
     ])
   }
 
+  private static func documentPage(_ id: String, title: String, lines: [String]) -> JSONValue {
+    .object([
+      "id": .string(id), "type": .string("document"), "date": .null, "title": .string(title),
+      "document": .string("[\(lines.joined(separator: ","))]"),
+    ])
+  }
+
+  /// `page` with `line` added to the end of its document.
+  private static func appended(_ line: String, to page: JSONValue) throws -> JSONValue {
+    var object = try XCTUnwrap(page.objectValue)
+    let document = try XCTUnwrap(object["document"]?.stringValue)
+    object["document"] = .string(document.dropLast() + (document == "[]" ? "" : ",") + line + "]")
+    return .object(object)
+  }
+
   /// A line holding one date chip: an event on `date`.
   private static func chipLine(_ number: Int, on date: LocalDate) -> String {
     #"{"id":"chip-\#(number)","type":"paragraph","props":{},"content":[{"type":"dateMention","props":{"eventId":"event-\#(number)","date":"\#(date.value)"}}],"children":[]}"#
@@ -997,7 +1045,7 @@ final class TypingFeelTests: XCTestCase {
   /// a date chip, spread over the past pages, the first `chipsToday` dated today.
   private static func workspace(
     todayLines: [String], todayTasks: [JSONValue], pastRows: Int, chips: Int, chipsToday: Int,
-    drafts: DraftFixture? = nil, todayTasksLast: Bool = false
+    drafts: DraftFixture? = nil, todayTasksLast: Bool = false, chipsOnDocuments: Int = 0
   ) throws -> Workspace {
     var tasks = todayTasks
     var past: [(day: LocalDate, lines: [String])] = []
@@ -1028,6 +1076,13 @@ final class TypingFeelTests: XCTestCase {
       past[page].lines.append(chipLine(chip, on: chip < chipsToday ? today : past[page].day))
     }
     var pages = [dayPage(today, todayLines)] + past.map { dayPage($0.day, $0.lines) }
+    // Events whose chips are on pages of no day, two to a page, all dated today.
+    for number in 0..<chipsOnDocuments {
+      if number % 2 == 0 {
+        pages.append(documentPage("notes-\(number / 2)", title: "Trip notes \(number / 2)", lines: []))
+      }
+      pages[pages.count - 1] = try appended(chipLine(chips + number, on: today), to: pages[pages.count - 1])
+    }
     if let drafts {
       // The to-dos a draft may offer: open, not set aside, and not due, so the ones past the first 200 of the past.
       let pastTasks = todayTasksLast ? tasks.dropLast(todayTasks.count) : tasks.dropFirst(todayTasks.count)
@@ -1142,6 +1197,19 @@ final class TypingFeelTests: XCTestCase {
     case placed, held, off
   }
 
+  /// How many events the typed page's day has: `TEST_RUNNER_DAYTHREAD_FEEL_EVENTS` takes `few` (the default: two chips
+  /// dated today, so the label and two rows) or `twenty` (twenty: ten chips on past day pages and ten on document
+  /// pages), every one drawn as a row of the page above the typed line, labelled.
+  private static var eventsVariant: EventsVariant? {
+    EventsVariant(rawValue: ProcessInfo.processInfo.environment["DAYTHREAD_FEEL_EVENTS"] ?? "few")
+  }
+
+  private enum EventsVariant: String {
+    case few, twenty
+
+    var rows: Int { self == .few ? 2 : 20 }
+  }
+
   /// The suggestions the typed page's draft holds, placed above the line typed into.
   private static let typingSuggestions = 4
   /// The to-dos the typed page's draft lists as `N more open`.
@@ -1189,9 +1257,11 @@ final class TypingFeelTests: XCTestCase {
         },
         todayMoreOpen: { offered in Array(offered[2..<(2 + typingMoreOpen)]) })
       : nil
+    // `twenty`: ten events on past day pages and ten on document pages, on top of the 190 chips of other days.
+    let events = try XCTUnwrap(Self.eventsVariant, "DAYTHREAD_FEEL_EVENTS is few or twenty")
     let copy = try Self.workspace(
-      todayLines: lines, todayTasks: tasks, pastRows: 100, chips: 200, chipsToday: 2, drafts: fixture,
-      todayTasksLast: true)
+      todayLines: lines, todayTasks: tasks, pastRows: 100, chips: 200, chipsToday: events == .twenty ? 10 : 2,
+      drafts: fixture, todayTasksLast: true, chipsOnDocuments: events == .twenty ? 10 : 0)
     Self.expectTheStrip(of: copy)
     if draft { Self.expectTheDraft(of: copy, suggestions: Self.typingSuggestions, slot: slot) }
     return copy
