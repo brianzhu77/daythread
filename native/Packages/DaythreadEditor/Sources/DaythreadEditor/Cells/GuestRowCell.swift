@@ -70,8 +70,6 @@
       menuButton.showsMenuAsPrimaryAction = true
       menuButton.contentHorizontalAlignment = .leading
       menuButton.contentVerticalAlignment = .top
-      // The row is the one element; the menu's items are its custom actions.
-      menuButton.isAccessibilityElement = false
       addSubview(menuButton)
       isAccessibilityElement = true
       accessibilityTraits = []
@@ -118,6 +116,7 @@
       assert(
         guest.kind != .label || (guest.tap == nil && guest.actions.isEmpty),
         "a label guest has no tap and no actions (\(guest.id))")
+      assert(guest.tap == nil || guest.menu == nil, "a guest tapped whole has no menu (\(guest.id))")
       configureTap(guest.tap)
       // A label heads the guests after it; it has no tap, so it is no button.
       if guest.kind == .label { accessibilityTraits = .header }
@@ -449,11 +448,11 @@
     /// The line count of the copy at its last layout; 0 before any (tests read it).
     private(set) var menuCopyLines = 0
 
-    /// The menu button, while it is drawn (laid out first).
-    var shownMenuButton: UIButton? {
+    /// Where the menu button's title is drawn, in the cell, while it is drawn (laid out first).
+    var shownMenuTitle: CGRect? {
       guard guest?.menu != nil else { return nil }
       layoutIfNeeded()
-      return menuButton.isHidden ? nil : menuButton
+      return menuButton.isHidden ? nil : menuTitleRect
     }
 
     /// What each item of the menu calls: reported only while this cell is configured for `guestID` and the item is its
@@ -637,12 +636,17 @@
       return (text, detailEnd, placeAt)
     }
 
-    /// What the last placing was made for: the small text's string, its frame, the cell's size and the text size.
+    /// What the last placing was made for: the small text's string, its frame, the cell's size, the text size, and what
+    /// else moves the title or its target (the buttons, the content's margins, the layout direction). Never the cell's
+    /// place in the list, which a key that wraps a line above it changes.
     private struct MenuPlacedFor: Equatable {
       var text: Int
       var guide: CGRect
       var size: CGSize
       var contentSize: UIContentSizeCategory
+      var buttons: CGRect
+      var margins: UIEdgeInsets
+      var rightToLeft: Bool
     }
 
     private var menuPlacedFor: MenuPlacedFor?
@@ -661,8 +665,10 @@
         menuButton.isHidden = true
         return
       }
+      let rightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
       let key = MenuPlacedFor(
-        text: smallTextVersion, guide: guide, size: bounds.size, contentSize: traitCollection.preferredContentSizeCategory)
+        text: smallTextVersion, guide: guide, size: bounds.size, contentSize: traitCollection.preferredContentSizeCategory,
+        buttons: buttons.frame, margins: content.layoutMargins, rightToLeft: rightToLeft)
       guard key != menuPlacedFor else { return }
       menuPlacedFor = key
       let copy = Self.copy(of: shown.text, width: guide.width, detailEnd: shown.detailEnd, placeAt: shown.placeAt)
@@ -670,7 +676,6 @@
       menuCopyLines = copy.lines
 
       let margins = content.layoutMarginsGuide.layoutFrame
-      let rightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
       let column = rightToLeft ? guide.maxX - margins.minX : margins.maxX - guide.minX
       menuColumn = column
       if join(after: shown.detail, column: column, traits: traitCollection) != shown.join {

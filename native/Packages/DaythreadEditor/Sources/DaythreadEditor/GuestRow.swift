@@ -136,7 +136,8 @@ public struct GuestRow: Hashable, Sendable {
   public let detailInk: Ink
   /// A system symbol before the small text, in its ink, at its size; nil: none.
   public let detailSymbol: String?
-  /// A menu button at the end of the small text; nil: none.
+  /// A menu button at the end of the small text; nil: none. A guest tapped whole (`tap`) has no menu: the button's
+  /// touch area would take part of the row's tap.
   public let menu: Menu?
 
   public init(

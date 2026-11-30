@@ -418,7 +418,12 @@
         // Control and Full Keyboard Access (and the UI tests' lookup).
         #expect(cell.accessibilityElements == nil || cell.accessibilityElements?.isEmpty == true)
         #expect(cell.menuButton.accessibilityLabel == "Another day")
-        #expect(cell.menuButton.isAccessibilityElement, "the button is not an element inside the row, as the checkmark is")
+        // Whatever UIKit answers for a button (without an assistive technology running, false for every one), the menu
+        // button answers as the checkmark does: nothing of the cell's sets it.
+        let check = try #require(cell.button(symbol: "checkmark"))
+        #expect(
+          cell.menuButton.isAccessibilityElement == check.isAccessibilityElement,
+          "the menu button is set apart from the checkmark")
       }
 
       @Test func source_rect_of_a_guest_is_its_menu_title() throws {

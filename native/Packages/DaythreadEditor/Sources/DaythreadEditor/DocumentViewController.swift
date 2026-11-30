@@ -184,14 +184,14 @@
       cell(for: rowID)?.frame
     }
 
-    /// The guest's menu button's frame in the list's coordinates, else its cell's frame, for a popover; nil when the list
-    /// does not draw it.
+    /// Where the guest's menu button draws its title, in the list's coordinates (not its larger touch area, so a
+    /// popover points at the title), else its cell's frame; nil when the list does not draw it.
     public func sourceRect(ofGuest guestID: String) -> CGRect? {
       guard let indexPath = dataSource.indexPath(for: .guest(guestID)), let cell = shownCell(at: indexPath) else {
         return nil
       }
-      guard let guestCell = cell as? GuestRowCell, let button = guestCell.shownMenuButton else { return cell.frame }
-      return button.convert(button.bounds, to: collectionView)
+      guard let guestCell = cell as? GuestRowCell, let title = guestCell.shownMenuTitle else { return cell.frame }
+      return guestCell.convert(title, to: collectionView)
     }
 
     /// Scrolls the list so the row's top is where `position` puts it (by default at the top of what the list shows,

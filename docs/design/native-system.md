@@ -234,7 +234,8 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
     `xmark`. The row stays one VoiceOver element, read as before; the menu's items are its custom actions after the
     buttons' (`Move to Sat, Nov 28`, `Move to another day`), and the button's own label (`Another day`) is for Voice
     Control and Full Keyboard Access. Placed again only when the text, its frame, the row's size or the text size
-    changes: a keystroke lays nothing out for it. A host anchors a popover on it (`sourceRect(ofGuest:)`).
+    changes: a keystroke lays nothing out for it. A host anchors a popover on its title (`sourceRect(ofGuest:)`). A
+    guest tapped whole has no menu. Right to left is not supported for the menu button in this slice.
 
 The strip above a day's page (`DayFactsView`, in `native/Packages/DaythreadUI`, slice 1d.1), the one SwiftUI view on
 the day screen, under the title's stack in the page's header, so it scrolls away with the title:
