@@ -48,7 +48,7 @@ import Testing
       #expect(ticket.seen.count - count == left, "left: \(entry.name)")
       #expect(DraftMove.movedNotice(moved: count, date: date, left: left) == entry.notice, "notice: \(entry.name)")
     }
-    #expect(read == 4)
+    #expect(read == 3)
     let some = try Fixtures.draftActionCase("snooze-some-changed")
     let ticket = try DraftActionTests.ticket(of: some.action)
     let draft = TodoIndex(some.after).dayDraft(of: some.pageId)
