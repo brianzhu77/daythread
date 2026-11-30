@@ -718,7 +718,8 @@
     // MARK: An events row's line (§14.7)
 
     /// An events row's tap (`DayGuests.Meaning.openEvent`), also from tests: the event read again by its id
-    /// (`index.event(eventId)`, then `index.target(ofEvent:)`) from the index the rows were last composed with. None, or
+    /// (`index.target(ofEvent:)`, nil for an id the index has no event of) from the index the rows were last composed
+    /// with. None, or
     /// not `opensADay`: `Couldn't find that line`. His composition committed and the keyboard put away, then on this
     /// day's page the line scrolled a third of the way down and tinted (`Couldn't find that line` when the list does not
     /// draw it); another day shown in place (`open`), the jump pending for the `showDay` that draws it. Nothing while an
@@ -726,7 +727,7 @@
     func openEvent(_ eventId: String) {
       // A guest is held while an action is out and takes no press: this is a call made meanwhile.
       guard actionOut == nil else { return }
-      guard let index = eventsIndex, index.event(eventId) != nil, let target = index.target(ofEvent: eventId),
+      guard let index = eventsIndex, let target = index.target(ofEvent: eventId),
         target.opensADay, let day = target.day, let blockId = target.blockId
       else { return lineNotFound() }
       document.commitComposition()
