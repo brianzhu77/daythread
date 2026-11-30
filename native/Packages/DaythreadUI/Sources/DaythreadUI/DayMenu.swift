@@ -12,7 +12,8 @@ struct DayMenu: Equatable, Sendable {
   enum Choice: Hashable, Sendable { case day(LocalDate), pick }
 
   struct Item: Equatable, Sendable, Identifiable {
-    /// `DayGuests.ActionID.day(_:)` / `.pickDay()`.
+    /// `DayGuests.ActionID.day(_:madeFor:)` / `.pickDay(madeFor:)`: `day:<date>` or `day:<date>@<made for>`, `pick` or
+    /// `pick@<made for>`.
     let id: String
     let title: String
     let spokenName: String

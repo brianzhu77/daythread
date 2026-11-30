@@ -160,11 +160,12 @@
           }
         }
         if let notToday = facts.notToday {
+          let menu = DayMenu.notToday(notToday.menu)
           DisclosureGroup(notToday.title, isExpanded: $model.notTodayOpen) {
             // Air between one row's buttons and the next row's words, so each row reads as one.
             VStack(alignment: .leading, spacing: 12) {
               ForEach(notToday.rows, id: \.taskId) { row in
-                NotTodayRowView(row: row, menu: DayMenu.notToday(notToday.menu), model: model)
+                NotTodayRowView(row: row, menu: menu, model: model)
               }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

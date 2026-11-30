@@ -13,7 +13,7 @@
     private let notBefore: LocalDate?
     private let written: Set<LocalDate>
     private let onPick: (LocalDate) -> Void
-    /// The calendar closed with nothing picked: its own cancel, or the popover or sheet dismissed by a tap or a swipe.
+    /// The calendar closed with nothing picked: the popover or sheet dismissed by a tap or a swipe.
     private let onCancel: (() -> Void)?
     /// A day was picked, or the cancel was reported: either way nothing more is reported.
     private var ended = false
@@ -118,21 +118,22 @@
       onPick(day)
     }
 
-    // MARK: UIAdaptivePresentationControllerDelegate (popover and sheet)
-
-    /// Called only for a dismissal the system made (a tap outside, a swipe down), never for one the code asked for.
-    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-      guard !ended else { return }
-      ended = true
-      onCancel?()
-    }
-
     func dateSelection(_ selection: UICalendarSelectionSingleDate, canSelectDate dateComponents: DateComponents?)
       -> Bool
     {
       guard let notBefore else { return true }
       guard let day = dateComponents.flatMap(localDate(of:)) else { return false }
       return !(day < notBefore)
+    }
+
+    // MARK: UIAdaptivePresentationControllerDelegate (popover and sheet)
+
+    /// Called only for a dismissal the system made (a tap outside, a swipe down), never for one the code asked for.
+    /// (`popoverPresentationControllerDidDismissPopover` is deprecated since iOS 13 in favour of this.)
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+      guard !ended else { return }
+      ended = true
+      onCancel?()
     }
   }
 #endif
