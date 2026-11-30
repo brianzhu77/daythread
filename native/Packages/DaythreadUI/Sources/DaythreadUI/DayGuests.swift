@@ -86,10 +86,13 @@ struct DayGuests {
   /// The suggestions, `N more open`'s place and the events rows on `document`'s words. The words are parsed once
   /// (`Document.blocks`), and those blocks are handed to `EventRows.of`; kept while the words (code units), `view` and
   /// `events` are all the same, so a state with the same words and a new chip places again. `view` nil and `events`
-  /// nil place nothing of theirs. A suggestion or the rows whose anchor his typing removed are not among them until the
-  /// next state, nor is `N more open` when the line it follows is gone.
+  /// nil place nothing of theirs, and `events` of a day with no event (none in its index) counts as nil: a page with
+  /// no draft and no event of its day is not parsed. The key stays the source, so a chip added to the day in a later
+  /// state places again. A suggestion or the rows whose anchor his typing removed are not among them until the next
+  /// state, nor is `N more open` when the line it follows is gone.
   mutating func place(on document: String, view: DraftView?, events: EventSource?) -> Placed {
     let drafted = view.map { !$0.suggestions.isEmpty || !$0.moreOpen.isEmpty } ?? false
+    let events = events.flatMap { $0.index.events(on: $0.day).isEmpty ? nil : $0 }
     guard drafted || events != nil else { return .nothing }
     if let drawn = placedOn, drawn.document.utf8.elementsEqual(document.utf8), drawn.view == view,
       drawn.events == events

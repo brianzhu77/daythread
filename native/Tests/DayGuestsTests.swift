@@ -113,6 +113,46 @@ private func fold(_ handed: DayGuests.Handed) -> GuestRow? {
     #expect(guests.placings == 4, "the same words and view, another workspace")
   }
 
+  /// Today's page alone, with no event on any page: its events' source, and today's words.
+  private func sourceWithNoEvent(draft: Bool = false) throws -> (document: String, events: DayGuests.EventSource) {
+    let pages = [page(DraftFixtures.today, DraftFixtures.todayLines())] + (draft ? [DraftFixtures.draft()] : [])
+    let workspace = try copy(pages: pages, tasks: tasks)
+    let todayPage = try #require(workspace.dayPage(DraftFixtures.today))
+    let events = DayGuests.EventSource(
+      workspace: workspace, index: TodoIndex(workspace), pageId: todayPage.id, day: DraftFixtures.today)
+    return (todayPage.document, events)
+  }
+
+  @Test func a_day_with_no_event_and_no_draft_parses_nothing() throws {
+    var guests = DayGuests()
+    let (document, events) = try sourceWithNoEvent()
+    let placed = guests.place(on: document, view: nil, events: events)
+    #expect(placed == .nothing)
+    #expect(guests.placings == 0, "the page is not parsed for rows there are none of")
+    #expect(guests.eventRowsReads == 0)
+  }
+
+  @Test func a_day_with_an_event_on_another_page_and_no_draft_places_its_row() throws {
+    var guests = DayGuests()
+    let (_, document, events) = try withEvents()
+    let placed = guests.place(on: document, view: nil, events: events)
+    #expect(guests.placings == 1)
+    #expect(guests.eventRowsReads == 1)
+    #expect(placed.events.map(\.id).contains(DayGuests.eventRowID("e-lunch")), "\(placed.events.map(\.id))")
+    #expect(placed.suggestions.isEmpty)
+  }
+
+  @Test func a_draft_on_a_day_with_no_event_places_the_suggestions_and_reads_no_rows() throws {
+    var guests = DayGuests()
+    let (view, document) = try drafted()
+    let (_, events) = try sourceWithNoEvent(draft: true)
+    let placed = guests.place(on: document, view: view, events: events)
+    #expect(placed.suggestions.map(\.id) == everyItem)
+    #expect(placed.events.isEmpty)
+    #expect(guests.placings == 1)
+    #expect(guests.eventRowsReads == 0, "no event on the day: the rows are not read")
+  }
+
   @Test func everything_hands_the_suggestions_then_the_fold() throws {
     var guests = DayGuests()
     let (view, document) = try drafted()
