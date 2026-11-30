@@ -334,6 +334,33 @@
         #expect(settles(.line("p2"), at: put + 200, in: screen), "the keep carried over")
       }
 
+      // MARK: VoiceOver
+
+      @Test func a_tint_tells_voiceover_where_it_is() throws {
+        let (screen, _, sleep) = try page()
+        defer { sleep.release() }
+        var posted: [(UIAccessibility.Notification, UIView?)] = []
+        screen.controller.postsAccessibilityNotification = { posted.append(($0, $1 as? UIView)) }
+
+        _ = screen.controller.scroll(toRow: "p40", animated: false, position: .thirdDown)
+        #expect(screen.controller.tint(row: "p40"))
+        let row = try screen.cell(try index(.line("p40"), in: screen).item)
+        #expect(posted.count == 1)
+        #expect(posted.first?.0 == .layoutChanged)
+        #expect(posted.first?.1 === row, "not the row's cell")
+
+        _ = screen.controller.scroll(toGuest: "g1", animated: false, position: .thirdDown)
+        #expect(screen.controller.tint(guest: "g1"))
+        let guest = try screen.cell(try index(.guest("g1"), in: screen).item)
+        #expect(posted.count == 2)
+        #expect(posted.last?.0 == .layoutChanged)
+        #expect(posted.last?.1 === guest, "not the guest's cell")
+
+        #expect(!screen.controller.tint(row: "nowhere"))
+        #expect(!screen.controller.tint(guest: "nowhere"))
+        #expect(posted.count == 2, "posted for a row not listed")
+      }
+
       // MARK: the tint
 
       /// The tint's view: over the row's frame, the accent colour at 0.15, taking no touch.
