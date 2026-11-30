@@ -1,0 +1,1250 @@
+# Native app, phase 1d.3b (Moving from the draft): implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
+> superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** On today's page, what the web's phone layout offers after a skip and on a suggestion skipped before. The
+`Skipped` notice of a skip that set aside at least one to-do gains a second control, `Move to`, whose system menu holds
+the web's days (`Sat 11/28`, `Mon 11/30`) and `Pick date…`; a day chosen sends `snooze-draft` and says `Moved to Sat, Nov
+28` with an `Undo` that brings the `Skipped` notice back. A carried suggestion he skipped on earlier days ends its small
+text in a menu button, `skipped Sun, Mon · Another day`, with the same days; a day chosen sends `move-draft`, the
+suggestion leaves with the answer, and `Undo` brings it back. One menu of days serves both and `Not today`'s `Another
+day`, and one calendar serves every `Pick date…` of the day screen.
+
+**Architecture:** The web moves the move words (`moveLabel`, `movedNotice`, the two `Not moved` refusals, the
+accessible names) and `moveDays` with the pickers' first day out of `day-draft.tsx` into `draft-words.ts`, the two
+commands' builders into `draft-actions.ts`, and the fixture script writes `draft/move-days.json`, `draft/move-words.json`
+and eleven cases of `draft/actions/` (Task 1, its own pull request). The Core reads the days and words against those cases,
+builds `snooze-draft` and `move-draft` as the server reads them, and reads the moved notice from the state that holds the
+answer (Task 2). The UI gains one menu of days (`DayMenu`) and one maker of the calendar (`DayCalendar`), which `Not
+today`'s `Another day`, a row's `Pick date…` and the title's calendar move onto with behaviour unchanged, and the
+calendar a cancel callback (Task 3). The editor's guest row gains a menu button at the end of its small text, as the
+spike found (Task 4). The notice gains its second control (Task 5). The day screen sends `Move to` (Task 6) and `Another
+day` (Task 7). The cost is measured (Task 8), the slice is seen on the simulator with a real touch and recorded (Task 9),
+and he checks it on his data (Task 10).
+
+**Tech Stack:** As 1d.3a: Swift 6 language mode, UIKit, Observation, Swift Testing, XCTest; SwiftUI for `DayFactsView`
+only. TypeScript only in Task 1's files.
+
+**Spec:** `docs/design/native-phase-1.md` §14, the half §14.11 calls 1d.3b: §14.4 (the menu of days), §14.5 (`Move to` in
+the `Skipped` notice, `snooze-draft`), §14.6 (`Another day` on a suggestion, `move-draft`), and of §14.8 to §14.10 the
+parts named for them. Behind them §13 (the day draft: §13.5 a suggestion, §13.8 what a tap does) and §11.5 (the notice,
+and Undo). The spike of §14.6 is
+`/Users/dogrod/Developer/daythread/.claude/worktrees/zealous-jones-f129d4/.superpowers/sdd/native-phase-1d3/spike-report.md`
+(its branch `spike/native-1d3-menu-button`, c78977f3, local and never merged: its cell code is a reference for sizes and
+the layout rule, not a branch to merge); the builder's check of §14 is
+`/Users/dogrod/Developer/daythread/.claude/worktrees/zealous-jones-f129d4/.superpowers/sdd/native-phase-1d3/builder-check.md`
+(both outside the checkout). The plans of 1d.2a, 1d.2b and 1d.3a (`docs/plan/native-phase-1d2a.md`, `…-1d2b.md`,
+`…-1d3a.md`) record what exists: their Global Constraints, Corrections, "Cost, measured" and "Decisions made while
+building" bind here too. Where any of these disagrees with the code, the code wins.
+
+**Branch:** this plan was written on `claude/native-1d3b-plan`, cut from 8b2d04bf (the head of 1d.3a's branch, whose tree
+is what main holds once 1d.3a's pull request merges). The slice is built on a branch cut from main after that merge.
+
+**Status (2026-11-29):** planned; nothing built.
+
+## Global Constraints
+
+- **Behaviour tests first (Brian, 2026-11-25).** Each task commits its failing behaviour tests on their own, as
+  `test(native): … (red)`, after seeing them fail for the expected reason, and only then the commit that makes them
+  pass. The tests state what a person or a client of the code observes. Exempt here: Task 1 (the web: its files are
+  the expectations later tasks fail against; it holds no red commit), the first step of Task 3 (code moved unchanged:
+  the calendar's making and `Not today`'s menu items, with every existing test unchanged standing for the red; the new
+  values' tests then go red first as usual), Task 8 (a measurement), Task 10 (his checks), and within Task 9 the looks
+  (screenshots a person looks at, recorded). **A red commit that does not compile is the accepted form of red in the
+  Swift packages here**: the tests name what does not exist yet, and the task's `feat(native)` commit follows before
+  anything else is built on the branch.
+- **Every commit compiles, except a `test(native): … (red)` commit, which may fail to compile because it names what does
+  not exist yet; its `feat(native): …` follows before anything else is built on the branch. A task whose tests cannot
+  fail first is NAMED in the plan as exempt, with the reason and what stands in for the red.**
+- **Merging, not overwriting (Brian, 2026-11-26)** binds every task that touches a draft, a save or a load.
+- The app holds no TypeScript, no JavaScript engine and no web view. Apple frameworks only; no third-party packages.
+- Minimum iOS 26 and macOS 26; Swift 6 language mode with complete concurrency checking; no `@unchecked Sendable` or
+  `nonisolated(unsafe)`. Mac Catalyst must keep building.
+- `DaythreadCore` imports Foundation only, and words no date with `DateFormatter` or `Date.FormatStyle`: the names
+  are the web's `en-US` ones, written out, whatever the device's language, region or zone. `DaythreadSync` never
+  imports UIKit. **`DayFacts` holds strings and ids only: nothing of UIKit or SwiftUI.** Nor do `DraftView`,
+  `DraftLine`, `DraftTicket` and `DraftMove`. `SuggestionHold`, `DayGuests` and `DayMenu` import no UIKit (Foundation,
+  the Core and the editor's `GuestRow` value); `DayMenu`'s UIKit builder is an extension under `#if canImport(UIKit)`.
+- **The editor knows nothing of drafts.** `DaythreadEditor` gains no word, type or rule about a draft, a suggestion, a
+  move or a day: a guest's menu button is a title, a label, a menu title and items (an id, a title and a spoken name),
+  all the host's words, and it reports `(guestID, itemID)` as it reports a button.
+- The server stays the authority. **The only change under `src/` is Task 1's**, and it changes nothing the web shows.
+- Nothing predicted is stored as the server's, and **a row action or a strip action is never drawn ahead**: it is
+  sent and waited for. Nor is a draft's decision, nor `N more open`'s `plus`, nor a move (`snooze-draft`, `move-draft`):
+  the suggestion leaves, and the notice is worded, from the state that holds the answer.
+- **An action never sends while the page it writes has a draft** (§11.4 step 3).
+- **An Undo is never shown that the app already knows the server would refuse** (§11.5).
+- **A command goes only to the account it was built for**: every `SyncEngine.perform` names the owner its command was
+  built under, and is not sent under another.
+- **The strip's facts are read when a state is drawn, never on a keystroke** (§12.1's anti-goal). So is `DraftView`,
+  so are the guests, and so is the hold's decision. **Nothing new on the keystroke path**: a keystroke compares the
+  lines' ids, never the list's items or the guests; the one thing a keystroke does on the day screen is the host
+  noting the time (`DocumentViewController.onTyped`), with no timer, redraw or read. So are a menu's days, its words and
+  a guest's menu: worked out when a state is drawn, never on a key.
+- **Nothing on a keystroke's path, and nothing per row when a state is drawn, searches `workspace.tasks` or
+  `workspace.pages` from the first; a new reading goes through `TodoIndex`.**
+- **`DayGuests.place` parses the shown page at most once per state, and not at all when there is nothing to place (no
+  draft, no event of the day). A new guest look must not add a parse.**
+- **In the editor every lookup of a row's cell goes through `shownCell(at:)` (or `cell(for:)`): UIKit keeps a cell it
+  moved off screen, hidden, and `cellForItem` still answers with it.**
+- **A jump a third of the way down is made without animation; its keep ends with any scroll that is not its own, a line
+  holding the keyboard, its row leaving the list, or another page. Anything new that moves the list's offset goes
+  through `setContentOffset(clamped:)`.** (1d.3b moves no offset.)
+- A keystroke awaits nothing. While a text view holds marked text, its row is not reconfigured, reloaded or changed
+  from outside (the input-method rule of §10.4), and is never taken out of the list.
+- Never rely on the order in which an actor's published state and the return of the call that published it arrive:
+  count or version it (`SyncState.published`).
+- Anything that waits and may be cancelled uses `SyncEngine.sleep` (`Task.sleep(nanoseconds:)`), in code and tests.
+  The notice's wait is injected (`noticeSleep`), so tests drive it.
+- "Today" is the app's today (`AppModel.today`, the workspace's time zone), never the device's clock. "Now" is the
+  model's clock (`AppModel.now()`), which tests set. **A choice from a menu of days is sent only while the app's today is
+  the day the menu was made for** (§14.4).
+- Every on-screen string is one of §11's, §12's, §13's or §14's, verbatim (the table below). Each is added to
+  `docs/design/native-system.md` in the task that first shows it, with where it shows.
+- Use the system component with its default appearance; configure, never restyle (`native-app.md` §9). SwiftUI is
+  used for `DayFactsView` only; the page's list stays UIKit and is not touched by it. **The native UI mirrors the web's
+  phone layout, rebuilt with native components; controls are quiet; no layout is invented.** **A translucent or floating
+  thing, a menu, and anything at the largest text size is judged on the simulator's real screen (screenshots a person
+  looks at), not on an offscreen render.**
+- `SchemaV2` of the local store does not change. Nothing of a menu, a ticket, a pending choice or a calendar is stored.
+- **1d.3b's menu button relies on a guest's small text being ONE attributed string in the content configuration's
+  `secondaryAttributedText`, to whose end it appends** (as 1d.3a left it: a symbol at the start, the end free): nothing
+  of Task 4 splits it or puts the small text elsewhere.
+- **The simulator (`name=iPhone 17,OS=26.5`) is shared: every `xcodebuild` invocation (a build, a test, `ui-test.sh`)
+  runs between `until mkdir <lock> 2>/dev/null; do sleep 10; done` and `rmdir <lock>`, the lock being the directory
+  `/private/tmp/claude-501/-Users-dogrod-Developer-daythread--claude-worktrees-zealous-jones-f129d4/2613d5df-9c23-4c3a-8789-11b015fa9fe2/scratchpad/ctl/sim.lock`,
+  and is bounded by a watchdog (ten minutes for a suite, forty for the whole `ui-test.sh`; this Mac has no `timeout`
+  command): a failed async XCTest can hang holding the lock. A typing measurement counts only from a run during which
+  no other build ran.** `-project` and `-derivedDataPath` are absolute paths. **A UI test puts no wait, scroll or
+  screenshot before a step that must happen while a notice shows.**
+- **CI's compiler (Xcode 26.6) rejects a constant named after a function its own initialiser calls inside `#require` or
+  `XCTUnwrap` (`let fold = try #require(fold(x))`): name the constant differently.**
+- **Tests wait with `soon` / `eventually` (`native/Tests/DayScreenFixtures.swift`) or the editor's `Screen.wait`, which
+  count the main actor's time; never a fixed sleep or a fixed count of run-loop turns. A UI test waits for a thing to be
+  on screen with a bounded predicate expectation; it never reads a frame once right after `waitForExistence`. An
+  animation runs only in an app-hosted test (`native/Tests`), not in the editor package's hosted window.**
+- **The Editor's on-screen tests wait with `Screen.wait` (`ScreenFixtures.swift`), which counts the run loop's own
+  passes and never ends on a held one; a test never reads a position right after a fixed number of seconds by the
+  clock. A block given to the main queue is not served by a run loop turned from inside a main-actor job: what a test
+  schedules for 'a later turn' goes on the run loop (`RunLoop.main.perform`, a timer).**
+- **An async `@MainActor` teardown block in a UI test hangs the run when the test fails: end the app in a synchronous
+  block of its own and talk to the server from a nonisolated one (`DraftUITests`' `endTheAppFirstWhenDone`). A UI test
+  that types or moves anything leaves the server's page as it found it and waits for the server to hold it so.**
+- **`SyncState.workspace` is the drawn workspace: a test waits for the state that ends the sequence, never for "the
+  to-do looks moved".**
+- **A cost task measures base and head in one sitting, the old fixture on the new code before any fixture change, each
+  fixture change alone, and states every variant it measured (`placed`, `held`, `off`; `few`, `twenty`), not the one
+  that reads best.**
+- **No model is ever called from a test: `ui-test.sh` removes `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` and
+  `OPENROUTER_BASE_URL` from every server, and that stays. Never port 3000; never `.daythread-local/`.** Screenshots are
+  of seeded data only. **These two commands WRITE (a to-do's day changes on the server): everything in this plan is run
+  against the seeded servers only; nothing runs against production. The writes on his real workspace are his to make
+  (Task 10).**
+- The typing budget: after 1d.3a the budgeted medians on this Mac read about 8.1 to 8.4 ms (300 lines) and 3.4 to 3.5 ms
+  (10 lines), limits 10.56 and 4.01. The 10-line budget has about 0.5 ms of room: **a guest's menu button adds no text
+  layout on a keystroke** (Task 4 pins it; Task 8 measures it with four suggestions each carrying the button).
+- **A web pull request that extends a shared fixture runs the Core's `swift test` before it is pushed** (a Swift test in
+  the Core pins the number of cases in some files).
+- Commit messages: `feat(native): …`, `test(native): …`, `docs(native): …` (Task 1's too, as 1d.3a's web task), English only,
+  **each ending with the Co-Authored-By line the builder's own session instructions give; the plan names no model.**
+
+### The commands every task's verification names
+
+With `ROOT="$(git rev-parse --show-toplevel)"` (an absolute path), and each `xcodebuild` and `ui-test.sh` run inside the
+simulator's lock (Global Constraints):
+
+- **Web:** `npm test`, `npm run typecheck`, `npm run fixtures`, `node scripts/export-core-fixtures.ts --check`.
+- **Core / Sync:** `cd "$ROOT/native/Packages/DaythreadCore" && swift test`; the same in `DaythreadSync`.
+- **Editor on screen:** `cd "$ROOT/native/Packages/DaythreadEditor" && xcodebuild test -scheme DaythreadEditor
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' -derivedDataPath "$ROOT/native/DerivedData/editor"
+  -only-testing:DaythreadEditorTests/OnScreen/<Suite>`; without `-only-testing` for the whole suite.
+- **App unit tests:** `xcodebuild test -project "$ROOT/native/Daythread.xcodeproj" -scheme Daythread
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' -derivedDataPath "$ROOT/native/DerivedData/app"
+  -only-testing:DaythreadTests/<Suite>`; `-only-testing:DaythreadTests` for all of them.
+- **Mac Catalyst:** `xcodebuild build -project "$ROOT/native/Daythread.xcodeproj" -scheme Daythread
+  -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath "$ROOT/native/DerivedData/catalyst"
+  CODE_SIGNING_ALLOWED=NO`.
+- **UI tests:** `"$ROOT/native/scripts/ui-test.sh" -only-testing:DaythreadUITests/<Class>[/<test>]`.
+
+Pass means: `** TEST SUCCEEDED **` (or `** BUILD SUCCEEDED **`) and, for `swift test`, `Test run with N tests passed`
+with no `failed`; for `npm test`, `# fail 0`; for `--check`, exit 0 with no file listed as changed.
+
+### The strings this slice shows
+
+Each once, with its source. The middle dot is U+00B7 and the ellipsis U+2026 everywhere; an apostrophe is ASCII.
+
+| Where | Words | Source |
+|---|---|---|
+| The `Skipped` notice's second control (a plain button with the pop-up indicator, footnote) | `Move to` | `showSkipped`'s row label, §14.5 |
+| The title of the notice's menu | `Move to` (every skipped item a to-do), `Move the to-do to` (one of several), `Move 2 to-dos to` (`Move N to-dos to`, some of several) | `moveLabel` (Task 1; `showSkipped`) |
+| A suggestion's menu's title | `Move to` | `DayChoices`' label, §14.6 |
+| The days of both menus | `Sat 11/28`, `Mon 11/30` (the short label) | `moveDays`, `shortLabel` |
+| The last item of both menus | `Pick date…` (the web's notice and band say `Pick…`; the app's other menus of days say `Pick date…`) | §14.4 |
+| VoiceOver custom actions of the notice, after `Undo` | `Move to Sat, Nov 28`, `Move the to-do to Sat, Nov 28`, `Move 2 to-dos to Sat, Nov 28`, then `Move to another day` (`<label> another day`) | `moveDayLabel`, `moveAnotherDayLabel` (Task 1; the `aria-label`s of `showSkipped`) |
+| VoiceOver custom actions of a suggestion, after `Apply` and `Skip` | `Move to Sat, Nov 28`, `Move to another day` | the same functions with `Move to` (the band's `aria-label`s less the title the row already reads) |
+| The menu button at the end of a skipped carried suggestion's small text (footnote, secondary colour, the pop-up indicator), and its label | `skipped Sun, Mon · Another day`; `Another day` | `Band`, §14.6 |
+| The notice after `Move to`, with `Undo`, 8 s | `Moved to Mon, Nov 30`, `Moved 2 to Mon, Nov 30`, then ` · 1 changed elsewhere` | `movedNotice` (Task 1; `moveTo`) |
+| The notice after a suggestion's `Another day`, with `Undo`, 8 s | `Moved to Mon, Nov 30` | `movedNotice(1, date, 0)` (`showMoved`) |
+| Refusals, 6 s, no button | `Not moved · pick a later day`, `Not moved · changed elsewhere` | `draftWords` (Task 1; `moveTo`, `moveAndTell`) |
+| Kept | `Skipped`, `Skipped N`, `Undone`, `Can't undo · edited since`, `Couldn't undo · your text is kept`, `Not done · your text is kept`, and every string of 1d.2a's, 1d.2b's and 1d.3a's tables, unchanged | 1d.2a, 1d.3a |
+
+## Corrections to the spec made by this plan
+
+- **`draft-words.ts` is `src/components/draft-words.ts`**, not under `src/domain/`: the move words join it there, and it
+  imports `noticeDate` from `src/components/row-menu-model.ts` (a `.ts` file, no React), `anotherDayOptions` and
+  `addDays` from `dates.ts`.
+- **The web's `moveDays(on)` reads `todayIso()` inside**: the extracted function takes both, `moveDays(today, on)`, and
+  `pickerFirstDay(today, on)` is `addDays(today > on ? today : on, 1)`. The notice's inline list
+  (`anotherDayOptions(day)…filter(d => d !== addDays(day, 1))`) becomes `moveDays(day, day)`: the same days, since every
+  option is after today.
+- **The two commands' builders join `draft-actions.ts`** (`snoozeDraftAction`, `moveDraftAction`, written as
+  `use-day-draft.ts` writes the objects today): the fixture script must apply the web's own builders, as for the other
+  draft commands.
+- **The wire form, from the server's code** (`command-schema.ts:132,134`, `use-day-draft.ts:203,225`):
+  `{ type: "snooze-draft", pageId, itemIds, date, today, skippedBy, seen }` and `{ type: "move-draft", pageId, itemId,
+  date, today }`, in that key order; `today` is optional to the server and always sent by the web, and by the app.
+- **The Core's `DraftActionTests` reads every file of `draft/actions/`** (`Fixtures.draftActionNames()`), pins their
+  number at 12 (`DraftActionTests.swift:8`), and builds any type it does not know as an `undo`
+  (`:39-42`): the web pull request's eleven new files would fail it on main before the Core task lands. So Task 1 also
+  edits that one test file (test-only): `cases()` reads the twelve 1d.2 names only, still pinned at 12, and a new pin
+  says the directory holds 23. It runs the Core's `swift test` before it is pushed.
+- **The move cases carry what the Core's readings are checked against**: beside the existing shape, `date` (the
+  command's day; `null` for an undo), `moved` and `left` (a snooze's reading of its answer, as `use-day-draft.ts`'s
+  `movedNow`), `notice` (the words the web says for it), and on `undo-a-snooze-then-reopen` a `then` (the reopen that
+  follows: `{ action, receipt, refusal, after }`).
+- **The draft's server (3744) already holds a carried to-do skipped on two earlier days**: `Water the ferns` (item `i3`,
+  no anchor, skipped in the drafts of four and three days ago; `ui-test.sh:434-442`), drawn `skipped <wd>, <wd>`. §14.10's
+  seed addition exists; the seed is unchanged and holds no event. `Water the ferns` gains `Another day`, and
+  `Call the dentist` (`i2`) is the to-do a test skips for `Move to`.
+- **Of the existing UI tests, `test_the_line_and_the_suggestions_show`** (`DraftUITests.swift:53-56`) reads
+  `Water the ferns`' small text as a static text equal to `skipped <wd>, <wd>`: with the button's reserved place at its
+  end, the label's text ends in ` · ` and the attachment's character. If it fails for that reason (and only then), the
+  match becomes `label BEGINSWITH "skipped <wd>, <wd>"`, recorded under "Decisions made while building".
+- **`Notice` gains `choices` and its equality holds them**, so four hosted assertions of a `Skipped` notice whose ticket
+  holds a to-do expect its choices: `DraftDecisionTests.swift:184` (`Skipped 4`, `Move 2 to-dos to`), `:254` and `:345`
+  (`Skipped` of `i2`, `Move to`), `DraftAskTests.swift:576` (`Skipped` of `s2`, `Move to`). No other assertion changes.
+- **Those tests' private fixtures move, unchanged, into `DraftFixtures`** (`said`, `draftPage(_:recipe:)`,
+  `draftPage(items:recipe:)`, `harness(…)` and `answerHeld` of `DraftDecisionTests.swift:31,62,74,120,144`), the source
+  keeping `private` one-line aliases, as 1d.3a moved the events' (Task 6, Step 1).
+- **`DayPickerViewController` has no cancel control of its own**: §14.4's "its own cancel, or the popover or sheet
+  dismissed by a tap or a swipe" is the presentation's dismissal (`presentationControllerDidDismiss`, the popover's and
+  its adaptive sheet's delegate). No button is added; the cancel is called at most once, and never after a pick.
+- **"One menu of days for both" is the items and the calendar, not the control**: §14.4's "the same control in both
+  places" is the notice's and the suggestion's (a `UIButton` with the pop-up indicator). `Not today`'s `Another day` is
+  the strip's SwiftUI `Menu` behind its ellipsis, and stays so. What it shares (Task 3): its items are read through the
+  same `DayMenu` value (from the Core's `RowMenu.Group`, its words unchanged), and its calendar is made by the same
+  `DayCalendar`, as are a row's `Pick date…` and the title's calendar. `DayFacts` and its shared cases do not change.
+- **A menu item's id carries the day the menu was made for** (`day:2026-11-28@2026-11-26`, `pick@2026-11-26`;
+  `DayGuests.ActionID`): an open menu keeps its items through a redraw, so a menu left open across midnight would
+  otherwise send a day offered for yesterday. `Not today`'s items carry none (`day:2026-11-28`, `pick`): its `plan` reads
+  today again, as now.
+- **`GuestRow.Menu.Item` has a spoken name** (§14.6 lists an id and a title): the VoiceOver custom action's name is the
+  host's word (`Move to Sat, Nov 28`), as a button's `spokenName` is.
+- **`sourceRect(ofGuest:)` answers the menu button's frame, else the guest cell's**: VoiceOver's `Move to another day`
+  opens the calendar "anchored on the row" (§14.6), which is the same anchor once no button is reached.
+- **A suggestion's menu is made where its guest is (`DayGuests.place`), whose key gains today**: a menu is made "when
+  the page's guests are composed (each state)"; the placing is kept while its key holds, and today joins the key, so a
+  new today places again. `DraftView.Suggestion.guest(on:)` keeps its signature (the typing tests call it) beside
+  `guest(on:menu:)`.
+- **The narrow AX3 wrap** (the spike's failure): when the button's title is wider than the small text's column, the
+  title wraps under the small text on lines of its own, as many as it needs at the column's width, each reserved by a
+  clear attachment as wide as the column; the dot is dropped, and nothing is cut. Decided here (Question 9).
+- **The dot never leads a line**: when the button would start a line of its own, the join is a line break, not ` · `
+  (the spike's second addition).
+- **The small text's line breaking is set in its attributed string**, for a guest with a menu only: a paragraph style with
+  `lineBreakMode = .byWordWrapping` and `lineBreakStrategy = []`, so the label and the cell's TextKit copy break alike (the
+  spike saw `UILabel`'s standard strategy move a word). Every other guest's small text is unchanged.
+- **`Not moved · changed elsewhere` also answers `No draft for this day` and `Not a day page`** (§14.5's table): the web
+  takes only `Nothing to move|Pick a later day|Changed elsewhere` inline and leaves the others to its save bar.
+- **`ActionOrigin` gains `.notice`**, read by every switch over it (`actionOut`'s dimming, `undo`'s refused words and
+  dimming, `stillShows`): it dims nothing, its refused undo says `Can't undo · edited since`.
+- **`UndoOf` gains `.snooze(operationId:back:)`**: the server's `undo`, offered while the slot holds it like `.server`,
+  whose done answer shows the `Skipped` notice again instead of `Undone`.
+- **The `Skipped` notice is shown again after a cancelled calendar only while the screen still shows the day it was made
+  on** (`date == skip.date == model.today`): at midnight it went with the day, and stays gone.
+- **The notice's three parts at the accessibility sizes are at the leading edge** (`alignment = .leading`, each control
+  44 points tall or more), as §14.5 says; a notice with one button keeps its `.fill` (unchanged).
+- **The calendar of a notice is anchored on the notice's `Move to` button** (the popover on a wide screen; on the phone
+  a sheet, where the anchor is unused); after the notice timed out the anchor is the button's last frame.
+- **The menu goes with the notice**: `NoticeView` dismisses an open menu (`contextMenuInteraction?.dismissMenu()`) when
+  the notice is dismissed, replaced, timed out or its `Undo` withdrawn, and an item chosen after that reports nothing (the
+  notice's generation, as its `Undo` checks).
+- **The moved notice's `left` counts the ticket's to-dos** (`seen`'s entries) less those moved, as the web's
+  `Object.keys(ticket.seen).length - moved`; a state that shows none moved still says `Moved to …` with the rest
+  `changed elsewhere`, as the web words it.
+- **The typing fixture gains a moves variant** (`TEST_RUNNER_DAYTHREAD_FEEL_MOVES`, `none` or `four`), not a change of the
+  default fixture: the old fixture's figures stay comparable (Task 8).
+- A correction found while building is written here with its reason before the code that follows it.
+
+## Questions the plan raised (decided; the controller may overrule any)
+
+Each names the option taken, the other, and what it costs if wrong.
+
+1. **The web pull request edits one Swift test file** (`DraftActionTests.cases()` reads the 1d.2 names; a pin of 23) so
+   the eleven new files can live in `draft/actions/` as the brief and §14.10 name them. The other: a directory of their
+   own (`draft/moves/`), and no Swift change in the web pull request. If wrong: one test file touched by a web pull
+   request.
+2. **`Notice.choices` is part of the notice's equality**, and four assertions gain the expected choices. The other:
+   choices handed to `NoticeView.show` beside a `Notice` that does not change. If wrong: four assertions edited.
+3. **The calendar's cancel is its dismissal by the system** (`presentationControllerDidDismiss`), no Cancel button. The
+   other: a Cancel bar button in the calendar. If wrong: §14.4's "its own cancel" meant a control he expected; one item.
+4. **Menu item ids carry the day the menu was made for.** The other: the screen compares today with the day the guests
+   were last composed. If wrong: an id format; the other misses a menu left open across midnight.
+5. **`Not today` shares the menu's items and the calendar, not its control** (Corrections). The other: `Not today`'s
+   ellipsis rebuilt as a UIKit menu button. If wrong: a strip control to rebuild, which 1d.3b does not need.
+6. **`GuestRow.Menu.Item.spokenName`.** The other: the editor composes `Move to <title>`. If wrong: the editor would know a
+   word of the host's.
+7. **`sourceRect(ofGuest:)` falls back to the cell's frame.** The other: nil when no button is drawn. If wrong: a calendar
+   from VoiceOver anchored at the row's middle.
+8. **The suggestion's menu is made in `place`, today in its key.** The other: attached in `compose` to each placed guest.
+   If wrong: none seen; `place` already owns the suggestions' guest values.
+9. **At AX3 on a narrow screen the title wraps on lines of its own** (k clear attachments, one per line, each the column's
+   width). The other: the title made smaller, or cut. If wrong: the row grows by the title's second line at the largest
+   size only; never cut either way.
+10. **The dot is dropped whenever the button starts a line.** The other: the dot kept, leading the line (the spike's
+    look). If wrong: a dot.
+11. **Line breaking set explicitly only for a guest with a menu.** The other: for every guest's small text. If wrong:
+    the events rows' places could break differently from today; not touched.
+12. **The notice's AX layout with choices is leading-aligned; one button keeps `.fill`.** If wrong: `Undo` in a notice
+    with choices is drawn differently from the other notices' at the accessibility sizes.
+13. **After a cancelled calendar the same notice is shown again, `noticeOf` set again to the skip's**, only on the day it
+    was made. The other: shown again on any day. If wrong: a notice of yesterday's skip on today's screen.
+14. **`No draft for this day` and `Not a day page` read `Not moved · changed elsewhere`** (§14.5). The other: `Not done ·
+    your text is kept`, as the web leaves them to its save bar. If wrong: words.
+15. **The 3744 seed is unchanged** (`Water the ferns` is the carried to-do skipped twice). The other: a second one. If
+    wrong: none; a second would put two `Another day` buttons on the page the UI tests find by label.
+16. **`Move to` on the notice is a plain button in the system's tint, as `Undo` is**; `Another day` on a suggestion is in
+    the small text's secondary colour (§14.6). The other: `Move to` in the secondary colour. If wrong: one colour, judged
+    on the simulator's screenshots (Task 9).
+17. **The UI tests of moving live in `DraftUITests.swift` itself** (its helpers are `private`). The other: a class of its
+    own with the helpers moved out. If wrong: a longer file.
+18. **The days are one flat list under the menu's title, then `Pick date…`** (as the row's `Another day` group). The other:
+    `Pick date…` in a section of its own. If wrong: a separator.
+19. **The editor's on-screen counter of the cell's TextKit copies is per cell** (`GuestRowCell.menuTextLayouts`); the
+    typing test of Task 4 sums the cells on screen. The other: a static counter. If wrong: a test-facing member.
+20. **Ten tasks.** The notice's control (Task 5) apart from its send (Task 6), so the layout can be rejected alone; the
+    shared menu and calendar (Task 3) apart, so `Not today`'s unchanged behaviour is reviewed on its own.
+
+**Where §14 and the code as built cannot both be satisfied, flagged:**
+
+- §14.10 says 3744 "gains" a carried to-do skipped on two earlier days: it has one already (Corrections).
+- §14.4 says "the same control in both places" and the brief says the menu of days is one implementation used with
+  `Not today`: `Not today`'s control is SwiftUI's `Menu`; the sharing is the items and the calendar (Corrections).
+- §14.4's calendar "cancel" has no control in `DayPickerViewController` to be: it is the dismissal (Corrections).
+- §14.6's "never cut" cannot hold at AX3 on a 320-point screen with the title on one line: the title wraps (Corrections).
+- §14.8's "`Notice` gains its choices" changes four existing assertions (Corrections).
+- The Core's fixture pin makes the web pull request touch one Swift test file (Corrections, Question 1).
+
+## Review Focus
+
+1. **The menu button's layout at its edges**: fits after the small text; wraps under it with no leading dot; the title
+   wider than the column at AX3 on 320 points; the label and the copy breaking alike; its 44-point target beside the
+   44-point `checkmark` and `xmark`; landscape; no text layout on a keystroke. Task 4
+   (`the_button_follows_the_small_text_when_both_fit`, `wrapped_under_the_small_text_no_dot_leads_its_line`,
+   `at_the_largest_size_on_a_narrow_screen_the_title_wraps_and_is_never_cut`, `the_copy_breaks_lines_as_the_label_does`,
+   `the_target_is_44_tall_and_takes_no_touch_from_the_checkmark_or_the_xmark`, `a_keystroke_makes_no_text_layout_for_the_menu`).
+2. **The ticket and the moved notice**: `seen` in the draft's order with `null`, a mix with lines, one changed elsewhere,
+   the reading from the state that holds the answer, each refusal's words. Task 2
+   (`the_commands_are_written_as_the_web_writes_them`, `the_moved_count_is_read_from_the_answer`,
+   `each_refusal_reads_as_the_webs_words`) and Task 6 (`a_partial_move_says_how_many_changed_elsewhere`,
+   `each_refusal_says_its_words_and_brings_nothing_back`).
+3. **The calendar path**: the send after the dismissal completes (a path not refused for a presented controller), the
+   notice gone meanwhile, a cancel showing the same notice again for 10 seconds, midnight with the calendar open, and
+   every earlier `Pick date…` unchanged. Task 3 (`DayFactsActionTests`, `RowActionTests`, `DayPickerTests` whole;
+   `a_dismissal_with_nothing_picked_is_a_cancel`), Task 6
+   (`a_day_picked_in_the_calendar_is_sent_after_its_dismissal_even_when_the_notice_has_gone`,
+   `a_cancelled_calendar_shows_the_same_notice_again_for_ten_seconds`,
+   `at_midnight_the_notice_goes_and_a_calendar_left_open_sends_nothing`), Task 7
+   (`pick_date_opens_the_calendar_at_the_button_and_a_day_picked_is_sent_after_its_dismissal`).
+4. **One action at a time**: `Move to` leaving with `Undo` when another action starts, the menu button disabled while
+   held, an item of a reused cell's old menu, a guest gone between the menu and the choice, a menu made yesterday.
+   Task 4 (`the_menu_is_disabled_while_held_and_an_item_then_reports_nothing`,
+   `a_reused_cell_reports_nothing_for_an_old_guests_menu`), Task 6 (`move_to_leaves_with_undo_when_another_action_starts`),
+   Task 7 (`a_choice_for_a_suggestion_gone_meanwhile_sends_nothing`, `a_menu_made_yesterday_sends_nothing`).
+5. **The Undo chain of `Move to`**: `Moved to …`'s `Undo` brings `Skipped` back with its own `Undo` and `Move to`, and
+   that `Undo` reopens; withdrawn when he types, the move stands; the slot held so `set-draft` waits. Task 6
+   (`its_undo_brings_skipped_back_and_that_undo_reopens`, `withdrawn_when_he_types_the_move_stands`,
+   `the_moved_notices_undo_holds_the_undo_slot`).
+
+---
+
+### Task 1: The web: the move words and days in `draft-words.ts`, as shared cases
+
+Its own pull request: it touches `src/` and deploys. The web behaves exactly as before. No red commit (Global
+Constraints).
+
+**Files:**
+- Modify: `src/components/draft-words.ts` (new exports), `src/components/draft-actions.ts` (two builders),
+  `src/components/day-draft.tsx` (`showSkipped`, `moveTo`, `moveDays` removed and imported, `showMoved`,
+  `moveAndTell`'s refusal words, `DayChoices`' days, first day and accessible names, the band's held note),
+  `src/components/use-day-draft.ts` (`snooze` and `move` build their command with the new builders),
+  `tests/draft-words.test.ts`, `tests/draft-actions.test.ts`, `scripts/export-core-fixtures.ts` (two new files in the
+  draft area after `draft/notices.json`; eleven cases in the `draft/actions/` block at `:2225-2336`; the README's lines at
+  `:2390-2394`), `native/Packages/DaythreadCore/Tests/DaythreadCoreTests/DraftActionTests.swift` (`cases()` only)
+- Create (generated): `fixtures/core/draft/move-days.json`, `fixtures/core/draft/move-words.json`,
+  `fixtures/core/draft/actions/{snooze-one,snooze-a-mix,snooze-some-changed,snooze-planned-elsewhere-since,snooze-not-later,snooze-nothing-to-move,undo-a-snooze-then-reopen,move-one,move-not-offered,move-not-later,undo-a-move}.json`;
+  regenerated: `fixtures/core/README.md`
+
+**Interfaces:**
+- Produces (in `draft-words.ts`; each body the expression `day-draft.tsx` holds today, moved unchanged):
+
+```ts
+/** The days Another day and Move to offer: the row menu's Another day options for `today`, less tomorrow (a skip already
+ *  means "not today"), after `on` (the draft's day). Monday to Thursday: the Saturday and the next Monday; Friday and
+ *  Saturday: the next Monday; Sunday: none. */
+export function moveDays(today: LocalDate, on: LocalDate): LocalDate[]
+/** The first day Pick… lets him choose: the day after the later of today and the draft's day. */
+export function pickerFirstDay(today: LocalDate, on: LocalDate): LocalDate
+/** The row's label (`todos` ≥ 1 of `items`): `Move to` when every item is a to-do, `Move the to-do to` for one of
+ *  several, `Move 2 to-dos to`. */
+export function moveLabel(todos: number, items: number): string
+/** `Moved to Mon, Nov 30`, `Moved 2 to Mon, Nov 30`, then ` · 1 changed elsewhere` when `left` > 0 (`noticeDate`). */
+export function movedNotice(moved: number, date: LocalDate, left: number): string
+/** A day's accessible name in a row of days: `Move to Sat, Nov 28`. */
+export const moveDayLabel = (label: string, date: LocalDate): string => `${label} ${noticeDate(date)}`
+/** Pick…'s accessible name: `Move to another day`. */
+export const moveAnotherDayLabel = (label: string): string => `${label} another day`
+// `draftWords` gains: moveTo: 'Move to', anotherDay: 'Another day', notMovedLater: 'Not moved · pick a later day',
+// notMovedElsewhere: 'Not moved · changed elsewhere'. (`Not moved · try again`, the web's own failure note, stays in
+// day-draft.tsx: the app says `Not done · your text is kept`.)
+```
+
+  and in `draft-actions.ts`:
+
+```ts
+export function snoozeDraftAction(pageId: string, ticket: DraftTicket, date: LocalDate, today: LocalDate): Action
+//  { type: 'snooze-draft', pageId, itemIds: ticket.itemIds, date, today, skippedBy: ticket.skippedBy, seen: ticket.seen }
+export function moveDraftAction(pageId: string, itemId: string, date: LocalDate, today: LocalDate): Action
+//  { type: 'move-draft', pageId, itemId, date, today }
+```
+
+  In `day-draft.tsx`: `showSkipped`'s `label` is `moveLabel(todos, n)`, its `days` `moveDays(day, day)`, its `aria-label`s
+  `moveDayLabel(label, d)` and `moveAnotherDayLabel(label)`, its picker's first day `pickerFirstDay(day, day)`; `moveTo`'s
+  text `movedNotice(moved, date, left)` and refusal `draftWords.notMovedLater` / `.notMovedElsewhere`; `showMoved`'s text
+  `movedNotice(1, date, 0)`; `DayChoices`' `days` `moveDays(todayIso(), on)`, its `aria-label`s `moveDayLabel(\`Move
+  ${title} to\`, d)` and `moveAnotherDayLabel(\`Move ${title} to\`)`, its picker `pickerFirstDay(todayIso(), on)`;
+  `moveAndTell`'s and the band's held note's refusal words from `draftWords`.
+
+- Produces (fixtures), each value computed by the web's functions, never written by hand; the script asserts each
+  case's chosen values against a literal, as the other areas do:
+  - `draft/move-days.json`: `[{ today, on, days, labels, pickerFirstDay }]`, `days` `moveDays(today, on)`, `labels` their
+    `shortLabel`s, for each `today` of `2026-11-23` (Mon) to `2026-11-29` (Sun), once with `on` = `today` and once with
+    `on` = the day before: 14 cases. Asserted: Mon to Thu `['2026-11-28', '2026-11-30']` (`['Sat 11/28', 'Mon 11/30']`),
+    Fri and Sat `['2026-11-30']`, Sun `[]`; `pickerFirstDay` the day after `today` in every case.
+  - `draft/move-words.json`: `{ labels: [[todos, items, text]], moved: [[moved, date, left, text]], dayNames: [[label,
+    date, text]], anotherDay: [[label, text]], moveTo, anotherDayTitle, notMovedLater, notMovedElsewhere }` with
+    `labels` `[1, 1, 'Move to'], [2, 2, 'Move to'], [1, 2, 'Move the to-do to'], [2, 3, 'Move 2 to-dos to']`; `moved`
+    `[1, '2026-11-30', 0, 'Moved to Mon, Nov 30'], [2, '2026-11-30', 0, 'Moved 2 to Mon, Nov 30'], [1, '2026-11-28', 1,
+    'Moved to Sat, Nov 28 · 1 changed elsewhere'], [0, '2026-11-28', 2, 'Moved to Sat, Nov 28 · 2 changed elsewhere']`;
+    `dayNames` `['Move to', '2026-11-28', 'Move to Sat, Nov 28'], ['Move the to-do to', '2026-11-28', 'Move the to-do to
+    Sat, Nov 28'], ['Move 2 to-dos to', '2026-11-30', 'Move 2 to-dos to Mon, Nov 30']`; `anotherDay` the three labels with
+    ` another day`; `moveTo` `Move to`, `anotherDayTitle` `Another day`, and the two refusals.
+  - `draft/actions/<name>.json`, by `actionCase` with the existing shape `{ before, pageId, itemIds, today, action,
+    receipt, refusal, after, ticket }` (`ticket` `null` for these) plus `date` (the command's, `null` for an undo),
+    `moved` and `left` (a done snooze: the ticket's items whose item in `after` has `until === date` and `by ===
+    cmd-<name>`, and the ticket's to-dos less that count; else `null`), `notice` (a done snooze `movedNotice(moved.length,
+    date, left)`; a done move `movedNotice(1, date, 0)`; a refusal `/later day/i.test(refusal) ? notMovedLater :
+    notMovedElsewhere`; an undo `null`), and for `undo-a-snooze-then-reopen` `then: { action, receipt, refusal, after }`.
+    In `actionWorld` (today `TODAY`, Thursday 2026-11-26; `flights` planned `YESTERDAY` with its plan row there, `bed` on
+    Errands, not planned), with the skip made first by `skipDraftAction` under the operation `skip-1` and its ticket
+    `draftTicket(h.ws, todayPage, itemIds, 'skip-1')`:
+    - `snooze-one`: `[carried('i1', flights)]`, skipped, snoozed to `2026-11-28`: receipt `Moved to 2026-11-28`; in
+      `after` `i1` `skipped`, `until` `2026-11-28`, `by` `cmd-snooze-one`, `flights` planned `2026-11-28`; `moved ['i1']`,
+      `left 0`, notice `Moved to Sat, Nov 28`.
+    - `snooze-a-mix`: `mix()` (`i1` flights, `i2` bed, `i3` a line), all skipped, snoozed to `2026-11-30`: `Moved 2 to
+      2026-11-30`; `i3` still `skipped` by `skip-1` with no `until`; notice `Moved 2 to Mon, Nov 30`.
+    - `snooze-some-changed`: `mix()`, all skipped, then `plan-task` of `bed` on `2026-11-28` (another tab's Another day),
+      snoozed to `2026-11-30`: `Moved to 2026-11-30`, `moved ['i1']`, `left 1`, notice `Moved to Mon, Nov 30 · 1 changed
+      elsewhere`.
+    - `snooze-planned-elsewhere-since`: `[carried('i1', flights)]`, skipped, `plan-task` of `flights` on `2026-11-28`,
+      snoozed to `2026-11-30`: refused `Changed elsewhere since; nothing moved`, notice `Not moved · changed elsewhere`.
+    - `snooze-not-later`: `[carried('i1', flights)]`, skipped, snoozed to `TODAY`: refused `Pick a later day`, notice
+      `Not moved · pick a later day`.
+    - `snooze-nothing-to-move`: `[carried('i1', flights)]`, skipped, `flights` marked `done`, snoozed to `2026-11-30`:
+      refused `Nothing to move`, notice `Not moved · changed elsewhere`.
+    - `undo-a-snooze-then-reopen`: its `before` is `snooze-one`'s `after`; `undo` of `cmd-snooze-one`: in `after` `i1`
+      `skipped` by `skip-1` with no `until`, `flights` planned `YESTERDAY`; `then` the reopen of the same ticket
+      (`reopenDraftAction`, operation `cmd-undo-a-snooze-then-reopen-then`): receipt `Brought back`, `i1` `open`.
+    - `move-one`: `[carried('i1', flights)]`, `moveDraftAction(todayPage, 'i1', '2026-11-28', TODAY)`: receipt `Moved to
+      2026-11-28`; `i1` `skipped`, `until` `2026-11-28`, `via` `row`, `by` `cmd-move-one`; notice `Moved to Sat, Nov 28`.
+    - `move-not-offered`: `[carried('i1', flights)]`, `plan-task` of `flights` on `2026-11-28` (planned elsewhere since),
+      moved to `2026-11-30`: refused `Changed elsewhere since; nothing moved` (the server's `item.state !== 'open'` branch
+      answers the same words for a decided item).
+    - `move-not-later`: moved to `TODAY`: refused `Pick a later day`.
+    - `undo-a-move`: its `before` is `move-one`'s `after`; `undo` of `cmd-move-one`: `i1` `open` with no `until`, `via` or
+      `by`, `flights` planned `YESTERDAY`.
+  - The README gains the two files' lines and the `draft/actions/` line its new fields.
+- Changes (Swift, test-only): `DraftActionTests.cases()` reads `Fixtures.draftActionNames()` filtered to the twelve 1d.2
+  names (written out, sorted), `#expect(names.count == 12)` kept for them, and a new `#expect(Fixtures.draftActionNames()
+  .count == 23)`.
+
+- [ ] **Step 1:** `tests/draft-words.test.ts` gains: `moveDays('2026-11-26', '2026-11-26')` is `['2026-11-28',
+  '2026-11-30']`, `moveDays('2026-11-27', …)` `['2026-11-30']`, `moveDays('2026-11-29', …)` `[]`;
+  `pickerFirstDay('2026-11-26', '2026-11-25')` `2026-11-27`; `moveLabel(1, 2)` `Move the to-do to`, `moveLabel(2, 3)`
+  `Move 2 to-dos to`, `moveLabel(2, 2)` `Move to`; `movedNotice(1, '2026-11-28', 1)` `Moved to Sat, Nov 28 · 1 changed
+  elsewhere`; `moveDayLabel('Move to', '2026-11-28')` `Move to Sat, Nov 28`; `moveAnotherDayLabel('Move 2 to-dos to')`
+  `Move 2 to-dos to another day`. `tests/draft-actions.test.ts` gains the two builders' objects, key order included
+  (`Object.keys`).
+- [ ] **Step 2:** Move the functions and builders; `day-draft.tsx` and `use-day-draft.ts` call them. `npm test`, `npm run
+  typecheck`. Expected: all pass, every existing test unchanged (`tests/draft-snooze.test.ts`,
+  `tests/draft-skipped-days.test.ts` among them).
+- [ ] **Step 3:** The fixture areas. `npm run fixtures`, `node scripts/export-core-fixtures.ts --check`, `npm test`, `npm run
+  typecheck`. Expected: all pass; `git diff --stat fixtures/` shows the thirteen new files and the README, no other file.
+- [ ] **Step 4:** `DraftActionTests.cases()` as above; the Core's `swift test`. Expected: `Test run with N tests passed`,
+  none failed (the new files are read by no test yet).
+- [ ] **Step 5: Look**: the web's phone layout (a dev server from this checkout on a port that is not 3000, sign-in off, a
+  scratch SQLite file, no model variable), a hand-written `set-draft` with a carried to-do skipped on two earlier days:
+  `Another day ▸` opens its row of days with the same days and names as before; a skip's notice shows `Move to …` as
+  before. Report it in the pull request.
+- [ ] **Step 6: Commit** `feat(native): the move words and days in draft-words.ts, with their shared cases`.
+
+### Task 2: Core: the move days and words, the two commands, and the moved notice's reading
+
+**Files:**
+- Create: `native/Packages/DaythreadCore/Sources/DaythreadCore/DraftMove.swift`,
+  `native/Packages/DaythreadCore/Tests/DaythreadCoreTests/MoveDaysTests.swift`,
+  `…/Tests/DaythreadCoreTests/DraftMoveActionTests.swift`
+- Modify: `…/Sources/DaythreadCore/Command.swift` (two builders), `…/Tests/DaythreadCoreTests/Fixtures.swift`
+  (`DraftActionCase` gains `date`, `moved`, `left`, `notice`, `then`, all optional; `Fixtures.draftMoveNames()` the
+  eleven names of Task 1)
+
+**Interfaces:**
+- Consumes: Task 1's files; `RowMenu.anotherDayOptions(today:)`, `DayWords.shortLabel`, `DayWords.longLabel`,
+  `DraftTicket`, `DayDraft.Item.until` / `.by`.
+- Produces:
+
+```swift
+/// Moving a skipped to-do from the draft (`draft-words.ts`'s move words, §14.4 to §14.6).
+public enum DraftMove {
+  /// `moveDays`: `RowMenu.anotherDayOptions(today:)`'s days less tomorrow, each after `on` (the draft's day).
+  public static func days(today: LocalDate, on: LocalDate) -> [LocalDate]
+  /// `pickerFirstDay`: the day after the later of `today` and `on`.
+  public static func pickerFirstDay(today: LocalDate, on: LocalDate) -> LocalDate
+  /// `moveLabel` (`todos` ≥ 1 of `items`).
+  public static func label(todos: Int, of items: Int) -> String
+  /// `movedNotice`: `Moved to Mon, Nov 30` (`DayWords.longLabel`), `Moved 2 to …`, then ` · N changed elsewhere`.
+  public static func movedNotice(moved: Int, date: LocalDate, left: Int) -> String
+  /// `moveDayLabel`, `moveAnotherDayLabel`.
+  public static func dayName(label: String, date: LocalDate) -> String
+  public static func anotherDayName(label: String) -> String
+  public static let moveTo = "Move to"
+  public static let anotherDay = "Another day"
+  public static let pickDate = "Pick date…"
+  public static let notMovedLater = "Not moved · pick a later day"
+  public static let notMovedElsewhere = "Not moved · changed elsewhere"
+  /// The words of the server's refusal of `snooze-draft` or `move-draft`: `Pick a later day` → `notMovedLater`;
+  /// `Nothing to move`, `Changed elsewhere`, `No draft for this day`, `Not a day page` → `notMovedElsewhere`; any other
+  /// reason nil (the caller says `Not done · your text is kept`). Matched by `contains`, as `decide` matches its.
+  public static func refusal(_ reason: String) -> String?
+  /// `movedNow`: how many of `ticket.itemIds` the answer's `draft` shows with `until == date` and `by == operationId`
+  /// (code units). Nil draft: 0.
+  public static func moved(_ ticket: DraftTicket, to date: LocalDate, by operationId: String, in draft: DayDraft?) -> Int
+}
+
+extension Command {
+  /// `{ type, pageId, itemIds, date, today, skippedBy, seen }` (`snoozeDraftAction`); `seen` as `reopenDraft` writes it.
+  /// The caller sends a ticket with at least one to-do (`seen` not empty).
+  public static func snoozeDraft(ticket: DraftTicket, pageId: String, date: LocalDate, today: LocalDate) -> JSONValue
+  /// `{ type, pageId, itemId, date, today }` (`moveDraftAction`).
+  public static func moveDraft(pageId: String, itemId: String, date: LocalDate, today: LocalDate) -> JSONValue
+}
+```
+
+- [ ] **Step 1: Write the failing tests.**
+  - `MoveDaysTests.the_days_are_the_webs`: `Fixtures.cases("draft/move-days.json")`, `#expect(cases.count == 14)`; for
+    each, `DraftMove.days(today:on:)` equals `days`, their `DayWords.shortLabel`s equal `labels`, and
+    `pickerFirstDay(today:on:)` equals `pickerFirstDay`.
+  - `MoveDaysTests.the_words_are_the_webs`: `Fixtures.object("draft/move-words.json")`: every `labels` triple through
+    `label(todos:of:)`, every `moved` through `movedNotice`, every `dayNames` through `dayName`, every `anotherDay`
+    through `anotherDayName`; the five constants equal `moveTo`, `anotherDayTitle`, `notMovedLater`, `notMovedElsewhere`,
+    and `pickDate` is `Pick date` followed by U+2026 (its scalars end `0x2026`); every refusal holds U+00B7.
+  - `DraftMoveActionTests.the_commands_are_written_as_the_web_writes_them`: `Fixtures.draftMoveNames()` (pinned `== 11`);
+    for each case of type `snooze-draft`, the ticket read from its action (as `DraftActionTests.ticket(of:)`) built with
+    `Command.snoozeDraft(ticket:pageId:date:today:)` writes the same text as `action` (`JSON.write`); `move-draft` with
+    `moveDraft`; `undo` with `Command.undo`; `then`'s reopen with `Command.reopenDraft`.
+  - `the_moved_count_is_read_from_the_answer`: for each done snooze, `DraftMove.moved(_:to:by:in:)` with the case's
+    ticket, `date`, `cmd-<name>` and `TodoIndex(after).dayDraft(of: pageId)` equals `moved.count`; `seen.count - moved`
+    equals `left`; `movedNotice(moved:date:left:)` equals `notice`. `snooze-some-changed` reads 1 and `Moved to Mon, Nov
+    30 · 1 changed elsewhere`.
+  - `a_done_move_says_moved_to_the_long_form`: `move-one`'s notice is `movedNotice(moved: 1, date:, left: 0)`, `Moved to
+    Sat, Nov 28`.
+  - `each_refusal_reads_as_the_webs_words`: for each refused case `DraftMove.refusal(refusal!)` equals `notice`; and by
+    literal `refusal("No draft for this day")` and `refusal("Not a day page")` are `notMovedElsewhere`,
+    `refusal("Cannot undo after later changes; current values kept")` is nil.
+  - `the_answer_takes_the_suggestion_out_of_the_view`: `DraftActionTests.shown` of `before` and `after`: `move-one` shows
+    `i1` before and not after; `undo-a-move` the other way round; a refusal changes nothing; a snooze shows `i1` in
+    neither (it was skipped already); `undo-a-snooze-then-reopen`'s `then.after` shows `i1`.
+  - `DraftActionTests` whole unchanged.
+- [ ] **Step 2:** The Core's `swift test`. Expected: fails to compile (`DraftMove` does not exist; the accepted red).
+  Commit `test(native): the move days and words, snooze-draft and move-draft, against the web's cases (red)`.
+- [ ] **Step 3:** Implement. `days` builds on `RowMenu.anotherDayOptions(today:)` (no second copy of the weekday rule).
+- [ ] **Step 4:** The Core's `swift test`; the Mac Catalyst build. Expected: pass.
+- [ ] **Step 5: Commit** `feat(native): the move days, its words and the two move commands in the Core`.
+
+### Task 3: UI: one menu of days and one calendar, shared with `Not today`, and the calendar's cancel
+
+What moves, exactly: (1) the making and presenting of the system's calendar, today written three times in
+`DayViewController.swift` (`presentDatePicker(for:)` at `:1032-1054`, `presentStripDatePicker(for:)` at `:1274-1299`,
+`pickDay()` at `:1500-1520`), into `DayCalendar`, which all three call, and 1d.3b's two; (2) the items of `Not today`'s
+`Another day` menu, read in `NotTodayRowView` (`DayFactsView.swift:455-494`) from `RowMenu.Group`, now read through
+`DayMenu.notToday(_:)` from the same group, so its SwiftUI `Menu`, the notice's menu and a suggestion's are drawn from one
+value. Nothing `DayFactsView` shows or does changes: `DayFacts` and its shared cases are untouched,
+`DayFactsModel.choose(_: RowMenu.Item, for:)` stays (its tests call it) and forwards to the new
+`choose(_: DayMenu.Choice, for:)`. The proof is every existing test, unchanged.
+
+**Files:**
+- Create: `native/Packages/DaythreadUI/Sources/DaythreadUI/DayMenu.swift`, `…/DaythreadUI/DayCalendar.swift`,
+  `native/Tests/DayMenuTests.swift`
+- Modify: `…/DaythreadUI/DayViewController.swift` (the three makers call `DayCalendar`), `…/DaythreadUI/DayFactsView.swift`
+  (`NotTodayRowView.menu` a `DayMenu`; `DayFactsModel.choose(_: DayMenu.Choice, for:)`),
+  `…/DaythreadUI/DayPickerViewController.swift` (`onCancel`, `UIPopoverPresentationControllerDelegate`),
+  `…/DaythreadUI/DayGuests.swift` (`ActionID.day(_:madeFor:)`, `ActionID.pickDay(madeFor:)`, `ActionID.choice(of:)`),
+  `native/Tests/DayPickerTests.swift`
+
+**Interfaces:**
+- Consumes: Task 2 (`DraftMove`); `RowMenu.Group`, `RowMenu.Item`.
+- Produces:
+
+```swift
+/// A menu of days (§14.4): its title, its days and `Pick date…`, each with its title, the name VoiceOver gives it and an
+/// id; the day it was made for and the calendar's first day. One value for the notice's `Move to`, a suggestion's
+/// `Another day` and `Not today`'s `Another day`.
+struct DayMenu: Equatable, Sendable {
+  enum Choice: Hashable, Sendable { case day(LocalDate), pick }
+  struct Item: Equatable, Sendable, Identifiable {
+    /// `DayGuests.ActionID.day(_:madeFor:)` / `.pickDay(madeFor:)`.
+    let id: String
+    let title: String
+    let spokenName: String
+    let choice: Choice
+  }
+  let title: String
+  let items: [Item]
+  /// The app's today when made; nil for `Not today`'s, whose `plan` reads today again itself.
+  let madeFor: LocalDate?
+  /// The calendar's first day: the day after today for the draft's, today for `Not today`'s.
+  let firstPickable: LocalDate?
+
+  /// The draft's (§14.4): titled `label` (`DraftMove.label`, or `Move to`); `DraftMove.days(today:on:)` titled by
+  /// `DayWords.shortLabel`, named `DraftMove.dayName(label:date:)`; then `Pick date…`, named
+  /// `DraftMove.anotherDayName(label:)`; `firstPickable` `DraftMove.pickerFirstDay(today:on:)`.
+  static func draftMove(label: String, today: LocalDate, on day: LocalDate) -> DayMenu
+  /// `Not today`'s: the Core's group as it is (`Another day`, `Tomorrow · Fri 11/27` … `Pick date…`), each named by its
+  /// title; `.move(d)` → `.day(d)`, `.pickDate` → `.pick`, any other action left out. `firstPickable` `today`.
+  static func notToday(_ group: RowMenu.Group, today: LocalDate?) -> DayMenu
+  func item(_ id: String) -> Item?
+}
+#if canImport(UIKit)
+  extension DayMenu {
+    /// A `UIMenu` titled `title`, one `UIAction` per item (titled, identified by the item's id), calling `choose`.
+    func uiMenu(_ choose: @escaping @MainActor (Item) -> Void) -> UIMenu
+  }
+#endif
+
+extension DayGuests.ActionID {
+  /// `day:2026-11-28@2026-11-26`, or `day:2026-11-28` with no `madeFor`.
+  static func day(_ date: LocalDate, madeFor: LocalDate?) -> String
+  /// `pick@2026-11-26`, or `pick`.
+  static func pickDay(madeFor: LocalDate?) -> String
+  /// Reads either back; nil for any other id.
+  static func choice(of id: String) -> (choice: DayMenu.Choice, madeFor: LocalDate?)?
+}
+
+/// The system's calendar for a day, as the day screen opens it everywhere: a popover from `anchor` on a wide screen, a
+/// sheet on the phone at `DayPickerViewController.firstDetent(for:)`.
+@MainActor enum DayCalendar {
+  enum Anchor { case view(UIView, CGRect), item(any UIPopoverPresentationControllerSourceItem) }
+  static func picker(
+    selected: LocalDate?, notBefore: LocalDate?, in workspace: Workspace?, contentSize: UIContentSizeCategory,
+    anchor: Anchor, onPick: @escaping (LocalDate) -> Void, onCancel: (() -> Void)? = nil
+  ) -> DayPickerViewController
+}
+
+// DayPickerViewController: both inits gain `onCancel: (() -> Void)? = nil` last; it is its popover's and adaptive sheet's
+// delegate (set by `DayCalendar`) and calls `onCancel` from `presentationControllerDidDismiss(_:)`, at most once and
+// never after `onPick`.
+
+// DayFactsModel: `func choose(_ choice: DayMenu.Choice, for taskId: String)` (`.day` → `onAnotherDay`, `.pick` →
+// `onPickDate`, only while `enabled`); `choose(_ item: RowMenu.Item, for:)` reads `.move(d)` / `.pickDate` as those.
+```
+
+- [ ] **Step 1: Moved, behaviour unchanged.** `DayCalendar` holds what the three makers hold (the picker with the
+  workspace's written days, week start and zone; `modalPresentationStyle = .popover`; the anchor; the sheet's detents
+  `[.medium(), .large()]` and its first detent); each of the three calls it with its own `selected`, `notBefore` and
+  anchor (the row: `list` and `sourceRect(ofRow:)` or the list's middle; the strip: `factsView` and its menu frame or
+  its middle; the title: `headerView.titleButton`). `NotTodayRowView` draws `DayMenu.notToday(menu, today: nil)`'s
+  items with their titles, each `model.choose(item.choice, for:)`. The app unit tests in full; the Mac Catalyst build.
+  Expected: pass, every test unchanged (`DayFactsActionTests`, `DayFactsViewTests`, `RowActionTests`, `DayPickerTests`,
+  `DayNavigationTests` among them). Commit `feat(native): one maker of the calendar, and Not today's menu read as a menu
+  of days, unchanged`.
+- [ ] **Step 2: Write the failing tests** (`DayMenuTests`, hosted; `DayPickerTests` gains two):
+  - `the_drafts_menu_on_each_weekday`: `DayMenu.draftMove(label: "Move to", today:, on: today)` titles for 2026-11-23 to
+    2026-11-26: `["Sat 11/28", "Mon 11/30", "Pick date…"]`; 2026-11-27 and 2026-11-28: `["Mon 11/30", "Pick date…"]`;
+    2026-11-29: `["Pick date…"]`; `title` `Move to`; `firstPickable` the day after.
+  - `its_names_and_title_follow_the_label`: label `Move 2 to-dos to` on 2026-11-26: `title` that label, spoken names
+    `["Move 2 to-dos to Sat, Nov 28", "Move 2 to-dos to Mon, Nov 30", "Move 2 to-dos to another day"]`.
+  - `its_ids_carry_the_day_it_was_made_for`: ids `["day:2026-11-28@2026-11-26", "day:2026-11-30@2026-11-26",
+    "pick@2026-11-26"]`; `DayGuests.ActionID.choice(of:)` reads each back as `(.day(2026-11-28), 2026-11-26)` …
+    `(.pick, 2026-11-26)`; `choice(of: "apply")` nil; `madeFor` 2026-11-26.
+  - `not_todays_menu_is_the_cores_group`: on Thursday 2026-11-26 `DayMenu.notToday(DayFacts' group, today: nil)` titles
+    `["Tomorrow · Fri 11/27", "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…"]`, title `Another day`,
+    choices `.day(11-27)`, `.day(11-28)`, `.day(11-30)`, `.pick`, ids without `@`.
+  - `DayPickerTests.a_dismissal_with_nothing_picked_is_a_cancel`: a picker made by `DayCalendar.picker(…, onCancel:)`;
+    `presentationControllerDidDismiss(picker.presentationController!)` twice: `onCancel` called once.
+  - `DayPickerTests.a_pick_is_never_a_cancel`: `dateSelection(_:didSelectDate:)` then the dismissal: `onPick` once,
+    `onCancel` never.
+- [ ] **Step 3:** The app unit test command with `-only-testing:DaythreadTests/DayMenuTests` and
+  `-only-testing:DaythreadTests/DayPickerTests`. Expected: fails to compile (the accepted red). Commit `test(native): a menu
+  of days for the draft, and the calendar's cancel (red)`.
+- [ ] **Step 4:** Implement `DayMenu.draftMove`, the ids and `onCancel`.
+- [ ] **Step 5:** The app's unit tests in full; the Mac Catalyst build. Expected: pass.
+- [ ] **Step 6: Commit** `feat(native): the draft's menu of days, and a calendar closed with nothing picked`.
+
+### Task 4: Editor: a menu button at the end of a guest's small text
+
+As the spike found (approach A): the small text stays the content configuration's `secondaryAttributedText`; a clear
+attachment holds the button's place at its end; the button is on the cell, found through
+`UIListContentView.secondaryTextLayoutGuide` and a TextKit 1 copy of the same text at the guide's width; no subview
+walk, no private API. With the spike's four additions: the narrow AX3 wrap, the dot dropped on a wrapped line, the line
+breaking set explicitly, and (Task 9) a real touch.
+
+**Files:**
+- Modify: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/GuestRow.swift` (`Menu`, `menu`, the init),
+  `…/Cells/GuestRowCell.swift` (the button, the small text's end, the placing, the reports, the custom actions),
+  `…/DocumentViewController.swift` (`reportGuestAction` takes a menu's item; `sourceRect(ofGuest:)`),
+  `docs/design/native-system.md` (the guest's menu button)
+- Create: `…/Tests/DaythreadEditorTests/GuestMenuTests.swift` (`OnScreen`)
+
+**Interfaces:**
+- Consumes: `GuestRowCell` and `DocumentViewController` as 1d.3a left them (`shownCell(at:)`, `actionsHeld`,
+  `reportGuestAction`, the small text built by `smallText(_:symbol:ink:traits:)`).
+- Produces:
+
+```swift
+extension GuestRow {
+  /// A menu button at the end of the small text: its title (`Another day`) after ` · `, in the small text's ink at its
+  /// size, with the system's pop-up indicator; its label for Voice Control and Full Keyboard Access; the menu's title and
+  /// items. The list reports `(guest id, item id)` through `onGuestAction`, as a button's.
+  public struct Menu: Hashable, Sendable {
+    public struct Item: Hashable, Sendable {
+      public let id: String
+      public let title: String
+      /// The row's custom action for VoiceOver (`Move to Sat, Nov 28`).
+      public let spokenName: String
+      public init(id: String, title: String, spokenName: String)
+    }
+    public let title: String
+    public let label: String
+    public let menuTitle: String
+    public let items: [Item]
+    public init(title: String, label: String, menuTitle: String, items: [Item])
+  }
+  /// Nil: none. The init gains `menu: Menu? = nil` last: every caller unchanged.
+  public let menu: Menu?
+}
+
+extension DocumentViewController {
+  /// The guest's menu button's frame in the list's coordinates, else its cell's frame, for a popover; nil when the list
+  /// does not draw it (through `shownCell(at:)`).
+  public func sourceRect(ofGuest guestID: String) -> CGRect?
+}
+
+// GuestRowCell (internal; tests read them):
+//   let menuButton: UIButton                 // on the cell; hidden without a menu
+//   private(set) var menuTitleRect: CGRect   // where the title is drawn, in the cell
+//   private(set) var menuTextLayouts: Int    // TextKit copies made to place the button
+//   func chose(_ itemID: String, of guestID: String) -> Bool  // what each UIAction calls: reports only while this cell
+//                                                              // is configured for `guestID` and the item is its menu's
+```
+
+  **The rule, for a guest with a menu** (and nothing changes for one without):
+  - The button: `UIButton.Configuration.plain()`, its title the footnote at the text size in the small text's ink
+    (dimmed: tertiary), `indicator = .popup`, `contentInsets = .zero`, `showsMenuAsPrimaryAction = true`, `menu` a `UIMenu`
+    titled `menuTitle` with one `UIAction` per item calling `chose(item.id, of: guest.id)`; `accessibilityLabel` the
+    menu's `label`; `isEnabled = !held`. It is on the cell (as the buttons are), brought to the front in `layoutSubviews`.
+  - The small text: the detail, a join, and the reserved place, ONE attributed string, all of it with a paragraph style
+    `lineBreakMode = .byWordWrapping`, `lineBreakStrategy = []`. The reserved place is a clear `NSTextAttachment` (an empty
+    image) as wide as the title with its indicator at the text size and cap-height tall (it never makes its line taller).
+    The join, by what the last layout found (cached, below): ` ·` and a no-break space while the place is on the detail's
+    last line (`skipped Sun, Mon · Another day`); a line break, no dot, when the place would start a line; and when the
+    title is wider than the guide, a line break and then k clear attachments, each `floor(guide width) - 1` wide and
+    cap-height tall, separated by line breaks, k the lines the title needs wrapped at the guide's width (the title then
+    `titleLineBreakMode = .byWordWrapping` in a frame the guide's width).
+  - The placing, in `layoutSubviews` after the content view is laid out: the guide's frame from
+    `secondaryTextLayoutGuide`; across from the TextKit 1 copy (`NSTextStorage`, `NSLayoutManager`, a container the
+    guide's width, `lineFragmentPadding = 0`) of the first reserved attachment; down from the guide's bottom, the reserved
+    lines being the last (TextKit 1's line heights differ from the label's). The hit area: the title's rect grown to 44 by
+    44 where the cell has room, clipped to the cell, and cut back at any of the guest's buttons it would reach (the
+    spike's rule). The copy is made only when the key `(the small text's string, the guide's frame, the cell's size, the
+    content size category)` differs from the last: `menuTextLayouts` counts it. When the copy says the join must change, the
+    cell sets the new join and asks for one more configuration (`setNeedsUpdateConfiguration`); a key it has already
+    answered never asks again.
+  - VoiceOver: the cell stays the one element; its label unchanged (`Suggestion, Water the ferns, skipped Sun 11/22, Mon
+    11/23`); its custom actions the buttons' then one per item, named `spokenName`, calling `chose`. The button is not an
+    element of its own.
+  - `reportGuestAction` takes an item id of the guest's menu as it takes a button's (held: nothing; a guest not listed:
+    nothing).
+
+- [ ] **Step 1: Write the failing tests** (`GuestMenuTests`, the page of `GuestRowTests`; a `.todo` guest `s1` after `t2`,
+  words `Water the ferns`, detail `skipped Sun, Mon`, spokenDetail `skipped Sun 11/22, Mon 11/23`, spokenKind
+  `Suggestion`, actions `checkmark` / `xmark` (`Apply`, `Skip`), menu `Menu(title: "Another day", label: "Another day",
+  menuTitle: "Move to", items: [("day:2026-11-28@2026-11-26", "Sat 11/28", "Move to Sat, Nov 28"),
+  ("day:2026-11-30@2026-11-26", "Mon 11/30", "Move to Mon, Nov 30"), ("pick@2026-11-26", "Pick date…", "Move to another
+  day")])`; frames in the cell's coordinates):
+  - `the_button_follows_the_small_text_when_both_fit`: at `.large`, 390 wide: the button shown; `menuTitleRect.minY` within
+    1 of the guide's last footnote line; `menuTitleRect.minX` at least the width of `skipped Sun, Mon · ` at the footnote
+    past the guide's minX less 1; the row's height equal to the same guest's with no menu within 0.5; the small text's
+    string holds `·` (U+00B7) followed by U+00A0.
+  - `wrapped_under_the_small_text_no_dot_leads_its_line`: detail `skipped 11/14, 11/15, Mon` at `.accessibilityLarge`:
+    `menuTitleRect.minX` equal to the guide's minX within 0.5; the small text's string holds no `·`; the row taller than
+    without a menu by one footnote line height within 1.
+  - `at_the_largest_size_on_a_narrow_screen_the_title_wraps_and_is_never_cut`: 320 wide, `.accessibilityExtraExtraExtraLarge`:
+    `menuTitleRect.width <= guide width + 0.5`, `menuTitleRect.height >= 2 * footnote lineHeight - 1`, its minX at the
+    guide's minX within 0.5; the title rect clear of the words label and of both buttons' frames; no `·`.
+  - `the_copy_breaks_lines_as_the_label_does`: detail `skipped Sat, Sun` at AX3, 390 wide: the copy's line count equals
+    `round(guide height / footnote lineHeight)`; the paragraph style's `lineBreakStrategy` is `[]`.
+  - `the_target_is_44_tall_and_takes_no_touch_from_the_checkmark_or_the_xmark`: at `.large` and AX3, and at 844 by 390:
+    `menuButton.frame.height >= 44` or the cell's height, whichever is less; the frame inside the cell's bounds;
+    `cell.hitTest(centre of checkmark)` is the checkmark's button, of the xmark the xmark's, of `menuTitleRect` the menu
+    button; the row no taller than without a menu while the button fits.
+  - `choosing_an_item_reports_the_guest_and_the_item`: `menuButton.menu?.title == "Move to"`, its children's titles
+    `["Sat 11/28", "Mon 11/30", "Pick date…"]`, `showsMenuAsPrimaryAction`, `configuration?.indicator == .popup`;
+    `chose("day:2026-11-28@2026-11-26", of: "s1")` reports `("s1", "day:2026-11-28@2026-11-26")` once.
+  - `the_menu_is_disabled_while_held_and_an_item_then_reports_nothing`: `pausesRowActions = true`: `menuButton.isEnabled`
+    false, `chose` false, nothing reported; released: enabled again.
+  - `an_item_for_a_guest_no_longer_drawn_reports_nothing`: the cell held, then `setGuestRows([])`: `chose` false.
+  - `a_reused_cell_reports_nothing_for_an_old_guests_menu`: `chose(…, of: "old")` on a cell configured for `s1`: false.
+  - `voiceover_reads_one_element_with_the_menus_items_as_actions`: `isAccessibilityElement`; label `Suggestion, Water the
+    ferns, skipped Sun 11/22, Mon 11/23`; custom action names `["Apply", "Skip", "Move to Sat, Nov 28", "Move to Mon, Nov
+    30", "Move to another day"]`; the third reports `("s1", "day:2026-11-28@2026-11-26")`; `menuButton.accessibilityLabel`
+    `Another day`, `menuButton.isAccessibilityElement` false or the button not among the cell's `accessibilityElements`.
+  - `source_rect_of_a_guest_is_its_menu_button`: `sourceRect(ofGuest: "s1")` equals `menuButton`'s frame in the list
+    within 0.5; a guest with no menu: its cell's frame; an id not drawn: nil.
+  - `a_keystroke_makes_no_text_layout_for_the_menu`: four such guests above a typed paragraph: after the page settles,
+    30 keys that do not wrap and then 120 that wrap the typed line: the sum of `menuTextLayouts` over the shown guest
+    cells unchanged.
+  - `a_guest_without_a_menu_is_unchanged`: its small text is the string 1d.3a built (no paragraph style, no attachment
+    after the detail); `GuestRowTests`, `GuestKindsTests`, `GuestTapTests`, `GuestPressTests` whole unchanged.
+- [ ] **Step 2:** The editor command with `-only-testing:DaythreadEditorTests/OnScreen/GuestMenuTests`. Expected: fails to
+  compile (`GuestRow.Menu` does not exist; the accepted red). Commit `test(native): a menu button at the end of a guest's
+  small text (red)`.
+- [ ] **Step 3:** Implement. In `native-system.md`: the guest's menu button (where it sits, how it wraps, its target).
+- [ ] **Step 4:** The editor's `swift test` and whole `xcodebuild test`; the app's unit tests in full; the Mac Catalyst
+  build. Expected: pass.
+- [ ] **Step 5: Commit** `feat(native): a guest's small text may end in a menu button`.
+
+### Task 5: UI: the notice's second control
+
+**Files:**
+- Modify: `native/Packages/DaythreadUI/Sources/DaythreadUI/NoticeView.swift` (`Notice.Choices`, `Notice.choices`, the
+  init; the menu button; `onChoose`; `choose(_:)`; the accessibility actions and elements; the layout; the menu
+  dismissed with the notice), `native/Tests/NoticeViewTests.swift`, `docs/design/native-system.md` (the notice's second
+  control)
+
+**Interfaces:**
+- Consumes: Task 3 (`DayMenu`, `uiMenu`).
+- Produces:
+
+```swift
+extension Notice {
+  /// A second control before `Undo`: a menu button titled `title` (`Move to`) with the pop-up indicator.
+  struct Choices: Equatable {
+    let title: String
+    let menu: DayMenu
+  }
+}
+// Notice gains `let choices: Choices?` and `init(text:kind:undoing:choices: Choices? = nil)`: every caller unchanged. A
+// notice has choices only with `undoing` (asserted); `withdrawUndo` leaves both.
+
+// NoticeView:
+//   var onChoose: ((_ operationId: String, _ item: DayMenu.Item) -> Void)?  // the notice's `undoing`, the item chosen
+//   var choicesButton: UIButton? { get }   // the menu button while it stands (the screen anchors the calendar at it)
+//   @discardableResult func choose(_ itemID: String) -> Bool   // what its UIActions and custom actions call: reports
+//                                          // only while that notice shows with its choices (the generation, as `undo`)
+```
+
+  **Its look**: one line, in this order: the words, `Move to` (a plain button, footnote like `Undo`, the system's tint,
+  `indicator = .popup`, `showsMenuAsPrimaryAction`, its menu `choices.menu.uiMenu`), `Undo` at the trailing end, as now.
+  From the accessibility sizes the three go one under the other, each at the leading edge (`alignment = .leading`), each
+  control at least 44 points tall. **VoiceOver**: the words carry the custom actions `Undo`, then one per item named its
+  `spokenName`; the elements, in order, the words, `Move to`, `Undo`. **Its time**: as its kind's, not paused; an open menu
+  is dismissed (`contextMenuInteraction?.dismissMenu()`) whenever the notice is dismissed, replaced, timed out or its Undo
+  withdrawn.
+
+- [ ] **Step 1: Write the failing tests** (`NoticeViewTests`; choices `Choices(title: "Move to", menu:
+  DayMenu.draftMove(label: "Move to", today: 2026-11-26, on: 2026-11-26))`, a notice `Skipped`, `.skipped`, undoing `op`):
+  - `a_notice_with_choices_shows_the_words_then_move_to_then_undo`: `choicesButton` title `Move to`,
+    `configuration?.indicator == .popup`, `showsMenuAsPrimaryAction`, its menu's title and children `Move to`, `["Sat
+    11/28", "Mon 11/30", "Pick date…"]`; label.maxX ≤ the button's minX ≤ its maxX ≤ Undo's minX (in the surface), all
+    three centred on one line within 1; Undo's trailing gap as `undo_ends_as_far_from_the_trailing_edge_…` measures.
+  - `at_the_accessibility_sizes_the_three_go_one_under_the_other_at_the_leading_edge`: AX3: the label above `Move to`
+    above `Undo`, each minX at the words' minX within 1, both buttons ≥ 44 tall.
+  - `choosing_reports_the_item_once_and_never_for_a_notice_no_longer_shown`: `choose("day:2026-11-28@2026-11-26")` reports
+    `("op", that item)`; after `show` of another notice the old id reports nothing; an id not in the menu: false.
+  - `withdrawn_the_menu_leaves_with_undo`: `withdrawUndo()`: `choicesButton` nil, `shown?.choices` nil, `choose` false.
+  - `voiceover_actions_undo_then_each_day_then_another_day`: the label's custom action names `["Undo", "Move to Sat, Nov
+    28", "Move to Mon, Nov 30", "Move to another day"]`; the second reports the Saturday; `surface.accessibilityElements`
+    `[label, choicesButton, undo]`.
+  - `it_leaves_on_its_time_with_its_choices`: the 10-second wait answered: dismissed, `choose` false.
+  - `with_voiceover_it_stays_while_it_has_its_buttons`: as the existing test, with choices.
+  - Every existing `NoticeViewTests` test passes unchanged.
+- [ ] **Step 2:** The app unit test command with `-only-testing:DaythreadTests/NoticeViewTests`. Expected: fails to compile
+  (the accepted red). Commit `test(native): the notice's second control, a menu of days (red)`.
+- [ ] **Step 3:** Implement. In `native-system.md`: the notice's second control (`Move to`, the pop-up indicator, the order,
+  the accessibility sizes, the custom actions).
+- [ ] **Step 4:** The app's unit tests in full; the Mac Catalyst build. Expected: pass.
+- [ ] **Step 5: Commit** `feat(native): a notice may hold a menu of days before its Undo`.
+
+### Task 6: UI: `Move to` in the `Skipped` notice (`snooze-draft`)
+
+**Files:**
+- Create: `native/Packages/DaythreadUI/Sources/DaythreadUI/AppModel+DraftMove.swift`, `native/Tests/DraftMoveToTests.swift`
+- Modify: `…/DaythreadUI/DayViewController.swift` (`ActionOrigin.notice`; `UndoOf.snooze`; the `Skip` the notice is of;
+  `showSkipped`; `notice.onChoose`; `snooze(…)`; the calendar from the notice; `undo` and `stillShows` and `actionOut`'s
+  switches; `say` of a `MoveActed`), `native/Tests/DraftFixtures.swift` (the moved fixtures; `draftItems` with extra
+  fields), `native/Tests/DraftDecisionTests.swift` and `native/Tests/DraftAskTests.swift` (the four assertions of
+  Corrections; the fixtures moved out, `private` aliases kept), `docs/design/native-system.md` (`Move to`, `Moved to …`,
+  the refusals; the `Skipped` entry's "No `Move to` yet" goes)
+
+**Interfaces:**
+- Consumes: Tasks 2 (`DraftMove`, `Command.snoozeDraft`), 3 (`DayMenu`, `DayCalendar`, `onCancel`), 5 (`Notice.Choices`,
+  `onChoose`, `choicesButton`).
+- Produces:
+
+```swift
+/// What a move from the draft came to (§14.5, §14.6).
+public enum MoveActed: Sendable, Equatable {
+  /// The server did it: the notice's words (`DraftMove.movedNotice`), and the operation its Undo undoes.
+  case moved(text: String, operationId: String)
+  /// `DraftMove.notMovedLater` / `.notMovedElsewhere`.
+  case refused(text: String)
+  /// Offline, failed, not sent, another account, his words not saved, or today changed: `Not done · your text is kept`.
+  case notDone
+}
+
+extension AppModel {
+  /// §14.5: hands his words over (today unchanged since the call, else `.notDone`), sends `snooze-draft` with the ticket,
+  /// `pageId` not overtaken, and words the answer from the state that holds it (`DraftMove.moved`, then `movedNotice` with
+  /// `left` the ticket's to-dos less those moved). A refusal reads `DraftMove.refusal(_:)`, else `.notDone`.
+  public func snooze(_ ticket: DraftTicket, to date: LocalDate, pageId: String, owner: String) async -> MoveActed
+}
+
+// In DayViewController:
+//   ActionOrigin: `case notice` (a choice of the notice's menu: nothing on the page is dimmed).
+//   private struct Skip: Equatable { let text: String; let ticket: DraftTicket; let origin: ActionOrigin
+//                                    let pageId: String; let date: LocalDate; let owner: String }
+//   UndoOf: `case snooze(String, back: Skip)` (holds the slot, as `.server`; done: the Skipped notice again).
+//   private var shownSkip: Skip?   // the `Skipped` notice showing, while its Undo stands
+```
+
+  **The rules.**
+  - `say(.skipped(text, ticket))` shows `showSkipped(Skip(…))`: `Notice(text:, kind: .skipped, undoing:
+    ticket.skippedBy, choices: ticket.seen.isEmpty ? nil : Choices(title: DraftMove.moveTo, menu: DayMenu.draftMove(label:
+    DraftMove.label(todos: ticket.seen.count, of: ticket.itemIds.count), today: model.today, on: skip.date)))`, `noticeOf`
+    the skip's `Acted` (`.reopen(ticket)`), `shownSkip` set.
+  - `notice.onChoose(operationId, item)`: only while `shownSkip?.ticket.skippedBy == operationId` and `noticeOf` is of it.
+    `.day(d)`: `snooze(skip, to: d, madeFor: menu.madeFor)`. `.pick`: the calendar from `DayCalendar.picker(selected: nil,
+    notBefore: menu.firstPickable, …, anchor: .view(choicesButton, its bounds), onPick: { day in self.dismiss(animated:
+    true) { self.snooze(skip, to: day, madeFor: menu.madeFor) } }, onCancel: { self.showSkippedAgain(skip) })`; the notice
+    is not paused.
+  - `snooze(skip, to:, madeFor:)`: when `model.today != madeFor` or the screen no longer shows `skip.date` as today,
+    `Not done · your text is kept` and nothing is sent. Otherwise (no action out, nothing presented: the calendar's path
+    runs in the dismissal's completion) his composition is committed, the notice dismissed, `noticeOf` and `shownSkip` nil,
+    `actionOut = .notice`, then `model.snooze`; answered: `actionOut = nil`, and on the same today and account,
+    `.moved(text, op)` → `Notice(text:, kind: .done, undoing: offers ? op : nil)` with `noticeOf` `Acted(origin: .notice, …,
+    undo: .snooze(op, back: skip))` and `followUndo(op)`; `.refused(text)` → `.failed`, no button; `.notDone` → `Not done ·
+    your text is kept`. The `Skipped` notice is not brought back after a refusal or failure.
+  - `showSkippedAgain(skip)` (the calendar cancelled): when the screen shows `skip.date` and it is today, `showSkipped(skip)`
+    again (the same words, ticket, `Undo` and `Move to`, its menu made now, 10 seconds); otherwise nothing.
+  - `undo` of `.snooze(op, back)`: `model.undo(op, pageId:, owner:, refused: DraftNotice.cantUndo)`; a `.undone` answer
+    shows `showSkipped(back)` instead of `Undone`; any other answer is shown as it is.
+  - Every action start already withdraws the notice's Undo and drops `noticeOf`: `withdrawUndo` takes `Move to` with it
+    (Task 5), and `shownSkip` is set nil wherever `noticeOf` is set nil by an action's start.
+
+- [ ] **Step 1: The fixtures, moved.** `said`, both `draftPage`s, `harness(…)` and `answerHeld` out of
+  `DraftDecisionTests.swift`, unchanged, into `enum DraftFixtures`; the source keeps `private` aliases. `DraftFixtures`
+  gains `draftItems(_ states:, fields: [String: [String: String]] = [:])` (extra string fields per item: `until`, `by`,
+  `via`). The app unit test command with `-only-testing:DaythreadTests/DraftDecisionTests`. Expected: pass, no assertion
+  changed. Commit `test(native): the draft decisions' fixtures shared, unchanged`.
+- [ ] **Step 2: Write the failing tests** (`DraftMoveToTests`, hosted, `DraftFixtures`' world: Thursday 2026-11-26; `i1`
+  and `i2` carried to-dos, `i3` a new to-do, `i4` a bullet; `noticeSleep` held by `Waits`):
+  - `move_to_shows_only_when_the_ticket_holds_a_to_do`: `i2` skipped: the notice `Skipped`, its choices' title `Move to`,
+    menu title `Move to`, item titles `["Sat 11/28", "Mon 11/30", "Pick date…"]`; `i4` skipped alone: `choices` nil.
+  - `after_dismiss_the_menu_is_titled_for_the_to_dos`: `Dismiss` (four items, two to-dos): menu title `Move 2 to-dos to`,
+    spoken names `["Move 2 to-dos to Sat, Nov 28", "Move 2 to-dos to Mon, Nov 30", "Move 2 to-dos to another day"]`.
+  - `a_day_sends_snooze_draft_after_his_words_are_saved_and_says_moved_to`: `!` typed at the end of `Walk`; `i2` skipped
+    (`skip` its operation); `notice.choose("day:2026-11-28@2026-11-26")`: the notice gone at once; while out
+    `document.actingRow == nil`, `document.pausesRowActions`, `!factsModel.enabled`; `server.sent` after the skip `[a
+    save-editor whose Walk reads "Walk!", {"type":"snooze-draft","pageId":"day:2026-11-26","itemIds":["i2"],"date":"2026-11-28","today":"2026-11-26","skippedBy":"<skip>","seen":{"i2":"2026-11-25"}}]`;
+    answered with `i2` `skipped`, `until` `2026-11-28`, `by` the move and the slot the move's: `Notice(text: "Moved to Sat,
+    Nov 28", kind: .done, undoing: <move>)`, waits `[.seconds(10), .seconds(8)]`.
+  - `a_partial_move_says_how_many_changed_elsewhere`: `Dismiss`, then Monday: the answer moves `i1` only: `Moved to Mon,
+    Nov 30 · 1 changed elsewhere`; both moved: `Moved 2 to Mon, Nov 30`.
+  - `its_undo_brings_skipped_back_and_that_undo_reopens`: Undo of the move: sent `{"type":"undo","targetOperationId":"<move>"}`;
+    done: the notice `Skipped`, `.skipped`, undoing `<skip>`, with the same choices (no `Undone`), waits then `.seconds(10)`;
+    its Undo sends the `reopen-draft` of `skip_then_undo…`'s form with `"itemIds":["i2"]`, `"seen":{"i2":"2026-11-25"}`, and
+    says `Undone`.
+  - `a_refused_undo_says_cant_undo_edited_since`: the undo refused `Cannot undo after later changes; current values kept`:
+    `Can't undo · edited since`, `.failed`, no button; no `Skipped`.
+  - `each_refusal_says_its_words_and_brings_nothing_back`: for `Pick a later day` → `Not moved · pick a later day`; for
+    `Nothing to move`, `Changed elsewhere since; nothing moved`, `No draft for this day`, `Not a day page` → `Not moved ·
+    changed elsewhere`; each `.failed`, undoing nil, waits `.seconds(6)`; the server unreachable → `Not done · your text is
+    kept`.
+  - `move_to_leaves_with_undo_when_another_action_starts`: `Skipped` of `i2` showing; `i1` applied (held at the server):
+    `notice.shown?.choices == nil`, `undoing == nil`, `choose(…)` false; nothing but the apply sent.
+  - `pick_date_opens_the_calendar_from_move_to_with_nothing_selected_and_tomorrow_first`: `choose("pick@2026-11-26")`: a
+    `DayPickerViewController` presented, its selection nil, 2026-11-26 not selectable, 2026-11-27 selectable; its popover's
+    `sourceView === notice.choicesButton`; nothing sent; the notice still shows.
+  - `a_day_picked_in_the_calendar_is_sent_after_its_dismissal_even_when_the_notice_has_gone`: the calendar up, the
+    notice's 10 seconds answered (gone); 2026-12-02 picked: `soon { presentedViewController == nil }`, then `snooze-draft`
+    with `"date":"2026-12-02"` sent; `Moved to Wed, Dec 2`.
+  - `a_cancelled_calendar_shows_the_same_notice_again_for_ten_seconds`: the calendar up, the notice gone; the picker
+    dismissed and `presentationControllerDidDismiss` called: the notice `Skipped` with its undoing and choices again, the
+    waits gain `.seconds(10)`; its Undo then reopens.
+  - `at_midnight_the_notice_goes_and_a_calendar_left_open_sends_nothing`: the calendar up; the clock to 2026-11-27 and
+    `checkToday()`: `notice.shown` nil; 2026-11-30 picked: after the dismissal no `snooze-draft` sent, the notice `Not done ·
+    your text is kept`; cancelled instead: no notice shown again.
+  - `a_menu_made_yesterday_sends_nothing`: `onChoose(<skip>, item of a menu made for 2026-11-25)`: nothing sent, `Not done ·
+    your text is kept`.
+  - `the_moved_notices_undo_holds_the_undo_slot`: while `Moved to …` offers its Undo, `h.model.holdsUndoSlot`; the
+    `Skipped` notice brought back does not.
+  - `withdrawn_when_he_types_the_move_stands`: after `Moved to …`, he types: the Undo withdrawn, nothing sent but his save,
+    no `Skipped` comes back.
+  - The four assertions of Corrections expect their choices: `Choices(title: "Move to", menu: DayMenu.draftMove(label:
+    "Move 2 to-dos to" | "Move to", today: 2026-11-26, on: 2026-11-26))`.
+- [ ] **Step 3:** The app unit test command with `-only-testing:DaythreadTests/DraftMoveToTests`,
+  `-only-testing:DaythreadTests/DraftDecisionTests` and `-only-testing:DaythreadTests/DraftAskTests`. Expected: fails to
+  compile (the accepted red). Commit `test(native): Move to in the Skipped notice, and its Undo (red)`.
+- [ ] **Step 4:** Implement. In `native-system.md`: `Move to`, its menu, `Moved to …` with its Undo, the two `Not moved`
+  refusals.
+- [ ] **Step 5:** The app's unit tests in full; the Mac Catalyst build. Expected: pass.
+- [ ] **Step 6: Commit** `feat(native): Move to from the Skipped notice sends snooze-draft, and its Undo brings Skipped
+  back`.
+
+### Task 7: UI: `Another day` on a suggestion (`move-draft`)
+
+**Files:**
+- Create: `native/Tests/DraftAnotherDayTests.swift`
+- Modify: `native/Packages/DaythreadUI/Sources/DaythreadUI/DayGuests.swift` (`place` takes today; the suggestion's menu;
+  `Meaning.moveTo`, `Meaning.pickDay`), `…/DaythreadUI/AppModel+DraftMove.swift` (`move`),
+  `…/DaythreadUI/DayViewController.swift` (`composeGuests` hands today; `guestTapped`'s two cases; `moveSuggestion`; the
+  calendar from the guest), `native/Tests/DayGuestsTests.swift` (its `place(on:view:events:)` calls gain `today:`; two
+  tests), `native/Tests/DraftFixtures.swift` (the skipped world), `docs/design/native-system.md` (`Another day`)
+
+**Interfaces:**
+- Consumes: Tasks 2, 3, 4 (`GuestRow.Menu`, `sourceRect(ofGuest:)`), 6 (`MoveActed`, `say`).
+- Produces:
+
+```swift
+extension DayGuests {
+  /// `today` joins the key: the suggestions' menus are made for it.
+  mutating func place(on document: String, view: DraftView?, events: EventSource?, today: LocalDate) -> Placed
+  /// A skipped carried suggestion's `Another day` (`taskId` and `skipped` not empty, the web's `skips`):
+  /// `DayMenu.draftMove(label: DraftMove.moveTo, today:, on: today)` as a `GuestRow.Menu` titled and labelled
+  /// `Another day`, its menu `Move to`, its items the menu's ids, titles and spoken names. Nil for any other.
+  static func anotherDay(for suggestion: DraftView.Suggestion, today: LocalDate) -> GuestRow.Menu?
+}
+// Meaning gains `case moveTo(itemId: String, date: LocalDate, madeFor: LocalDate?)` and
+// `case pickDay(itemId: String, madeFor: LocalDate?)`, read with `ActionID.choice(of:)` for a guest among
+// `handed.suggestionIDs` (any other id of a suggestion: `.nothing`, never a skip).
+// DraftView.Suggestion: `func guest(on blocks: [Block], menu: GuestRow.Menu?) -> GuestRow?`; `guest(on:)` is
+// `guest(on:menu: nil)`.
+
+extension AppModel {
+  /// §14.6: hands his words over (today unchanged, else `.notDone`); asks `stillShown` (false: `.refused(text:
+  /// DraftMove.notMovedElsewhere)`, nothing sent); sends `move-draft`, `pageId` not overtaken, waits for the state that
+  /// holds it: `.moved(text: DraftMove.movedNotice(moved: 1, date:, left: 0), operationId:)`; refusals as `snooze`'s.
+  public func move(
+    _ itemId: String, to date: LocalDate, pageId: String, owner: String, stillShown: @MainActor () -> Bool
+  ) async -> MoveActed
+}
+```
+
+  **On the screen.** `.moveTo(itemId, d, madeFor)` → `moveSuggestion(itemId, to: d, madeFor:)`; `.pickDay(itemId,
+  madeFor)` → the calendar (`DayCalendar.picker(selected: nil, notBefore: DraftMove.pickerFirstDay(today: model.today, on:
+  model.today), …, anchor:
+  .view(list, document.sourceRect(ofGuest: itemId) ?? the list's middle), onPick: { day in self.dismiss(animated: true) {
+  self.moveSuggestion(itemId, to: day, madeFor:) } })`, no cancel callback: cancelling sends nothing).
+  `moveSuggestion`: `madeFor != model.today` → `Not done · your text is kept`, nothing sent; otherwise as `decide` (no
+  action out, nothing presented, today's page shown, not held, the suggestion among `drawnSuggestions`), origin
+  `.suggestion(itemId)` (its row dimmed), then `model.move` with `stillShown` reading `stillShown([itemId], today:)`;
+  answered, `.moved` is said as an apply's `.done` (the server's `undo`, `Undone`, `Can't undo · edited since`).
+
+- [ ] **Step 1: Write the failing tests** (`DraftAnotherDayTests`, hosted; a world of its own in `DraftFixtures`: today
+  2026-11-26; `t2` `Call the dentist` planned 2026-11-23 with its plan row on that day's page; the pages of 2026-11-24 and
+  2026-11-25 each with a draft whose item `s1` (`t2`) is `skipped`; today's draft `i2` (`t2`, after the slot) and `i4` (a
+  bullet `Pack the charger`); so `i2`'s small text `skipped Tue, Wed`, spoken `skipped Tue 11/24, Wed 11/25`):
+  - `another_day_only_on_a_skipped_carried_suggestion`: `i2`'s guest's `menu`: title and label `Another day`, menuTitle
+    `Move to`, items' titles `["Sat 11/28", "Mon 11/30", "Pick date…"]`, spoken names `["Move to Sat, Nov 28", "Move to Mon,
+    Nov 30", "Move to another day"]`, ids `["day:2026-11-28@2026-11-26", "day:2026-11-30@2026-11-26", "pick@2026-11-26"]`;
+    `i4`'s nil; in `DraftFixtures`' first world (no skips) every suggestion's nil.
+  - `none_while_suggestions_are_held`: held as `DraftHoldTests` holds: no suggestion guest handed.
+  - `a_day_sends_move_draft_after_his_words_and_the_row_leaves_with_the_answer`: `!` typed; `document.onGuestAction?("i2",
+    "day:2026-11-28@2026-11-26")`: `actingSuggestion == "i2"` while out; sent `[the save, {"type":"move-draft","pageId":"day:2026-11-26","itemId":"i2","date":"2026-11-28","today":"2026-11-26"}]`;
+    answered with `i2` `skipped`, `until`, `via` `row`, `by` the move: `drawnSuggestions == ["i4"]`, the line `1 suggestion`,
+    `Notice(text: "Moved to Sat, Nov 28", kind: .done, undoing: <move>)`.
+  - `its_undo_says_undone_and_brings_the_suggestion_back`: sent `undo` of the move; `Undone`; `drawnSuggestions == ["i2",
+    "i4"]`.
+  - `a_choice_for_a_suggestion_gone_meanwhile_sends_nothing`: his save held at the server; the choice made; a load with `i2`
+    applied elsewhere arrives; released: no `move-draft` sent, `Not moved · changed elsewhere`.
+  - `each_refusal_says_its_words`: `Changed elsewhere since; nothing moved` → `Not moved · changed elsewhere`; `Pick a later
+    day` → `Not moved · pick a later day`; the suggestion stays.
+  - `pick_date_opens_the_calendar_at_the_button_and_a_day_picked_is_sent_after_its_dismissal`: `("i2",
+    "pick@2026-11-26")`: the picker presented, 2026-11-26 not selectable, 2026-11-27 selectable, its popover's `sourceRect`
+    equal to `document.sourceRect(ofGuest: "i2")`; 2026-12-01 picked: after the dismissal `move-draft` with
+    `"date":"2026-12-01"`; cancelled instead (dismissed, `presentationControllerDidDismiss`): nothing sent, no notice.
+  - `a_menu_made_yesterday_sends_nothing`: `("i2", "day:2026-11-28@2026-11-25")`: nothing sent, `Not done · your text is
+    kept`.
+  - `voiceover_reads_the_row_as_before_with_the_days_as_actions`: `i2`'s cell label `Suggestion, Call the dentist, skipped
+    Tue 11/24, Wed 11/25`; custom action names `["Apply", "Skip", "Move to Sat, Nov 28", "Move to Mon, Nov 30", "Move to
+    another day"]`.
+  - `DayGuestsTests.a_menus_item_reads_as_a_move_or_a_pick`: `meaning(of: "i2", "day:2026-11-28@2026-11-26")` `.moveTo(itemId:
+    "i2", date: 2026-11-28, madeFor: 2026-11-26)`; `"pick@2026-11-26"` `.pickDay(itemId: "i2", madeFor: 2026-11-26)`; for
+    `more-open`, `.nothing`; an unknown id of a suggestion, `.nothing`.
+  - `DayGuestsTests.a_new_today_places_again`: the same words, view and events with another today: `placings` + 1; the same
+    today: + 0.
+- [ ] **Step 2:** The app unit test command with `-only-testing:DaythreadTests/DraftAnotherDayTests` and
+  `-only-testing:DaythreadTests/DayGuestsTests`. Expected: fails to compile (the accepted red). Commit `test(native):
+  Another day on a skipped suggestion sends move-draft (red)`.
+- [ ] **Step 3:** Implement. In `native-system.md`: `Another day` (where it sits, its menu, its notice, its refusals).
+- [ ] **Step 4:** The app's unit tests in full (`TypingFeelTests` within its budget unenforced); the Mac Catalyst build.
+  Expected: pass.
+- [ ] **Step 5: Commit** `feat(native): Another day on a skipped suggestion moves it to a later day`.
+
+### Task 8: The cost, measured
+
+A measurement; no red commit.
+
+**Files:**
+- Modify: `native/Tests/TypingFeelTests.swift` (a moves variant), `native/README.md` (the variant),
+  `docs/plan/native-phase-1d3b.md` ("Cost, measured")
+
+- [ ] **Step 1: Base and head, the old fixture, one sitting.** Each alone (inside the simulator's lock, no other build
+  meanwhile, bounded to ten minutes), budgeted (`TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`,
+  `-only-testing:DaythreadTests/TypingFeelTests`), back to back: main at the commit this slice branched from, then this
+  slice's head before any fixture change (the fixture's suggestions carry no skipped days, so no button), each `placed`,
+  `held` and `off` (events `few`), twice. Expected: every run holds its budget (10.56 ms on 300 lines, 4.01 on 10). If one
+  does not, stop and report.
+- [ ] **Step 2: The fixture change, alone.** `TEST_RUNNER_DAYTHREAD_FEEL_MOVES` takes `none` (the default: the fixture as
+  it was) or `four` (the four placed suggestions are carried to-dos each skipped in the drafts of two earlier days, so each
+  carries `Another day`; the screen asserts four guests with a menu before typing and after). The README's list of the
+  feel variants gains it. Commit the two alone: `test(native): the typing fixture with four suggestions carrying Another
+  day`. Then, budgeted and alone: `four`, `none`, `four`, `none` (draft `placed`, events `few`). Expected: as Step 1; a
+  keystroke with `four` reads as `none` within the spread of runs of one kind.
+- [ ] **Step 3:** Write the medians, the machine, the date, the state drawn (what the buttons add to a state, against
+  `none`) and every run made, counted or not, under "Cost, measured". Commit `docs(native): the cost of the menu button,
+  measured` (this plan only).
+
+### Task 9: On the simulator, and the record
+
+**Files:**
+- Modify: `native/UITests/DraftUITests.swift` (a `// MARK: Moving (1d.3b)` part; `putTheDraftBackWhenDone` undoes a move
+  left in the draft), `native/UITests/Launch.swift` (`Words.moveDays(_:)`, the days the menus offer for a today),
+  `native/README.md`, `docs/plan/native-parity.md`, `docs/design/native-system.md`, `docs/plan/native-phase-1d3b.md`
+  (Status), `PRODUCT.md`
+- Create: `tests/evidence/native-phase-1d3b/*.png`
+- Not modified: `native/scripts/ui-test.sh` (Corrections: 3744 already holds `Water the ferns` skipped on two earlier days,
+  and no event).
+
+**The restore.** `putTheDraftBackWhenDone` first undoes a move left in today's draft: for each item with `until`, an
+`undo` of its `by` when the workspace's undo slot names it, then waits for that to-do's planned day to be the seed's
+(eight days ago); a move it cannot undo (the slot moved) fails the test, saying the seed is changed; then the reopen as
+now.
+
+- [ ] **Step 1: Write the UI tests** (expected words from `Wrapper.today()` and `Words.moveDays`: Monday to Thursday the
+  Saturday and the next Monday, Friday and Saturday the next Monday, Sunday none; each test ends the app with
+  `endTheAppFirstWhenDone`'s pattern and restores the draft):
+  - `test_another_day_opens_its_menu_by_a_real_touch_and_moves_then_undo`: `Another day` tapped on `Water the ferns`' row
+    (a real touch, `app.buttons["Another day"].tap()`): within 10 s (a predicate expectation) the menu's title `Move to` and
+    its items (the days' short labels, then `Pick date…`) are on screen; the first day tapped (on a Sunday the test is
+    skipped with its reason: the menu holds `Pick date…` alone, which the next test covers): the notice `Moved to <long>`
+    with `Undo`; the row gone; Undo: `Undone`, the row back; the server holds `i3` open and `Water the ferns` planned eight
+    days ago.
+  - `test_move_to_in_the_skipped_notice_by_a_real_touch_then_undo_twice`: `Skip Call the dentist` tapped; with no wait
+    before it, `Move to` tapped in the notice: the menu shows; a day tapped: `Moved to <long>`; Undo: `Skipped` with `Move
+    to` again; Undo: `Undone`; the server holds `i2` open and `Call the dentist` planned eight days ago.
+  - `test_pick_date_from_another_day_opens_the_calendar_and_a_swipe_down_sends_nothing`: `Another day`, `Pick date…`: the
+    calendar's sheet; swiped down: gone, no notice, the server's draft unchanged.
+  - `test_pick_date_from_move_to_then_a_day_in_the_calendar`: `Skip Call the dentist`, `Move to`, `Pick date…`, the day
+    three days after today tapped in the calendar: the sheet goes, `Moved to <long of that day>`; Undo, Undo.
+  - `test_the_skipped_notice_takes_its_menu_with_it_when_its_time_runs_out`: `Skip Call the dentist`, `Move to` opened;
+    within 15 s (a predicate expectation) the notice and the menu's items are gone; nothing moved on the server (`i2`
+    skipped, no `until`).
+  - The existing `DraftUITests` pass; one that fails only because `Water the ferns`' small text now ends in the button's
+    place is changed as Corrections allows, and any other that measures the page's layout and moves with the button is
+    taken again, each with its reason in "Decisions made while building".
+- [ ] **Step 2:** `"$ROOT/native/scripts/ui-test.sh" -only-testing:DaythreadUITests/DraftUITests`. Expected: the new tests pass at once, since Tasks 1 to 7 built what they read; each is
+  then seen to fail once against the rule it pins turned the other way, a change not committed (as 1d.3a's Task 11): no
+  menu on a real touch (the button's `showsMenuAsPrimaryAction` off), the `Skipped` notice not brought back by the move's
+  Undo, a cancelled calendar sending, the menu outliving its notice (no `dismissMenu`). Each mutation's failure is recorded
+  under "Decisions made while building". Then `ui-test.sh` in full: every earlier UI test passes; `TypingFeelTests` within
+  its budget. Commit `test(native): moving from the draft on the simulator, by a real touch`.
+- [ ] **Step 3:** A defect found here in an earlier task's code is fixed with its own failing unit test first, in commits
+  of its own (`test(native): … (red)`, `feat(native): …`).
+- [ ] **Step 4:** Screenshots on the seeded data into `tests/evidence/native-phase-1d3b/`: `Water the ferns` with `Another
+  day` at the default size, at the largest text size (the button under the small text) and in landscape (or a note that
+  the simulator does not turn the app, as 1d.2a found); its menu open; the `Skipped` notice with `Move to` in light, dark
+  and at the largest text size (the three one under the other); the notice's menu open; the calendar from each;
+  `Moved to …` with `Undo`; VoiceOver's custom actions of the row and of the notice in the accessibility inspector. Look at
+  each; say in the report anything that cannot be told apart, and whether `Another day` sits where the web's phone band
+  puts it.
+- [ ] **Step 5:** The documents: every string of the table above in `native-system.md` (checked against §14.9);
+  `native-parity.md` (the day draft's row: `Move to` and `Another day` built, with the differences: the system's menu for the
+  web's row of day buttons, `Pick date…` for `Pick…`, the notice not held while its calendar is open and shown again after
+  a cancel, no struck-through `moved to Sat 11/28` drawn ahead, no move offline, the `Skipped` notice not brought back after
+  a failed move, no note in the band's place after a refusal, no focus hand-over; and its "1d.3b:" line goes); the README
+  (the feel variant; the draft's server as it is); `PRODUCT.md`; this plan's Status. Commit `docs(native): what phase 1d.3b
+  holds, with screenshots`.
+
+### Task 10: On his data
+
+Nothing here is code, and Brian does the tapping: these two commands write to his real workspace, and those writes are
+his to make. Nothing in Tasks 1 to 9 runs against production.
+
+- [ ] A Debug build against production, signed in by him, his real today beside the web's phone layout: a carried
+  to-do he skipped before shows `skipped … · Another day`, with the same days as the web's `Another day ▸`.
+- [ ] `Another day`, a day: the suggestion leaves, `Moved to …`; on the web, the to-do is planned that day and the band
+  gone. `Undo` brings it back (and the web shows it again).
+- [ ] A skip of a to-do: `Skipped` with `Move to`; a day: `Moved to …`; `Undo`: `Skipped` again; `Undo`: `Undone`. On the
+  web after each, the same.
+- [ ] `Pick date…` from each, a day picked, and one cancelled; at the largest text size, the notice and the row; VoiceOver
+  on the row's and the notice's custom actions. The cost line the Debug build logs against "Cost, measured". Record the
+  results here and set the Status line.
+
+## Order and independence
+
+- **Task 1 first, alone, as its own pull request** (it touches `src/` and deploys, and one Core test file). Task 2 needs
+  its fixture files; nothing else does.
+- **Task 2 is the Core only**: after Task 1. **Task 3** (the UI's menu of days and calendar) needs Task 2's `DraftMove`;
+  its first step (the calendar's maker moved, `Not today`'s items) needs nothing and may be built before Task 2.
+- **Task 4 is the editor only** and can start first, beside Tasks 1, 2 and 3 (it shares no file with them).
+- **Task 5** (the notice) needs Task 3 and edits only `NoticeView.swift` and its tests: beside Task 4.
+- **Task 6** needs Tasks 2, 3 and 5. **Task 7** needs Tasks 4 and 6 (both edit `DayViewController.swift`, and Task 7
+  `AppModel+DraftMove.swift`, which Task 6 creates). **Task 8** needs 7. **Task 9** needs all. **Task 10** is his.
+- **"Beside" means editing.** Every verification step runs `xcodebuild` on the one shared simulator inside the
+  simulator's lock (Global Constraints), so the steps of tasks built side by side run one after another; two tasks in
+  one checkout also share `native/DerivedData/{app,editor,catalyst}`, so tasks built side by side are in worktrees of
+  their own.
+- **Two pull requests**: Task 1 alone, then Tasks 2 to 9.
+
+## Not in 1d.3b (§14.11), one line each
+
+- **Drawing a move ahead**: the web strikes the band and holds `moved to Sat 11/28` for a second; the app waits for the
+  server's answer, as for every draft decision.
+- **Moving from the draft offline**: waited for like every action; offline says `Not done · your text is kept`.
+- **The focus hand-over** between suggestions' controls after a move (the web's `handFocusOn`).
+- **A note in the band's place after a refused move** (the web's `noteFor`): the notice says it.
+- **The web's row of day buttons** in the notice and under a band: the system's menu, with the web's days, words and
+  commands.
+- **The `Skipped` notice after a failed move** is not brought back, as on the web.
+- **A notice held up while its picker is open**: not paused; after a cancelled calendar the same notice is shown again for
+  10 seconds.
+
+## Cost, measured
+
+To be written by Task 8.
+
+## Decisions made while building
+
+To be written while building, each with its reason, before the code that follows it.
