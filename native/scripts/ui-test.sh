@@ -6,7 +6,9 @@
 #         kind of mark and one to-do for each test that acts on a row ("Move me", "Set me aside", …)
 #   3742  sign-in on (no Supabase behind it: only "who is this?" is asked, and it answers 401)
 #   3743  sign-in off, seeded for the strip above the page (slice 1d.1): events on today, to-dos due and started
-#         today on yesterday's page, three to-dos set aside; a server of its own, so the rows the tests of 3741 reach
+#         today on yesterday's page, three to-dos set aside; and for the events rows (slice 1d.3a): today's events
+#         held on this page under Notes, on a document page and in a to-do's row, and the day after tomorrow with no
+#         Events heading and an event of its own; a server of its own, so the rows the tests of 3741 reach
 #         do not move down by the strip's height. No draft is seeded: the app asks for one, the server (no model)
 #         answers a failed one, and the draft's line reads "Couldn’t draft · Retry" above the strip
 #   3744  sign-in off, seeded for the day draft (slice 1d.2a): three to-dos made eight days ago and planned then, one
@@ -302,7 +304,8 @@ const todayPage = `day:${today}`, yesterdayPage = `day:${addDays(today, -1)}`
 await send('morning-today', { type: 'ensure-day', date: today })
 await send('morning-yesterday', { type: 'ensure-day', date: addDays(today, -1) })
 
-// The events line: `Lunch with Kathy · 10:30 AM Standup with Lu`, `+1 more` (all-day first, then by the time).
+// The events line: `Lunch with Kathy · 10:30 AM Standup with Lu`, `+4 more` (all-day first, then by the time; the
+// four after them are 1d.3a's, below).
 const text = words => ({ type: 'text', text: words, styles: {} })
 const chip = (eventId, time) => ({ type: 'dateMention', props: { eventId, date: today, ...(time ? { time } : {}) } })
 const line = (id, content, type = 'bulletListItem') => ({ id, type, props: {}, content, children: [] })
@@ -320,6 +323,38 @@ await save('morning-events', todayPage, blocks => {
 })
 await save('morning-lunch', yesterdayPage, blocks => [
   ...blocks, line('morning-lunch', [text('Lunch with Kathy '), chip('morning-lunch')], 'paragraph'),
+])
+
+// Slice 1d.3a: the events rows under today's `Events` heading are the events whose chip is not in that section, each
+// timed after 10:30 so the events line keeps its first two and reads `+4 more`: a chip on this page under `Notes`
+// (`in Notes`), one on a document page (no tap: the app has no document page to open), and one in a to-do's row under
+// `TODO` (its tap goes to the to-do's row on the day it is planned). All at the end of `Notes` but the to-do's.
+await save('morning-kids', todayPage, blocks => [
+  ...blocks, line('morning-kids', [text('Pick up the kids '), chip('morning-kids', '16:00')]),
+])
+await send('morning-trip', { type: 'create-document', title: 'Trip notes', body: 'Trip notes', pageId: 'morning-trip' })
+await save('morning-flight', 'morning-trip', () => [
+  line('morning-flight', [text('Flight to Lisbon '), chip('morning-flight', '17:30')], 'paragraph'),
+])
+await send('morning-table', { type: 'add-task', pageId: todayPage, title: 'Book the table', plannedOn: today })
+{
+  const table = await taskId('Book the table')
+  await save('morning-table-chip', todayPage, blocks => blocks.map(block =>
+    block.type === 'task' && block.props?.taskId === table
+      ? { ...block, content: [text('Book the table '), chip('morning-table', '19:00')] } : block))
+}
+// The day after tomorrow, its `Events` heading taken out, and an all-day chip dated that day on today's `Notes`: its
+// page draws the rows under the quiet `Events` label. `Next day` is off on today: the tests reach it by the calendar.
+const later = addDays(today, 2), laterPage = `day:${later}`
+await send('morning-later-day', { type: 'ensure-day', date: later })
+await save('morning-later-heading', laterPage, blocks => {
+  const heading = blocks.findIndex(block => block.type === 'heading' && block.content?.[0]?.text === 'Events')
+  if (heading < 0) throw new Error("the later day's template has no Events heading")
+  return [...blocks.slice(0, heading), ...blocks.slice(heading + 1)]
+})
+await save('morning-later', todayPage, blocks => [
+  ...blocks,
+  line('morning-later', [text('Call the plumber '), { type: 'dateMention', props: { eventId: 'morning-later', date: later } }]),
 ])
 
 // Due soon on today: their rows are on yesterday's page, so none has a row on today's.
