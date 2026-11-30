@@ -617,7 +617,8 @@ private let saturday = "day:2026-11-28@2026-11-26"
     let wordsStart = label.convert(label.bounds, to: surface).minX
     for button in fixture.buttons {
       let title = try #require(descendants(of: button).compactMap { $0 as? UILabel }.first)
-      #expect(abs(title.convert(title.bounds, to: surface).minX - wordsStart) <= 1)
+      let titleStart = title.convert(title.bounds, to: surface).minX
+      #expect(abs(titleStart - wordsStart) <= 1, "title at \(titleStart), the words at \(wordsStart)")
     }
   }
 

@@ -279,14 +279,13 @@ final class NoticeView: UIView {
     var configuration = UIButton.Configuration.plain()
     configuration.title = title
     let made = UIButton(configuration: configuration, primaryAction: primaryAction)
-    made.configurationUpdateHandler = { button in
-      let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: button.traitCollection)
-      button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer {
-        var attributes = $0
-        attributes.font = font
-        return attributes
-      }
+    // Read when the title is drawn and sized, so the button's width follows the same font its title is drawn in.
+    configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { [weak made] in
+      var attributes = $0
+      attributes.font = .preferredFont(forTextStyle: .footnote, compatibleWith: made?.traitCollection)
+      return attributes
     }
+    made.configuration = configuration
     made.isAccessibilityElement = true
     made.setContentCompressionResistancePriority(.required, for: .horizontal)
     made.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
@@ -361,6 +360,14 @@ final class NoticeView: UIView {
     let fills = content.axis == .vertical && choicesButton == nil
     button?.setContentHuggingPriority(fills ? .defaultLow : .required, for: .horizontal)
     choicesButton?.setContentHuggingPriority(.required, for: .horizontal)
+    // One under the other at the leading edge, a title would sit in its button's own inset, under the words' start.
+    var insets = UIButton.Configuration.plain().contentInsets
+    if content.axis == .vertical && choicesButton != nil { insets.leading = 0 }
+    let atLeadingEdge = content.axis == .vertical && choicesButton != nil
+    for control in [choicesButton, button] {
+      control?.configuration?.contentInsets = insets
+      control?.contentHorizontalAlignment = atLeadingEdge ? .leading : .center
+    }
   }
 
   /// Reports `operation` once, and only while it is the notice showing and its button still stands.
