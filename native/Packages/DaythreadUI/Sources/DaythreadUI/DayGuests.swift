@@ -297,8 +297,8 @@ extension DraftView.Suggestion {
       id: id, place: place, kind: kind, depth: 0, words: words, detail: detail ?? "", spokenDetail: spokenDetail,
       spokenKind: "Suggestion",
       actions: [
-        GuestRow.Action(id: ActionID.apply, symbol: "checkmark", label: applyLabel, spokenName: "Apply"),
-        GuestRow.Action(id: ActionID.skip, symbol: "xmark", label: skipLabel, spokenName: "Skip"),
+        GuestRow.Action(id: DayGuests.ActionID.apply, symbol: "checkmark", label: applyLabel, spokenName: "Apply"),
+        GuestRow.Action(id: DayGuests.ActionID.skip, symbol: "xmark", label: skipLabel, spokenName: "Skip"),
       ])
   }
 }
