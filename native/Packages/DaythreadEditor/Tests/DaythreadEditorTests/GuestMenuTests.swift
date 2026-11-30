@@ -414,19 +414,22 @@
         let third = try #require(actions.count > 2 ? actions[2] : nil)
         #expect(third.actionHandler?(third) == true)
         #expect(used == ["s1:day:2026-11-28@2026-11-26"])
+        // The row is the one element; the button, as the checkmark is, is a button inside it, with its label for Voice
+        // Control and Full Keyboard Access (and the UI tests' lookup).
+        #expect(cell.accessibilityElements == nil || cell.accessibilityElements?.isEmpty == true)
         #expect(cell.menuButton.accessibilityLabel == "Another day")
-        #expect(cell.menuButton.isAccessibilityElement == false)
+        #expect(cell.menuButton.isAccessibilityElement, "the button is not an element inside the row, as the checkmark is")
       }
 
-      @Test func source_rect_of_a_guest_is_its_menu_button() throws {
+      @Test func source_rect_of_a_guest_is_its_menu_title() throws {
         let screen = try showing()
         let cell = try guestCell("s1", in: screen)
-        let button = cell.menuButton.convert(cell.menuButton.bounds, to: screen.list)
+        let title = cell.convert(cell.menuTitleRect, to: screen.list)
         let source = try #require(screen.controller.sourceRect(ofGuest: "s1"))
         #expect(
-          abs(source.minX - button.minX) <= 0.5 && abs(source.minY - button.minY) <= 0.5
-            && abs(source.width - button.width) <= 0.5 && abs(source.height - button.height) <= 0.5,
-          "the source \(source), the button \(button)")
+          abs(source.minX - title.minX) <= 0.5 && abs(source.minY - title.minY) <= 0.5
+            && abs(source.width - title.width) <= 0.5 && abs(source.height - title.height) <= 0.5,
+          "the source \(source), the title \(title)")
         let plain = try guestCell("n1", in: screen)
         #expect(screen.controller.sourceRect(ofGuest: "n1") == plain.frame)
         #expect(screen.controller.sourceRect(ofGuest: "gone") == nil)
@@ -436,8 +439,11 @@
 
       @Test func a_keystroke_makes_no_text_layout_for_the_menu() throws {
         let screen = try Screen.editing(paragraphs(12))
+        // Three after the words above the typed line, one on a line of its own above it, one below it (which a key that
+        // wraps the line moves down).
         screen.controller.setGuestRows([
-          guest("g1", after: "p1"), guest("g2", after: "p2"), guest("g3", after: "p3"), guest("g4", after: "p4"),
+          guest("g1", after: "p1"), guest("g2", after: "p2"), guest("g3", after: "p3"),
+          guest("g4", after: "p4", detail: "skipped Thu 11/12, Fri 11/13, Sat"), guest("g5", after: "p7"),
         ])
         let typed = try item("p6", in: screen)
         let line = try screen.focus(typed)
@@ -447,8 +453,12 @@
             .reduce(0, +)
         }
         _ = screen.wait(1) { false }
+        let ownLine = try guestCell("g4", in: screen)
+        #expect(ownLine.menuJoin == .ownLine, "g4's button is not on a line of its own: \(ownLine.menuJoin)")
+        let below = try guestCell("g5", in: screen)
+        #expect(!below.isHidden && below.menuTextLayouts >= 1, "the guest below the typed line is not placed")
         let settled = layouts()
-        #expect(settled >= 1, "no button was placed")
+        #expect(settled >= 5, "no button was placed")
         for _ in 0..<30 {
           line.insertText("x")
           screen.window.layoutIfNeeded()
