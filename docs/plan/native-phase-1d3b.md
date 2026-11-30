@@ -882,7 +882,8 @@ extension DocumentViewController {
     answered never asks again.
   - VoiceOver: the cell stays the one element; its label unchanged (`Suggestion, Water the ferns, skipped Sun 11/22, Mon
     11/23`); its custom actions the buttons' then one per item, named `spokenName`, calling `chose`. The button is not an
-    element of its own: `menuButton.isAccessibilityElement = false` (a `UIButton`'s default is true).
+    element of its own: `menuButton.isAccessibilityElement = false` (a `UIButton`'s default is true). **Reversed while
+    building: see "Decisions made while building".**
   - `reportGuestAction` takes an item id of the guest's menu as it takes a button's (held: nothing; a guest not listed:
     nothing).
 
@@ -1437,4 +1438,34 @@ To be written by Task 8.
 
 ## Decisions made while building
 
-To be written while building, each with its reason, before the code that follows it.
+Written while building, each with its reason and what it costs if it is wrong.
+
+- **Task 4: the menu button keeps `UIButton`'s own `isAccessibilityElement`** (this reverses Task 4's line
+  "`menuButton.isAccessibilityElement = false`" and its test's `== false`, which came from the pre-flight ruling R1). The
+  cell is the accessibility element, so the row is one VoiceOver element whatever its buttons answer, exactly as with
+  the checkmark and the xmark; set false, the button's label would go unused by Voice Control and Full Keyboard Access
+  and the UI tests could not find `Another day` under its cell. The test asserts the cell is the element, the button's
+  label, and that the button answers as the checkmark does. Cost if wrong: none seen; Task 9's real touch confirms the
+  lookup.
+- **Task 4: the button's corner is fixed at zero** (`cornerStyle = .fixed`, `background.cornerRadius = 0`). A plain
+  configuration's corner is dynamic and grows with the text size (48 points at AX3); the button clips its title with it,
+  and at the accessibility sizes the title fills the touch frame, so the first glyphs were drawn cut (`A`'s foot, half of
+  `d`). A plain button draws no background, so nothing a person sees changes but the cut. `the_title_is_drawn_whole`
+  compares the rendered title with the clip on and off. Task 9 looks at the real screen at the largest text size.
+- **Task 4: the join (after the words, on its own line, wrapped) is one pure function of the words, the title, its
+  width with the indicator, the column and the text size** (`decideJoin`), never of the label's own shrink-wrapped
+  width: the first build decided it from two widths that could disagree, with nothing to end the switching. The copy at
+  the guide's width gives only where the title goes across. Left open, recorded: if TextKit ever measured the line wider
+  than the label's frame, that copy would wrap the place and the title would be drawn at the start of the last line
+  (not reachable in any render made).
+- **Task 4: `sourceRect(ofGuest:)` answers the title's rect**, not the 44-point touch area (which reaches 14 points
+  above the title, over the words): a popover's arrow points at the words `Another day`. Cost if wrong: an anchor a few
+  points off.
+- **Task 4: a guest tapped whole has no menu** (an assertion): the menu's touch area covers a strip of the row. Cost if
+  wrong: a later guest kind needing both must lift it.
+- **Task 4: right to left is not supported for the menu button in this slice** (the app ships English only; the
+  own-line title is placed from the left of the guide). For Brian's hand-check list.
+- **Task 4, deviations accepted:** a wrapped place is as wide as the column (the content's trailing margin less the
+  guide's leading), not the guide (which is the label's shrink-wrapped width and cannot tell whether a title fits); the
+  touch area is moved, not cut, at the cell's edge and cut back at the trailing buttons; the title's lines start where
+  the small text starts (`titleAlignment = .leading`).
