@@ -1539,3 +1539,7 @@ Task 10 writes it.
   The jump is honoured only with no line holding the keyboard, and once one holds it at a header change it is not
   honoured later either. Cost if wrong: after the events line is tapped with the keyboard up, the strip's later layout
   can move the rows jumped to (his line stays where it is).
+- **Final wave, item 3: an account change ends the jump.** `edit(…, afresh: true)` ends the kept jump and the tint
+  even for the same page id; the screen's `pendingJump` records the owner of the state it was set under (a `didSet`,
+  so the existing tests that set it by hand keep their tuple), and `takePendingJump` drops a jump whose owner is not
+  the state's. Cost if wrong: none seen; a jump set while no owner is known (nil) is taken only under nil.

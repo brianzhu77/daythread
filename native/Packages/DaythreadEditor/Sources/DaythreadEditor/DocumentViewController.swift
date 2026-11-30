@@ -577,6 +577,8 @@
         return
       }
       finishEditing()
+      // Another account's page, even with the same id: nothing of a jump on the one before is kept or tinted.
+      if afresh { endJump() }
       adopt(index, of: workspace)
       take(guests, for: page.id, afresh: afresh)
       editedPage = EditablePage(document: page.document, pageDate: page.date)

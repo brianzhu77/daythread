@@ -149,8 +149,12 @@
     /// The suggestions the list was handed last, by item id (tests read it).
     var drawnSuggestions: [String] { handed.suggestionIDs }
     /// The jump waiting for its day's draw: that day and the line. Set by `openEvent`; settable so a test can pin the
-    /// draw's check alone.
-    var pendingJump: (day: LocalDate, blockId: String)?
+    /// draw's check alone. It belongs to the account it was made under (`pendingJumpOwner`).
+    var pendingJump: (day: LocalDate, blockId: String)? {
+      didSet { pendingJumpOwner = pendingJump == nil ? nil : model.state.owner }
+    }
+    /// The account the pending jump was made under: a draw of another account's copy drops it.
+    private var pendingJumpOwner: String?
     /// How many times the header was laid out (`layOutHeader`): what a test waits on for the strip's later layout.
     private(set) var headerLayouts = 0
     /// The index the events rows were last composed with: an events row's tap reads its event again from it.
@@ -740,8 +744,11 @@
     /// way down and tinted, or `Couldn't find that line`; at any other draw (another day, no live page) dropped.
     private func takePendingJump() {
       guard let jump = pendingJump, !merging else { return }
+      let owner = pendingJumpOwner
       pendingJump = nil
-      guard jump.day == date, case .page? = content, !document.lineHasKeyboard else { return }
+      guard owner == model.state.owner, jump.day == date, case .page? = content, !document.lineHasKeyboard else {
+        return
+      }
       if document.scroll(toRow: jump.blockId, animated: false, position: .thirdDown) {
         document.tint(row: jump.blockId)
       } else {
