@@ -105,6 +105,33 @@ public enum Command {
     return .object(action)
   }
 
+  /// `{ type, pageId, itemIds, date, today, skippedBy, seen }` (`snoozeDraftAction`); `seen` as `reopenDraft` writes it.
+  /// The caller sends a ticket with at least one to-do (`seen` not empty).
+  public static func snoozeDraft(ticket: DraftTicket, pageId: String, date: LocalDate, today: LocalDate) -> JSONValue {
+    var seen = JSONObject()
+    for entry in ticket.seen { seen[entry.itemId] = entry.plannedOn.map { .string($0.value) } ?? .null }
+    var action = JSONObject()
+    action["type"] = .string("snooze-draft")
+    action["pageId"] = .string(pageId)
+    action["itemIds"] = .array(ticket.itemIds.map { .string($0) })
+    action["date"] = .string(date.value)
+    action["today"] = .string(today.value)
+    action["skippedBy"] = .string(ticket.skippedBy)
+    action["seen"] = .object(seen)
+    return .object(action)
+  }
+
+  /// `{ type, pageId, itemId, date, today }` (`moveDraftAction`).
+  public static func moveDraft(pageId: String, itemId: String, date: LocalDate, today: LocalDate) -> JSONValue {
+    var action = JSONObject()
+    action["type"] = .string("move-draft")
+    action["pageId"] = .string(pageId)
+    action["itemId"] = .string(itemId)
+    action["date"] = .string(date.value)
+    action["today"] = .string(today.value)
+    return .object(action)
+  }
+
   public static func undo(targetOperationId: String) -> JSONValue {
     var action = JSONObject()
     action["type"] = .string("undo")
