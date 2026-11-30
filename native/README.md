@@ -163,11 +163,12 @@ of 20 decided items on each of the 365 days before today); `TEST_RUNNER_DAYTHREA
 place of an empty to-do slot two lines above the typed line (the slot is in the editor's `hiddenLines`), and `3 more
 open`, folded. `held` brings the same draft by a state after the first keystroke, so the typing runs with the
 suggestions held (`suggestionsHeld`; the hold's wait never returns). `off` has no draft in the workspace, to read the
-draft's cost from the difference. Every variant has the same page, the empty slot included. `TEST_RUNNER_DAYTHREAD_FEEL_EVENTS` takes `few` (the default: two chips dated today, so the events label and two
-rows above the typed line) or `twenty` (twenty chips dated today, ten on past day pages and ten on document pages:
-twenty rows under the label), to read what the events rows add to a keystroke and to a state drawn; the screen asserts
-the rows before the typing and after it. The typed page's to-dos are
-the last of the workspace's list, as a real workspace gives them no place at the front; a keystroke finds each row's
+draft's cost from the difference. Every variant has the same page, the empty slot included.
+`TEST_RUNNER_DAYTHREAD_FEEL_EVENTS` takes `few` (the default: two chips dated today, so the events label and two rows
+above the typed line) or `twenty` (twenty chips dated today, ten on past day pages and ten on document pages: twenty
+rows under the label), to read what the events rows add to a keystroke and to a state drawn; the screen asserts the
+rows, above the typed line, before the typing and after it. The typed page's to-dos are the last of the workspace's
+list, as a real workspace gives them no place at the front; a keystroke finds each row's
 to-do through the `TodoIndex` (`task(_:)`), not by a search of the list from its first. The runs print beside each
 median the time to the engine's state drawn, which is not budgeted: that is where the strip's facts show, since the day
 screen reads them for each state it draws. `test_the_draft_view_on_a_large_workspace` and

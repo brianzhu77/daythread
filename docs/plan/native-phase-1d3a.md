@@ -1452,7 +1452,10 @@ Nothing here is code, and Brian does the tapping: the app writes nothing in this
 Measured 2026-11-29 on an Apple M4 Mac (macOS 27.0.1, Xcode 27.2), the iPhone 17 simulator on iOS 26.5, a Debug build,
 as 1d.2b measured (`docs/plan/native-phase-1d2b.md`, "Cost, measured"): the README's budgeted command
 (`TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1 xcodebuild test ... -only-testing:DaythreadTests/TypingFeelTests`), each run inside
-the simulator's lock and bounded to ten minutes, the figure of a run its median of five inner runs. Main was exported to
+the simulator's lock, the figure of a run its median of five inner runs. Only the runs made through the bounded script
+(Step 2's four, and the recheck, including the later repeat of the head's `off`) were bounded to ten minutes (killed and
+the lock released after that). Step 1, the warm-ups, the discarded repeat and the failed first `twenty` warm-up were
+not; that warm-up hung for fifteen minutes holding the lock until the controller ended it. Main was exported to
 a folder of its own (`ac602dbf`, the commit this slice branched from), as was the slice's head before the fixture change
 (`f683bae7`, Tasks 1 to 9); the fixture change is `fd1a0094`. One unbudgeted warm-up per tree came first and is not
 counted. The sampler beside each run (`ps` every 5 s) saw no other `xcodebuild` in any counted run but one, named below.
@@ -1467,14 +1470,36 @@ counted. The sampler beside each run (`ps` every 5 s) saw no other `xcodebuild` 
 | head, 1d.3a | `placed` | 7.721 / 3.413; 151.0 / 92.3 | 7.741 / 3.280; 149.3 / 90.6 |
 | head, 1d.3a | `off` | 7.747 / 3.288; 126.0 / 72.1 | 7.759 / 3.769; 127.2 / 76.1 |
 
-The head's typed page already shows the events label and two rows, so the head's keystroke is main's: 7.72 to 7.83 on
-300 lines and 3.27 to 3.41 on 10 in `placed`, against 7.79 to 7.83 and 3.27 to 3.28 on main. The two rows add 0 to 1 ms
-to a state drawn on 300 lines (head 149.3 to 151.0, main 149.4 to 151.1) and nothing that can be told on 10. The one
-reading out of family, `off` on 10 lines, second run, 3.769 (twin 3.288), held its budget; it was repeated at once and
-that repeat (10.700 / 4.425, drawn 166 / 82, a main thread held and its stack printed) overlapped heavy load from
-other work on the Mac (load average 13 to 15; no other `xcodebuild` in the sampler) and failed its budget, so it is
-discarded; a later repeat of the same run read 7.740 / 3.270; 125.0 / 71.4, the head's figures again. The 3.769 is
-therefore noise, not the events rows.
+The head's typed page already shows the events label and two rows, so the head is main plus those two rows.
+
+- **A keystroke: nothing but noise.** `placed`: the head 7.721 and 7.741 on 300 lines, main 7.786 and 7.828; 3.413 and
+  3.280 on 10 lines, main 3.266 and 3.282. `off`: the head 7.747, 7.759 and (the later repeat) 7.740, main 7.707 and
+  7.724; 3.288, 3.769 and 3.270 on 10 lines, main 3.289 and 3.452. The 300-line differences are within 0.1 ms either
+  way; on 10 lines the head's 3.769 is out of family and its other two runs read as main's.
+- **A state drawn, with a draft (`placed`): the same.** Head 151.0 and 149.3 on 300 lines against main 149.4 and 151.1;
+  92.3 and 90.6 on 10 against 90.5 and 90.9.
+- **A state drawn, with no draft (`off`): the two rows cost about 4 to 5 ms on 300 lines.** Head 126.0, 127.2 and 125.0
+  (the later repeat) against main 120.6 and 123.5 (pairs: +5.4 and +3.7 ms); on 10 lines head 72.1, 76.1 (the outlier) and
+  71.4 against main 71.6 and 71.9, so under 1 ms apart from the outlier. Four runs a side on one Mac do not fix it
+  closer than that, and no run isolated it; what follows is from reading the code.
+  Main's `placedGuests` (`DayViewController`, at `ac602dbf`) answered at its first line, with no parse, when the screen
+  had no draft view (`guard let view = draftView, ...`). The head's `DayGuests.place(on:view:events:)` returns early only
+  when there is neither a drafted view nor an events source (`guard drafted || events != nil`), and today's page always
+  has an events source (`composeGuests` hands one to `place` on every day page drawn); so with no draft it now parses
+  the shown page's words once per state drawn (`Document.blocks(document)` in `place`, `DayGuests.swift`) to hand
+  `EventRows.of` its blocks. With a draft the page was parsed once for the suggestions in main already and `place`
+  still parses once, so `placed` does not change. This is the likely cause and is consistent in size with the 300-line
+  figure. The cost is **on a page with no draft, one parse of the page per state drawn (about 4 to 5 ms on 300 lines,
+  under 1 ms on 10), and none on a keystroke**: `place` is called when a state is drawn or a page merged, never from a
+  key, and `off`'s keystroke is main's. Every day but today, and today before its draft arrives, has no draft.
+
+**The discarded repeat.** The second `off` run of the head read 3.769 on 10 lines (its twin 3.288), within its budget.
+It was repeated at once and that repeat read 10.700 / 4.425 with a state drawn at 166 / 82: it failed its budget on both
+pages. It is not counted. The evidence that it was disturbed is those two budget failures and the medians being far from
+every other run of the tree; the line `main thread stack while held`, which it also printed, is printed by a standing
+test of the feel suite in every run and is no evidence. I read a load average of 13 to 15 on the Mac in the minutes
+around it and saw no other `xcodebuild` in its sampler, but the load figure was typed in my shell and is not in any
+log. A later repeat read 7.740 / 3.270; 125.0 / 71.4, the head's figures again (`off`, row three of the head above).
 
 **Step 2: the fixture with twenty events rows.** `TEST_RUNNER_DAYTHREAD_FEEL_EVENTS=twenty` has twenty chips dated
 today (ten on past day pages, ten on two-a-page document pages): the typed page shows the label and twenty event rows
@@ -1498,10 +1523,10 @@ the new fixture reads as the old head does in the same conditions (7.87 against 
 nothing.
 
 **What twenty rows add**, `twenty` against `few` of the same sitting: on a keystroke +0.53, -0.01 and +0.25 ms on 300
-lines, +0.41, +0.08 and +0.09 on 10, so 0 to 0.5 ms (a median of about 0.25 and 0.09), inside the spread between runs
-of one kind (0.3 to 0.5 ms), and every `twenty` held its budget (limits 10.56 and 4.01; the closest, 10 lines in run 1,
+lines, +0.41, +0.08 and +0.09 on 10, so at most about 0.5 ms (in three pairs, five of the six signs are positive, the sixth
+-0.01), inside the spread between runs of one kind (0.3 to 0.5 ms), and every `twenty` held its budget (limits 10.56 and 4.01; the closest, 10 lines in run 1,
 read 3.985, which is the one run of the sitting that read slow throughout). A row is a row of the list, drawn once per
-state and not on a key: a keystroke costs what the page's other rows cost it, which is §14.1's anti-goal kept. On a
+state and not on a key: a keystroke is not asked for them, which is §14.1's anti-goal kept (the sign is positive and small, not proven zero). On a
 state drawn they add +13.2, -3.1 and +4.6 ms on 300 lines, +4.0, -0.3 and +2.7 on 10: about 5 ms on 300 lines, 3 on
 10, 0.15 to 0.25 ms a row, which the spread between runs (the same fixture reads 151.6 to 170.8) hides in its larger
 part. The twenty event rows are read from the index the state already builds (`EventRows.of`), so no per-row search of
