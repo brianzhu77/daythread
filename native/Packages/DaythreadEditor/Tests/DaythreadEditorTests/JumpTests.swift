@@ -270,6 +270,50 @@
         #expect(settles(.guest("g1"), at: back + 200, in: screen), "the keep came back with its row")
       }
 
+      // MARK: the wave's keep
+
+      /// The row jumped to leaves the list and comes back before any change of the header: it is not kept.
+      @Test func a_row_removed_and_restored_between_header_changes_is_not_kept() throws {
+        let (screen, header, _) = try page()
+        let early = GuestRow(
+          id: "g1", place: .after(lineID: "p1"), kind: .line, words: "A guest", detail: "", spokenKind: "", actions: [])
+        screen.controller.setGuestRows([early])
+        #expect(screen.controller.scroll(toGuest: "g1", animated: false, position: .thirdDown))
+        let list = screen.list
+        #expect(screen.wait { abs(list.contentOffset.y + list.adjustedContentInset.top) < 0.5 }, "at its top")
+        screen.controller.setGuestRows([])
+        screen.controller.setGuestRows([early])
+        _ = screen.wait(0.3) { false }
+        let back = try onScreen(.guest("g1"), in: screen)
+
+        header.constant = 320
+        screen.controller.headerDidChange()
+        #expect(settles(.guest("g1"), at: back + 200, in: screen), "the keep came back with its row")
+      }
+
+      /// He types in a line above the row jumped to, and his line grows by a line: a change of the header keeps his
+      /// line where it is, not the row jumped to.
+      @Test func the_line_he_types_in_wins_over_a_kept_jump() throws {
+        let (screen, header, _) = try page()
+        _ = screen.controller.scroll(toRow: "p30", animated: false)
+        let line = try type(in: "p31", on: screen)
+        #expect(screen.controller.scroll(toRow: "p34", animated: false, position: .thirdDown))
+        #expect(settles(.line("p34"), at: thirdDown(screen.list), in: screen))
+        let below = try onScreen(.line("p34"), in: screen)
+
+        line.selectedRange = NSRange(location: (line.text as NSString).length, length: 0)
+        line.insertText(" and a few more words, enough of them to wrap this line onto another one")
+        #expect(screen.wait { ((try? onScreen(.line("p34"), in: screen)) ?? below) > below + 10 }, "his line did not grow")
+        _ = screen.wait(0.3) { false }
+        let before = frameInWindow(line)
+
+        header.constant = 320
+        screen.controller.headerDidChange()
+        _ = screen.wait(0.3) { false }
+        #expect(abs(frameInWindow(line).minY - before.minY) < 0.5, "\(frameInWindow(line)) was \(before)")
+        #expect(line.isFirstResponder)
+      }
+
       // MARK: the tint
 
       /// The tint's view: over the row's frame, the accent colour at 0.15, taking no touch.
