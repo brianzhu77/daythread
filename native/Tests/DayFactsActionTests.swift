@@ -784,12 +784,16 @@ private func planTask(_ taskId: String, on date: LocalDate) -> JSONValue {
     try await settled(day)
     let list = try #require(day.screen.list)
     let index = try #require(day.editor.orderedItems.firstIndex(of: .guest(DayGuests.eventsLabelID)))
-    let row = try #require(list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame)
+    // Not `row`: CI's compiler takes a constant named after the fixtures' `row(_:_:_:)`, made through `#require`, for
+    // the one the closure above calls, and reports a circular reference.
+    let label = try #require(list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame)
     let top = list.adjustedContentInset.top
     let third = top + (list.bounds.height - top - list.safeAreaInsets.bottom) / 3
-    #expect(abs(row.minY - list.contentOffset.y - third) <= 1, "the label at \(row.minY - list.contentOffset.y), a third down is \(third)")
+    #expect(
+      abs(label.minY - list.contentOffset.y - third) <= 1,
+      "the label at \(label.minY - list.contentOffset.y), a third down is \(third)")
     let tint = try #require(day.editor.tintView, "the label is tinted")
-    #expect(abs(tint.frame.minY - row.minY) <= 1)
+    #expect(abs(tint.frame.minY - label.minY) <= 1)
     #expect(await h.server.sent.isEmpty)
     day.close()
   }
