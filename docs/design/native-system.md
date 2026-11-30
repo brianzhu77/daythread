@@ -188,7 +188,7 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   tinted: the accent colour at 0.15 opacity over the row's frame, fading out over 1.5 seconds (ease out), as the
   web's `block-flash`; with Reduce Motion it shows for 1.5 seconds and goes, with no fade. It takes no touch, follows
   its row when the rows above it change, and goes with its row if the row leaves the list; a redraw of the row does
-  not cut it short; a second tint replaces the first.
+  not cut it short; a second tint replaces the first. VoiceOver is told the layout changed, pointed at the row.
 - **Separator:** one hairline in the system's separator colour.
 - **Placeholder:** a `rectangle.dashed` symbol and the block's name in secondary colour.
 - **Guest row** (slice 1d.2a; today's draft's suggestions): a list cell that is no line of the page. The system's

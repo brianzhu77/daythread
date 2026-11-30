@@ -1543,3 +1543,7 @@ Task 10 writes it.
   even for the same page id; the screen's `pendingJump` records the owner of the state it was set under (a `didSet`,
   so the existing tests that set it by hand keep their tuple), and `takePendingJump` drops a jump whose owner is not
   the state's. Cost if wrong: none seen; a jump set while no owner is known (nil) is taken only under nil.
+- **Final wave, item 4: a tint posts `.layoutChanged` with the tinted row's cell** (through an injectable poster, as
+  `reducesMotion` and `tintSleep` are), so VoiceOver's cursor moves to the row pointed at; nothing is posted for a row
+  not listed, or one with no cell drawn. What VoiceOver then reads, on this page and after another day is drawn, is a
+  hand check on a device. Cost if wrong: VoiceOver's cursor stays where the activation left it.

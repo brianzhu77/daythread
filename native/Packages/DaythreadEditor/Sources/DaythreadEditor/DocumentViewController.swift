@@ -320,6 +320,10 @@
     private var jumpAnimating = false
     /// Whether Reduce Motion is on (tests replace it).
     var reducesMotion: () -> Bool = { UIAccessibility.isReduceMotionEnabled }
+    /// How the list tells assistive technology what changed (tests read what it posted).
+    var postsAccessibilityNotification: (UIAccessibility.Notification, Any?) -> Void = {
+      UIAccessibility.post(notification: $0, argument: $1)
+    }
     /// How a tint waits its time out, off the main actor (tests hold it).
     var tintSleep: @Sendable (Duration) async throws -> Void = { duration in
       let (seconds, attoseconds) = duration.components
@@ -1200,6 +1204,8 @@
       list.addSubview(view)
       tintView = view
       tinted = item
+      // VoiceOver goes to the row pointed at, so his next swipe goes on from there.
+      if let cell = list.cellForItem(at: indexPath) { postsAccessibilityNotification(.layoutChanged, cell) }
       if !reducesMotion() {
         UIView.animate(
           withDuration: Self.seconds(Self.tintDuration), delay: 0,
