@@ -403,7 +403,7 @@ final class MorningUITests: XCTestCase {
     XCTAssertTrue(app.buttons[dayHeader(today, adding: -1)].waitForExistence(timeout: 30), "yesterday")
     let lunch = app.textViews.matching(NSPredicate(format: "value BEGINSWITH %@", "Lunch with Kathy")).firstMatch
     XCTAssertTrue(lunch.waitForExistence(timeout: 10), "its line")
-    XCTAssertTrue(onScreen(lunch, in: app), "its line on screen: \(lunch.frame)")
+    XCTAssertTrue(waitUntilOnScreen(lunch, in: app), "its line on screen: \(lunch.frame)")
     keepScreenshot("yesterday opened at Lunch with Kathy", of: app)
 
     app.tabBars.buttons["Today"].tap()
@@ -434,7 +434,7 @@ final class MorningUITests: XCTestCase {
     XCTAssertTrue(keyboard.waitForNonExistence(timeout: 10), "the keyboard down")
     let line = app.textViews.matching(NSPredicate(format: "value BEGINSWITH %@", "Pick up the kids")).firstMatch
     XCTAssertTrue(line.waitForExistence(timeout: 10), "its line")
-    XCTAssertTrue(onScreen(line, in: app), "its line on screen: \(line.frame)")
+    XCTAssertTrue(waitUntilOnScreen(line, in: app), "its line on screen: \(line.frame)")
     keepScreenshot("Pick up the kids, near the page's end", of: app)
   }
 
@@ -514,6 +514,15 @@ final class MorningUITests: XCTestCase {
     let bottom =
       keyboard.exists ? keyboard.frame.minY : tabs.exists ? tabs.frame.minY : app.windows.firstMatch.frame.maxY
     return element.frame.minY >= top + margin && element.frame.maxY <= bottom - margin
+  }
+
+  /// Waits up to `timeout` seconds for the element to be wholly in what the list shows (`onScreen`): a line can exist
+  /// while the list still scrolls to it.
+  @MainActor
+  private func waitUntilOnScreen(_ element: XCUIElement, in app: XCUIApplication, timeout: TimeInterval = 15) -> Bool {
+    let shown = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in self.onScreen(element, in: app) }, object: nil)
+    return XCTWaiter.wait(for: [shown], timeout: timeout) == .completed
   }
 
   /// Drags the page by half of what the list shows, up (the content up) or down, until `done`; each drag starts and
