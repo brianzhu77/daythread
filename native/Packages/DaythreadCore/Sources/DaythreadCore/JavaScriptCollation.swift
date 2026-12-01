@@ -25,14 +25,25 @@ enum JavaScriptCollation {
     /// -1, 0 or 1, as `<` and `==` answer, by one `memcmp` of the bytes: a sort's comparator that asks `!=` then `<`
     /// walks a long shared prefix, such as an id's `past-2026-11-`, up to four times, element by element, which a
     /// Debug build does slowly (96 ms of a 160 ms `Upcoming` with 2,910 rows on one date, even walked once).
-    static func order(_ lhs: Key, _ rhs: Key) -> Int {
-      lhs.bytes.withUnsafeBufferPointer { left in
-        rhs.bytes.withUnsafeBufferPointer { right in
-          let shared = min(left.count, right.count)
-          let compared = shared == 0 ? 0 : memcmp(left.baseAddress!, right.baseAddress!, shared)
-          if compared != 0 { return compared < 0 ? -1 : 1 }
-          return left.count == right.count ? 0 : left.count < right.count ? -1 : 1
-        }
+    static func order(_ lhs: Key, _ rhs: Key) -> Int { JavaScriptCollation.order(lhs.bytes, rhs.bytes) }
+  }
+
+  /// The keys of `texts`, one after another, as one run of bytes: two runs order as comparing their keys in turn
+  /// does, since keys with equal weights have bytes of equal length, so the next key starts at the same place in both.
+  static func bytes(of texts: [String]) -> [UInt8] {
+    var bytes: [UInt8] = []
+    for text in texts { bytes += key(text).bytes }
+    return bytes
+  }
+
+  /// -1, 0 or 1 by one `memcmp`, a shorter run first when it is a prefix of the other.
+  static func order(_ lhs: [UInt8], _ rhs: [UInt8]) -> Int {
+    lhs.withUnsafeBufferPointer { left in
+      rhs.withUnsafeBufferPointer { right in
+        let shared = min(left.count, right.count)
+        let compared = shared == 0 ? 0 : memcmp(left.baseAddress!, right.baseAddress!, shared)
+        if compared != 0 { return compared < 0 ? -1 : 1 }
+        return left.count == right.count ? 0 : left.count < right.count ? -1 : 1
       }
     }
   }
