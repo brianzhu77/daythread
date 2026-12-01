@@ -147,6 +147,28 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     shown.close()
   }
 
+  /// Lists with the same rows in the same places apply no snapshot: only the changed row is reconfigured, so a state
+  /// costs the rows that changed, not the list's length (Task 8). Lists whose rows differ apply one.
+  @Test func lists_with_the_same_rows_apply_no_snapshot_and_lists_with_others_apply_one() throws {
+    let shown = try ShownList(try TasksFixtures.lists(.open))
+    #expect(shown.list.snapshotsApplied == 1)
+    let moved = try TasksFixtures.lists(
+      .open, in: try TasksFixtures.workspace(changing: ["bank": ["deadlineOn": .string("2026-11-27")]]))
+    shown.list.apply(moved)
+    #expect(shown.list.snapshotsApplied == 1, "the same rows in the same places")
+    let bank = try TasksFixtures.item("bank", in: moved)
+    #expect(shown.list.reconfigured == [bank])
+    #expect(shown.list.look(of: bank)?.row == moved.row(bank), "the row is drawn from the new lists")
+
+    let left = try TasksFixtures.lists(
+      .open, in: try TasksFixtures.workspace(changing: ["bank": ["paused": .bool(true)]]))
+    #expect(!left.lists("bank"))
+    shown.list.apply(left)
+    #expect(shown.list.snapshotsApplied == 2, "a to-do left the list")
+    #expect(!shown.taskIds.contains("bank"))
+    shown.close()
+  }
+
   @Test func a_state_change_reconfigures_only_the_rows_it_changes() throws {
     let shownLists = try TasksFixtures.lists(.upcoming)
     let shown = try ShownList(shownLists)
