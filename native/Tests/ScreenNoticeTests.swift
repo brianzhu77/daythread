@@ -233,6 +233,26 @@ import UIKit
     #expect(alone.notice.superview === bare.view)
     #expect(alone.notice.barGuide == nil)
     bareWindow.isHidden = true
+
+    // Out of its navigation controller and shown alone: the notice comes back over the controller's own view and
+    // leaves the bar's guide.
+    let moved = Hosted.notice(over: h.model, for: screen)
+    let leaving = UIViewController()
+    let leavingNavigation = UINavigationController(rootViewController: leaving)
+    let leavingWindow = try testWindow(width: 402)
+    try await Hosted.show(leavingNavigation, in: leavingWindow, until: leaving)
+    moved.attach(to: leaving.view)
+    moved.place(in: leaving)
+    #expect(moved.notice.barGuide === leaving.view.safeAreaLayoutGuide)
+    leavingWindow.rootViewController = nil
+    leavingNavigation.setViewControllers([], animated: false)
+    #expect(leaving.navigationController == nil)
+    try await Hosted.show(leaving, in: leavingWindow, until: leaving)
+    moved.place(in: leaving)
+    #expect(moved.notice.superview === leaving.view)
+    #expect(moved.notice.frame == leaving.view.bounds)
+    #expect(moved.notice.barGuide == nil)
+    leavingWindow.isHidden = true
   }
 
   @Test func the_day_screens_notice_sits_over_its_navigation_view() async throws {
