@@ -153,6 +153,8 @@
       list.onTick = { [weak self] taskId in self?.tick(taskId) }
       list.onDragBegan = { [weak self] in self?.endKeptBlocked() }
       screenNotice.attach(to: view)
+      // The expanded title's height follows the text size: its top is read again.
+      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in self.expandedTop = 0 }
     }
 
     override func viewIsAppearing(_ animated: Bool) {
@@ -275,20 +277,30 @@
       setNeedsUpdateProperties()
     }
 
-    /// The tab tapped again while shown: to the top; at the top, `Today`.
+    /// The tab tapped again while shown: to the top, the large title expanded; at that top, `Today`.
     func reselected() {
       endKeptBlocked()
       let collectionView = list.collectionView
-      if abs(collectionView.contentOffset.y + collectionView.adjustedContentInset.top) < 0.5 {
+      if collectionView.contentOffset.y <= -topInset + 0.5 {
         select(.today)
       } else {
         toTop(animated: true)
       }
     }
 
+    /// The list's top inset with the large title expanded. While the title is collapsed the inset is the collapsed
+    /// bar's, and its offset leaves the title collapsed (seen on the simulator): the top is read with the title
+    /// expanded, the most the inset has been at this text size.
+    private var expandedTop: CGFloat = 0
+    private var topInset: CGFloat { max(expandedTop, list.collectionView.adjustedContentInset.top) }
+
+    override func viewDidLayoutSubviews() {
+      super.viewDidLayoutSubviews()
+      expandedTop = max(expandedTop, list.collectionView.adjustedContentInset.top)
+    }
+
     private func toTop(animated: Bool) {
-      let collectionView = list.collectionView
-      collectionView.setContentOffset(CGPoint(x: 0, y: -collectionView.adjustedContentInset.top), animated: animated)
+      list.collectionView.setContentOffset(CGPoint(x: 0, y: -topInset), animated: animated)
     }
 
     // MARK: A tick and its hold

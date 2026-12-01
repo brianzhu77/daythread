@@ -1948,9 +1948,15 @@ Each with its reason and what it costs if it is wrong.
     is no longer kept. Cleared by a drag (`onDragBegan`), a segment, an account change and `reselected()`.
   - **`acting` and the notice's record are seams only** (Task 10 sets them): `screenNotice`'s `actionIsOut` reads
     `acting != nil`, `onWithdrawn` clears the record; the screen ends its own action in `deinit`.
-  - **The top is `-adjustedContentInset.top`**, the day screen's rule, animated for the tab's reselect and not for a
-    segment. With the large title collapsed, that offset is the collapsed bar's top, so the title may stay collapsed
-    after a reselect (seen or not: the report says).
+  - **The top is read with the large title expanded** (corrected after review). Seen on the simulator at AX5 on the
+    seeded morning server: with the title collapsed (bar 54 points, expanded 127), the day screen's rule
+    `-adjustedContentInset.top` is the collapsed bar's top, so a reselect left the title collapsed and a second tap
+    then went to `Today` with it still collapsed. The screen now keeps the most the top inset has been at the current
+    text size (`expandedTop`, read in `viewDidLayoutSubviews`, forgotten on a text size change) and scrolls to that;
+    "at the top" is measured against it. `TasksReselectUITests` pins it (bar back to its expanded height, still
+    `Open`; a second tap, `Today`), seen to fail before the change. iOS 26's tab bar does nothing visible by itself on
+    a reselect of this tab with our delegate answering true (the screen's root is shown, so there is nothing to pop).
+    If wrong: a text size change while collapsed reads a smaller top until the next layout at the top.
   - **Two of the brief's test steps were done otherwise, each because the brief's way does not happen:** a state that
     changes only `offline` is the engine's own (a refresh the server does not answer), since a refresh answered
     `unchanged` publishes no state for `StateRelay.changeKept` to change; and "the screen off screen" is a controller

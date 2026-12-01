@@ -112,7 +112,11 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     tasks.screen.select(.open)
 
     #expect(tasks.screen.selectedView == .open)
-    #expect(abs(collectionView.contentOffset.y + collectionView.adjustedContentInset.top) < 0.5, "at the top")
+    // The title, collapsed by the scroll, expands as the list goes to its top: read once the bar is laid out.
+    try await soon {
+      tasks.drawn()
+      return abs(collectionView.contentOffset.y + collectionView.adjustedContentInset.top) < 0.5
+    }
     try await soon { !tasks.items(.open).isEmpty }
     #expect(tasks.items(.open) == (try TasksFixtures.lists(.open)).sections.flatMap(\.rows).map(\.id))
     tasks.close()
@@ -390,7 +394,6 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     tasks.drawn()
 
     #expect(tasks.screen.selectedView == .today)
-    #expect(abs(collectionView.contentOffset.y + collectionView.adjustedContentInset.top) < 0.5, "at the top")
     #expect(tasks.screen.held.isEmpty)
     #expect(tasks.notice == nil)
     // From the turn the new owner is seen until its lists are applied: the list hidden, holding nothing of the first's.
@@ -405,6 +408,11 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
       return !tasks.items(.today).isEmpty
     }
     #expect(!collectionView.isHidden)
+    // At the top: the title, collapsed by the scroll, expands once the list is shown again and laid out.
+    try await soon {
+      tasks.drawn()
+      return abs(collectionView.contentOffset.y + collectionView.adjustedContentInset.top) < 0.5
+    }
     tasks.close()
   }
 
