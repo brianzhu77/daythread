@@ -35,15 +35,15 @@ private func type(of action: JSONValue) -> String? { action.objectValue?["type"]
       clock: thursday, sleep: neverEnding)
   }
 
-  /// The server's answer to `t1` moved to tomorrow.
-  private func movedToTomorrow() throws -> TestServer.Reply {
+  /// The server's answer to `t1` moved to tomorrow; the slot is `operationId`'s when it names one.
+  private func movedToTomorrow(undo operationId: String? = nil) throws -> TestServer.Reply {
     applied(
       try changes(
         from: 1, to: 2,
         pages: [
           page(today, [line("a", "Morning")]),
           page(tomorrow, [row("r1", "t1", "Water the plants", on: tomorrow)]),
-        ]))
+        ], undo: operationId))
   }
 
   @Test func one_begun_on_one_holder_refuses_another() async throws {
@@ -71,12 +71,13 @@ private func type(of action: JSONValue) -> String? { action.objectValue?["type"]
     let other = Holder()
     #expect(h.model.beginAction(for: other))
 
+    // The refusal is made in the swipe's own call (the editor hands the request on, and the screen's guard returns),
+    // and leaves nothing to wait for; an action begun would have dimmed the row and held the rows' actions in it.
     try day.swipe("Water the plants", "Tomorrow")
-    try await soon { h.model.actionIsOut }
-    try await turns()
-    #expect(await h.server.sent.isEmpty, "nothing is sent")
-    #expect(day.notice == nil)
+    #expect(!day.editor.pausesRowActions, "no action of the screen's began")
     #expect(try !day.dimmed("Water the plants"))
+    #expect(day.notice == nil)
+    #expect(await h.server.sent.isEmpty, "nothing is sent")
 
     h.model.endAction(for: other)
     await h.server.add([try movedToTomorrow()])
@@ -119,5 +120,23 @@ private func type(of action: JSONValue) -> String? { action.objectValue?["type"]
     try await soon { !h.model.actionIsOut }
     #expect(await h.server.waitingCalls == 1, "let go while its command is still out")
     await h.server.release()
+  }
+
+  @Test func the_day_screen_gone_lets_go_of_the_undo_slot() async throws {
+    let h = try await harness()
+    var day: RowScreen? = try RowScreen(h.model)
+    await h.server.holdCommands()
+    try day?.swipe("Water the plants", "Tomorrow")
+    await h.server.callHeld()
+    let operationId = try #require(await h.server.operationIds.last)
+    await h.server.add([try movedToTomorrow(undo: operationId)])
+    await h.server.release()
+    try await soon { day?.notice?.undoing == operationId }
+    #expect(h.model.holdsUndoSlot, "the notice offers the Undo the slot holds")
+
+    day?.close()
+    day?.window.rootViewController = nil
+    day = nil
+    try await soon { !h.model.holdsUndoSlot }
   }
 }
