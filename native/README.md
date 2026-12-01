@@ -181,7 +181,14 @@ draft's cost from the difference. Every variant has the same page, the empty slo
 `TEST_RUNNER_DAYTHREAD_FEEL_EVENTS` takes `few` (the default: two chips dated today, so the events label and two rows
 above the typed line) or `twenty` (twenty chips dated today, ten on past day pages and ten on document pages: twenty
 rows under the label), to read what the events rows add to a keystroke and to a state drawn; the screen asserts the
-rows, above the typed line, before the typing and after it. The typed page's to-dos are the last of the workspace's
+rows, above the typed line, before the typing and after it.
+`TEST_RUNNER_DAYTHREAD_FEEL_MOVES` takes `none` (the default: the fixture as it was) or `four` (the four placed
+suggestions are carried to-dos, each skipped in the drafts of the two days before today, so each ends in the menu
+button `Another day`; each of the two latest stored drafts holds four more skipped items), to read what the button adds to a
+keystroke and to a state drawn; the screen asserts, before the typing and after it, that the guests with a menu are the
+suggestions the draft says were skipped, and that `four` has all four (all four in view on the 300-line page, two on
+the 10-line page, where the strip and events rows push the others off the screen). An unknown value of any of the three variables
+fails the test. The typed page's to-dos are the last of the workspace's
 list, as a real workspace gives them no place at the front; a keystroke finds each row's
 to-do through the `TodoIndex` (`task(_:)`), not by a search of the list from its first. The runs print beside each
 median the time to the engine's state drawn, which is not budgeted: that is where the strip's facts show, since the day
