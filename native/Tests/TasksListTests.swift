@@ -384,6 +384,7 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     let gap = runs[1].lowerBound - runs[0].upperBound
     #expect(gap >= 6, "the words start \(gap) points after the circle")
     #expect(CGFloat(try #require(runs.last).upperBound) <= packRow.content.maxX + 1, "⋯ past the content: \(runs)")
+    packRow.expectNothingNearMore(in: free)
     shown.close()
   }
 
@@ -413,22 +414,41 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     try #require(runs.count >= 3, "runs: \(runs)")
     #expect(CGFloat(runs[1].lowerBound) >= passport.content.minX + passport.step - 1, "runs: \(runs)")
     #expect(CGFloat(try #require(runs.last).upperBound) <= passport.content.maxX + 1, "⋯ past the content: \(runs)")
+    passport.expectNothingNearMore(in: free)
     shown.close()
   }
 
-  @Test func at_the_largest_size_a_sub_task_of_a_sub_task_stands_one_step_in() throws {
+  @Test func at_the_largest_size_a_level_is_twenty_points() throws {
     let shownLists = try TasksFixtures.lists(.today, in: try TasksFixtures.workspace(grandchild: true))
     let shown = try ShownList(shownLists, size: .accessibilityExtraExtraExtraLarge)
     let free = try Ink.ofEveryCellClippedOrNot(shown.list.collectionView)
-    let sun = try DrawnRow(try TasksFixtures.item("sun", in: shownLists), in: shown)
+    let pack = try DrawnRow(try TasksFixtures.item("pack", in: shownLists), in: shown)
     let cream = try DrawnRow(try TasksFixtures.item("cream", in: shownLists), in: shown)
 
-    // Its circle stands where its parent's does, and its words wrap in a depth-one column, not a few letters a line.
-    let sunCircle = try #require(free.inkColumns(rows: sun.firstLine).first)
+    // A depth-two row's circle starts two levels of 20 points right of a depth-zero row's.
+    let packCircle = try #require(free.inkColumns(rows: pack.firstLine).first)
     let creamCircle = try #require(free.inkColumns(rows: cream.firstLine).first)
-    #expect(abs(sunCircle.lowerBound - creamCircle.lowerBound) <= 1, "\(sunCircle) against \(creamCircle)")
-    let needed = cream.wordsHeight("Buy sun cream", besides: 0, depth: 1)
+    let moved = creamCircle.lowerBound - packCircle.lowerBound
+    #expect(abs(moved - 40) <= 1, "the depth-two circle starts \(moved) points in")
+    let needed = cream.wordsHeight("Buy sun cream", besides: 0, padding: 40)
     #expect(cream.frame.height <= needed + 18 + 2, "the row is \(cream.frame.height) tall, its words need \(needed)")
+    cream.expectNothingNearMore(in: free)
+    shown.close()
+  }
+
+  /// `Choose seats` at depth one at the largest size on a 402-point phone: `Choose` fits its line whole, and the
+  /// words keep their distance from `⋯`.
+  @Test func at_the_largest_size_a_sub_tasks_words_break_between_words() throws {
+    let shownLists = try TasksFixtures.lists(.upcoming)
+    let shown = try ShownList(shownLists, size: .accessibilityExtraExtraExtraLarge)
+    let free = try Ink.ofEveryCellClippedOrNot(shown.list.collectionView)
+    let seats = try DrawnRow(try TasksFixtures.item("seats", in: shownLists), in: shown)
+    let seatsColumn = seats.column(besides: 0, padding: 20)
+    let choose = ("Choose" as NSString).size(withAttributes: [.font: seats.body]).width
+    #expect(choose <= seatsColumn, "`Choose` is \(choose) wide, its column \(seatsColumn)")
+    // `Choose seats` broken between words is at most two lines; broken inside `Choose`, three.
+    #expect(seats.frame.height <= 18 + 2 * seats.body.lineHeight + 2, "the row is \(seats.frame.height) tall")
+    seats.expectNothingNearMore(in: free)
     shown.close()
   }
 }
@@ -440,7 +460,7 @@ private struct DrawnRow {
   /// The cell inside its layout margins.
   let content: CGRect
   let step: CGFloat
-  /// `⋯`'s target: the `ellipsis` symbol's width at the body style, never under 44 points.
+  /// `⋯`'s target: the `ellipsis` symbol's width at the body style with 8 points each side, never under 44 points.
   let moreWidth: CGFloat
   let body: UIFont
 
@@ -456,7 +476,7 @@ private struct DrawnRow {
     let traits = collection.traitCollection
     let symbol = UIImage.SymbolConfiguration(textStyle: .body).withTraitCollection(traits)
     let ellipsis = try #require(UIImage(systemName: "ellipsis", withConfiguration: symbol))
-    moreWidth = max(44, ellipsis.size.width)
+    moreWidth = max(44, ellipsis.size.width + 16)
     body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
   }
 
@@ -468,11 +488,29 @@ private struct DrawnRow {
     Int(content.minX + step)..<Int(content.maxX - moreWidth - marks)
   }
 
-  /// The words' height at the body style in their column at `depth`, less `marks` points of marks beside them.
-  func wordsHeight(_ words: String, besides marks: CGFloat, depth: Int = 0) -> CGFloat {
-    let column = content.width - CGFloat(depth + 1) * step - moreWidth - marks
+  /// The words' column's width, padded `padding` points in, less `marks` points of marks beside them.
+  func column(besides marks: CGFloat, padding: CGFloat = 0) -> CGFloat {
+    content.width - padding - step - moreWidth - marks
+  }
+
+  /// No ink in the 8 points left of `⋯`'s ink (its three dots, the first line's last three runs) on any of the row's
+  /// lines: the words and the tag keep their distance.
+  func expectNothingNearMore(in ink: Ink, sourceLocation: SourceLocation = #_sourceLocation) {
+    let runs = ink.inkColumns(rows: firstLine)
+    guard runs.count >= 3 else {
+      Issue.record("no `⋯` on the first line: \(runs)", sourceLocation: sourceLocation)
+      return
+    }
+    let dots = runs[runs.count - 3].lowerBound
+    let near = ink.inkRows(columns: (dots - 8)..<dots, rows: rows)
+    #expect(near.isEmpty, "ink within 8 points of `⋯` (at \(dots)) on rows \(near.prefix(3))…", sourceLocation: sourceLocation)
+  }
+
+  /// The words' height at the body style in their column padded `padding` points in, less `marks` points of marks.
+  func wordsHeight(_ words: String, besides marks: CGFloat, padding: CGFloat = 0) -> CGFloat {
+    let width = column(besides: marks, padding: padding)
     return (words as NSString).boundingRect(
-      with: CGSize(width: column, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin,
+      with: CGSize(width: width, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin,
       attributes: [.font: body], context: nil
     ).height
   }
