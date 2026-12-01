@@ -62,12 +62,13 @@ struct Harness {
   /// `relay`: the engine's states reach the model through it, so a test can hand them over late. `engineClock`: the
   /// engine reads its time from it, so a test can move the engine's day; without one it stays at the start.
   /// `asksForDayDrafts`: off unless a test opts in, so a test that shows today meets no ask it did not script;
-  /// `draftSleep` is how the model waits out an ask's 60 seconds.
+  /// `draftSleep` is how the model waits out an ask's 60 seconds. `starts`: false leaves the model not started, with
+  /// no state but the first and no copy shown; the test starts it.
   init(
     copy: Workspace, clock: Clock = Clock(), drafts: [PageDraft] = [],
     sleep: @escaping @Sendable (Duration) async throws -> Void = SyncEngine.sleep, relay: StateRelay? = nil,
     engineClock: EngineClock? = nil, asksForDayDrafts: Bool = false,
-    draftSleep: @escaping @Sendable (Duration) async throws -> Void = SyncEngine.sleep
+    draftSleep: @escaping @Sendable (Duration) async throws -> Void = SyncEngine.sleep, starts: Bool = true
   ) async throws {
     server = TestServer([
       .account(Account(owner: "one", email: "one@example.com", signIn: true)),
@@ -89,6 +90,7 @@ struct Harness {
     model = AppModel(
       engine: engine, keepsChanges: true, now: { clock.date }, states: relay?.follow(engine.states),
       asksForDayDrafts: asksForDayDrafts, draftSleep: draftSleep)
+    guard starts else { return }
     model.start()
     try await until { [model] in model.state.phase == .ready && model.state.workspace != nil }
     await engine.settled()

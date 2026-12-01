@@ -3,6 +3,8 @@ import Foundation
 import Testing
 import UIKit
 
+@testable import DaythreadUI
+
 /// A Tasks world of its own on Thursday 2026-11-26, written as the server's JSON: today's page holds `pack` (`sun`
 /// nested), `bank` (due today), `bins` (a weekly repeat) and `ferns` (set aside); yesterday's `read` and the done
 /// `garage` with `boxes` nested; tomorrow's `flights` with `seats` nested; a document `errands` with `bike`, `paint`
@@ -165,5 +167,115 @@ enum ListDrawing {
     }
     list.contentOffset = CGPoint(x: 0, y: -list.adjustedContentInset.top)
     list.layoutIfNeeded()
+  }
+}
+
+/// The Tasks screen in its navigation controller (large titles), in a phone-wide window (or `width` points wide), over
+/// a harness of the Tasks world, its rows read and acted on through the list. Its notice never leaves on its own unless
+/// `noticeSleep` is the test's; a hold of a tick runs out only when the test answers its sleep (`holds.release(_:)`).
+/// `read`: how the screen works its lists out (nil: the screen's own reader).
+@MainActor
+struct TasksScreen {
+  let harness: Harness
+  let window: UIWindow
+  let navigation: UINavigationController
+  let screen: TasksViewController
+  let holds: Waits
+
+  init(
+    _ harness: Harness, width: CGFloat = 402, size: UIContentSizeCategory? = nil,
+    noticeSleep: @escaping @Sendable (Duration) async throws -> Void = neverEnding,
+    read: TasksViewController.Read? = nil
+  ) throws {
+    self.harness = harness
+    let holds = Waits()
+    self.holds = holds
+    screen = TasksViewController(
+      model: harness.model, noticeSleep: noticeSleep, voiceOverRunning: { false },
+      holdSleep: { try await holds.wait($0) }, read: read ?? TasksViewController.readOffMain)
+    window = try testWindow(width: width)
+    navigation = UINavigationController(rootViewController: screen)
+    navigation.navigationBar.prefersLargeTitles = true
+    if let size { navigation.traitOverrides.preferredContentSizeCategory = size }
+    window.rootViewController = navigation
+    window.makeKeyAndVisible()
+    drawn()
+  }
+
+  /// Thursday noon, 2026-11-26, the Tasks world's today.
+  static func thursdayNoon() -> Clock {
+    let clock = Clock()
+    clock.date = Date(timeIntervalSince1970: 1_795_694_400)
+    return clock
+  }
+
+  /// A model signed in as `one` over the Tasks world (or `world`), at `clock`'s time. The engine's waits never run
+  /// out, so it sends only what a test's step makes it send. `starts`: false leaves the model not started, with no
+  /// copy shown.
+  static func harness(
+    world: Workspace? = nil, clock: Clock = thursdayNoon(), relay: StateRelay? = nil, starts: Bool = true
+  ) async throws -> Harness {
+    try await Harness(
+      copy: try world ?? TasksFixtures.workspace(), clock: clock, sleep: neverEnding, relay: relay, starts: starts)
+  }
+
+  func drawn() {
+    screen.updatePropertiesIfNeeded()
+    window.layoutIfNeeded()
+  }
+
+  /// What the list shows once `view`'s lists are applied; none while another view's are.
+  func items(_ view: TaskLists.View) -> [TaskLists.ItemID] {
+    drawn()
+    guard screen.list.lists?.view == view else { return [] }
+    return screen.list.dataSource.snapshot().itemIdentifiers.compactMap {
+      if case .row(let id) = $0 { id } else { nil }
+    }
+  }
+
+  /// The to-do's first item in the lists applied (on `date`, in Upcoming).
+  func item(_ taskId: String, on date: LocalDate? = nil) throws -> TaskLists.ItemID {
+    let shown = try #require(screen.list.lists, "no lists applied")
+    return try #require(
+      shown.rows(of: taskId).first { date == nil || $0.date == date }, "no row of \(taskId)")
+  }
+
+  func look(_ taskId: String, on date: LocalDate? = nil) throws -> TaskRowLook {
+    try #require(screen.list.look(of: try item(taskId, on: date)))
+  }
+
+  func swipeTitles(_ taskId: String) throws -> [String] {
+    screen.list.swipe(of: try item(taskId))?.actions.compactMap(\.title) ?? []
+  }
+
+  /// The row's menu item titled `title`, chosen through `list.perform`, the one entry point every way in reaches.
+  func choose(_ title: String, on taskId: String) throws {
+    let itemID = try item(taskId)
+    let shown = try #require(screen.list.lists)
+    let drawnRow = try #require(shown.row(itemID))
+    let rowMenu = try #require(shown.menus[drawnRow.menuKey])
+    let choice = try #require(rowMenu.groups.flatMap(\.items).first { $0.title == title }, "no \(title)")
+    screen.list.perform(choice, on: itemID)
+  }
+
+  var notice: Notice? { screen.screenNotice.notice.shown }
+
+  /// The notice's `Undo`, tapped.
+  func undo() throws {
+    let undoButton = try #require(Self.button(in: screen.screenNotice.notice) { $0.configuration?.title == "Undo" })
+    undoButton.sendActions(for: .primaryActionTriggered)
+  }
+
+  func close() {
+    screen.presentedViewController?.dismiss(animated: false)
+    window.isHidden = true
+  }
+
+  private static func button(in view: UIView, where matches: (UIButton) -> Bool) -> UIButton? {
+    if let shown = view as? UIButton, matches(shown) { return shown }
+    for subview in view.subviews {
+      if let found = button(in: subview, where: matches) { return found }
+    }
+    return nil
   }
 }
