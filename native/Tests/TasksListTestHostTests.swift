@@ -5,6 +5,8 @@ import UIKit
 
 @testable import Daythread
 
+// The host exists only in a Debug build: a Release test build compiles without this suite.
+#if DEBUG
 /// The Tasks list's test host is taken only from a launch argument, and then before the model is made.
 @MainActor
 @Suite(.serialized) struct TasksListTestHostTests {
@@ -28,3 +30,4 @@ import UIKit
     #expect(app.launch == .app)
   }
 }
+#endif

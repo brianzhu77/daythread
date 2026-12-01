@@ -67,6 +67,14 @@ import Testing
     #expect(drawn(cream, accessibilitySize: true).spoken == drawn(cream).spoken)
   }
 
+  /// `⋯`'s target: the glyph with 8 points each side, never under 44, so the words keep 8 points before its ink.
+  @Test func the_more_target_keeps_eight_points_each_side_of_its_glyph() {
+    #expect(TaskRowLook.moreInset == 8)
+    #expect(TaskRowLook.moreWidth(glyph: 18) == 44)
+    #expect(TaskRowLook.moreWidth(glyph: 28) == 44)
+    #expect(TaskRowLook.moreWidth(glyph: 60) == 76)
+  }
+
   @Test func the_step_is_the_circles_target() {
     #expect(TaskRowLook.step(circleWidth: 20) == 44)
     #expect(TaskRowLook.step(circleWidth: 61) == 61)

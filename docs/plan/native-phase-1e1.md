@@ -1989,6 +1989,11 @@ Each with its reason and what it costs if it is wrong.
     AX5 the glyph alone is wider than 44, so its frame was the glyph and the words (`Choos…`) ran into its ink; now the
     words and a tag under them keep at least 8 points from `⋯`'s ink at every size, which the drawn checks read at AX5
     and at the default size (no ink in the 8 points left of the dots on any line of the row). If wrong: one padding.
+    The rule is one pure function, `TaskRowLook.moreWidth(glyph:)` (`max(44, glyph + 2 * moreInset)`, `moreInset` 8),
+    unit-tested as `step(circleWidth:)` is: the view draws it as SwiftUI sizes it (the glyph padded `moreInset` each
+    side, at least 44), the drawn tests' `DrawnRow` reads it, and `TasksList.sourceRect` anchors on it, so from the
+    accessibility sizes the popover's anchor is `⋯`'s real target (wider than 44), not a 44-point square beside the
+    glyph (fourth round; the anchor stays 44 points tall).
   - **Ruling (1), the mechanism: `collectionView.isEditing = true` then `false`, only when a visible cell's
     `configurationState.isSwiped`,** run first by a tick and by `perform` (so by `⋯`'s menu, the context menu, the
     custom actions and the swipe's own action). Checked on the simulator: with `Call the bank`'s swipe open, a tap on
