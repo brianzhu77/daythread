@@ -270,9 +270,13 @@ private enum Answer {
     tasks.close()
   }
 
+  /// Each state of today's page sends and says so; the page named is today's live page, and with none (being asked
+  /// for, in Trash) the to-do's own page, `read`'s being yesterday's.
   @Test func plan_today_is_sent_in_each_of_todays_page_states() async throws {
+    let named = ["live": todayPageId, "being asked for": "day:2026-11-25", "in Trash": "day:2026-11-25"]
     for state in ["live", "being asked for", "in Trash"] {
-      let pageState = try Answer.world(revision: 1) { pages in
+      let pageState = try Answer.world(revision: 1, changing: ["read": ["sourcePageId": .string("day:2026-11-25")]]) {
+        pages in
         switch state {
         case "being asked for":
           pages.removeAll { $0.objectValue?["id"]?.stringValue == todayPageId }
@@ -289,6 +293,8 @@ private enum Answer {
       let tasks = try TasksScreen(h)
       tasks.screen.select(.open)
       try await soon { isListed(tasks, .open, "read") }
+      #expect(tasks.screen.pageNamed(onDay: today, taskId: "read") == named[state], "\(state)")
+      #expect(tasks.screen.pageNamed(onDay: today, taskId: "bike") == (state == "live" ? todayPageId : nil), "\(state)")
       // While today's page is asked for, the engine's own `ensure-day` may go first in the pass.
       await h.server.add([
         applied(try changes(from: 1, to: 2, pages: [Answer.dayPage("2026-11-26", [])])),
@@ -555,13 +561,14 @@ private enum Answer {
     tasks.close()
   }
 
-  /// The ruling on Task 3's note: an action names the to-do's own page (`sourcePageId`), so a page whose words could
-  /// not be saved holds it, as on the day page; a to-do with no page names none, and goes.
-  @Test func a_to_do_whose_page_has_words_not_saved_is_not_sent_and_one_with_no_page_is() async throws {
-    let packOnItsPage = try Answer.world(revision: 1, changing: ["pack": ["sourcePageId": .string(todayPageId)]])
-    let h = try await TasksScreen.harness(world: packOnItsPage)
+  /// The page an action names (the controller's ruling after Task 10's review): the day it writes on, today's live page
+  /// for `Not today`; when that page has words that could not be saved, nothing is sent and the day page's words for
+  /// it are said. A move to a day with no page, for a to-do with no page of its own, names none and goes.
+  @Test func the_page_an_action_names_holds_it_while_its_words_cannot_be_saved() async throws {
+    let h = try await TasksScreen.harness()
     let tasks = try TasksScreen(h)
     try await soon { isListed(tasks, .today, "pack") }
+    #expect(tasks.screen.pageNamed(onDay: today, taskId: "pack") == todayPageId, "today's live page")
     let walk = try Answer.typed("Walk", on: todayPageId, in: h.model.workspace)
     h.model.wrote(pageId: todayPageId, document: walk.document, singleDeleteIds: [], startedFrom: walk.base, owner: "one")
     try await soon { !h.model.state.drafts.isEmpty }
@@ -575,17 +582,21 @@ private enum Answer {
     #expect(await h.server.sent.compactMap { type(of: $0) } == ["save-editor"], "its save was tried, not the command")
     try await soon { !h.model.actionIsOut }
 
-    // `bank` names no page: nothing to wait for.
+    // `read` to Monday: no page of Monday, and none of its own; nothing to wait for.
+    #expect(tasks.screen.pageNamed(onDay: LocalDate("2026-11-30")!, taskId: "read") == nil)
+    tasks.screen.select(.open)
+    try await soon { isListed(tasks, .open, "read") }
     await h.server.add([applied(try changes(from: 1, to: 2))])
-    try tasks.choose("Not today", on: "bank")
-    try await soon { tasks.notice?.text == "Not today — won’t carry over · due Thu still tracked" }
-    #expect(await h.server.sent.last.flatMap { type(of: $0) } == "not-today")
+    try tasks.choose("Next week · Mon 11/30", on: "read")
+    try await soon { tasks.notice?.text == "Moved to Mon 11/30" }
+    #expect(await h.server.sent.last.flatMap { type(of: $0) } == "plan-task")
     tasks.close()
   }
 
-  /// Tasks lists the drawn workspace, so a to-do typed on the day page and not saved yet is there at once; an action on
-  /// it waits for its page's words, and is not sent when they cannot be saved.
-  @Test func a_to_do_typed_on_the_day_page_meets_the_same_guard() async throws {
+  /// Tasks lists the drawn workspace, so a to-do typed on today's page and not saved yet is there at once (planned
+  /// today by its row there, so its first item is `Not today`); its action names today's page, whose words are saved
+  /// first, then the command goes.
+  @Test func a_to_do_typed_on_todays_page_is_saved_then_acted_on() async throws {
     let h = try await TasksScreen.harness()
     let tasks = try TasksScreen(h)
     try await soon { isListed(tasks, .today, "pack") }
@@ -593,6 +604,36 @@ private enum Answer {
     h.model.wrote(pageId: todayPageId, document: milk.document, singleDeleteIds: [], startedFrom: milk.base, owner: "one")
     try await soon { isListed(tasks, .today, "milk") }
     #expect(await h.server.sent.isEmpty, "listed before any save")
+    var savedPage = try #require(try TasksFixtures.workspace().page(todayPageId)?.raw)
+    savedPage["document"] = .string(milk.document)
+    let savedMilk: JSONValue = .object([
+      "id": .string("milk"), "title": .string("Buy milk"), "status": .string("open"), "paused": .bool(false),
+      "version": .number("1"), "deadlineOn": .null, "attentionOn": .null,
+    ])
+    await h.server.add([
+      savedAs(try changes(from: 1, to: 2, pages: [.object(savedPage)], tasks: [savedMilk])),
+      applied(try changes(from: 2, to: 3)),
+    ])
+
+    try tasks.choose("Not today", on: "milk")
+    try await soon { tasks.notice != nil }
+
+    #expect(tasks.notice?.text == "Not today — won’t carry over")
+    #expect(await h.server.sent.compactMap { type(of: $0) } == ["save-editor", "not-today"], "the save first")
+    tasks.close()
+  }
+
+  /// A move to a day with no page names the to-do's own page instead: a to-do typed on today's page whose save is
+  /// refused is not moved, and the words for it are said.
+  @Test func a_move_to_a_day_with_no_page_names_the_to_dos_own_page() async throws {
+    let h = try await TasksScreen.harness()
+    let tasks = try TasksScreen(h)
+    try await soon { isListed(tasks, .today, "pack") }
+    let milk = try Answer.typed("Buy milk", on: todayPageId, taskId: "milk", in: h.model.workspace)
+    h.model.wrote(pageId: todayPageId, document: milk.document, singleDeleteIds: [], startedFrom: milk.base, owner: "one")
+    try await soon { isListed(tasks, .today, "milk") }
+    #expect(tasks.screen.pageNamed(onDay: LocalDate("2026-11-30")!, taskId: "milk") == todayPageId, "its own page")
+    #expect(tasks.screen.pageNamed(onDay: LocalDate("2026-11-27")!, taskId: "milk") == "day:2026-11-27", "the day's")
     await h.server.add([.saved(.refused(message: "The document is not acceptable"))])
 
     try tasks.choose("Next week · Mon 11/30", on: "milk")
@@ -681,6 +722,15 @@ private enum Answer {
     let tasks = try TasksScreen(h)
     tasks.screen.select(.open)
     try await soon { isListed(tasks, .open, "read") }
+    // Every notice the screen shows is recorded: the account change takes a notice already said away, so reading the
+    // notice at the end alone would not see one said and dismissed.
+    var said: [Notice] = []
+    let notice = tasks.screen.screenNotice.notice
+    let noted = notice.onChange
+    notice.onChange = { shown in
+      if let shown { said.append(shown) }
+      noted?(shown)
+    }
     await h.server.hold()
     try tasks.choose("Plan today", on: "read")
     try await answerHeld(h) { _ in
@@ -698,7 +748,130 @@ private enum Answer {
     try await soon { !h.model.actionIsOut }
     try await turns()
 
-    #expect(tasks.notice == nil, "nothing of the first account's action is said under the second")
+    #expect(said.isEmpty, "nothing of the first account's action is said under the second")
+    #expect(tasks.notice == nil)
+    tasks.close()
+  }
+
+  /// As the day page says nothing of an answer unless its own page is shown, Tasks says nothing of one that arrives
+  /// after he left it, and so holds no Undo slot a draft on Today would wait for.
+  @Test func an_answer_after_he_left_tasks_is_not_said_and_holds_no_slot() async throws {
+    let h = try await TasksScreen.harness()
+    let tasks = try TasksScreen(h)
+    tasks.screen.select(.open)
+    try await soon { isListed(tasks, .open, "read") }
+    await h.server.hold()
+    try tasks.choose("Plan today", on: "read")
+    await h.server.callHeld()
+
+    tasks.away()
+    try await soon { !tasks.screen.inWindow }
+    try await answerHeld(h) {
+      applied(
+        try changes(
+          from: 1, to: 2, pages: [try Answer.page(todayPageId, adding: [try Answer.planRow("read", on: "2026-11-26")])],
+          undo: $0))
+    }
+    try await soon { !h.model.actionIsOut }
+    try await turns()
+
+    #expect(tasks.notice == nil)
+    #expect(!h.model.holdsUndoSlot)
+    tasks.close()
+  }
+
+  // MARK: Through the list's one entry point
+
+  @Test func a_choice_from_a_menu_left_open_after_its_row_left_says_not_done() async throws {
+    let h = try await TasksScreen.harness()
+    let tasks = try TasksScreen(h)
+    tasks.screen.select(.open)
+    try await soon { isListed(tasks, .open, "read") }
+    let readItem = try tasks.item("read")
+    let planToday = try firstItem(of: "read", in: tasks)
+
+    // Ticked on another device while its menu was open.
+    await h.server.add([
+      .workspace(
+        .full(
+          try Answer.world(revision: 2, changing: ["read": ["status": .string("done"), "version": .number("2")]]),
+          owner: "one"))
+    ])
+    await h.model.refresh()
+    try await soon { !isListed(tasks, .open, "read") }
+    tasks.screen.list.perform(planToday, on: readItem)
+    try await soon { tasks.notice != nil }
+
+    #expect(tasks.notice == notDone)
+    try await turns()
+    #expect(await h.server.sent.isEmpty)
+    tasks.close()
+  }
+
+  @Test func a_choice_on_a_row_held_by_its_tick_says_not_done() async throws {
+    let h = try await TasksScreen.harness()
+    let tasks = try TasksScreen(h)
+    tasks.screen.select(.open)
+    try await soon { isListed(tasks, .open, "read") }
+    let readItem = try tasks.item("read")
+    let planToday = try firstItem(of: "read", in: tasks)
+
+    tasks.screen.tick("read")
+    tasks.screen.list.perform(planToday, on: readItem)
+    try await soon { tasks.notice != nil }
+
+    #expect(tasks.notice == notDone)
+    #expect(!h.model.actionIsOut)
+    try await turns()
+    #expect(!(await h.server.sent.contains { type(of: $0) == "plan-task" }))
+    tasks.close()
+  }
+
+  @Test func a_choice_from_a_menu_made_before_midnight_says_not_done() async throws {
+    let clock = TasksScreen.thursdayNoon()
+    let h = try await TasksScreen.harness(clock: clock)
+    let tasks = try TasksScreen(h)
+    tasks.screen.select(.open)
+    try await soon { isListed(tasks, .open, "read") }
+    let shown = try #require(tasks.screen.list.lists)
+    let readRow = try #require(shown.row(try tasks.item("read")))
+    let thursdaysTomorrow = try #require(shown.menus[readRow.menuKey]?.groups.last?.items.first)
+    #expect(thursdaysTomorrow.title == "Tomorrow · Fri 11/27")
+
+    // The menu stays open across the account's midnight; the lists are worked out again for Friday.
+    clock.date = Date(timeIntervalSince1970: 1_795_737_601)  // 2026-11-27T00:00:01Z
+    h.model.checkToday()
+    try await soon { tasks.screen.list.lists?.today == LocalDate("2026-11-27") && isListed(tasks, .open, "read") }
+    tasks.screen.list.perform(thursdaysTomorrow, on: try tasks.item("read"))
+    try await soon { tasks.notice != nil }
+
+    #expect(tasks.notice == notDone, "Friday's menu holds `Tomorrow · Sat 11/28`, not Thursday's item")
+    try await turns()
+    #expect(await h.server.sent.isEmpty)
+    tasks.close()
+  }
+
+  @Test func a_choice_while_another_action_is_out_says_nothing() async throws {
+    final class Holder {}
+    let h = try await TasksScreen.harness()
+    let tasks = try TasksScreen(h)
+    tasks.screen.select(.open)
+    try await soon { isListed(tasks, .open, "read") }
+    let readItem = try tasks.item("read")
+    let planToday = try firstItem(of: "read", in: tasks)
+    let other = Holder()
+    #expect(h.model.beginAction(for: other))
+    try await soon {
+      tasks.drawn()
+      return !tasks.screen.list.state.actionsEnabled
+    }
+
+    tasks.screen.list.perform(planToday, on: readItem)
+    try await turns()
+
+    #expect(tasks.notice == nil, "the gate refuses in silence, as on the day page")
+    #expect(await h.server.sent.isEmpty)
+    h.model.endAction(for: other)
     tasks.close()
   }
 
