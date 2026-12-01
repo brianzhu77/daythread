@@ -29,17 +29,17 @@ final class TasksListRenders: XCTestCase {
   }
 
   func test_render_today_and_upcoming() throws {
-    let looks: [(name: String, style: UIUserInterfaceStyle, size: UIContentSizeCategory, height: CGFloat)] = [
-      ("light-default", .light, .large, 1_400), ("dark-default", .dark, .large, 1_400),
-      ("light-ax5", .light, .accessibilityExtraExtraExtraLarge, 5_200),
-      ("dark-ax5", .dark, .accessibilityExtraExtraExtraLarge, 5_200),
+    let looks: [(name: String, style: UIUserInterfaceStyle, size: UIContentSizeCategory)] = [
+      ("light-default", .light, .large), ("dark-default", .dark, .large),
+      ("light-ax5", .light, .accessibilityExtraExtraExtraLarge),
+      ("dark-ax5", .dark, .accessibilityExtraExtraExtraLarge),
     ]
     let world = try rendersWorld()
     for shot in looks {
       for view in [TaskLists.View.today, .upcoming] {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 402, height: shot.height)
+        window.frame = scene.screen.bounds
         window.overrideUserInterfaceStyle = shot.style
         window.traitOverrides.preferredContentSizeCategory = shot.size
         let root = UIViewController()
@@ -53,19 +53,10 @@ final class TasksListRenders: XCTestCase {
         list.apply(try TasksFixtures.lists(view, in: world))
         window.layoutIfNeeded()
         for clip in [true, false] {
-          for cell in list.collectionView.visibleCells {
-            cell.clipsToBounds = clip
-            cell.contentView.clipsToBounds = clip
-          }
-          window.layoutIfNeeded()
-          // Only as tall as the list's content: the rest is the page.
-          let height = min(shot.height, list.collectionView.contentSize.height + 20)
-          let bounds = CGRect(x: 0, y: 0, width: 402, height: height)
-          let image = UIGraphicsImageRenderer(bounds: bounds).image { _ in
-            _ = root.view.drawHierarchy(in: root.view.bounds, afterScreenUpdates: true)
-          }
+          let image = ListDrawing.image(of: list.collectionView, scale: 2, clippingCells: clip)
           let name = "\(view == .today ? "today" : "upcoming")-\(shot.name)-clip-\(clip ? "on" : "off").png"
-          try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: "\(folder)/\(name)"))
+          let data = try XCTUnwrap(image.pngData())
+          try data.write(to: URL(fileURLWithPath: "\(folder)/\(name)"))
         }
         window.isHidden = true
       }

@@ -150,6 +150,18 @@
 | Today, Tasks, Calendar, Pages | The tab bar's tabs, the web's places in its order: the system's tab bar with its default appearance (the floating glass capsule on iOS 26). Symbols: `<day of month>.calendar` for Today (the account's today, `26.calendar` on the 26th; it changes at the account's midnight), `checkmark.square`, `calendar`, `doc.text` |
 | Search | The system's search tab (`UISearchTab`), its own title and symbol, after the four; the system draws it apart, as the round button at the end of the bar |
 | <place>, Not in the app yet | A tab whose place is not built yet: its symbol, its name and this line, centred, nothing to press |
+| Today, Upcoming, Open, Not today | The Tasks list's first row (slice 1e.1): the four lists' segmented control, in the web's order; from the accessibility text sizes the pop-up button's title (the selected list) and its menu |
+| Nothing planned for today., Nothing planned, starting or due after today., No open tasks., Nothing set aside. | A Tasks list's empty row, the only row under the control when that list is empty |
+| Fri, Nov 27 (Tue, Dec 1) | An `Upcoming` date's header, the web's long form with no year |
+| Do, Start, Due (Do · Due, Do · Start · Due) | An `Upcoming` row's label, in place of its tag; red under the tag's rule |
+| · Not today | After an `Upcoming` row's label, for a to-do set aside |
+| ↳ Clean the garage | A Tasks row's parent line, above its words, when no ancestor of the to-do is in the list |
+| Blocked by Buy paint, Blocked by 2 | A Tasks row's line under its words |
+| Mark Buy paint done; not done, done | A Tasks row's circle's VoiceOver label and value |
+| Actions for Buy paint | A Tasks row's `⋯` VoiceOver label |
+| under Clean the garage | Before a Tasks row's words for VoiceOver, when the row has a parent line |
+| Plan today, Bring back to today, Not today | The first item of a Tasks row's menu, context menu and custom actions: `Not today` when the to-do is planned today, `Bring back to today` in `Not today`, else `Plan today`; then `Another day` with its days and `Pick date…` |
+| Plan today, Bring back, Not today; More | A Tasks row's trailing swipe: the first item with its short title, then `More` |
 
 The sign-in lines are the web's (`src/routes/sign-in.tsx`).
 
@@ -308,6 +320,52 @@ says what a row action did:
   notice when the notice's time runs out, not the explicit `dismissMenu()` call (a mutation removing that call alone still
   passed: the button's view leaves at the fade's end and takes the menu); the replaced-notice and withdrawn-`Undo` paths
   are not exercised by a touch.
+
+The Tasks list (`TasksList`, in `native/Packages/DaythreadUI`, slice 1e.1): a plain system list with no separators,
+whose rows' content is the first `UIHostingConfiguration` in the app (SwiftUI inside a list cell that holds no
+editable text, `native-app.md` §4):
+
+- **The list:** one `UICollectionView` list (`appearance: .plain`, no separators), the whole screen scrolling as one;
+  nothing in it is selectable. Its first section holds one row, the control (below), and is reconfigured, never
+  diffed. Then the selected list's sections: one untitled section, or in `Upcoming` one per date, its header the
+  system's `UIListContentConfiguration.header()` with the date's long form (`Fri, Nov 27`), a header to VoiceOver, not
+  pinned (it scrolls away with the rows, as the web's). An empty list is one row whose content is the system's
+  `UIContentUnavailableConfiguration.empty()` with the list's sentence as its text (a screen-wide one would cover the
+  control). A new reading redraws only the rows whose facts changed; a hold or an action redraws only the rows it
+  changes.
+- **The control:** the system's `UISegmentedControl` with the four lists, filling the row inside the list's margins at
+  compact width, its own width at the leading edge at regular width. From the accessibility text sizes, where four
+  titles do not fit a phone, the same row holds a plain system button titled with the selected list and the system's
+  pop-up indicator, whose menu lists the four with a check by the selected one (`changesSelectionAsPrimaryAction`).
+- **A Tasks row** (`TaskRowView` in a `UIHostingConfiguration`, at least 44 points tall): one line of the circle, the
+  words' column, the tag and its marks, and `⋯`, as the web's phone row. The circle is a plain button with `circle` or
+  `checkmark.circle.fill` (the symbol replace transition) at the body style, in the secondary colour (the tint once
+  ticked); its target is one outline step wide and at least 44 points tall, the glyph centred, so the words start one
+  step in. **The step** is the width of the circle symbol's image at the body style for the text size plus 8 points
+  on each side, never under 44 (`TaskRowLook.step`): a sub-task is padded one step per level, so its circle stands
+  under its parent's words, and a gap lies between the circle and the words at every size (about 12 points at the default
+  size; at the largest sizes the glyph alone is wider than 44 points, and without the 8 points the words began at its
+  edge). Depth is not capped: at the largest sizes a sub-task's words may wrap a few letters a line. The words'
+  column: the parent line (`↳ Clean the garage`, footnote, tertiary, one line, cut at its end) above the words (body,
+  wrapping, never cut), `Blocked by …` (footnote, secondary, one line, cut) under them, a kept line drawn empty at
+  its height; the words have 9 points above and below. **Inks:** the words in the label colour; secondary when the
+  list's row is set aside; tertiary when an action on its to-do is out; tertiary and struck through while a tick is
+  held. **The tag** (footnote, secondary; the system's red when its Due date has passed), then ` · Not today` for a
+  set-aside to-do in `Upcoming`, then the `repeat` symbol in the tertiary colour (gone while a tick is held): at the
+  line's end, level with the words' first line, never cut, below the accessibility sizes; under the words, at their
+  leading edge and wrapping, from them. `⋯` is the `ellipsis` symbol in the secondary colour, a target of at least 44
+  points that grows with the glyph, level with the words' first line; its menu is the row's first group, then a
+  section titled `Another day`. **VoiceOver:** three elements, the circle (`Mark <words> done`, value `not done` or
+  `done`), the words read as one element (`under <parent>, ` first when there is a parent line, then the words, the
+  tag, `Not today`, the repeat's name, `Blocked by …`) carrying the menu's items as custom actions in the menu's
+  order (SwiftUI hands them over in the reverse of their declaration, so they are declared last to first), and `⋯`
+  (`Actions for <words>`).
+- **Its actions:** the list's trailing swipe (the first item with its short title, then `More`; no full swipe), the
+  list's context menu on a touch and hold (the first group inline, then an `Another day` submenu), `⋯`'s menu and the
+  custom actions all run one entry point; none is offered while the row is held or any action is out (`⋯` keeps the
+  system's disabled look). A tap on a SwiftUI circle does not close a swipe open on another row as a UIKit control
+  would, so a tick, or an item chosen from a row, first ends any open swipe (the list leaves editing, which UIKit
+  answers by closing it).
 
 ## Not decided yet
 

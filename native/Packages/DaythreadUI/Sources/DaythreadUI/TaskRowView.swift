@@ -1,0 +1,155 @@
+#if canImport(UIKit)
+  import DaythreadCore
+  import SwiftUI
+
+  /// A Tasks row's content in `UIHostingConfiguration`, §15.3's one line: the circle, the words in their column (the
+  /// parent line above, `Blocked by` under), the tag and its marks at the line's end (under the words from the
+  /// accessibility sizes), and `⋯`. Everything it draws is read from `look`; every choice goes through `choose`, which
+  /// `TasksList` points at `perform(_:on:)`.
+  struct TaskRowView: View {
+    let look: TaskRowLook
+    let menu: RowMenu
+    let tick: @MainActor () -> Void
+    let choose: @MainActor (RowMenu.Item) -> Void
+
+    /// Half the body's cap height at the text size: a control's middle stands this far above the words' baseline, on
+    /// the middle of their first line.
+    @ScaledMetric(relativeTo: .body) private var halfCap: CGFloat = 6
+
+    var body: some View {
+      let halfCap = halfCap
+      HStack(alignment: .wordsLine, spacing: 0) {
+        circle
+          .alignmentGuide(.wordsLine) { $0[VerticalAlignment.center] + halfCap }
+        words
+        if !look.tagUnderWords, hasMarks {
+          marks
+            .fixedSize()
+            .padding(.leading, 8)
+            .alignmentGuide(.wordsLine) { $0[.firstTextBaseline] }
+        }
+        more
+          .alignmentGuide(.wordsLine) { $0[VerticalAlignment.center] + halfCap }
+      }
+      .padding(.leading, look.leadingPadding)
+    }
+
+    /// The circle's target is the step wide, so the words start one step in at every text size and a sub-task's circle
+    /// stands under its parent's words; the glyph is centred in it, which keeps a gap before the words (`TasksList`
+    /// makes the step wider than the glyph).
+    private var circle: some View {
+      Button(action: tick) {
+        Image(systemName: look.circleSymbol)
+          .font(.body)
+          .imageScale(.medium)
+          .contentTransition(.symbolEffect(.replace))
+          .frame(width: look.step)
+          .frame(minHeight: 44)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(look.drawnDone ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+      .accessibilityLabel(look.row.circleLabel)
+      .accessibilityValue(look.circleValue)
+    }
+
+    private var words: some View {
+      VStack(alignment: .leading, spacing: 2) {
+        if let parentLine = look.parentLine {
+          Text(parentLine).font(.footnote).foregroundStyle(.tertiary).lineLimit(1)
+        }
+        Text(look.row.words)
+          .font(.body)
+          .foregroundStyle(Self.style(look.wordsInk))
+          .strikethrough(look.struck)
+          .fixedSize(horizontal: false, vertical: true)
+          .alignmentGuide(.wordsLine) { $0[.firstTextBaseline] }
+        if let blockedLine = look.blockedLine {
+          // A kept line is drawn empty at the footnote's height: a space holds it.
+          Text(blockedLine.isEmpty ? " " : blockedLine).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+        }
+        if look.tagUnderWords, hasMarks {
+          marks.fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      .padding(.vertical, 9)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(look.spoken)
+      .accessibilityActions {
+        // SwiftUI hands VoiceOver these in the reverse of their declaration (Task 6): declared last to first, they
+        // reach him in the menu's order.
+        ForEach(Array(look.customActions(of: menu).reversed()), id: \.self) { item in
+          Button(item.title) { choose(item) }
+        }
+      }
+    }
+
+    private var hasMarks: Bool { look.tag != nil || look.showsNotTodayMark || look.showsRepeat }
+
+    /// The tag, ` · Not today` and the repeat mark, in the footnote; read by VoiceOver as part of the words.
+    private var marks: some View {
+      HStack(alignment: .firstTextBaseline, spacing: 4) {
+        if look.tag != nil || look.showsNotTodayMark {
+          Text(tagWords).font(.footnote).foregroundStyle(.secondary)
+        }
+        if look.showsRepeat {
+          Image(systemName: "repeat").font(.footnote).foregroundStyle(.tertiary)
+        }
+      }
+      .accessibilityHidden(true)
+    }
+
+    /// The tag, red when its Due date has passed, then ` · Not today` in the secondary colour.
+    private var tagWords: AttributedString {
+      var text = AttributedString(look.tag ?? "")
+      if look.tagIsRed { text.foregroundColor = .red }
+      if look.showsNotTodayMark { text += AttributedString(look.tag == nil ? "Not today" : " · Not today") }
+      return text
+    }
+
+    private var more: some View {
+      Menu {
+        ForEach(Array(menu.groups.enumerated()), id: \.offset) { _, group in
+          if let title = group.title {
+            Section(title) { buttons(group.items) }
+          } else {
+            Section { buttons(group.items) }
+          }
+        }
+      } label: {
+        // The target grows with the glyph from the accessibility sizes, never under 44 points.
+        Image(systemName: "ellipsis")
+          .font(.body)
+          .frame(minWidth: 44, minHeight: 44)
+          .contentShape(Rectangle())
+      }
+      .tint(Color(uiColor: .secondaryLabel))
+      .disabled(!look.actionsEnabled)
+      .accessibilityLabel(look.row.menuLabel)
+    }
+
+    private func buttons(_ items: [RowMenu.Item]) -> some View {
+      ForEach(items, id: \.self) { item in
+        Button(item.title, role: item.destructive ? .destructive : nil) { choose(item) }
+      }
+    }
+
+    private static func style(_ ink: TaskRowLook.Ink) -> HierarchicalShapeStyle {
+      switch ink {
+      case .label: .primary
+      case .secondary: .secondary
+      case .tertiary: .tertiary
+      }
+    }
+  }
+
+  extension VerticalAlignment {
+    private enum TaskWordsLine: AlignmentID {
+      static func defaultValue(in context: ViewDimensions) -> CGFloat { context[.firstTextBaseline] }
+    }
+
+    /// A Tasks row's words' first baseline: the circle, the tag and `⋯` stand level with their first line.
+    static let wordsLine = VerticalAlignment(TaskWordsLine.self)
+  }
+#endif

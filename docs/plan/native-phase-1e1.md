@@ -1794,4 +1794,40 @@ Each with its reason and what it costs if it is wrong.
     heights during a scroll (only the round trip); the parent line cut at its end; iPad and the Mac. Task 7 and Task
     11 prove the first four; the last is a hand check.
   - If the form is wrong: the UIKit form, half built on the spike branch (its view crashes at AX5, not investigated).
+- **Task 7 (the row and the list, SwiftUI form, 2026-12-01).**
+  - **Ruling (3), the gap: the circle's width passed to `TaskRowLook.step(circleWidth:)` is the symbol's image width
+    plus 8 points on each side** (`TasksList.circleInset`), and the circle's target is the step wide with the glyph
+    centred. So the step is still where the words start (a sub-task's circle under its parent's words, Question 3) and
+    a gap is kept at every size: about 12 points at the default size (the step stays 44), 8 at AX5 (where the glyph
+    alone is wider than 44); the AX5 drawn-pixel test asks at least 6 of the ink.
+    The brief's `step(circleWidth: 20) == 44` and `(61) == 61` hold as written. If wrong: one constant; the other
+    reading (a gap added after the step) would put a sub-task's circle 8 points past its parent's words.
+  - **Ruling (2): `⋯`'s label is `.frame(minWidth: 44, minHeight: 44)`** around the glyph at the body style, which is
+    `max(44, scaled)` with no measurement. The AX5 drawn-pixel test checks its ink ends inside the content.
+  - **Ruling (1), the mechanism: `collectionView.isEditing = true` then `false`, only when a visible cell's
+    `configurationState.isSwiped`,** run first by a tick and by `perform` (so by `⋯`'s menu, the context menu, the
+    custom actions and the swipe's own action). Checked on the simulator: with `Call the bank`'s swipe open, a tap on
+    `Pack the bag`'s circle left the swipe open with no mechanism (and ticked), closed it with this one, and closed it
+    with a reload of the swiped item too (not taken: it rebuilds the cell). An item chosen from another row's `⋯` menu
+    closed the swipe even with the mechanism removed (the system's own), so that UI test pins the behaviour but not the
+    call. If wrong: a toggle of editing has a side effect not seen yet (no row has an editing accessory); remove one
+    call.
+  - **The VoiceOver order and the swipe are proved by UI tests on a Debug-only test host** (`TasksListTestHost`,
+    `-DaythreadTasksListTestHost YES`, in `DaythreadUI` and hooked in `SceneDelegate` under `#if DEBUG`;
+    `TasksListUITests`), not in a hosted unit test: there the hosted SwiftUI row hands accessibility nothing (the walk
+    found no element). The host shows a list of four to-dos, touches no model, store or server, and is the only way to
+    open a swipe by a drag before the Tasks screen exists. Each UI test was seen to fail against its rule turned off
+    (no close: the swipe stayed open; the custom actions declared in order: VoiceOver got them reversed), except the
+    `⋯` one (above). If wrong: Task 9 or 11 moves the three tests onto the real screen and deletes the host (one file
+    and three lines).
+  - **The drawn-pixel test draws the list a screen at a time** (`ListDrawing`, in `TasksFixtures.swift`): a window
+    taller than the screen draws nothing, and the 60-word row at AX5 is several screens tall. It compares every pixel
+    with each cell clipped and not, reads that the words' ink reaches their last line, and the gap and `⋯` on the
+    first line.
+  - **`apply` also redraws a kept row when the lists' today changed** (its menu's days changed though its `Row` did not),
+    and the empty row when its sentence changed. If wrong: a few rows redrawn more on a new day.
+  - **The tick's light haptic is the screen's** (as `DayViewController.tickFeedback`), not the row's: Task 9.
+  - **Not proven here:** the real `⋯` menu's look and the context menu's preview (Task 11); the swipe and the menu at
+    the accessibility sizes; iPad and the Mac; `sourceRect`'s height on a row with a parent line (computed from font
+    metrics, not read back from SwiftUI).
 

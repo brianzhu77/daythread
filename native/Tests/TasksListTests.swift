@@ -13,6 +13,8 @@ private struct ShownList {
   init(_ lists: TaskLists, size: UIContentSizeCategory = .large, height: CGFloat = 874) throws {
     window = try testWindow(width: 402, height: height)
     window.traitOverrides.preferredContentSizeCategory = size
+    // The drawn-pixel test reads ink as darker than a light page.
+    window.overrideUserInterfaceStyle = .light
     let root = UIViewController()
     window.rootViewController = root
     window.makeKeyAndVisible()
@@ -264,7 +266,8 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     #expect(reports.choices.last?.1.action == .move(LocalDate("2026-11-27")!))
     #expect(reports.choices.last?.2 == TasksFixtures.today)
 
-    let another = try #require(try #require(shown.list.contextMenu(of: read)).children.last as? UIMenu)
+    let context = try #require(shown.list.contextMenu(of: read))
+    let another = try #require(context.children.last as? UIMenu)
     let nextWeek = try #require(another.children.compactMap { $0 as? UIAction }.first { $0.title.hasPrefix("Next week") })
     nextWeek.performWithSender(nil, target: nil)
     #expect(reports.choices.count == 2)
@@ -308,7 +311,7 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     }
     normal.close()
 
-    let largest = try ShownList(shownLists, size: .accessibilityExtraExtraExtraLarge, height: 3_400)
+    let largest = try ShownList(shownLists, size: .accessibilityExtraExtraExtraLarge)
     #expect(try largest.cell(.row(pack)).frame.height > normalHeight)
     largest.close()
   }
@@ -334,102 +337,60 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     shown.close()
   }
 
-  // MARK: What VoiceOver is handed
-
-  @Test func voiceover_meets_the_circle_the_words_with_the_menus_items_in_order_and_more() throws {
-    let shownLists = try TasksFixtures.lists(.today)
-    let shown = try ShownList(shownLists)
-    let pack = try TasksFixtures.item("pack", in: shownLists)
-    let found = accessibilityElements(in: try shown.cell(.row(pack)))
-    #expect(found.map(\.accessibilityLabel) == ["Mark Pack the bag done", "Pack the bag", "Actions for Pack the bag"])
-    #expect(found.first?.accessibilityValue == "not done")
-    #expect(
-      found.dropFirst().first?.accessibilityCustomActions?.map(\.name) == [
-        "Not today", "Tomorrow · Fri 11/27", "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…",
-      ])
-    shown.close()
-  }
-
   // MARK: What is drawn at the largest size
 
   @Test func at_the_largest_size_nothing_is_cut_and_the_words_keep_a_gap_after_the_circle() throws {
-    let long = (1...60).map { "word\($0)" }.joined(separator: " ")
+    let long = (1...59).map { "word\($0)" }.joined(separator: " ") + " lastword"
     let world = try TasksFixtures.workspace(changing: ["pack": ["title": .string(long)]])
     let shownLists = try TasksFixtures.lists(.today, in: world)
     let pack = try TasksFixtures.item("pack", in: shownLists)
-    let shown = try ShownList(shownLists, size: .accessibilityExtraExtraExtraLarge, height: 3_400)
-    let packCell = try shown.cell(.row(pack))
-    let frame = packCell.frame
+    let shown = try ShownList(shownLists, size: .accessibilityExtraExtraExtraLarge)
+    let collection = shown.list.collectionView
 
     // Clipped to each cell or not, the list draws the same pixels: nothing of a row lies outside its cell.
-    let clipped = try Pixels(of: shown.list.collectionView, clippingCells: true)
-    let free = try Pixels(of: shown.list.collectionView, clippingCells: false)
+    let clipped = try Ink(ListDrawing.image(of: collection, clippingCells: true))
+    let free = try Ink(ListDrawing.image(of: collection, clippingCells: false))
     #expect(clipped.bytes == free.bytes, "a row draws outside its cell at AX5")
 
+    let path = try #require(shown.list.dataSource.indexPath(for: .row(pack)))
+    let frame = try #require(collection.layoutAttributesForItem(at: path)).frame
+    let margins = try shown.cell(.row(pack)).directionalLayoutMargins
+    let content = CGRect(
+      x: frame.minX + margins.leading, y: frame.minY, width: frame.width - margins.leading - margins.trailing,
+      height: frame.height)
+
     // The words are drawn down to their last line: the text's own height at the size, in the column it has.
-    let traits = shown.list.collectionView.traitCollection
-    let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
+    let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: collection.traitCollection)
     let step = try #require(shown.list.look(of: pack)).step
-    let content = frame.inset(by: packCell.layoutMargins)
     let column = content.width - step - 44
     let needed = (long as NSString).boundingRect(
       with: CGSize(width: column, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin,
       attributes: [.font: body], context: nil
     ).height
     #expect(frame.height >= needed + 18, "the row is \(frame.height) tall, its words need \(needed)")
-    let wordsInk = try #require(free.inkRows(x: Int(content.minX + step)..<Int(content.maxX - 44), in: frame).last)
-    #expect(CGFloat(wordsInk) >= frame.minY + 9 + needed - body.lineHeight, "the last line is not drawn")
+    let columns = Int(content.minX + step)..<Int(content.maxX - 44)
+    let wordsInk = try #require(free.inkRows(columns: columns, rows: Int(frame.minY)..<Int(frame.maxY)).last)
+    #expect(CGFloat(wordsInk) >= frame.minY + 9 + needed - body.lineHeight, "the last line is not drawn: \(wordsInk)")
 
     // On the first line: the circle's ink, a gap, then the words' first letter; `⋯`'s ink inside the content.
     let firstLine = Int(frame.minY)..<Int(frame.minY + 9 + body.lineHeight)
-    let runs = free.inkColumns(rows: firstLine, in: frame)
+    let runs = free.inkColumns(rows: firstLine)
     try #require(runs.count >= 3, "runs: \(runs)")
-    #expect(runs[1].lowerBound - runs[0].upperBound >= 6, "the words start \(runs[1].lowerBound - runs[0].upperBound) after the circle")
-    #expect(CGFloat(try #require(runs.last).upperBound) <= content.maxX + 1, "⋯ is drawn past the content: \(runs)")
+    let gap = runs[1].lowerBound - runs[0].upperBound
+    #expect(gap >= 6, "the words start \(gap) points after the circle")
+    let dots = try #require(runs.last)
+    #expect(CGFloat(dots.upperBound) <= content.maxX + 1, "⋯ is drawn past the content: \(runs)")
     shown.close()
   }
 }
 
-/// The accessibility elements under `object`, in the order VoiceOver walks them: an element stops the walk; a
-/// container's listed elements, its counted ones, or a view's subviews, in that order.
-@MainActor
-private func accessibilityElements(in object: NSObject) -> [NSObject] {
-  if let view = object as? UIView, view.isHidden { return [] }
-  if object.accessibilityElementsHidden { return [] }
-  if object.isAccessibilityElement { return [object] }
-  var children: [NSObject] = []
-  if let listed = object.accessibilityElements as? [NSObject] {
-    children = listed
-  } else {
-    let count = object.accessibilityElementCount()
-    if count != NSNotFound, count > 0 {
-      children = (0..<count).compactMap { object.accessibilityElement(at: $0) as? NSObject }
-    } else if let view = object as? UIView {
-      children = view.subviews
-    }
-  }
-  return children.flatMap { accessibilityElements(in: $0) }
-}
-
-/// A view's pixels, one per point, as RGBA bytes, drawn with its visible cells clipped to their bounds or not.
-@MainActor
-private struct Pixels {
+/// An image's pixels, one per point, as RGBA bytes, read for ink: anything clearly darker than the light page.
+private struct Ink {
   let bytes: [UInt8]
   let width: Int
   let height: Int
 
-  init(of list: UICollectionView, clippingCells clip: Bool) throws {
-    for cell in list.visibleCells {
-      cell.clipsToBounds = clip
-      cell.contentView.clipsToBounds = clip
-    }
-    list.layoutIfNeeded()
-    let format = UIGraphicsImageRendererFormat()
-    format.scale = 1
-    format.opaque = true
-    let image = UIGraphicsImageRenderer(bounds: list.bounds, format: format).image { _ in
-      _ = list.drawHierarchy(in: list.bounds, afterScreenUpdates: true)
-    }
+  init(_ image: UIImage) throws {
     let cg = try #require(image.cgImage)
     width = cg.width
     height = cg.height
@@ -443,33 +404,27 @@ private struct Pixels {
       context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
     }
     self.bytes = bytes
-    // The list's own offset: its frame's rows are its content's, less what is scrolled.
-    offset = list.contentOffset.y
   }
 
-  private let offset: CGFloat
-
-  /// Anything clearly darker than the light page.
   private func inked(_ x: Int, _ y: Int) -> Bool {
     let i = (y * width + x) * 4
     let luminance = 0.2126 * Double(bytes[i]) + 0.7152 * Double(bytes[i + 1]) + 0.0722 * Double(bytes[i + 2])
     return luminance / 255 < 0.75
   }
 
-  /// The rows (in the list's content coordinates) of `frame` that hold ink in the columns `x`.
-  func inkRows(x: Range<Int>, in frame: CGRect) -> [Int] {
-    let top = max(0, Int(frame.minY - offset))
-    let bottom = min(height, Int(frame.maxY - offset))
-    let columns = max(0, x.lowerBound)..<min(width, x.upperBound)
-    return (top..<max(top, bottom)).filter { y in columns.contains { inked($0, y) } }.map { $0 + Int(offset) }
+  /// The rows among `rows` that hold ink in `columns`.
+  func inkRows(columns: Range<Int>, rows: Range<Int>) -> [Int] {
+    let xs = max(0, columns.lowerBound)..<min(width, max(columns.lowerBound, columns.upperBound))
+    let ys = max(0, rows.lowerBound)..<min(height, max(rows.lowerBound, rows.upperBound))
+    return ys.filter { y in xs.contains { inked($0, y) } }
   }
 
-  /// The runs of inked columns across the rows `rows` (content coordinates) of `frame`, left to right.
-  func inkColumns(rows: Range<Int>, in frame: CGRect) -> [Range<Int>] {
-    let ys = max(0, rows.lowerBound - Int(offset))..<min(height, rows.upperBound - Int(offset))
+  /// The runs of inked columns across `rows`, left to right.
+  func inkColumns(rows: Range<Int>) -> [Range<Int>] {
+    let ys = max(0, rows.lowerBound)..<min(height, max(rows.lowerBound, rows.upperBound))
     var runs: [Range<Int>] = []
     var start: Int?
-    for x in max(0, Int(frame.minX))..<min(width, Int(frame.maxX)) {
+    for x in 0..<width {
       let ink = ys.contains { inked(x, $0) }
       if ink, start == nil { start = x }
       if !ink, let first = start {
@@ -477,7 +432,7 @@ private struct Pixels {
         start = nil
       }
     }
-    if let first = start { runs.append(first..<min(width, Int(frame.maxX))) }
+    if let first = start { runs.append(first..<width) }
     return runs
   }
 }

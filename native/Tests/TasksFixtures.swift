@@ -1,6 +1,7 @@
 import DaythreadCore
 import Foundation
 import Testing
+import UIKit
 
 /// A Tasks world of its own on Thursday 2026-11-26, written as the server's JSON: today's page holds `pack` (`sun`
 /// nested), `bank` (due today), `bins` (a weekly repeat) and `ferns` (set aside); yesterday's `read` and the done
@@ -113,5 +114,56 @@ enum TasksFixtures {
   /// The to-do's first row in `lists`.
   static func listed(_ taskId: String, in lists: TaskLists) throws -> TaskLists.Row {
     try #require(lists.row(try item(taskId, in: lists)), "no row of \(taskId)")
+  }
+}
+
+/// A list's whole content drawn, a screen at a time: a window taller than the screen draws nothing, and a row at
+/// the largest text size is taller than the screen. The image's points are the content's: a cell's frame is where it
+/// is drawn.
+@MainActor
+enum ListDrawing {
+  static func image(of list: UICollectionView, scale: CGFloat = 1, clippingCells clip: Bool) -> UIImage {
+    settle(list)
+    let size = CGSize(width: list.bounds.width, height: list.contentSize.height)
+    let lowest = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = scale
+    format.opaque = true
+    let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+      var top: CGFloat = 0
+      while top < size.height {
+        list.contentOffset = CGPoint(x: 0, y: max(-list.adjustedContentInset.top, min(top, lowest)))
+        list.layoutIfNeeded()
+        for cell in list.visibleCells {
+          cell.clipsToBounds = clip
+          cell.contentView.clipsToBounds = clip
+        }
+        let shown = list.contentOffset.y
+        _ = list.drawHierarchy(
+          in: CGRect(x: 0, y: shown, width: list.bounds.width, height: list.bounds.height), afterScreenUpdates: true)
+        top = shown + list.bounds.height
+      }
+    }
+    list.contentOffset = CGPoint(x: 0, y: -list.adjustedContentInset.top)
+    list.layoutIfNeeded()
+    return image
+  }
+
+  /// Scrolls through the list until its rows are measured: until then their heights are estimates.
+  private static func settle(_ list: UICollectionView) {
+    var height: CGFloat = -1
+    var rounds = 0
+    while height != list.contentSize.height, rounds < 10 {
+      height = list.contentSize.height
+      var top: CGFloat = -list.adjustedContentInset.top
+      while top < list.contentSize.height {
+        list.contentOffset = CGPoint(x: 0, y: top)
+        list.layoutIfNeeded()
+        top += list.bounds.height / 2
+      }
+      rounds += 1
+    }
+    list.contentOffset = CGPoint(x: 0, y: -list.adjustedContentInset.top)
+    list.layoutIfNeeded()
   }
 }
