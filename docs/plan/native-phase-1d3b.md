@@ -1473,3 +1473,8 @@ Written while building, each with its reason and what it costs if it is wrong.
   made after the engine moved to another owner's copy does nothing (no notice, no dismissal, no action held), as the
   answers' own guards already behave. The send was safe (it names its owner); the screen's reaction was not. Cost if
   wrong: a pick made just as the account changed is silently dropped, which the account change already implies.
+- **Final wave, item 4: a guest's open menu closes when its menu changes or goes** (`GuestRowCell.configureMenu`
+  calls `dismissMenu()` when `MenuMadeFor` changes from one menu to another, or the guest's menu is removed), never on a
+  configure that leaves it as it was, so an open menu stays up through a redraw. A unit test counts the closes asked
+  for (`menuCloses`); an open menu closing is the simulator's to see. Cost if wrong: a menu left open over a rebuilt one
+  whose choice reports nothing, as before.
