@@ -364,6 +364,28 @@ private func moveDraft(to date: String) throws -> JSONValue {
     day.close()
   }
 
+  /// The account changed while the calendar was up (`World.accountChanged`), to a copy without the suggestion: a day
+  /// picked does nothing on the other account's screen, not even `Not moved`.
+  @Test func after_the_account_changed_a_day_picked_does_nothing() async throws {
+    let h = try await World.skippedHarness()
+    let day = try await shown(h)
+    let calendar = try await pickDate(day)
+    try await World.accountChanged(h, to: World.skippedWorld(draft: nil))
+    try await World.settled(day)
+    // A notice of the account shown now, which the other account's calendar must leave alone.
+    let theirs = Notice(text: "Added", kind: .done, undoing: nil)
+    day.screen.notice.show(theirs)
+    let before = await h.server.sent.count
+
+    calendar.dateSelection(try selection(of: calendar), didSelectDate: DateComponents(year: 2026, month: 12, day: 1))
+    try await soon { day.screen.presentedViewController == nil }
+    try await turns()
+    #expect(day.notice == theirs, "their notice stays")
+    #expect(!day.editor.pausesRowActions && day.factsModel.enabled, "nothing held")
+    #expect(await h.server.sent.count == before, "nothing sent")
+    day.close()
+  }
+
   @Test func pick_date_has_the_moves_guards() async throws {
     // An action out: an apply of `i4` held at the server.
     let h = try await World.skippedHarness()

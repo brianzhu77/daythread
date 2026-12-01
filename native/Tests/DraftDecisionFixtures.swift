@@ -199,6 +199,15 @@ enum DraftDecisionFixtures {
       relay: relay, draftSleep: neverEnding)
   }
 
+  /// The engine moves to account `two`'s copy of `pages`: a load answered under another owner, as
+  /// `DraftDecisionTests.an_account_change_while_a_decision_waits_sends_nothing` drives it. Returns once the model
+  /// holds that owner's state.
+  @MainActor static func accountChanged(_ h: Harness, to pages: [JSONValue]) async throws {
+    await h.server.add([.workspace(.full(try copy(revision: 7, pages: pages, tasks: tasks), owner: "two"))])
+    await h.model.refresh()
+    try await soon { h.model.state.owner == "two" }
+  }
+
   /// Returns once a call waits at the server, or records an issue after ten seconds: a command never sent fails the
   /// test rather than hanging it.
   @MainActor static func held(_ h: Harness, sourceLocation: SourceLocation = #_sourceLocation) async throws {
