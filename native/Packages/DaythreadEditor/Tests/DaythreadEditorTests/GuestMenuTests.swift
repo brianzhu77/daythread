@@ -202,7 +202,23 @@
         let string = try #require(smallText(cell)).string
         #expect(!string.contains("\u{00B7}"), "a dot in \(string.debugDescription)")
         let drawn = try titlePixels(cell, clipped: true)
+        #expect(hasInk(drawn), "nothing of the title was drawn")
         #expect(drawn == (try titlePixels(cell, clipped: false)), "the title is drawn cut")
+      }
+
+      /// Whether RGBA bytes rendered over black hold any ink: something of the title was drawn, so two renders compared
+      /// are not two empty rects.
+      private func hasInk(_ pixels: [UInt8]) -> Bool {
+        stride(from: 0, to: pixels.count, by: 4).contains { pixels[$0] > 8 || pixels[$0 + 1] > 8 || pixels[$0 + 2] > 8 }
+      }
+
+      /// The join's kind, for an argument to name.
+      private func joinKind(_ join: GuestRowCell.MenuJoin) -> String {
+        switch join {
+        case .inline: "inline"
+        case .ownLine: "ownLine"
+        case .wrapped: "wrapped"
+        }
       }
 
       /// The cell drawn (as the screen draws its layers) inside the title's rect, as RGBA bytes at scale 2; with
@@ -235,14 +251,16 @@
       /// After the words, on a line of its own, and wrapped at the largest size on a narrow screen: the title's glyphs
       /// are drawn whole, nothing of them cut by the button's own clip.
       @Test(arguments: [
-        (UIContentSizeCategory.large, CGFloat(390)),
-        (UIContentSizeCategory.accessibilityExtraExtraExtraLarge, CGFloat(390)),
-        (UIContentSizeCategory.accessibilityExtraExtraExtraLarge, CGFloat(320)),
+        (UIContentSizeCategory.large, CGFloat(390), "inline"),
+        (UIContentSizeCategory.accessibilityExtraExtraExtraLarge, CGFloat(390), "ownLine"),
+        (UIContentSizeCategory.accessibilityExtraExtraExtraLarge, CGFloat(320), "wrapped"),
       ])
-      func the_title_is_drawn_whole(category: UIContentSizeCategory, width: CGFloat) throws {
+      func the_title_is_drawn_whole(category: UIContentSizeCategory, width: CGFloat, joined: String) throws {
         let screen = try showing(width: width, category: category)
         let cell = try guestCell("s1", in: screen)
+        #expect(joinKind(cell.menuJoin) == joined, "\(category) \(width): joined \(cell.menuJoin)")
         let drawn = try titlePixels(cell, clipped: true)
+        #expect(hasInk(drawn), "\(category) \(width): nothing of the title was drawn")
         #expect(drawn == (try titlePixels(cell, clipped: false)), "\(category) \(width): the title is drawn cut")
       }
 
@@ -280,13 +298,16 @@
 
       /// Once the list has settled, more layout passes lay nothing out again and change no join, in each layout.
       @Test(arguments: [
-        ("skipped Sun, Mon", UIContentSizeCategory.large, CGFloat(390)),
-        ("skipped 11/14, 11/15, Mon", UIContentSizeCategory.accessibilityLarge, CGFloat(390)),
-        ("skipped Sun, Mon", UIContentSizeCategory.accessibilityExtraExtraExtraLarge, CGFloat(320)),
+        ("skipped Sun, Mon", UIContentSizeCategory.large, CGFloat(390), "inline"),
+        ("skipped 11/14, 11/15, Mon", UIContentSizeCategory.accessibilityLarge, CGFloat(390), "ownLine"),
+        ("skipped Sun, Mon", UIContentSizeCategory.accessibilityExtraExtraExtraLarge, CGFloat(320), "wrapped"),
       ])
-      func a_settled_row_places_its_button_once(detail: String, category: UIContentSizeCategory, width: CGFloat) throws {
+      func a_settled_row_places_its_button_once(
+        detail: String, category: UIContentSizeCategory, width: CGFloat, joined: String
+      ) throws {
         let screen = try showing(detail: detail, width: width, category: category)
         let cell = try guestCell("s1", in: screen)
+        #expect(joinKind(cell.menuJoin) == joined, "\(detail) \(category): joined \(cell.menuJoin)")
         let copies = cell.menuTextLayouts
         let settledJoin = cell.menuJoin
         let text = smallText(cell)?.string
