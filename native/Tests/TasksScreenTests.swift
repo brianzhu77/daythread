@@ -80,20 +80,14 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
   }
 
   @Test func a_state_with_the_same_workspace_brings_no_reading() async throws {
-    let relay = StateRelay()
-    let h = try await TasksScreen.harness(relay: relay)
+    let h = try await TasksScreen.harness()
     let tasks = try TasksScreen(h)
     try await soon { tasks.screen.readingsApplied == 1 }
     let started = tasks.screen.readingsStarted
 
-    // A state that changes only the offline flag.
-    relay.hold()
-    await h.server.add([.workspace(.unchanged(revision: 1, owner: "one"))])
+    // A state that changes only the offline flag: the server, asked, does not answer. (An unchanged answer publishes
+    // no state.)
     await h.model.refresh()
-    await h.engine.settled()
-    try await soon { !relay.kept.isEmpty }
-    relay.changeKept { $0.offline = true }
-    relay.release()
     try await soon { h.model.state.offline }
     try await turns()
     #expect(tasks.screen.readingsStarted == started)
@@ -186,10 +180,9 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
 
     tasks.screen.select(.open)
     try await soon { shows(tasks, .open, "passport") }
-    tasks.window.isHidden = true
+    tasks.away()
     try await soon { !tasks.screen.inWindow }
-    tasks.window.isHidden = false
-    tasks.drawn()
+    tasks.back()
     try await soon { tasks.screen.inWindow }
 
     #expect(tasks.screen.held["passport"] == .done)
@@ -282,7 +275,7 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     let tasks = try TasksScreen(h)
     try await soon { tasks.screen.readingsApplied == 1 }
     let started = tasks.screen.readingsStarted
-    tasks.window.isHidden = true
+    tasks.away()
     try await soon { !tasks.screen.inWindow }
 
     await h.server.add([.workspace(.full(try later(revision: 2), owner: "one"))])
@@ -292,8 +285,7 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     try await turns()
     #expect(tasks.screen.readingsStarted == started, "nothing while off screen")
 
-    tasks.window.isHidden = false
-    tasks.drawn()
+    tasks.back()
     try await soon { tasks.screen.readingsStarted == started + 1 }
     try await turns()
     #expect(tasks.screen.readingsStarted == started + 1, "once")

@@ -258,6 +258,18 @@ struct TasksScreen {
     screen.list.perform(choice, on: itemID)
   }
 
+  /// The screen off screen, as when another tab is shown: another controller over it in its navigation.
+  func away() {
+    navigation.pushViewController(UIViewController(), animated: false)
+    window.layoutIfNeeded()
+  }
+
+  /// The screen shown again.
+  func back() {
+    navigation.popToRootViewController(animated: false)
+    drawn()
+  }
+
   var notice: Notice? { screen.screenNotice.notice.shown }
 
   /// The notice's `Undo`, tapped.
