@@ -408,6 +408,15 @@
       if headerLayoutPending { stripHeightChanged() }
     }
 
+    /// Leaving the Today tab commits what he composes and sends what he wrote at once (§15.7, D9), as the web flushes a
+    /// page's save on leaving it: a to-do just typed is in Tasks when he gets there. `saveNow` sends nothing when
+    /// nothing is stored, and an action out or a merge under way is not touched by it.
+    override func viewWillDisappear(_ animated: Bool) {
+      super.viewWillDisappear(animated)
+      document.commitComposition()
+      model.saveNow()
+    }
+
     /// The header's deferred layout is not run for a screen that is gone; it waits until the screen appears again.
     override func viewDidDisappear(_ animated: Bool) {
       super.viewDidDisappear(animated)

@@ -725,14 +725,15 @@ extension AppModel {
   /// §11.4 steps 2 to 4 for the row's to-do: hands over every writing call queued before it, then performs the
   /// command with the page not to overtake. Returns once a state holding the answer has arrived (counted by
   /// `SyncState.published`, never assumed from order), so the words read the workspace after it. `action` is never
-  /// `.pickDate`. `owner` is the account the row was drawn under; another's answers `.notDone`.
+  /// `.pickDate`. `owner` is the account the row was drawn under; another's answers `.notDone`. `pageId` nil: a screen
+  /// with no page of its own (Tasks), so there is no page for the answer not to overtake.
   ///
   /// `still` is asked after his words are handed over and before the command goes; false sends nothing and answers
   /// `.notDone`. The screen reads in it what it showed when he tapped (the row and its menu, or the to-do in `Not
   /// today`), against the workspace and the words it draws now: the hand-over suspends, and a state may have arrived
   /// meanwhile.
   public func act(
-    _ action: RowAction, taskId: String, pageId: String, pageDate: LocalDate, owner: String,
+    _ action: RowAction, taskId: String, pageId: String?, pageDate: LocalDate, owner: String,
     still: @MainActor () -> Bool
   ) async -> RowActed {
     let today = today

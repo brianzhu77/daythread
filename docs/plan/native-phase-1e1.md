@@ -1755,12 +1755,56 @@ to make. Nothing in Tasks 1 to 11 runs against production.
 
 ## Cost, measured
 
-(Empty: Task 3 writes the typing budget's run after the lift; Task 8 writes the rest.)
+**Task 3, the typing budget (2026-12-01, `TypingFeelTests` budgeted, each run alone in the lock, no other `xcodebuild`
+seen beside any of them; medians in ms, 300 lines / 10 lines; limits 10.56 / 4.01).** Base `e3beaeb7` and head
+`6d5ebdf3` (Task 3's feat commit, before Task 2's review fixes were merged), interleaved:
+
+| Run | 300 lines | 10 lines |
+|---|---|---|
+| base 1 | 7.826 | 3.362 |
+| head 1 | 7.832 | 3.400 |
+| base 2 | 7.889 | 3.395 |
+| head 2 | 7.854 | 3.513 |
+
+All four passed their budget. Two runs each, head against base: +0.006 / +0.038 ms (pair 1) and -0.035 / +0.118 ms
+(pair 2), a change in neither direction beyond the runs' own spread of 0.1 to 0.2 ms; that is what four runs support.
+That nothing of the change is on a keystroke's path (it runs when the screen disappears) is read from the code, not
+measured. Task 2's one unbudgeted run of 8.65 / 3.95 inside a whole-suite run is not reproduced by a budgeted run
+alone, on the base or the head (the cause is not measured). Task 8 writes the rest.
 
 ## Decisions made while building
 
 Each with its reason and what it costs if it is wrong.
 
+- **Task 3: `viewWillDisappear` saves unconditionally** (`commitComposition()`, then `saveNow()`), as the day screen's
+  own leaving of a day does (`model.saveNow()`): `saveNow` stores nothing and sends nothing when nothing is waiting, so
+  a leave with nothing written, and a second leave with nothing new, send nothing (`LeavingTodayTests` pins both).
+  Hiding a window or changing a tab now also reaches `viewWillDisappear`; no existing assertion changed. The whole unit
+  suite reported 545 tests in 42 suites on the base (`e3beaeb7`); 550 in 44 with Task 3's five first tests (existing
+  tests all passing unchanged); 551 with Task 2's review commits merged (one test more); 553 with the review round's
+  two tests (the sheet over the day screen, and a page with unsaved words against `act`'s page). If wrong: a flush request more per leave, which
+  the engine answers with a pass that sends nothing.
+- **Task 3: when the screen is told it is going is observed, not known.** Observed on this Mac's simulator: with the
+  save in place, a check made right after `selectedTab` was set still found the line composing, and a check made by
+  waiting passed. So the leave tests wait (`soon`) for the day screen's view to be off its window before they assert,
+  and the composition test waits for `markedTextRange` to be nil. The cause (the tab bar delivering the callback a turn
+  later) is a reading, not a probe.
+- **Task 3: `act(pageId: String?)` changes no caller** (a `String` passes as `String?`); nil is `performWaited`'s
+  `notOvertaking: nil`. Pinned by `ActWithoutAPageTests`: a page with unsaved words holds an action that names it
+  (nothing sent but its save attempt) and does not hold one that names none.
+- **Carried to Tasks 9 and 10 (i):** `model.workspace` is the drawn copy with stored drafts over it, so a to-do just
+  typed shows on Tasks before its save is answered, which differs from §15.7 and D9 ("once the save is answered").
+  Not built; the controller rules.
+- **Carried to Tasks 9 and 10 (ii):** with `pageId: nil` the guard "its page has words not saved yet" is gone. Only the
+  leave's `saveNow` puts the save ahead of the command, and not when the save is refused, queued behind another, or
+  offline. Not built; the controller rules.
+- **Ruled, on the two notes carried (the controller, 2026-12-01).** (i) Tasks shows the drawn workspace as it is: a
+  to-do typed in a stored draft appears at once, under the id the server will give it (`Workspace.drawing(draft:of:)`),
+  as on the day page; the list is applied again on every published state, never read once on appearing. This departs
+  from §15.7's "once the save is answered" (D9). If wrong: one filter on the list's input. (ii) A Tasks action passes
+  the to-do's own line page (`sourcePageId`) to `act(pageId:)`, nil only when the to-do has none, so the existing guard
+  answers as on the day page and no command overtakes a save that was refused or is behind. If wrong: one argument.
+  Task 10 tests the refusal.
 - **Task 6 (the cell, checked on the simulator, 2026-12-01; spike branch `spike/native-1e1-cell` at `e42fead7`, not
   merged).** Form selected: **SwiftUI** (`TaskRowView` in `UIHostingConfiguration`): (a) to (e) all hold.
   - (a) A tap on `⋯` opens only its menu: the circle unchanged, no swipe, no selection.
@@ -1794,4 +1838,3 @@ Each with its reason and what it costs if it is wrong.
     heights during a scroll (only the round trip); the parent line cut at its end; iPad and the Mac. Task 7 and Task
     11 prove the first four; the last is a hand check.
   - If the form is wrong: the UIKit form, half built on the spike branch (its view crashes at AX5, not investigated).
-
