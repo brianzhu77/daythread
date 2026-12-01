@@ -300,9 +300,10 @@ says what a row action did:
   days (`Sat 11/28`, `Mon 11/30`, `Pick date…`). One line, in this order: the words, `Move to`, `Undo` at the trailing
   end. From the accessibility text sizes the three go one under the other, each at the leading edge, each control at
   least 44 points high. Its time is its kind's and is not paused by the menu. VoiceOver: the words carry the custom
-  actions `Undo`, then one per day (`Move to Sat, Nov 28`) and `Move to another day`; the elements are the words,
+  actions `Undo`, then one per day (`Move to Sat, Nov 28`; after a mixed skip `Move the to-do to Sat, Nov 28` or
+  `Move 2 to-dos to Sat, Nov 28`) and `Move to another day` (the menu's title, then `another day`); the elements are the words,
   `Move to`, `Undo`. The menu and its button go with the notice: dismissed, replaced, timed out or its `Undo`
-  withdrawn (an open menu is dismissed with them), and a day chosen after that reports nothing. The menu's dismissal with its notice is not covered by a unit test (a menu that is not open ignores the call); the UI test of Task 9 sees it.
+  withdrawn (an open menu is dismissed with them), and a day chosen after that reports nothing. The menu's dismissal with its notice is not covered by a unit test (a menu that is not open ignores the call); on the simulator a menu left open goes when the notice's 10 seconds run out and nothing is sent (`test_the_skipped_notice_takes_its_menu_with_it_when_its_time_runs_out`).
 
 ## Not decided yet
 
