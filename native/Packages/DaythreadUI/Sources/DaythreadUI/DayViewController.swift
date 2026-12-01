@@ -253,10 +253,12 @@
     private var actionOut: ActionOrigin? {
       didSet {
         guard actionOut != oldValue else { return }
-        // The model holds it for the whole app: every site that sets it checked `model.actionIsOut` in the same turn.
+        // The model holds it for the whole app: every site that sets it checked `model.actionIsOut` in the same turn,
+        // so a refusal here is a programmer's error, never a person's path. Checked in release too: going on would run
+        // a second action while the model keeps the other holder's.
         if oldValue == nil {
           let began = model.beginAction(for: self)
-          assert(began, "an action began while another was out")
+          precondition(began, "an action began while another was out")
         } else if actionOut == nil {
           model.endAction(for: self)
         }
