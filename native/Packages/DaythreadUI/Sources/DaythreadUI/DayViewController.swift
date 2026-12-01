@@ -1495,14 +1495,22 @@
       // Anchored in the notice view, which never leaves the window, at the button's place now: the button's own view
       // leaves when the notice's fade ends, and the calendar may still be open then.
       let anchor = DayCalendar.Anchor.view(notice, button.convert(button.bounds, to: notice))
+      // The account shown as it opens: a pick or a cancel under another does nothing on that account's screen.
+      let owner = model.state.owner
       let picker = DayCalendar.picker(
         selected: nil, notBefore: DraftMove.pickerFirstDay(today: madeFor, on: madeFor), in: model.workspace,
         contentSize: traitCollection.preferredContentSizeCategory, anchor: anchor,
         onPick: { [weak self] day in
           // Sent from the dismissal's completion: nothing is presented then, as the send requires.
-          self?.dismiss(animated: true) { [weak self] in self?.snooze(skip, to: day, madeFor: madeFor) }
+          self?.dismiss(animated: true) { [weak self] in
+            guard let self, self.model.state.owner == owner else { return }
+            self.snooze(skip, to: day, madeFor: madeFor)
+          }
         },
-        onCancel: { [weak self] in self?.showSkippedAgain(skip) })
+        onCancel: { [weak self] in
+          guard let self, self.model.state.owner == owner else { return }
+          self.showSkippedAgain(skip)
+        })
       present(picker, animated: true)
     }
 
@@ -1588,12 +1596,17 @@
       guard canMoveSuggestion(itemId, madeFor: madeFor), let madeFor, let list else { return }
       let rect =
         document.sourceRect(ofGuest: itemId) ?? CGRect(x: list.bounds.midX, y: list.bounds.midY, width: 0, height: 0)
+      // The account shown as it opens: a pick under another does nothing on that account's screen.
+      let owner = model.state.owner
       let picker = DayCalendar.picker(
         selected: nil, notBefore: DraftMove.pickerFirstDay(today: madeFor, on: madeFor), in: model.workspace,
         contentSize: traitCollection.preferredContentSizeCategory, anchor: .view(list, rect),
         onPick: { [weak self] day in
           // Sent from the dismissal's completion: nothing is presented then, as the move requires.
-          self?.dismiss(animated: true) { [weak self] in self?.moveSuggestion(itemId, to: day, madeFor: madeFor) }
+          self?.dismiss(animated: true) { [weak self] in
+            guard let self, self.model.state.owner == owner else { return }
+            self.moveSuggestion(itemId, to: day, madeFor: madeFor)
+          }
         })
       present(picker, animated: true)
     }

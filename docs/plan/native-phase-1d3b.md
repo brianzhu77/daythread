@@ -1469,3 +1469,7 @@ Written while building, each with its reason and what it costs if it is wrong.
   guide's leading), not the guide (which is the label's shrink-wrapped width and cannot tell whether a title fits); the
   touch area is moved, not cut, at the cell's edge and cut back at the trailing buttons; the title's lines start where
   the small text starts (`titleAlignment = .leading`).
+- **Final wave, item 1: a draft's calendar keeps the account shown when it opens**; a pick or the notice's cancel
+  made after the engine moved to another owner's copy does nothing (no notice, no dismissal, no action held), as the
+  answers' own guards already behave. The send was safe (it names its owner); the screen's reaction was not. Cost if
+  wrong: a pick made just as the account changed is silently dropped, which the account change already implies.
