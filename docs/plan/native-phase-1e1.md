@@ -1114,7 +1114,7 @@ accessibility labels only, so they build unchanged on either. The report names w
 
 ### Task 7: UI: the row and the list
 
-**Form selected by Task 6:** (set by Task 6's Step 3: `SwiftUI` or `UIKit`). A builder handed this task reads that line,
+**Form selected by Task 6:** SwiftUI. A builder handed this task reads that line,
 and "Decisions made while building", "Task 6", for why. Both forms are specified below; build only the selected one. No
 test of this task names either form: every test reads `TaskRowLook`, `TasksList` and the cell's size, so the same tests
 hold for both.
@@ -1759,4 +1759,39 @@ to make. Nothing in Tasks 1 to 11 runs against production.
 
 ## Decisions made while building
 
-(Empty: written while building, each with its reason and what it costs if it is wrong. Task 6 writes its outcome here.)
+Each with its reason and what it costs if it is wrong.
+
+- **Task 6 (the cell, checked on the simulator, 2026-12-01; spike branch `spike/native-1e1-cell` at `e42fead7`, not
+  merged).** Form selected: **SwiftUI** (`TaskRowView` in `UIHostingConfiguration`): (a) to (e) all hold.
+  - (a) A tap on `⋯` opens only its menu: the circle unchanged, no swipe, no selection.
+  - (b) The trailing swipe opens by a drag on the words, on `⋯` or on the circle (a drag on the circle does not tick
+    it); a tap on the circle ticks with no selection and no swipe. UI automation's `swipeLeft()` opens no list's swipe,
+    not even the system's plain cell's: **tests drag** (press, drag 220 points, let go). The navigation bar's overflow
+    button is also named `More`: a test finds the swipe's `More` inside the list, never by name alone. A tap on the
+    navigation bar does not close a swipe; a tap inside the list does.
+  - (c) A hold on the words opens the list's context menu with the row as its preview; a hold on `⋯` opens `⋯`'s own
+    menu.
+  - (d) Read in the running app: three elements, the circle (`Mark … done`, value `not done`), the words (`under …,
+    …, Due Fri, Blocked by …`) with the custom actions, and `Actions for …`; the first custom action runs the row's
+    code. UI automation's tree also lists children VoiceOver never meets (the `.ignore` children, a hidden tag), so a
+    test reads the order from the app, not from the snapshot. **SwiftUI hands VoiceOver the custom actions in the
+    reverse of their declaration** (one `.accessibilityActions` builder and chained modifiers alike), so `TaskRowView`
+    declares `look.customActions(of:)` reversed (checked: the menu's order then), and a test pins the order.
+  - (e) At AX5 a 60-word row grows from 327 to 2,864 points with its last word inked; a live text-size change lays the
+    list out again (44 to 136 points) and back; the tag goes under the words; a sub-task's circle starts at its
+    parent's words (x 60 at the default size, 94 at AX5); after 25 fast swipes and back row 1's frame is unchanged.
+  - Reuse: a fast scroll to row 505 and back shows no cell with another row's content, and a tick stays on its row.
+  - (f), Debug, simulator, median of five launches: first layout 57.2 ms (1,000 rows) and 56.5 ms (500 rows), 9 cells;
+    the first launch after a build read 204 to 244 ms; a full reapply with every row reconfigured 11.3 ms. The hitch
+    ratio is not reported on the simulator (scroll duration only).
+  - **Rulings for Task 7, from what the spike found and its screenshots showed.** (1) With one row's swipe open, a tap
+    on another row's SwiftUI circle ticks it and leaves the swipe open (the UIKit form closes the swipe and does not
+    tick). The list closes any open swipe when a row's circle or `⋯` acts, so no two rows are in action at once; if
+    wrong, one call to remove. (2) `⋯`'s glyph outgrows its 44-point frame at AX5: its frame is `max(44, scaled)`, as
+    the circle's. (3) At AX5 the words start at the circle's edge with no gap: the gap between the circle and the words
+    is kept at every size, and the AX5 drawn-pixel test covers it.
+  - Not proven by the spike: an item chosen from `⋯`'s menu running the row's code; the swipe at accessibility sizes;
+    heights during a scroll (only the round trip); the parent line cut at its end; iPad and the Mac. Task 7 and Task
+    11 prove the first four; the last is a hand check.
+  - If the form is wrong: the UIKit form, half built on the spike branch (its view crashes at AX5, not investigated).
+
