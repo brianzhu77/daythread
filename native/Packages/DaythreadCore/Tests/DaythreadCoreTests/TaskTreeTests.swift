@@ -91,4 +91,70 @@ import Testing
     #expect(rows.map(\.id) == ids)
     #expect(rows.map(\.depth) == Array(0..<count))
   }
+
+  // MARK: Loops
+  //
+  // Each expected value below was worked out by hand from `asTaskTree` (src/domain/task-tree.ts): a row's parent is the
+  // first of its ancestry's parents that is listed; for each row in `items` order the chain of parents is followed until
+  // an id repeats, the loop is the chain from the repeated id on, and `reduce` keeps `a` unless `from(b) < from(a)` or
+  // (equal and `order(b) > order(a)`), where `from` is `''` for no day and `order` is the place in the list. That row's
+  // parent is cleared, the passes repeat until no loop remains, then rows with no parent are placed in list order, each
+  // followed by its children in list order. A workspace cannot make equal days or a day-less row in one loop (a row's
+  // chosen page holds its parent, and a page with a day for the parent gives the child one too), so these give the
+  // ancestries themselves.
+
+  private static func outline(_ ids: [String], _ ancestries: [String: (parents: [String], day: String?)]) -> [String] {
+    let rows = TaskTree.rows(of: ids) { id in
+      ancestries[id].map { TaskAncestry(parents: $0.parents, fromDay: $0.day.flatMap(LocalDate.init)) }
+    }
+    return rows.map { "\($0.id)/\($0.depth)/\($0.outsideParent ?? "-")" }
+  }
+
+  @Test func of_a_loop_of_equal_days_the_later_in_the_list_is_dropped() {
+    // A over B, B over A, both 11-24. [A, B]: one loop [A, B]; reduce(a = A): b = B is equal and 1 > 0, so B drops.
+    // B is the root, A its child: B/0, A/1. [B, A]: b = A is equal and 1 > 0, so A drops: A/0, B/1.
+    let both = ["a": (parents: ["b"], day: "2026-11-24"), "b": (parents: ["a"], day: "2026-11-24")] as [String: (parents: [String], day: String?)]
+    #expect(Self.outline(["a", "b"], both) == ["b/0/-", "a/1/-"])
+    #expect(Self.outline(["b", "a"], both) == ["a/0/-", "b/1/-"])
+  }
+
+  @Test func of_a_loop_the_row_with_no_day_is_the_oldest() {
+    // A has no day (`''`), B 11-24. [A, B]: reduce(a = A): b = B, '2026-11-24' < '' is false, not equal: A stays, drops.
+    // [B, A]: loop [B, A]; reduce(a = B): b = A, '' < '2026-11-24': A drops. Either way A is the root: A/0, B/1.
+    let mixed = ["a": (parents: ["b"], day: nil), "b": (parents: ["a"], day: "2026-11-24")] as [String: (parents: [String], day: String?)]
+    #expect(Self.outline(["a", "b"], mixed) == ["a/0/-", "b/1/-"])
+    #expect(Self.outline(["b", "a"], mixed) == ["a/0/-", "b/1/-"])
+  }
+
+  @Test func two_separate_loops_are_each_broken() {
+    // A/B: A 11-24, B 11-25: A drops. C/D: C 11-27, D 11-26: D drops. Roots in list order: A (B is its child), then D (C
+    // is its child): A/0, B/1, D/0, C/1.
+    let two = [
+      "a": (parents: ["b"], day: "2026-11-24"), "b": (parents: ["a"], day: "2026-11-25"),
+      "c": (parents: ["d"], day: "2026-11-27"), "d": (parents: ["c"], day: "2026-11-26"),
+    ] as [String: (parents: [String], day: String?)]
+    #expect(Self.outline(["a", "b", "c", "d"], two) == ["a/0/-", "b/1/-", "d/0/-", "c/1/-"])
+  }
+
+  @Test func a_tail_into_a_loop_hangs_from_the_row_the_loop_is_broken_at() {
+    // X over A, A over B, B over A; A 11-24, B 11-25, X 11-26. [X, A, B]: the chain from X is X, A, B, then A repeats:
+    // the loop is [A, B], A is older and drops. Roots: A only; its children in list order: X, then B: A/0, X/1, B/1.
+    let tail = [
+      "x": (parents: ["a"], day: "2026-11-26"), "a": (parents: ["b"], day: "2026-11-24"),
+      "b": (parents: ["a"], day: "2026-11-25"),
+    ] as [String: (parents: [String], day: String?)]
+    #expect(Self.outline(["x", "a", "b"], tail) == ["a/0/-", "x/1/-", "b/1/-"])
+  }
+
+  @Test func a_row_whose_nearest_parent_is_unlisted_hangs_from_its_listed_ancestor_in_a_loop() {
+    // Y's parents are [Z, A], Z unlisted: its parent is A. The rest is the tail's: A drops, Y and B hang from A, and Y,
+    // which has a listed parent, has no outside parent: A/0, Y/1, B/1. Without A and B in the list Y is a root and its
+    // outside parent is parents[0], Z.
+    let skipped = [
+      "y": (parents: ["z", "a"], day: "2026-11-26"), "a": (parents: ["b"], day: "2026-11-24"),
+      "b": (parents: ["a"], day: "2026-11-25"),
+    ] as [String: (parents: [String], day: String?)]
+    #expect(Self.outline(["y", "a", "b"], skipped) == ["a/0/-", "y/1/-", "b/1/-"])
+    #expect(Self.outline(["y"], skipped) == ["y/0/z"])
+  }
 }
