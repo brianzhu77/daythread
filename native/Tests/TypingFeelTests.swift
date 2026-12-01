@@ -466,16 +466,22 @@ final class TypingFeelTests: XCTestCase {
     let changed = try Self.changingDueDate(of: "todo-1", to: laterDue, in: workspace)
     XCTAssertNotEqual(changed, workspace)
     let changedIndex = TodoIndex(changed, reusing: index, ancestry: true)
+    // Then a to-do set aside: it leaves `Open` (the list's rows change), and in `Upcoming` its row changes in place
+    // (` · Not today`). In `Upcoming` the due date's change above moves its to-do to another date.
+    let left = try Self.settingAside("todo-3", in: changed)
+    let leftIndex = TodoIndex(left, reusing: changedIndex, ancestry: true)
     let clock = ContinuousClock()
     for view in [TaskLists.View.open, .upcoming] {
       let before = TaskLists.of(view, in: workspace, index: index, today: Self.today, holding: [])
       let after = TaskLists.of(view, in: changed, index: changedIndex, today: Self.today, holding: [])
+      let afterLeaving = TaskLists.of(view, in: left, index: leftIndex, today: Self.today, holding: [])
       let rowCount = before.sections.reduce(0) { $0 + $1.rows.count }
       var firstRuns: [Double] = []
       var compareRuns: [Double] = []
       var apartRuns: [Double] = []
       var applyRuns: [Double] = []
       var layoutRuns: [Double] = []
+      var leavingRuns: [Double] = []
       for _ in 0..<Self.runs {
         let window = try testWindow(width: 402)
         let root = UIViewController()
@@ -502,6 +508,12 @@ final class TypingFeelTests: XCTestCase {
         if view == .open {
           XCTAssertEqual(list.reconfigured, after.rows(of: "todo-1"), "the changed to-do's row alone is redrawn")
         }
+        let leaving = clock.measure {
+          list.apply(afterLeaving)
+          window.layoutIfNeeded()
+        }
+        XCTAssertEqual(afterLeaving.lists("todo-3"), view == .upcoming, "set aside, it leaves Open alone")
+        leavingRuns.append(leaving / .milliseconds(1))
         firstRuns.append(first / .milliseconds(1))
         compareRuns.append(compare / .milliseconds(1))
         apartRuns.append(apart / .milliseconds(1))
@@ -519,6 +531,9 @@ final class TypingFeelTests: XCTestCase {
         "\(Self.shown(layoutRuns)), median \(Self.shown([Self.median(layoutRuns)])) ms; their sum runs",
         "\(Self.shown(sums)), median \(Self.shown([Self.median(sums)])) ms; not summed, key compare built apart runs",
         "\(Self.shown(apartRuns)), median \(Self.shown([Self.median(apartRuns)])) ms")
+      print(
+        "TypingFeel: tasks list \(TaskLists.label(view)), a to-do set aside: apply and layout runs",
+        "\(Self.shown(leavingRuns)), median \(Self.shown([Self.median(leavingRuns)])) ms")
     }
   }
 
@@ -584,6 +599,16 @@ final class TypingFeelTests: XCTestCase {
       raw["deadlineOn"] = .string(try XCTUnwrap(tomorrow.adding(days: place % 60)).value)
       return try XCTUnwrap(TodoTask(.object(raw)))
     }
+    return copy
+  }
+
+  /// `workspace` with the to-do `id` set aside.
+  private static func settingAside(_ id: String, in workspace: Workspace) throws -> Workspace {
+    var copy = workspace
+    let place = try XCTUnwrap(copy.tasks.firstIndex { $0.id == id })
+    var raw = copy.tasks[place].raw
+    raw["paused"] = .bool(true)
+    copy.tasks[place] = try XCTUnwrap(TodoTask(.object(raw)))
     return copy
   }
 
