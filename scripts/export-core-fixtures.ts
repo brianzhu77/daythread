@@ -1582,6 +1582,12 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
       h.run({ type: 'add-task', pageId: dayId(date), title, plannedOn: date, attentionOn: date, deadlineOn: date })
     }
     h.run({ type: 'add-task', pageId: dayId(TOMORROW), title: 'File the taxes', plannedOn: TOMORROW, deadlineOn: '2026-11-24' })
+    // Cancelled: each of the four lists would list it if a cancelled to-do counted (a plan row today, due in the Upcoming window, set aside).
+    h.run({ type: 'add-task', pageId: dayId(TODAY), title: 'Cancel the gym', plannedOn: TODAY, deadlineOn: '2026-11-30' }, 'add-gym')
+    const gym = idOf(h, 'Cancel the gym')
+    setAside(h, gym)
+    h.save(dayId(TODAY), d => [...d, taskRow('gym-row', gym, 'Cancel the gym', 'plan', TODAY)], at(9))
+    h.run({ type: 'task-status', taskId: gym, status: 'cancelled', today: TODAY })
     return h
   }
   // ---- lists.json
@@ -1662,11 +1668,31 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
       })
     }
     {
+      // A to-do that repeats: held and done it shows no repeat mark; held and still open (its twin) it does.
+      const id = taskOf('tb')
+      const h = tasksWorld()
+      const twin = forBrowser(h.ws)
+      listCase('a-held-open-repeating-to-do-keeps-its-mark', twin, 'open', [id], r => {
+        const row = rowsOf(r).find(x => x.words === 'Take out the bins')
+        expect('tasks/lists a-held-open-repeating-to-do-keeps-its-mark', [Boolean(row), row?.repeat], [true, 'Repeats every week'])
+      })
+      h.run({ type: 'task-status', taskId: id, status: 'done', today: TODAY })
+      const doneWs = forBrowser(h.ws)
+      listCase('a-held-done-repeating-to-do-shows-no-mark', doneWs, 'open', [id], r => {
+        const row = rowsOf(r).find(x => x.words === 'Take out the bins' && x.taskId === id)
+        expect('tasks/lists a-held-done-repeating-to-do-shows-no-mark', [Boolean(row), row?.repeat], [true, null])
+      })
+    }
+    {
       const alone = forBrowser(rowsWorld().ws)
       listCase('nothing-upcoming', alone, 'upcoming', [], r => expect('tasks/lists nothing-upcoming', [r.sections, r.empty], [[], 'Nothing planned, starting or due after today.']))
       listCase('nothing-set-aside', alone, 'paused', [], r => expect('tasks/lists nothing-set-aside', [r.sections, r.empty], [[], 'Nothing set aside.']))
     }
-    expect('tasks/lists: the cases', cases.length, 10)
+    for (const view of taskViews) {
+      const listed = taskListSections(world, TODAY, view, []).sections.flatMap(x => x.rows.map(y => y.words))
+      if (listed.includes('Cancel the gym')) throw new Error(`tasks/lists: a cancelled to-do is listed in ${view}`)
+    }
+    expect('tasks/lists: the cases', cases.length, 12)
     put('tasks/lists.json', cases)
   }
 
@@ -1788,6 +1814,12 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
     expect('tasks/menus: not paused, not planned today', thursday(false, false).groups, [{ items: [{ label: 'Plan today', intent: { kind: 'plan', date: TODAY } }] }, another])
     expect('tasks/menus: paused', thursday(true, false).groups, [{ items: [{ label: 'Bring back to today', intent: { kind: 'plan', date: TODAY } }] }, another])
     expect('tasks/menus: planned today', [thursday(false, true).groups[0], thursday(true, true).groups[0]], [{ items: [{ label: 'Not today', intent: { kind: 'not-today' } }] }, { items: [{ label: 'Not today', intent: { kind: 'not-today' } }] }])
+    // By hand from the rule: This weekend is offered only Monday to Thursday, and never two options for one date (Sunday's Next week is tomorrow, so it is not offered twice).
+    const on = (today: string) => (cases.find((c: any) => !c.paused && !c.plannedToday && c.today === today) as any).groups[1].items
+    expect('tasks/menus: Friday', on('2026-11-27'), [
+      { label: 'Tomorrow · Sat 11/28', intent: { kind: 'plan', date: '2026-11-28' } }, { label: 'Next week · Mon 11/30', intent: { kind: 'plan', date: '2026-11-30' } }, { label: 'Pick date…', intent: { kind: 'pick' } }])
+    expect('tasks/menus: Sunday', on('2026-11-29'), [
+      { label: 'Tomorrow · Mon 11/30', intent: { kind: 'plan', date: '2026-11-30' } }, { label: 'Pick date…', intent: { kind: 'pick' } }])
     expect('tasks/menus: the cases', cases.length, 28)
     put('tasks/menus.json', cases)
   }
@@ -2848,8 +2880,8 @@ The morning: the strip above a day's page. Today is Thu 2026-11-26 here too.
 
 The Tasks screen (\`task-lists.ts\`). Today is Thu 2026-11-26 here too.
 
-- \`tasks/lists.json\`: \`{ name, workspace, today, view, held, sections, empty }\`, \`taskListSections\`: one list as the screen draws it, \`held\` the to-dos whose tick is held. A section is \`{ date, title, rows }\` (\`date\` and \`title\` \`null\` for a list that is not Upcoming); a row is \`{ taskId, words, depth, parent, tag, passed, setAside, repeat, blockedBy }\` (\`parent\` the title of the parent outside the list, \`tag\` \`null\` for none). \`empty\` is the view's sentence whether or not the list is empty.
-- \`tasks/tree.json\`: \`{ name, workspace, ids, rows: [{ id, depth, outsideParent }], chosen? }\`, \`asTaskTree\` over \`taskAncestry\` for the listed ids; \`chosen\` (\`two-day-pages-of-one-date\`) is the id of the page \`taskAncestry\` read the to-do's place from.
+- \`tasks/lists.json\`: \`{ name, workspace, today, view, held, sections, empty }\`, \`taskListSections\`: one list as the screen draws it, \`held\` the to-dos whose tick is held. A section is \`{ date, title, rows }\` (\`date\` and \`title\` \`null\` for a list that is not Upcoming); a row is \`{ taskId, words, depth, parent, tag, passed, setAside, repeat, blockedBy }\` (\`parent\` the title of the parent outside the list, \`tag\` \`null\` for none). \`empty\` is the view's sentence whether or not the list is empty. \`taskListSections\` composes from the same pieces what the screen composes inline; the one known difference is a tick in its \`saving\` phase, where the screen already draws the row done and hides its repeat mark, which the composer (reading the workspace) does not. No case touches that phase.
+- \`tasks/tree.json\`: \`{ name, workspace, ids, rows: [{ id, depth, outsideParent }], chosen? }\`, \`asTaskTree\` over \`taskAncestry\` for the listed ids; \`chosen\` (\`two-day-pages-of-one-date\`) is the id of the page \`taskAncestry\` read the to-do's place from. That case is a recorded answer, not a rule the web states: the web's comparator for equal dates never answers 0, so the result depends on the engine's sort for pages in this array order (and for three or more such pages it is the last).
 - \`tasks/menus.json\`: \`{ paused, plannedToday, today, groups }\`, \`listRowMenu\`'s two groups for each \`today\` of a week (an item's \`intent\` is \`{ kind: "plan", date }\`, \`{ kind: "not-today" }\` or \`{ kind: "pick" }\`).
 - \`tasks/words.json\`: \`{ views, empty, loading, upcoming, markDone, actions, parentLine }\`: \`[view, label]\`, \`[view, sentence]\`, the loading words, \`[kinds, deadlineOn, today, text]\` (\`upcomingLabel\`), \`[title, text]\` for \`markDoneLabel\` and \`actionsLabel\`, and \`[title, text]\` for \`parentLine\` (\`null\` for a blank title).
 - \`tasks/collation.json\`: \`{ order, pairs }\`, the 95 printable ASCII characters sorted by \`localeCompare(…, 'en-US')\`, and \`[a, b, sign]\` for each ordered pair of some id and date forms, which is how \`getUpcomingByDate\` orders them.
