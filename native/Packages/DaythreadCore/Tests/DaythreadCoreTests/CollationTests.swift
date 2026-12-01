@@ -114,4 +114,24 @@ import Testing
       }
     }
   }
+
+  /// Two strings' keys as one run of bytes order a pair as its first keys would, then its second: a sort by
+  /// `createdOn` then id compares one run per row.
+  @Test func one_run_of_two_keys_orders_pairs_by_the_first_key_then_the_second() {
+    var generator = Seeded(state: 20_261_203)
+    let alphabet = Array("aAbZ0 -_.\u{E9}\u{65E5}").map(String.init)
+    let strings = ["", "a", "A", "ab", "aB", "2026-11-24", "2026-11-24T"] + (0..<40).map { _ in
+      (0..<Int.random(in: 0...4, using: &generator)).map { _ in alphabet.randomElement(using: &generator)! }.joined()
+    }
+    let pairs = strings.flatMap { first in strings.prefix(20).map { (first, $0) } }
+    func sign(_ value: Int) -> Int { value < 0 ? -1 : value > 0 ? 1 : 0 }
+    for (a1, a2) in pairs {
+      for (b1, b2) in pairs.prefix(200) {
+        let byFirst = JavaScriptCollation.Key.order(JavaScriptCollation.key(a1), JavaScriptCollation.key(b1))
+        let wanted = byFirst != 0 ? byFirst : JavaScriptCollation.Key.order(JavaScriptCollation.key(a2), JavaScriptCollation.key(b2))
+        let got = JavaScriptCollation.order(JavaScriptCollation.bytes(of: [a1, a2]), JavaScriptCollation.bytes(of: [b1, b2]))
+        #expect(sign(got) == wanted, "(\(a1), \(a2)) against (\(b1), \(b2))")
+      }
+    }
+  }
 }
