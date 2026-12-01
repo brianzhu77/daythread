@@ -39,4 +39,35 @@ private let thursdayNoon = Date(timeIntervalSince1970: 1_795_694_400)
     let sent = try #require(await h.server.sent.last)
     #expect(JSON.write(sent) == #"{"type":"not-today","taskId":"t1","date":"2026-11-26","onlyThisDay":true}"#)
   }
+
+  /// With a page named, the action waits for that page's words to be saved first, and is not sent when they cannot
+  /// be; with none, there is nothing to wait for and it goes.
+  @Test func a_page_with_unsaved_words_holds_an_action_that_names_it_and_not_one_that_does_not() async throws {
+    let clock = Clock()
+    clock.date = thursdayNoon
+    let todayPage = page(today, [line("a", "Morning"), row("r1", "t1", "Water the plants")])
+    let h = try await Harness(
+      copy: try copy(pages: [todayPage], tasks: [task("t1", "Water the plants")]), clock: clock, sleep: neverEnding)
+    let day = try RowScreen(h.model)
+    try day.type(" now", atEndOf: "Morning")
+    try await soon { !h.model.state.drafts.isEmpty }
+
+    // Stuck: the server will not take the document, so the page's save cannot be made.
+    await h.server.add([.saved(.refused(message: "The document is not acceptable"))])
+    let named = await h.model.act(
+      .notToday, taskId: "t1", pageId: "day:2026-11-26", pageDate: today, owner: "one", still: { true })
+    #expect(named == .notDone)
+    let sentAfterNamed = await h.server.sent.compactMap { $0.objectValue?["type"]?.stringValue }
+    #expect(sentAfterNamed == ["save-editor"], "its save was tried and the command was not sent")
+
+    await h.server.add([applied(try changes(from: 1, to: 2), receipt: .object(["message": .string("Set aside")]))])
+    let unnamed = await h.model.act(
+      .notToday, taskId: "t1", pageId: nil, pageDate: today, owner: "one", still: { true })
+    guard case .done = unnamed else {
+      Issue.record("not done: \(unnamed)")
+      return
+    }
+    #expect(await h.server.sent.last?.objectValue?["type"]?.stringValue == "not-today")
+    day.close()
+  }
 }

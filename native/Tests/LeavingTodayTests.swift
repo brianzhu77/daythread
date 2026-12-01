@@ -83,10 +83,17 @@ private func type(of action: JSONValue) -> String? { action.objectValue?["type"]
 
     tabs.selectedTab = tabs.tabs[1]
 
-    // The tab bar tells the screen it is going in the turn after the selection, not inside it.
+    // Observed: with the save in place, a check made right after the selection still found the line composing, and
+    // one made by waiting passed; the screen is told it is going some turns after the selection, not inside it.
     try await soon { text.markedTextRange == nil }
     try await eventually { await savedDocuments(h).contains { words(of: $0) == ["Buy milk今"] } }
     window.isHidden = true
+  }
+
+  /// Flips to the Tasks tab and waits until the day screen is off the window, which is after the screen has been told.
+  private func leave(_ tabs: AppTabBarController) async throws {
+    tabs.selectedTab = tabs.tabs[1]
+    try await soon { tabs.dayScreen.viewIfLoaded?.window == nil }
   }
 
   @Test func leaving_again_with_nothing_new_sends_nothing_more() async throws {
@@ -94,12 +101,13 @@ private func type(of action: JSONValue) -> String? { action.objectValue?["type"]
     let (tabs, window) = try hosted(h)
     await h.server.add([savedAs(try changes(from: 1, to: 2, pages: [typed]))])
     try lineView("Buy milk", in: tabs.dayScreen).insertText(" and more")
-    tabs.selectedTab = tabs.tabs[1]
+    try await leave(tabs)
     try await eventually { await savedDocuments(h).count == 1 }
     await h.engine.settled()
 
     tabs.selectedTab = tabs.tabs[0]
-    tabs.selectedTab = tabs.tabs[1]
+    try await soon { tabs.dayScreen.viewIfLoaded?.window != nil }
+    try await leave(tabs)
     try await turns()
 
     #expect(await h.server.sent.count == 1, "one save, for the one thing he wrote")
@@ -112,10 +120,29 @@ private func type(of action: JSONValue) -> String? { action.objectValue?["type"]
     await h.engine.settled()
     let before = await h.server.sent.count
 
-    tabs.selectedTab = tabs.tabs[1]
+    try await leave(tabs)
     try await turns()
 
     #expect(await h.server.sent.count == before)
+    window.isHidden = true
+  }
+
+  @Test func a_sheet_over_the_day_screen_neither_commits_nor_saves() async throws {
+    let h = try await harness()
+    let (tabs, window) = try hosted(h)
+    let text = try lineView("Buy milk", in: tabs.dayScreen)
+    text.insertText(" and more")
+    text.setMarkedText("今", selectedRange: NSRange(location: 1, length: 0))
+    let sheet = UIViewController()
+    sheet.modalPresentationStyle = .pageSheet
+
+    tabs.dayScreen.present(sheet, animated: false)
+    try await soon { sheet.viewIfLoaded?.window != nil && !sheet.isBeingPresented }
+    try await turns()
+
+    #expect(text.markedTextRange != nil, "a sheet is not leaving the screen: his composition goes on")
+    #expect(await h.server.sent.isEmpty, "and nothing of his is sent")
+    sheet.dismiss(animated: false)
     window.isHidden = true
   }
 }
