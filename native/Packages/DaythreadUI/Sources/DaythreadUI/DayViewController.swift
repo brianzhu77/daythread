@@ -246,13 +246,20 @@
     private var noticeOf: Acted? {
       didSet { if noticeOf == nil { screenNotice.forget() } }
     }
-    /// The action or Undo out on the screen, and where it came from: no other runs until it is answered (§12.4, one
-    /// at a time for the whole screen). Setting it dims its row (of the page, or of the strip), disables the strip and
-    /// the draft's line, and holds every row's actions and every suggestion's buttons on whatever day is shown;
-    /// leaving the day takes the dimming away while it stays out.
+    /// The action or Undo out on the screen, and where it came from: no other runs until it is answered (§12.4; one
+    /// at a time for the whole app, held by `model.beginAction`, §15.6). Setting it dims its row (of the page, or of
+    /// the strip), disables the strip and the draft's line, and holds every row's actions and every suggestion's
+    /// buttons on whatever day is shown; leaving the day takes the dimming away while it stays out.
     private var actionOut: ActionOrigin? {
       didSet {
         guard actionOut != oldValue else { return }
+        // The model holds it for the whole app: every site that sets it checked `model.actionIsOut` in the same turn.
+        if oldValue == nil {
+          let began = model.beginAction(for: self)
+          assert(began, "an action began while another was out")
+        } else if actionOut == nil {
+          model.endAction(for: self)
+        }
         // A suggestion's id dims its guest row; Apply all and Dismiss dim no single row.
         switch actionOut {
         case .row(let id), .suggestion(let id): document.actingRow = id
@@ -300,6 +307,8 @@
       dayTimer?.invalidate()
       holdWait?.cancel()
       if let openPage { model.closed(openPage.id) }
+      // A screen gone has no action out: its answer would be said nowhere, and another screen may start one.
+      model.endAction(for: self)
     }
 
     override func viewDidLoad() {
@@ -734,7 +743,7 @@
     /// action is out; while a merge is handed over, pending for the next draw of this day.
     func openEvent(_ eventId: String) {
       // A guest is held while an action is out and takes no press: this is a call made meanwhile.
-      guard actionOut == nil else { return }
+      guard !model.actionIsOut else { return }
       guard let index = eventsIndex, let target = index.target(ofEvent: eventId),
         target.opensADay, let day = target.day, let blockId = target.blockId
       else { return lineNotFound() }
@@ -774,7 +783,7 @@
     /// overtaken. Nothing is drawn ahead: the to-do comes onto the page with the state holding the answer.
     private func addOpen(_ taskId: String) {
       let today = model.today
-      guard actionOut == nil, presentedViewController == nil, date == today, case .page(let page)? = content,
+      guard !model.actionIsOut, presentedViewController == nil, date == today, case .page(let page)? = content,
         let owner = model.state.owner,
         handed.guests.contains(where: { $0.id.utf8.elementsEqual(DayGuests.moreOpenRowID(taskId).utf8) })
       else { return }
@@ -1006,7 +1015,7 @@
     /// The list's report of a row's action (`native-phase-1.md` §11.3, §11.4). Nothing while another is out.
     private func rowRequested(_ request: RowRequest) {
       // Nor while a sheet, the calendar or an alert is up: another could not be presented over it.
-      guard actionOut == nil, presentedViewController == nil else { return }
+      guard !model.actionIsOut, presentedViewController == nil else { return }
       switch request.kind {
       case .more: presentMore(request)
       case .action(.pickDate): presentDatePicker(for: request)
@@ -1111,7 +1120,7 @@
     /// happened; `Undo` only while the server would take it. `offered` is the item of the row's menu he chose when it
     /// is not `action` itself (`Pick date…`, for a day picked).
     private func run(_ action: RowAction, on request: RowRequest, offeredAs offered: RowAction? = nil) {
-      guard actionOut == nil, let open = openPage, let owner = open.owner,
+      guard !model.actionIsOut, let open = openPage, let owner = open.owner,
         case .page(let page)? = content, let pageDate = page.date
       else { return }
       document.commitComposition()
@@ -1166,7 +1175,7 @@
 
     /// `Undo` runs like an action: its row is dimmed while it is out, when it is still on the page.
     private func undo(_ operationId: String) {
-      guard actionOut == nil, let acted = noticeOf, acted.operationId == operationId else { return }
+      guard !model.actionIsOut, let acted = noticeOf, acted.operationId == operationId else { return }
       // What he composes is committed first: his words would take the server's slot before the Undo reached it, so
       // once they are reported the Undo is not offered and nothing is sent. A skip's reopen does not use the slot, so
       // its offer is taken unread.
@@ -1242,7 +1251,9 @@
     /// `Pick date…` of a `Not today` row: the calendar a row's `Pick date…` opens (nothing selected, no day before
     /// today, today selectable), from the row's menu button; a sheet on the phone.
     private func presentStripDatePicker(for taskId: String) {
-      guard actionOut == nil, presentedViewController == nil, date == model.today, isListedAside(taskId) else { return }
+      guard !model.actionIsOut, presentedViewController == nil, date == model.today, isListedAside(taskId) else {
+        return
+      }
       let stripRect =
         factsModel.menuFrames[taskId]
         ?? CGRect(x: factsView.bounds.midX, y: factsView.bounds.midY, width: 0, height: 0)
@@ -1279,7 +1290,7 @@
     /// is; nothing when the to-do has left the list or `day` is before today, both as they are now.
     private func plan(_ taskId: String, on day: LocalDate) {
       let today = model.today
-      guard actionOut == nil, date == today, !(day < today), let owner = model.state.owner,
+      guard !model.actionIsOut, date == today, !(day < today), let owner = model.state.owner,
         let workspace = model.workspace, isListedAside(taskId)
       else { return }
       // In Trash there is no page to wait for; while it is being made, nothing is sent.
@@ -1353,7 +1364,7 @@
     /// stays as it was until the state holding the answer arrives.
     private func decide(_ decision: DraftDecision, _ itemIds: [String], from origin: ActionOrigin) {
       let today = model.today
-      guard actionOut == nil, presentedViewController == nil, date == today, case .page(let page)? = content,
+      guard !model.actionIsOut, presentedViewController == nil, date == today, case .page(let page)? = content,
         let pageDate = page.date, let owner = model.state.owner
       else { return }
       document.commitComposition()
@@ -1427,7 +1438,7 @@
         snooze(skip, to: day, madeFor: chosen.madeFor)
       case .pick:
         guard let madeFor = chosen.madeFor, madeFor == model.today else { return notDone() }
-        guard actionOut == nil, presentedViewController == nil, let button = notice.choicesButton else { return }
+        guard !model.actionIsOut, presentedViewController == nil, let button = notice.choicesButton else { return }
         // Anchored in the notice view, which never leaves the window, at the button's place now: the button's own view
         // leaves when the notice's fade ends, and the calendar may still be open then. The notice is not paused: a day
         // picked is sent even when the notice has gone meanwhile (nothing else can start while the calendar is up); a
@@ -1472,7 +1483,7 @@
     private func snooze(_ skip: Skip, to day: LocalDate, madeFor: LocalDate?) {
       let today = model.today
       guard madeFor == today, date == skip.date, skip.date == today else { return notDone() }
-      guard actionOut == nil, presentedViewController == nil else { return notDone() }
+      guard !model.actionIsOut, presentedViewController == nil else { return notDone() }
       document.commitComposition()
       actionOut = .notice
       // The Skipped notice leaves at once, its Undo and `Move to` with it.
@@ -1547,7 +1558,7 @@
     private func whyNotMove(_ itemId: String, madeFor: LocalDate?) -> MoveRefusal? {
       let today = model.today
       guard madeFor == today else { return .staleMenu }
-      guard actionOut == nil, presentedViewController == nil, date == today, case .page? = content, !hold.held else {
+      guard !model.actionIsOut, presentedViewController == nil, date == today, case .page? = content, !hold.held else {
         return .notNow
       }
       return drawnSuggestions.contains { $0.utf8.elementsEqual(itemId.utf8) } ? nil : .gone
