@@ -112,8 +112,11 @@ when it ends (first a move left in it, an item with `until`, undone by the serve
 workspace's one undo slot still holds it, then waited for until its to-do is planned eight days back again: no other
 command clears an `until`, and `reopen-draft` passes over such an item; then the server's `undo` of the operation that
 applied an item, named on the item as `by`; `reopen-draft` for a skip; the server's `undo` of `plus`'s plan of `Fix the
-bike`), so every test meets `5 suggestions` and `1 more open`. A move whose undo the slot no longer holds fails the
-test that left it and stays on the server for the rest of that run: the next run of the wrapper seeds afresh. The
+bike`), so every test meets `5 suggestions` and `1 more open`. One `Move to` moves several items under one
+operation; the restore undoes each operation once. A move whose undo the slot no longer holds cannot be taken back by
+any command: it fails the test that left it and stays on the server, and since the run is one `xcodebuild` over a server
+seeded once, every later `DraftUITests` test of that run would meet the changed draft, so each fails at once in its
+setup, naming the test that left the move, instead of running. Run `native/scripts/ui-test.sh` again: it seeds afresh. The
 tests of the hold (`Suggestions ready · Show`) skip the five on the server before the launch, type a key every half
 second in the line under `Events`, and reopen the five on the server meanwhile: the app learns of it when it loads the
 workspace after the next save, whose answer does not start from its copy. Each takes its characters out again with

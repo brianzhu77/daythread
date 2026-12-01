@@ -43,9 +43,9 @@ is what main holds once 1d.3a's pull request merges). The slice is built on a br
 
 **Status (2026-11-30):** Tasks 1 to 7 and 9 built; Task 9 saw the slice on the simulator by real touches against the
 seeded draft's server (`DraftUITests`, `// MARK: Moving (1d.3b)`, screenshots in `tests/evidence/native-phase-1d3b/`):
-`DraftUITests` 22 tests, 1 skipped (landscape), all others passing but for one flake of the old
-`test_apply_all_then_undo` (below); the whole `ui-test.sh` 72 UI tests, 3 skipped (landscape), 0 failures, and 527 unit
-tests passing. Task 8 (the cost) is not on this branch; Task 10 (his data) is his to do.
+after Task 9's review round 1, on the slice's final head (Task 8 and the final fix wave merged): `DraftUITests` 29
+tests, 1 skipped (landscape), 0 failures; the whole `ui-test.sh` 73 UI tests, 3 skipped (landscape), 0 failures, and 531
+unit tests passing. Task 10 (his data) is his to do.
 
 ## Global Constraints
 
@@ -1688,11 +1688,21 @@ Written while building, each with its reason and what it costs if it is wrong.
   label ends in the dot and its no-break space, and the old equality failed for that reason only, as Corrections
   foresaw); it now asserts that label, less its trailing space, equals `skipped <wd>, <wd> ·`, and that the cell's
   `Another day` button is on that line after the days. No other existing test measures a layout the button moves.
-- **Task 9: the restore** (`reopenTodaysDraft`): first each item with `until` is undone by the server's `undo` of its
-  `by` while the workspace's undo slot holds it, and waited for until its to-do is planned eight days back; otherwise the
-  test fails naming the move, and the move stays for the rest of that run (a fresh `ui-test.sh` reseeds). Exercised by
-  `test_moving_as_it_looks`, which ends on `Moved to … · Undo` with the move standing: its teardown undid it and reopened
-  both skips. Cost if wrong: later `DraftUITests` of that run meet a changed draft.
+- **Task 9: the restore** (`reopenTodaysDraft`): first the items with `until` are grouped by their operation (`by`: one
+  `snooze-draft` moves several items under one), each operation undone once by the server's `undo` while the
+  workspace's undo slot holds it, and every to-do of the group waited for until it is planned eight days back; items
+  still moved are left out of the reopen that follows (it would refuse them). Exercised by `test_moving_as_it_looks` (one
+  snooze standing) and `test_dismiss_then_move_to_moves_the_three_to_dos_with_one_snooze` (three items, one snooze:
+  `Dismiss`, `Move to`, the menu titled `Move 3 to-dos to`, `Moved 3 to …`; `i4`, a new to-do with no to-do yet, and
+  `i5`, a bullet, stay as they were; nothing changed elsewhere, so no ` · N changed elsewhere`); both teardowns put the
+  five back open. The first build undid item by item and would have failed that second test for a restore that worked
+  (review, round 1).
+- **Task 9: a lost slot stops the class, and it cascades by design.** When the slot no longer holds a move, no command
+  can take it back; the run is one `xcodebuild` over a server seeded once, so every later `DraftUITests` test would
+  meet the changed draft. The teardown that found it fails once, naming the move, and sets a flag (a `Mutex`); every
+  later test of the class then fails in `setUpWithError` with one line naming that test, without running. They fail
+  rather than skip, so `ui-test.sh` exits non-zero and the run is not taken for clean. What to do: run
+  `native/scripts/ui-test.sh` again (it seeds afresh). Not exercised by a run: no test leaves the slot lost.
 - **Task 9: the mutations** (each uncommitted, run once, then put back). (1) `GuestRowCell`'s
   `showsMenuAsPrimaryAction = false`: `test_another_day_opens_its_menu_by_a_real_touch_and_moves_then_undo` failed, "a real
   touch of Another day opened no menu". (2) The move's Undo answer shown as `Undone` instead of `showSkipped`:
@@ -1705,16 +1715,30 @@ Written while building, each with its reason and what it costs if it is wrong.
   test pins that the menu goes with its notice, not the `dismissMenu` call by itself.
 - **Task 9: two tests more than the brief names**, for the screenshots and the largest size: `test_moving_as_it_looks`
   (light: the row, both menus, both calendars, the notice with `Move to`, `Moved to …` with `Undo`, each screenshot the last
-  step that needs its notice) and `test_moving_in_dark_mode_and_at_the_largest_text_size` (the notice dark; at AX XXXL
-  `Another day` on screen inside its cell, and the notice's words, `Move to` and `Undo` one under the other, starting at
-  one edge, inside the screen). The simulator was left in dark mode by someone; the light test sets light and puts it
-  back.
+  step that needs its notice) and `test_moving_in_dark_mode_and_at_the_largest_text_size` (the notice dark; at AX XXXL,
+  in light mode as the default size's shots, `Water the ferns`' whole row dragged above the translucent tab bar, with
+  `Another day` under the small text and both buttons inside the cell, and the notice's words, `Move to` and `Undo` one
+  under the other, starting at one edge, inside the screen). The simulator was left in dark mode by someone; the tests
+  set the mode they need and put it back. (The first build's two largest-size shots were dark, and the row's buttons
+  sat behind the tab bar; retaken in round 1.)
+- **Task 9, round 1: every weekday reaches both commands.** On a day whose menus hold `Pick date…` alone (a Sunday) the
+  `Another day` and `Move to` tests choose tomorrow in the calendar instead of skipping, and the `Another day` test
+  asserts the menu holds no day then (its whole menu is read in one snapshot, where no notice's time runs). Tests 1, 2
+  and 4 also read once, after `Moved to …` is seen and before `Undo`, that the server holds the item moved to the day
+  chosen. Inside a notice's time the menu is waited for by its title and first item only: from the skip's tap to the
+  day's tap took 4.55 s in the round-1 run (6.45 s with the first build's walk of every button); in the calendar's test
+  4.56 s to `Pick date…`, and the day in the calendar at 9.73 s (sent after the calendar closes, whether the notice is
+  still up or not).
 - **Task 9: not done as the brief says.** VoiceOver's custom actions were not read in the accessibility inspector (UI
   automation cannot read them; `DraftAnotherDayTests` and the notice's tests hold their names; for Task 10's hand check).
   Landscape: the simulator did not turn the app (`test_the_suggestions_in_landscape` skipped, as in 1d.2a). The README's
-  feel variant is Task 8's (not on this branch). One run of the whole `DraftUITests` had `test_apply_all_then_undo` (not
-  touched here) fail: its screen recording shows `Undone` drawn at once, but UI automation never read it within 30
-  seconds; the same test passed in the run after it and in the whole `ui-test.sh`.
+  feel variant came with Task 8's merge. One run of the whole `DraftUITests` had `test_apply_all_then_undo` (not touched
+  here) fail: its screen recording shows `Undone` drawn at once, but UI automation's first read of it came 4.0 s after
+  the Undo's tap (the tap waits for the app to be idle before it returns; in the passing run the first read came after
+  2.2 s), against a notice that lives 4 seconds; not shown to be this slice's. The wait cannot start before the tap
+  returns, and accepting the suggestions' return instead of the word would weaken it: the test is left as it is.
+- **Task 9: `calendarDay` and the year's end.** A day in another year than the system's may be labelled with its year
+  (`Friday, January 1, 2027`); the helper takes that form too, unverified (no run has been made on Dec 31).
 - **Final wave, item 1: a draft's calendar keeps the account shown when it opens**; a pick or the notice's cancel
   made after the engine moved to another owner's copy does nothing (no notice, no dismissal, no action held), as the
   answers' own guards already behave. The send was safe (it names its owner); the screen's reaction was not. Cost if
@@ -1729,4 +1753,6 @@ Written while building, each with its reason and what it costs if it is wrong.
   went; `DayMenu.firstPickable(madeFor:)` is what the one presenter (`presentMoveCalendar(madeFor:anchor:pick:cancel:)`)
   passes, and its test pins that. Cost if wrong: none seen; a later menu needing its own first day passes it there.
 - **Final wave, item 6:** the notice menu's dismissal with its notice is not covered by a unit test (a menu that is not
-  open ignores the call); the UI test of Task 9 sees it.
+  open ignores the call). The UI test of Task 9 pins that a menu left open goes when the notice's time runs out, not the
+  `dismissMenu()` call itself (a mutation removing that call alone still passed); the replaced-notice and withdrawn-`Undo`
+  paths are not exercised by a touch.
