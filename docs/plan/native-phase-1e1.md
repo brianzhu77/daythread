@@ -1959,20 +1959,33 @@ Each with its reason and what it costs if it is wrong.
   - The whole app unit suite: 580 tests in 46 suites on the base (`ac69e00f`), 597 in 47 after (15 `TasksScreenTests`,
     two `AppTabBarTests`). The packages unchanged: Core 479, Sync 277, Editor 32.
 - **Task 10 (a Tasks row's actions, its notice and its Undo, 2026-12-01).**
-  - **Every action names the to-do's own page (`sourcePageId`), `plan` as well as `act`, and its `Undo` the same
-    page; nil only when the to-do has none** (the controller's ruling on Task 3's note, read as covering every Tasks
-    action). This replaces the brief's `DayContent` reading of the target day's page (today's for `Not today`), so
-    `DayContent` is not read and no state of today's page changes what is sent (the three-state test still pins that
-    each sends and says `On today`). Reason: the page that holds the to-do's words is the one whose unsaved save the
-    command must not overtake (a to-do typed and not saved is unknown to the server); the day page's own row move also
-    names only the row's page, not the target day's. If wrong: the target day's page, when it has words that could not be
-    saved, is not guarded (the server's answer is merged under them as any change from elsewhere is); one argument.
+  - **The page an action names (the controller's ruling after review, replacing the first).** The first build applied
+    the ruling on Task 3's note to every action: each named the to-do's own page (`sourcePageId`), never the target
+    day's. The controller corrected it (the ruling was worded wider than meant): `Plan today`, `Bring back to today`
+    and `Not today` name today's live page, a move to another day (`Tomorrow`, `This weekend`, `Next week`, a day
+    picked) that day's live page, both read with `DayContent.content` as the brief had it; only where that gives no
+    page (`.askingForToday`, `.inTrash`, a day with none) the to-do's own `sourcePageId`; nil when it has neither.
+    `Undo` names the page its action named. `TasksViewController.pageNamed(onDay:taskId:)` is the one reading, used by
+    the send and read by the tests. Why: `plan-task` and `not-today` write on the target day's page, and a command that
+    overtakes that page's unsaved words can leave two rows of one to-do or bring a removed row back; a to-do whose own
+    page is unsaved and not named is merely refused by the server (`Not done`), which loses nothing. Only one page can
+    be named (`notOvertaking: String?`). If wrong: one expression; guarding both pages is an engine change, deferred.
+    `native-phase-1.md` §15.6's table is corrected where it now differs (the fallback). A to-do typed on today's page
+    is planned today by its row there (the index reads a day page's plan rows as planned that day), so its first item
+    is `Not today`, not `Plan today`: the test of "saved first, then the command" uses `Not today`.
   - **Every guard on the way says `Not done · your text is kept`**, but the app-wide gate (silent, as on the day page,
     whose row swipe also says nothing then; the rows' actions are drawn held meanwhile), and an account changed under an
     action, a calendar or `More`'s sheet (silent: what was chosen was the other account's, as the day page's M1).
-    Concern, not built (Task 7's file): `TasksList.perform` itself returns silently when the row is gone, held or no
-    longer offers the item, so a SwiftUI `⋯` menu or context menu chosen after its row left the list says nothing.
-    `More`'s sheet checks the same three things itself before calling `perform` and says `Not done` when they fail.
+    After review: `TasksList.perform` stays silent only when `state.actionsEnabled` is false (the gate, read from the
+    state, not the look, which also folds in the hold); every other choice reaches `choose`, which says `Not done` when
+    the row is gone, held, or its menu no longer holds the item (a menu left open across midnight: the lists' today
+    moved on, and Friday's menu does not hold Thursday's `Tomorrow · Fri 11/27`). `More`'s sheet no longer keeps its
+    own copy of that check. Task 7's `perform_is_the_one_entry_point` changed with it: a held row and an item not in
+    the menu are now reported (the screen refuses them, with words), the gate still is not.
+  - **Nothing is said once he has left the Tasks screen** (`inWindow` false when the answer or the Undo's answer
+    arrives), as the day screen says an answer only on the page it was made on (`DayViewController.run`, the
+    `openPage` check before `say`; `sendPlan`, the `date == today` check): a notice off screen offering `Undo` would
+    hold the server's slot, so a draft on Today would wait for an Undo he cannot see.
   - **`More`'s sheet item is taken to run once the sheet has gone** (UIKit calls an alert action's handler from the
     dismissal's completion), so it meets the "nothing presented" guard as any choice does; the test helper waits for
     the sheet to go before running the handler. Changed in the test file after the red commit: a non-animated

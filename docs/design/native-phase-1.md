@@ -2285,9 +2285,9 @@ state that holds the answer has arrived.
 
 | Item | Path | Command | Page not overtaken | Notice (8 s, `Undo` under §11.5's rule) |
 |---|---|---|---|---|
-| `Plan today`, `Bring back to today`, today picked | `AppModel.plan` (`AppModel.swift:737`), the strip's | `{ "type": "plan-task", "taskId", "date": <today>, "today" }` (no `from`; `planOnAction`, `plan-on.ts:7-9`) | today's live day page, or none | `On today` |
-| a day of `Another day`, a later day picked | the same | the same with `date` that day | that day's live day page, or none | `Moved to Sat 11/28` (the short form, `planOnNotice`, `plan-on.ts:12-14`) |
-| `Not today` | `AppModel.act(.notToday, …)` (`:711`), the day row's, its `pageId` made optional | `{ "type": "not-today", "taskId", "date": <today>, "onlyThisDay": true }` (the day row's form, `row-menu-model.ts:66`; see D18) | today's live day page, or none | the day row's words (`RowNotice`): `Not today — won’t carry over` (then ` · due Fri still tracked` with a Due date), or `Removed from Thu · still planned for Fri` when the to-do was planned elsewhere meanwhile |
+| `Plan today`, `Bring back to today`, today picked | `AppModel.plan` (`AppModel.swift:737`), the strip's | `{ "type": "plan-task", "taskId", "date": <today>, "today" }` (no `from`; `planOnAction`, `plan-on.ts:7-9`) | today's live day page, or else the to-do's own page (`sourcePageId`), or none | `On today` |
+| a day of `Another day`, a later day picked | the same | the same with `date` that day | that day's live day page, or else the to-do's own page (`sourcePageId`), or none | `Moved to Sat 11/28` (the short form, `planOnNotice`, `plan-on.ts:12-14`) |
+| `Not today` | `AppModel.act(.notToday, …)` (`:711`), the day row's, its `pageId` made optional | `{ "type": "not-today", "taskId", "date": <today>, "onlyThisDay": true }` (the day row's form, `row-menu-model.ts:66`; see D18) | today's live day page, or else the to-do's own page (`sourcePageId`), or none | the day row's words (`RowNotice`): `Not today — won’t carry over` (then ` · due Fri still tracked` with a Due date), or `Removed from Thu · still planned for Fri` when the to-do was planned elsewhere meanwhile |
 | `Undo` | `AppModel.undo` | `{ "type": "undo", "targetOperationId" }` | as its action's | `Undone` (4 s, no button) |
 
 - **`Not today`'s form is the day row's, not the web's Tasks'** (D18). The web's Tasks sends no `onlyThisDay`
@@ -2308,9 +2308,9 @@ state that holds the answer has arrived.
 
   | Today's page | `Plan today` / `Bring back to today` | a later day | `Not today` |
   |---|---|---|---|
-  | live (`.page`) | sent, that page not overtaken | sent, the later day's live page (or none) not overtaken | sent, today's page not overtaken |
-  | being asked for (`.askingForToday`: the engine's own `ensure-day` is in the outbox) | sent with no page to wait for: the outbox's `ensure-day` goes first in the same pass, so the command finds the page | sent | not offered (nothing is planned today without a page); a race sends it with no page, and the server sets aside or answers `Removed from the day` |
-  | in Trash (`.inTrash`) | sent with no page to wait for; the server makes a fresh today's page (as `Add a new page` would), as the web's does; the day screen then shows it (D24) | sent | as above |
+  | live (`.page`) | sent, that page not overtaken | sent, the later day's live page (or the to-do's own, or none) not overtaken | sent, today's page not overtaken |
+  | being asked for (`.askingForToday`: the engine's own `ensure-day` is in the outbox) | sent with the to-do's own page not overtaken (none when it has none): the outbox's `ensure-day` goes first in the same pass, so the command finds the page | sent | not offered (nothing is planned today without a page); a race sends it with the to-do's own page not overtaken (or none), and the server sets aside or answers `Removed from the day` |
+  | in Trash (`.inTrash`) | sent with the to-do's own page not overtaken (none when it has none); the server makes a fresh today's page (as `Add a new page` would), as the web's does; the day screen then shows it (D24) | sent | as above |
 
   The strip, by contrast, sends nothing while today is being asked for (`DayViewController.swift:1338-1357`); that stays
   the strip's.

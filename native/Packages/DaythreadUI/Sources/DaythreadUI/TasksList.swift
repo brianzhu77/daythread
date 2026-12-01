@@ -179,12 +179,12 @@
     }
 
     /// The one entry point that runs a row's item, whichever way it was chosen (the row's `⋯`, the swipe, the context
-    /// menu, VoiceOver's custom actions): `onChoose(itemID, item, lists.today)`; nothing when the row is held, actions
-    /// are not enabled, or the item is not in the row's menu now.
+    /// menu, VoiceOver's custom actions, `More`'s sheet): `onChoose(itemID, item, lists.today)`. Nothing only while an
+    /// action is out (the gate, which the rows draw held, as on the day page); a row gone, held, or whose menu no longer
+    /// holds the item is the screen's to refuse, with words, since a menu left open keeps its items through a redraw.
     func perform(_ item: RowMenu.Item, on itemID: TaskLists.ItemID) {
       closeOpenSwipe()
-      guard let lists, let menu = offeredMenu(of: itemID), menu.groups.contains(where: { $0.items.contains(item) })
-      else { return }
+      guard state.actionsEnabled, let lists else { return }
       onChoose?(itemID, item, lists.today)
     }
 

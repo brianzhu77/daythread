@@ -31,11 +31,14 @@
       let today = model.today
       // A menu left open across the account's midnight holds days worded for the day before.
       guard madeFor == today, list.lists?.today == today else { return sayNotDone() }
+      // A menu left open keeps its items through a redraw: the row may have left the list, or its menu changed.
+      guard let lists = list.lists, let shownRow = lists.row(itemID),
+        lists.menus[shownRow.menuKey]?.groups.contains(where: { $0.items.contains(item) }) == true
+      else { return sayNotDone() }
       switch item.action {
       case .bringToToday, .notToday:
         // The first group's item stands for whether the to-do is planned today, as the row showed it.
-        guard let shown = list.lists?.row(itemID) else { return sayNotDone() }
-        let plannedToday = shown.menuKey.plannedToday
+        let plannedToday = shownRow.menuKey.plannedToday
         let sending: Sending = item.action == .notToday ? .notToday : .plan(today)
         send(sending, itemID, plannedToday: plannedToday, owner: owner, today: today)
       case .move(let day):
@@ -60,7 +63,7 @@
       for item in rowMenu.more {
         sheet.addAction(
           UIAlertAction(title: item.title, style: item.destructive ? .destructive : .default) { [weak self] _ in
-            self?.choseInSheet(item, on: itemID, madeFor: owner)
+            self?.choseInSheet(item, on: itemID, owner: owner)
           })
       }
       sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
@@ -71,14 +74,11 @@
       present(sheet, animated: true)
     }
 
-    /// An item of `More`'s sheet, which keeps the items it was made with: the row may have changed while it was open,
-    /// so it goes through the list's one entry point only while the row still offers it.
-    private func choseInSheet(_ item: RowMenu.Item, on itemID: TaskLists.ItemID, madeFor owner: String?) {
+    /// An item of `More`'s sheet, through the list's one entry point; `choose` checks that the row still offers it (the
+    /// sheet keeps the items it was made with).
+    private func choseInSheet(_ item: RowMenu.Item, on itemID: TaskLists.ItemID, owner: String?) {
       // Made for another account: nothing of it is this one's to act on, or to speak of.
-      guard model.state.owner == owner, !model.actionIsOut else { return }
-      guard let lists = list.lists, let shown = lists.row(itemID), list.look(of: itemID)?.actionsEnabled == true,
-        lists.menus[shown.menuKey]?.groups.contains(where: { $0.items.contains(item) }) == true
-      else { return sayNotDone() }
+      guard model.state.owner == owner else { return }
       list.perform(item, on: itemID)
     }
 
@@ -127,16 +127,32 @@
       return owner
     }
 
+    /// The page a command writing on `day` for `taskId` must not overtake: that day's live page (`DayContent`, the day
+    /// screen's reading), whose unsaved words a command landing first could double or undo a row under; with none, the
+    /// to-do's own page (`sourcePageId`), so a to-do whose save is behind is not acted on before the server knows it;
+    /// nil when it has neither. One page only: the engine guards one (`notOvertaking: String?`).
+    func pageNamed(onDay day: LocalDate, taskId: String) -> String? {
+      guard let workspace = model.workspace else { return nil }
+      if case .page(let page) = DayContent.content(for: day, today: model.today, in: workspace) { return page.id }
+      return workspace.task(taskId)?.sourcePageId
+    }
+
     /// Sends `sending` for the item's to-do and waits for it: the action held for the whole app, the to-do's rows
-    /// dimmed, then the notice, under the account it was made under only. The page not overtaken is the to-do's own
-    /// (`sourcePageId`, the ruling on Task 3's note), so a page whose words are not saved yet holds it as on the day
-    /// page. `plannedToday`: for the first group's item, whether the to-do was planned today as the row showed it.
+    /// dimmed, then the notice, under the account it was made under only and while the screen is shown (as the day
+    /// screen says an answer only on the page it was made on, `DayViewController.run` and `sendPlan`). The page not
+    /// overtaken is `pageNamed`'s. `plannedToday`: for the first group's item, whether the to-do was planned today as
+    /// the row showed it.
     private func send(
       _ sending: Sending, _ itemID: TaskLists.ItemID, plannedToday: Bool?, owner: String, today: LocalDate
     ) {
       let taskId = itemID.taskId
-      guard let task = model.workspace?.task(taskId) else { return sayNotDone() }
-      let pageId = task.sourcePageId
+      guard model.workspace?.task(taskId) != nil else { return sayNotDone() }
+      let day: LocalDate
+      switch sending {
+      case .plan(let planned): day = planned
+      case .notToday: day = today
+      }
+      let pageId = pageNamed(onDay: day, taskId: taskId)
       guard model.beginAction(for: self) else { return }
       // The command about to go takes the server's slot: an Undo of the action before would be refused.
       screenNotice.notice.withdrawUndo()
@@ -160,8 +176,9 @@
         guard let self else { return }
         model.endAction(for: self)
         acting = nil
-        // Under another account the screen shows that account's lists: nothing of this one's is said there.
-        guard model.state.owner == owner else { return }
+        // Under another account the screen shows that account's lists: nothing of this one's is said there. Nor once
+        // he has left the screen: a notice off screen would hold the server's slot for an Undo he cannot see.
+        guard model.state.owner == owner, inWindow else { return }
         if let offer = screenNotice.say(acted) {
           noticeOf = Acted(taskId: taskId, view: view, pageId: pageId, owner: owner, operationId: offer.operationId)
         }
@@ -199,7 +216,7 @@
         guard let self else { return }
         model.endAction(for: self)
         acting = nil
-        guard model.state.owner == acted.owner else { return }
+        guard model.state.owner == acted.owner, inWindow else { return }
         screenNotice.said(answer)
       }
     }
