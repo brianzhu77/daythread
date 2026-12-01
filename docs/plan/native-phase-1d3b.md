@@ -41,7 +41,7 @@ building" bind here too. Where any of these disagrees with the code, the code wi
 **Branch:** this plan was written on `claude/native-1d3b-plan`, cut from 8b2d04bf (the head of 1d.3a's branch, whose tree
 is what main holds once 1d.3a's pull request merges). The slice is built on a branch cut from main after that merge.
 
-**Status (2026-11-30):** Tasks 1 to 7 and 9 built; Task 9 saw the slice on the simulator by real touches against the
+**Status (2026-11-30):** Tasks 1 to 9 built, with the whole-branch review's fix wave; Task 9 saw the slice on the simulator by real touches against the
 seeded draft's server (`DraftUITests`, `// MARK: Moving (1d.3b)`, screenshots in `tests/evidence/native-phase-1d3b/`):
 after Task 9's review round 1, on the slice's final head (Task 8 and the final fix wave merged): `DraftUITests` 29
 tests, 1 skipped (landscape), 0 failures; the whole `ui-test.sh` 73 UI tests, 3 skipped (landscape), 0 failures, and 531
