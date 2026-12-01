@@ -18,6 +18,41 @@ enum JavaScriptCollation {
       if lhs.primary != rhs.primary { return lhs.primary.lexicographicallyPrecedes(rhs.primary) }
       return lhs.capitals.lexicographicallyPrecedes(rhs.capitals)
     }
+
+    /// Both levels as bytes that order as `<` does (see `bytes(primary:capitals:)`), compared by `memcmp`.
+    fileprivate let bytes: [UInt8]
+
+    /// -1, 0 or 1, as `<` and `==` answer, by one `memcmp` of the bytes: a sort's comparator that asks `!=` then `<`
+    /// walks a long shared prefix, such as an id's `past-2026-11-`, up to four times, element by element, which a
+    /// Debug build does slowly (96 ms of a 160 ms `Upcoming` with 2,910 rows on one date, even walked once).
+    static func order(_ lhs: Key, _ rhs: Key) -> Int {
+      lhs.bytes.withUnsafeBufferPointer { left in
+        rhs.bytes.withUnsafeBufferPointer { right in
+          let shared = min(left.count, right.count)
+          let compared = shared == 0 ? 0 : memcmp(left.baseAddress!, right.baseAddress!, shared)
+          if compared != 0 { return compared < 0 ? -1 : 1 }
+          return left.count == right.count ? 0 : left.count < right.count ? -1 : 1
+        }
+      }
+    }
+  }
+
+  /// Each weight plus one as a byte, or 0xFF and its three bytes when it is 254 or more (every weight is under 2^24);
+  /// then a 0; then each capital flag. A shorter primary meets the 0 where a longer one has a weight of at least 1, so
+  /// a prefix sorts first; equal primaries reach the capitals at the same place.
+  private static func bytes(primary: [Int], capitals: [Int]) -> [UInt8] {
+    var bytes: [UInt8] = []
+    bytes.reserveCapacity(primary.count * 2 + 1)
+    for weight in primary {
+      if weight + 1 < 0xFF {
+        bytes.append(UInt8(weight + 1))
+      } else {
+        bytes += [0xFF, UInt8(weight >> 16 & 0xFF), UInt8(weight >> 8 & 0xFF), UInt8(weight & 0xFF)]
+      }
+    }
+    bytes.append(0)
+    bytes += capitals.map(UInt8.init)
+    return bytes
   }
 
   /// The 95 printable ASCII characters in the web's order; a letter's capital follows its small letter. Written from
@@ -46,7 +81,7 @@ enum JavaScriptCollation {
       primary.append(weight.primary)
       capitals.append(weight.capital ? 1 : 0)
     }
-    return Key(primary: primary, capitals: capitals)
+    return Key(primary: primary, capitals: capitals, bytes: bytes(primary: primary, capitals: capitals))
   }
 
   static func compare(_ a: String, _ b: String) -> ComparisonResult {
