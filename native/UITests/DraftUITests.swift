@@ -1,3 +1,4 @@
+import Synchronization
 import XCTest
 
 /// The day draft (`native-phase-1.md` §13, slices 1d.2a and 1d.2b): the draft's line under the title and each open
@@ -17,8 +18,21 @@ final class DraftUITests: XCTestCase {
   private static let fixTheBike = "Fix the bike"
   private static let allItems = ["i1", "i2", "i3", "i4", "i5"]
 
-  override func setUp() {
+  /// The first test whose restore found a move the server could no longer undo, and what it said: the seed is changed
+  /// for the rest of the run (no command clears a move's `until` once the undo slot holds something else), so every
+  /// later test of the class would meet a draft that is not the seed and fail for that one cause. Set once.
+  private static let seedChangedBy = Mutex<String?>(nil)
+
+  private struct SeedChanged: Error, CustomStringConvertible {
+    let first: String
+    var description: String {
+      "not run against a changed seed: \(first). Run native/scripts/ui-test.sh again: it seeds the servers afresh"
+    }
+  }
+
+  override func setUpWithError() throws {
     continueAfterFailure = false
+    if let first = Self.seedChangedBy.withLock({ $0 }) { throw SeedChanged(first: first) }
   }
 
   override func tearDown() {
@@ -55,10 +69,24 @@ final class DraftUITests: XCTestCase {
       ])
     // Shown under the words: the age, or the skipped days in their short form.
     XCTAssertTrue(suggestion("Book the flights, \(made)", in: app).staticTexts[made].exists, "the age")
+    // `skipped Wed, Thu · Another day`: the small text holds the days, the dot and the place kept for the button (a clear
+    // attachment); `Another day` is the button drawn over that place, on the small text's line after the days.
     let skippedShort = "skipped \(Words.weekday(today, adding: -4)), \(Words.weekday(today, adding: -3))"
-    XCTAssertTrue(
-      suggestion("Water the ferns, \(Self.skippedFull(today))", in: app).staticTexts[skippedShort].exists,
-      "the skipped days, short")
+    let ferns = suggestion("Water the ferns, \(Self.skippedFull(today))", in: app)
+    let smallText = ferns.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", skippedShort)).firstMatch
+    XCTAssertTrue(smallText.exists, "the skipped days, short")
+    // UI automation reads the attachment as nothing: the label ends in the dot and its no-break space.
+    XCTAssertEqual(
+      smallText.label.trimmingCharacters(in: .whitespaces), "\(skippedShort) \u{00B7}", "the days, then the dot")
+    let anotherDay = ferns.buttons[Self.anotherDay]
+    XCTAssertTrue(anotherDay.exists, "Another day")
+    let onItsLine = waitUntil(timeout: 5) {
+      let place = smallText.frame
+      let button = anotherDay.frame
+      // Its touch area is grown to 44 points around the title, so it covers the line rather than sits in it.
+      return button.minY <= place.midY && button.maxY >= place.midY && button.minX > place.minX + 40
+    }
+    XCTAssertTrue(onItsLine, "Another day on the small text's line, after the days: \(anotherDay.frame) \(smallText.frame)")
     keepScreenshot("the line and the suggestions", of: app)
     app.terminate()
   }
@@ -621,7 +649,472 @@ final class DraftUITests: XCTestCase {
     app.terminate()
   }
 
+  // MARK: Moving (1d.3b)
+
+  /// §14.6: `Another day` at the end of `Water the ferns`' small text, tapped where it is drawn, opens its menu (`Move
+  /// to`, the days, `Pick date…`, and no other day); its first day (on a Sunday, when it holds `Pick date…` alone,
+  /// tomorrow in the calendar) sends `move-draft`, the suggestion leaves with the answer and the server holds it moved,
+  /// `Moved to …` offers `Undo`, and the Undo brings the suggestion back as it was.
+  @MainActor
+  func test_another_day_opens_its_menu_by_a_real_touch_and_moves_then_undo() async throws {
+    let server = try draftServer()
+    let today = try Wrapper.today()
+    putTheDraftBackWhenDone(on: server)
+    let app = try open()
+    let ferns = suggestion("Water the ferns, \(Self.skippedFull(today))", in: app)
+    let anotherDay = ferns.buttons[Self.anotherDay]
+    XCTAssertTrue(anotherDay.exists, "Another day, a button in its cell")
+
+    anotherDay.tap()
+    // No notice runs yet: the whole menu is read, in order, before the choice.
+    guard menuShows(Self.moveTo, Self.menuItems(today), in: app) else {
+      return failKeepingTheScreen("a real touch of Another day opened no menu, or not these items", of: app)
+    }
+    let chosen = try chooseTheFirstDay(today, inTheMenuTitled: Self.moveTo, in: app)
+
+    // The notice lives 8 seconds: one read of the server (a local answer, well under a second), then Undo; the rest
+    // is read afterwards.
+    XCTAssertTrue(app.showsNotice("Moved to \(Words.longLabel(today, adding: chosen))", timeout: 30), "the notice")
+    let undo = app.buttons["Undo"]
+    XCTAssertTrue(undo.exists, "with Undo")
+    let movedTo = try await server.until(of: "i3", on: Self.todayPage(today))
+    XCTAssertEqual(movedTo, Words.iso(today, adding: chosen), "the server holds the move")
+    XCTAssertTrue(ferns.waitForNonExistence(timeout: 2), "the suggestion leaves with the answer")
+    undo.tap()
+
+    XCTAssertTrue(app.showsNotice("Undone", timeout: 30), "the notice")
+    XCTAssertTrue(ferns.waitForExistence(timeout: 30), "the suggestion back")
+    XCTAssertTrue(ferns.buttons[Self.anotherDay].exists, "with its Another day")
+    try await server.waitForDraftItems(["i3"], "open", on: Self.todayPage(today))
+    try await server.waitForPlannedDay(of: "Water the ferns", Words.iso(today, adding: -8))
+    app.terminate()
+  }
+
+  /// §14.5: `Move to` in the `Skipped` notice, tapped at once, opens its menu; its first day (on a Sunday tomorrow in
+  /// the calendar) sends `snooze-draft`, the server holds it moved, and the notice says `Moved to …`; its Undo brings
+  /// `Skipped` back with `Move to` and its own Undo, which reopens. The menu's whole order is read by the `Another day`
+  /// test, where no notice's time runs.
+  @MainActor
+  func test_move_to_in_the_skipped_notice_by_a_real_touch_then_undo_twice() async throws {
+    let server = try draftServer()
+    let today = try Wrapper.today()
+    putTheDraftBackWhenDone(on: server)
+    let app = try open()
+
+    // Every step until the last Undo happens while a notice shows (10 s, then 8, then 10): nothing waits before it.
+    app.buttons["Skip Call the dentist"].tap()
+    let moveTo = app.buttons[Self.moveTo]
+    XCTAssertTrue(moveTo.waitForExistence(timeout: 30), "the Skipped notice's Move to")
+    moveTo.tap()
+    let chosen = try chooseTheFirstDay(today, inTheMenuTitled: Self.moveTo, in: app)
+
+    XCTAssertTrue(app.showsNotice("Moved to \(Words.longLabel(today, adding: chosen))", timeout: 30), "the notice")
+    let undo = app.buttons["Undo"]
+    XCTAssertTrue(undo.exists, "with Undo")
+    let movedTo = try await server.until(of: "i2", on: Self.todayPage(today))
+    XCTAssertEqual(movedTo, Words.iso(today, adding: chosen), "the server holds the move")
+    undo.tap()
+    XCTAssertTrue(app.showsNotice("Skipped", timeout: 30), "the move's Undo brings Skipped back")
+    XCTAssertTrue(app.buttons[Self.moveTo].exists, "with Move to")
+    let reopen = app.buttons["Undo"]
+    XCTAssertTrue(reopen.exists, "and its Undo")
+    reopen.tap()
+
+    XCTAssertTrue(app.showsNotice("Undone", timeout: 30), "the notice")
+    XCTAssertTrue(
+      suggestion("Call the dentist, \(Words.shortLabel(today, adding: -8))", in: app).waitForExistence(timeout: 30),
+      "the suggestion back")
+    try await server.waitForDraftItems(["i2"], "open", on: Self.todayPage(today))
+    try await server.waitForPlannedDay(of: "Call the dentist", Words.iso(today, adding: -8))
+    app.terminate()
+  }
+
+  /// §14.5, a shared snooze: `Dismiss` skips all five, and `Move to` moves the three that are to-dos with one
+  /// `snooze-draft` (`i4` is a new to-do with no to-do yet, `i5` a bullet: lines, left as they are). The seed plans the
+  /// three eight days back and nothing changes them meanwhile, so all three move and none changed elsewhere: the menu is
+  /// titled `Move 3 to-dos to` and the notice says `Moved 3 to …`. The move is left standing: the teardown undoes its one
+  /// operation once for the three items and reopens the five.
+  @MainActor
+  func test_dismiss_then_move_to_moves_the_three_to_dos_with_one_snooze() async throws {
+    let server = try draftServer()
+    let today = try Wrapper.today()
+    let page = Self.todayPage(today)
+    putTheDraftBackWhenDone(on: server)
+    let app = try open()
+
+    // From the tap of `Dismiss` to the day chosen, everything happens inside the notice's 10 seconds: no wait before it.
+    app.buttons["Dismiss"].tap()
+    let moveTo = app.buttons[Self.moveTo]
+    XCTAssertTrue(moveTo.waitForExistence(timeout: 30), "the Skipped 5 notice's Move to")
+    moveTo.tap()
+    let chosen = try chooseTheFirstDay(today, inTheMenuTitled: "Move 3 to-dos to", in: app)
+
+    XCTAssertTrue(app.showsNotice("Moved 3 to \(Words.longLabel(today, adding: chosen))", timeout: 30), "the count form")
+    XCTAssertTrue(app.buttons["Undo"].exists, "with Undo")
+    let items = try await server.draftItems(on: page)
+    let movedToByItem = Dictionary(uniqueKeysWithValues: items.compactMap { item in
+      (item["id"] as? String).map { ($0, item["until"] as? String ?? "none") }
+    })
+    let day = Words.iso(today, adding: chosen)
+    XCTAssertEqual(movedToByItem, ["i1": day, "i2": day, "i3": day, "i4": "none", "i5": "none"], "the three to-dos moved, one operation")
+    let by = Set(items.filter { $0["until"] is String }.compactMap { $0["by"] as? String })
+    XCTAssertEqual(by.count, 1, "one snooze moved the three: \(by)")
+    app.terminate()
+  }
+
+  /// §14.4: `Pick date…` of `Another day` opens the calendar's sheet; swiped down, it goes and nothing is sent.
+  @MainActor
+  func test_pick_date_from_another_day_opens_the_calendar_and_a_swipe_down_sends_nothing() async throws {
+    let server = try draftServer()
+    let today = try Wrapper.today()
+    putTheDraftBackWhenDone(on: server)
+    let app = try open()
+    let ferns = suggestion("Water the ferns, \(Self.skippedFull(today))", in: app)
+
+    ferns.buttons[Self.anotherDay].tap()
+    let pick = app.buttons[Self.pickDate]
+    XCTAssertTrue(pick.waitForExistence(timeout: 10), "the menu")
+    pick.tap()
+    try swipeTheCalendarDown(in: app)
+
+    XCTAssertFalse(anyNoticeAppears(in: app, within: 3), "nothing was sent: no notice")
+    XCTAssertTrue(ferns.exists, "the suggestion stays")
+    try await server.waitForDraftItems(["i3"], "open", on: Self.todayPage(today))
+    try await server.waitForPlannedDay(of: "Water the ferns", Words.iso(today, adding: -8))
+    let movedTo = try await server.draftItems(on: Self.todayPage(today)).first { $0["id"] as? String == "i3" }?["until"]
+    XCTAssertNil(movedTo, "not moved")
+    app.terminate()
+  }
+
+  /// §14.5: `Pick date…` of `Move to`, tomorrow tapped in the calendar (the first day it allows): the sheet goes, the
+  /// move is sent, `Moved to …`; Undo, `Skipped`; Undo, `Undone`.
+  @MainActor
+  func test_pick_date_from_move_to_then_a_day_in_the_calendar() async throws {
+    let server = try draftServer()
+    let today = try Wrapper.today()
+    putTheDraftBackWhenDone(on: server)
+    let app = try open()
+
+    app.buttons["Skip Call the dentist"].tap()
+    let moveTo = app.buttons[Self.moveTo]
+    XCTAssertTrue(moveTo.waitForExistence(timeout: 30), "the Skipped notice's Move to")
+    moveTo.tap()
+    let pick = app.buttons[Self.pickDate]
+    XCTAssertTrue(pick.waitForExistence(timeout: 10), "the menu")
+    pick.tap()
+    // Sent once the calendar has closed, even when the Skipped notice has timed out meanwhile.
+    try calendarDay(today, adding: 1, in: app).tap()
+    XCTAssertTrue(
+      waitUntil(timeout: 10) { !app.buttons["Next Month"].exists }, "the calendar's sheet goes")
+
+    XCTAssertTrue(app.showsNotice("Moved to \(Words.longLabel(today, adding: 1))", timeout: 30), "the notice")
+    let undo = app.buttons["Undo"]
+    XCTAssertTrue(undo.exists, "with Undo")
+    // One read of the server inside the notice's 8 seconds, as in the menu's tests.
+    let movedTo = try await server.until(of: "i2", on: Self.todayPage(today))
+    XCTAssertEqual(movedTo, Words.iso(today, adding: 1), "the server holds the move")
+    undo.tap()
+    XCTAssertTrue(app.showsNotice("Skipped", timeout: 30), "the move's Undo brings Skipped back")
+    let reopen = app.buttons["Undo"]
+    XCTAssertTrue(reopen.exists, "with its Undo")
+    reopen.tap()
+    XCTAssertTrue(app.showsNotice("Undone", timeout: 30), "the notice")
+    try await server.waitForDraftItems(["i2"], "open", on: Self.todayPage(today))
+    try await server.waitForPlannedDay(of: "Call the dentist", Words.iso(today, adding: -8))
+    app.terminate()
+  }
+
+  /// §14.5: the calendar of `Move to` swiped down after the `Skipped` notice's own 10 seconds have run out: the same
+  /// notice is shown again, with `Move to` and `Undo`, and its Undo reopens.
+  @MainActor
+  func test_a_cancelled_calendar_from_move_to_shows_skipped_again() async throws {
+    let server = try draftServer()
+    let today = try Wrapper.today()
+    putTheDraftBackWhenDone(on: server)
+    let app = try open()
+
+    app.buttons["Skip Call the dentist"].tap()
+    let moveTo = app.buttons[Self.moveTo]
+    XCTAssertTrue(moveTo.waitForExistence(timeout: 30), "the Skipped notice's Move to")
+    let skipped = Date()
+    moveTo.tap()
+    let pick = app.buttons[Self.pickDate]
+    XCTAssertTrue(pick.waitForExistence(timeout: 10), "the menu")
+    pick.tap()
+    XCTAssertTrue(app.buttons["Next Month"].waitForExistence(timeout: 10), "the calendar")
+    // Past the first notice's 10 seconds (counted from before it was seen), so a Skipped seen after the swipe can only
+    // be the one the cancel shows again.
+    try await Task.sleep(nanoseconds: UInt64(max(0, skipped.addingTimeInterval(11).timeIntervalSinceNow) * 1e9))
+    try swipeTheCalendarDown(in: app)
+
+    let shownAgain = waitUntil(timeout: 10) {
+      app.noticeIsShown("Skipped") && app.buttons[Self.moveTo].exists && app.buttons["Undo"].exists
+    }
+    guard shownAgain else { return failKeepingTheScreen("no Skipped after the calendar was cancelled", of: app) }
+    app.buttons["Undo"].tap()
+    XCTAssertTrue(app.showsNotice("Undone", timeout: 30), "the notice")
+    try await server.waitForDraftItems(["i2"], "open", on: Self.todayPage(today))
+    app.terminate()
+  }
+
+  /// §14.5: a menu of `Move to` left open goes with its notice when the notice's time runs out, and nothing is sent.
+  @MainActor
+  func test_the_skipped_notice_takes_its_menu_with_it_when_its_time_runs_out() async throws {
+    let server = try draftServer()
+    let today = try Wrapper.today()
+    putTheDraftBackWhenDone(on: server)
+    let app = try open()
+
+    app.buttons["Skip Call the dentist"].tap()
+    let moveTo = app.buttons[Self.moveTo]
+    XCTAssertTrue(moveTo.waitForExistence(timeout: 30), "the Skipped notice's Move to")
+    moveTo.tap()
+    // Its title and first item only (two queries a pass): the notice's time runs.
+    let items = Self.menuItems(today)
+    guard waitUntil(timeout: 10, { app.staticTexts[Self.moveTo].exists && app.buttons[items[0]].exists }) else {
+      return failKeepingTheScreen("a real touch of Move to opened no menu", of: app)
+    }
+
+    let gone = waitUntil(timeout: 15) {
+      !app.noticeIsShown("Skipped") && !items.contains { app.buttons[$0].exists }
+    }
+    guard gone else { return failKeepingTheScreen("the menu outlived its notice", of: app) }
+    let dentist = try await server.draftItems(on: Self.todayPage(today)).first { $0["id"] as? String == "i2" }
+    XCTAssertEqual(dentist?["state"] as? String, "skipped", "skipped, as it was")
+    XCTAssertNil(dentist?["until"], "not moved")
+    app.terminate()
+  }
+
+  /// What the moves look like, for a person to judge: `Water the ferns` with `Another day`, its menu, the calendar
+  /// from it; the `Skipped` notice with `Move to`, its menu, the calendar from it, and `Moved to …` with `Undo`. Each
+  /// screenshot is the last step that needs its notice.
+  @MainActor
+  func test_moving_as_it_looks() throws {
+    let server = try draftServer()
+    let today = try Wrapper.today()
+    putTheDraftBackWhenDone(on: server)
+    // In light mode whatever the simulator was left in; put back as it was.
+    let appearance = XCUIDevice.shared.appearance
+    defer { XCUIDevice.shared.appearance = appearance }
+    XCUIDevice.shared.appearance = .light
+    let app = try open()
+    keepScreenshot("Water the ferns with Another day", of: app)
+
+    suggestion("Water the ferns, \(Self.skippedFull(today))", in: app).buttons[Self.anotherDay].tap()
+    XCTAssertTrue(app.buttons[Self.pickDate].waitForExistence(timeout: 10), "the menu")
+    keepScreenshot("Another day's menu", of: app)
+    app.buttons[Self.pickDate].tap()
+    XCTAssertTrue(app.buttons["Next Month"].waitForExistence(timeout: 10), "the calendar")
+    keepScreenshot("the calendar from Another day", of: app)
+    try swipeTheCalendarDown(in: app)
+
+    app.buttons["Skip Call the dentist"].tap()
+    XCTAssertTrue(app.showsNotice("Skipped", timeout: 30), "the notice")
+    XCTAssertTrue(app.buttons[Self.moveTo].exists, "with Move to")
+    keepScreenshot("Skipped with Move to", of: app)
+
+    app.buttons["Skip Book the flights"].tap()
+    let moveTo = app.buttons[Self.moveTo]
+    XCTAssertTrue(waitUntil(timeout: 30) { !app.staticTexts["4 suggestions"].exists && moveTo.exists })
+    moveTo.tap()
+    XCTAssertTrue(app.buttons[Self.pickDate].waitForExistence(timeout: 10), "the notice's menu")
+    keepScreenshot("Move to's menu", of: app)
+    app.buttons[Self.pickDate].tap()
+    let tomorrow = try calendarDay(today, adding: 1, in: app)
+    keepScreenshot("the calendar from Move to", of: app)
+    tomorrow.tap()
+    XCTAssertTrue(app.showsNotice("Moved to \(Words.longLabel(today, adding: 1))", timeout: 30), "the notice")
+    keepScreenshot("Moved to with Undo", of: app)
+    app.terminate()
+  }
+
+  /// The `Skipped` notice with `Move to` in dark mode; at the largest text size, in light mode as the default size's
+  /// screenshots are, `Water the ferns`' whole row above the tab bar (its words, its small text, `Another day` under it
+  /// inside the cell, its checkmark and xmark), and the notice's words, `Move to` and `Undo` one under the other, each
+  /// starting where the words do. The simulator's appearance is put back as it was.
+  @MainActor
+  func test_moving_in_dark_mode_and_at_the_largest_text_size() throws {
+    let server = try draftServer()
+    let today = try Wrapper.today()
+    putTheDraftBackWhenDone(on: server)
+    let appearance = XCUIDevice.shared.appearance
+    defer { XCUIDevice.shared.appearance = appearance }
+    XCUIDevice.shared.appearance = .dark
+    let dark = try open()
+    dark.buttons["Skip Call the dentist"].tap()
+    XCTAssertTrue(dark.showsNotice("Skipped", timeout: 30), "the notice")
+    keepScreenshot("Skipped with Move to, dark", of: dark)
+    dark.terminate()
+    XCUIDevice.shared.appearance = .light
+
+    let largest = XCUIApplication.daythread(server: server.base, store: Wrapper.storeName())
+    largest.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+    largest.launch()
+    XCTAssertTrue(largest.staticTexts["4 suggestions"].waitForExistence(timeout: 30), "the line")
+    let ferns = suggestion("Water the ferns, \(Self.skippedFull(today))", in: largest)
+    XCTAssertTrue(bringWhole(ferns, in: largest), "the whole row between the top of the list and the tab bar: \(ferns.frame)")
+    let anotherDay = ferns.buttons[Self.anotherDay]
+    let small = ferns.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "skipped ")).firstMatch
+    let placed = waitUntil(timeout: 5) {
+      anotherDay.frame.minY >= small.frame.minY && ferns.frame.contains(anotherDay.frame)
+        && ferns.frame.contains(ferns.buttons["Apply Water the ferns"].frame)
+        && ferns.frame.contains(ferns.buttons["Skip Water the ferns"].frame)
+    }
+    XCTAssertTrue(
+      placed, "Another day in the small text's last lines, it and both buttons inside the cell: \(anotherDay.frame) "
+        + "\(small.frame) in \(ferns.frame)")
+    keepScreenshot("Water the ferns with Another day, largest text", of: largest)
+
+    // The row on the screen, whole, is the one whose xmark can be touched here.
+    largest.buttons["Skip Water the ferns"].tap()
+    XCTAssertTrue(largest.showsNotice("Skipped", timeout: 30), "the notice")
+    // No row says `Skipped`: the notice's words are the only such text. Read once the three are laid out one under the
+    // other, each starting where the words start; the frames of the last read are what a failure names.
+    var frames: (words: CGRect, moveTo: CGRect, undo: CGRect) = (.null, .null, .null)
+    let stacked = waitUntil(timeout: 10) {
+      let words = largest.staticTexts.matching(NSPredicate(format: "label == %@", "Skipped")).allElementsBoundByIndex
+        .map(\.frame).filter { $0.height > 0 }.min { $0.minY < $1.minY } ?? .null
+      frames = (words, largest.buttons[Self.moveTo].frame, largest.buttons["Undo"].frame)
+      return !words.isNull && frames.moveTo.minY >= words.maxY - 1 && frames.undo.minY >= frames.moveTo.maxY - 1
+        && abs(frames.moveTo.minX - words.minX) <= 1 && abs(frames.undo.minX - words.minX) <= 1
+    }
+    keepScreenshot("Skipped with Move to, largest text", of: largest)
+    XCTAssertTrue(stacked, "the words, Move to and Undo one under the other at one edge: \(frames)")
+    let window = largest.windows.firstMatch.frame
+    XCTAssertTrue(window.contains(frames.moveTo) && window.contains(frames.undo), "nothing cut by the screen: \(frames)")
+    largest.terminate()
+  }
+
   // MARK: Helpers
+
+  private static let anotherDay = "Another day"
+  private static let moveTo = "Move to"
+  private static let pickDate = "Pick date…"
+
+  /// With a menu of days just opened inside a notice's time: waits only for its title and its first item (two queries
+  /// a pass, no walk of every button), then chooses its first day, or on a day whose menu holds `Pick date…` alone (a
+  /// Sunday) tomorrow in the calendar `Pick date…` opens. Returns the day chosen, counted from today.
+  @MainActor
+  private func chooseTheFirstDay(
+    _ today: Date, inTheMenuTitled title: String, in app: XCUIApplication, file: StaticString = #filePath,
+    line: UInt = #line
+  ) throws -> Int {
+    let first = Self.menuItems(today)[0]
+    guard waitUntil(timeout: 10, { app.staticTexts[title].exists && app.buttons[first].exists }) else {
+      failKeepingTheScreen("no menu titled \(title) holding \(first)", of: app, file: file, line: line)
+      throw XCTestError(.failureWhileWaiting)
+    }
+    app.buttons[first].tap()
+    guard let day = Words.moveDays(today).first else {
+      try calendarDay(today, adding: 1, in: app).tap()
+      return 1
+    }
+    return day
+  }
+
+  /// A menu of days' items as the menu shows them: the days' short labels, then `Pick date…`.
+  private static func menuItems(_ today: Date) -> [String] {
+    Words.moveDays(today).map { Words.shortLabel(today, adding: $0) } + [pickDate]
+  }
+
+  /// Waits up to 10 seconds for a menu titled `title` holding `items`, top to bottom in that order, and no other day
+  /// (a button labelled like `Sat 12/5`): each pass is one snapshot of the app, not a query per button. Used only where
+  /// no notice's time runs.
+  @MainActor
+  private func menuShows(_ title: String, _ items: [String], in app: XCUIApplication) -> Bool {
+    let aDay = try? NSRegularExpression(pattern: "^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) [0-9]{1,2}/[0-9]{1,2}$")
+    return waitUntil(timeout: 10) {
+      guard let root = try? app.snapshot() else { return false }
+      var titled = false
+      var shown: [(label: String, top: CGFloat)] = []
+      func walk(_ element: XCUIElementSnapshot) {
+        let label = element.label
+        if element.elementType == .staticText, label == title { titled = true }
+        let isADay = aDay?.firstMatch(in: label, range: NSRange(label.startIndex..., in: label)) != nil
+        if element.elementType == .button, element.frame.height > 0, items.contains(label) || isADay {
+          shown.append((label, element.frame.minY))
+        }
+        element.children.forEach(walk)
+      }
+      walk(root)
+      return titled && shown.sorted { $0.top < $1.top }.map(\.label) == items
+    }
+  }
+
+  /// Waits up to `timeout` seconds for `condition`, read on each pass of a predicate expectation.
+  @MainActor
+  private func waitUntil(timeout: TimeInterval, _ condition: @escaping () -> Bool) -> Bool {
+    let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition() }, object: nil)
+    return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+  }
+
+  /// Drags the page until `element` is wholly in the part of the list a person sees uncovered: below the list's top and
+  /// above the translucent tab bar, which the list runs under. Each drag is no longer than what is needed (at most
+  /// 300 points) and starts and ends in that area. Then waits for its frame to hold there.
+  @MainActor
+  private func bringWhole(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+    let list = app.collectionViews.firstMatch
+    func uncovered() -> CGRect {
+      let tabs = app.tabBars.firstMatch
+      let bottom = tabs.exists ? tabs.frame.minY : list.frame.maxY
+      return CGRect(x: list.frame.minX, y: list.frame.minY, width: list.frame.width, height: bottom - list.frame.minY)
+    }
+    for _ in 0..<8 {
+      if waitUntil(timeout: 2, { element.exists && uncovered().contains(element.frame) }) { break }
+      let area = uncovered()
+      let over = element.exists ? element.frame.maxY - area.maxY + 16 : 300
+      let below = element.exists ? area.minY + 16 - element.frame.minY : 0
+      let distance = over > 0 ? -min(over, 300) : min(max(below, 0), 300)
+      let start = list.coordinate(withNormalizedOffset: .zero)
+        .withOffset(CGVector(dx: area.midX - list.frame.minX, dy: area.midY - list.frame.minY))
+      start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)))
+    }
+    return waitUntil(timeout: 5) { element.exists && uncovered().contains(element.frame) }
+  }
+
+  /// Whether a notice of a move or a failure appears within `seconds`: words outside the page's rows starting `Moved`,
+  /// `Not moved` or `Not done`.
+  @MainActor
+  private func anyNoticeAppears(in app: XCUIApplication, within seconds: TimeInterval) -> Bool {
+    let words = NSPredicate(
+      format: "label BEGINSWITH 'Moved' OR label BEGINSWITH 'Not moved' OR label BEGINSWITH 'Not done'")
+    return waitUntil(timeout: seconds) {
+      app.staticTexts.matching(words).count > app.collectionViews.firstMatch.staticTexts.matching(words).count
+    }
+  }
+
+  /// Swipes the open calendar's sheet down from its month's row, as a person closes it, and waits for it to go.
+  @MainActor
+  private func swipeTheCalendarDown(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) throws {
+    let next = app.buttons["Next Month"]
+    XCTAssertTrue(next.waitForExistence(timeout: 10), "the calendar", file: file, line: line)
+    let window = app.windows.firstMatch.frame
+    let top = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+    let start = top.withOffset(CGVector(dx: window.midX, dy: next.frame.midY))
+    start.press(forDuration: 0.1, thenDragTo: top.withOffset(CGVector(dx: window.midX, dy: window.maxY - 10)))
+    XCTAssertTrue(
+      waitUntil(timeout: 10) { !next.exists }, "the calendar's sheet goes when swiped down", file: file, line: line)
+  }
+
+  /// The day `days` after `today` in the open calendar, the month turned forward to it when needed.
+  @MainActor
+  private func calendarDay(_ today: Date, adding days: Int, in app: XCUIApplication) throws -> XCUIElement {
+    // The calendar's own label for a day: "Tuesday, December 1" (with "Today, " before the system's today). A day in
+    // another year than the system's may carry its year ("Friday, January 1, 2027"): taken too, but that form is
+    // unverified (no run has been made on Dec 31).
+    let monthDay = ", \(Words.calendarLabel(today, adding: days))"
+    let withYear = "\(monthDay), \(Words.iso(today, adding: days).prefix(4))"
+    let day = app.buttons.matching(
+      NSPredicate(format: "label ENDSWITH %@ OR label ENDSWITH %@", monthDay, withYear)
+    ).firstMatch
+    let next = app.buttons["Next Month"]
+    XCTAssertTrue(next.waitForExistence(timeout: 10), "the calendar")
+    for _ in 0..<2 where !day.waitForExistence(timeout: 2) {
+      next.tap()
+    }
+    XCTAssertTrue(day.exists, "the day in the calendar")
+    return day
+  }
 
   /// `skipped Tue 11/24, Wed 11/25`: the days `Water the ferns` was skipped, as VoiceOver reads them.
   private static func skippedFull(_ today: Date) -> String {
@@ -797,6 +1290,7 @@ final class DraftUITests: XCTestCase {
   /// restore; with `throughTheSlowProxy` the restore also waits until the proxy holds no command and has no command on
   /// its way to the server. If it cannot say, that is a failure of the test, and the draft is still put back.
   private func putTheDraftBackWhenDone(on server: SeededServer, throughTheSlowProxy: Bool = false) {
+    let testName = name
     addTeardownBlock {
       if throughTheSlowProxy {
         do {
@@ -806,7 +1300,14 @@ final class DraftUITests: XCTestCase {
         }
       }
       let today = try Wrapper.today()
-      try await server.reopenTodaysDraft(today: today)
+      let notUndone = try await server.reopenTodaysDraft(today: today)
+      guard notUndone.isEmpty else {
+        // Said once, here; the later tests of the class are stopped in `setUpWithError`, naming this one.
+        let said = "\(testName) left a move the server could not undo (\(notUndone.joined(separator: "; ")))"
+        Self.seedChangedBy.withLock { if $0 == nil { $0 = said } }
+        XCTFail("\(said); the seed is changed for the rest of this run")
+        return
+      }
       try await server.waitForDraftItems(["i1", "i2", "i3", "i4", "i5"], "open", on: Self.todayPage(today))
     }
     endTheAppFirstWhenDone()
@@ -855,6 +1356,11 @@ extension SeededServer {
     return try XCTUnwrap(draft["items"] as? [[String: Any]])
   }
 
+  /// The day the draft's item `id` is moved to on the server now (`until`), nil when it is not moved: one read.
+  fileprivate func until(of id: String, on pageId: String) async throws -> String? {
+    try await draftItems(on: pageId).first { $0["id"] as? String == id }?["until"] as? String
+  }
+
   /// Waits up to `timeout` seconds for every one of the draft's items `ids` to be in `state` on the server.
   fileprivate func waitForDraftItems(
     _ ids: [String], _ state: String, on pageId: String, timeout: TimeInterval = 10, file: StaticString = #filePath,
@@ -874,12 +1380,17 @@ extension SeededServer {
     XCTFail("the server's draft items, not all \(state): \(last)", file: file, line: line)
   }
 
-  /// Puts today's draft back as seeded: an apply left in it undone by the server's `undo` of the operation that
-  /// applied it (each item names it, `by`), a skip reopened as the notice's Undo does (`reopen-draft`, with the day
-  /// each skipped to-do is planned on).
-  fileprivate func reopenTodaysDraft(today: Date) async throws {
+  /// Puts today's draft back as seeded: first a move left in it (`Another day`'s `move-draft`, `Move to`'s
+  /// `snooze-draft`: an item with `until`) undone by the server's `undo` of the operation that moved it, the only
+  /// command that clears an `until` (`reopen-draft` passes over such an item and, with nothing reopened, refuses); then
+  /// an apply undone the same way (each item names its operation, `by`), and a skip reopened as the notice's Undo does
+  /// (`reopen-draft`, with the day each skipped to-do is planned on). Returns the moves it could not undo, each said in
+  /// words; an item still moved is left out of the reopen, which would refuse it.
+  @discardableResult
+  fileprivate func reopenTodaysDraft(today: Date) async throws -> [String] {
     let pageId = "day:\(Words.iso(today))"
-    let items = try await draftItems(on: pageId)
+    let notUndone = try await undoTheMoves(on: pageId, today: today)
+    let items = try await draftItems(on: pageId).filter { !($0["until"] is String) }
     let applied = Set(items.filter { $0["state"] as? String == "applied" }.compactMap { $0["by"] as? String })
     for operation in applied {
       try await send(["type": "undo", "targetOperationId": operation])
@@ -899,5 +1410,34 @@ extension SeededServer {
         "skippedBy": operation, "seen": seen,
       ])
     }
+    return notUndone
+  }
+
+  /// Undoes each move left in the draft while the workspace's one undo slot still holds it, and waits until each of its
+  /// to-dos is planned where the seed plans it again (eight days ago). One `snooze-draft` moves several items under one
+  /// operation, which one `undo` takes back together: the moves are grouped by their operation (`by`) and each undone
+  /// once. A move the slot no longer holds cannot be undone by any command: it is returned, said in words, and its items
+  /// stay moved for the rest of this run (a fresh `ui-test.sh` reseeds).
+  private func undoTheMoves(on pageId: String, today: Date) async throws -> [String] {
+    let moved = try await draftItems(on: pageId).filter { $0["until"] is String }
+    let moves = Dictionary(grouping: moved) { $0["by"] as? String ?? "(none)" }
+    guard !moves.isEmpty else { return [] }
+    let now = try await workspace().workspace
+    let tasks = try XCTUnwrap(now["tasks"] as? [[String: Any]])
+    var notUndone: [String] = []
+    for (by, group) in moves.sorted(by: { $0.key < $1.key }) {
+      let ids = group.compactMap { $0["id"] as? String }.sorted()
+      let slot = (try await workspace().workspace["undo"] as? [String: Any])?["operationId"] as? String
+      guard slot == by else {
+        notUndone.append("the move \(by) of \(ids) could not be undone: the undo slot holds \(slot ?? "nothing")")
+        continue
+      }
+      try await send(["type": "undo", "targetOperationId": by])
+      for item in group {
+        let title = tasks.first { $0["id"] as? String == item["taskId"] as? String }?["title"] as? String ?? ""
+        try await waitForPlannedDay(of: title, Words.iso(today, adding: -8))
+      }
+    }
+    return notUndone
   }
 }
