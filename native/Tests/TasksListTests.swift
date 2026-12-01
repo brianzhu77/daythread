@@ -73,7 +73,6 @@ private final class Reports {
 
 @MainActor
 private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
-
 /// The Tasks list (§15.3, §15.4): its sections, its rows, its control, and every way of choosing a row's item.
 @MainActor
 @Suite struct TasksListTests {
@@ -131,8 +130,10 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     let shown = try ShownList(try TasksFixtures.lists(.notToday, in: world))
     #expect(shown.sections == [.control, .empty])
     let configuration = try #require(try shown.cell(.empty).contentConfiguration as? UIContentUnavailableConfiguration)
-    #expect(configuration.text == "Nothing set aside.")
-    shown.close()
+    // The web's quiet empty line: the secondary text alone, no title and no image.
+    #expect(configuration.secondaryText == "Nothing set aside.")
+    #expect(configuration.text == nil)
+    #expect(configuration.image == nil)    shown.close()
   }
 
   @Test func a_second_apply_reconfigures_only_the_rows_that_changed() throws {
