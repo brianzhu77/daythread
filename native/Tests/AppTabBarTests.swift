@@ -71,10 +71,10 @@ private func copy() throws -> Workspace {
 
   @Test func the_tasks_tab_holds_the_tasks_screen() async throws {
     let h = try await Harness(copy: try copy())
-    let tabs = try tabs(h)
-    let navigation = try #require(tabs.tabs[1].viewController as? UINavigationController)
+    let tabBar = try tabs(h)
+    let navigation = try #require(tabBar.tabs[1].viewController as? UINavigationController)
 
-    #expect(navigation.viewControllers.first === tabs.tasksScreen)
+    #expect(navigation.viewControllers.first === tabBar.tasksScreen)
     #expect(navigation.navigationBar.prefersLargeTitles)
   }
 
@@ -86,11 +86,11 @@ private func copy() throws -> Workspace {
     window.makeKeyAndVisible()
     root.updatePropertiesIfNeeded()
     window.layoutIfNeeded()
-    let tabs = try #require(root.children.first as? AppTabBarController)
-    let tasksTab = tabs.tabs[1]
-    tabs.selectedTab = tasksTab
+    let tabBar = try #require(root.children.first as? AppTabBarController)
+    let tasksTab = tabBar.tabs[1]
+    tabBar.selectedTab = tasksTab
     window.layoutIfNeeded()
-    let screen = tabs.tasksScreen
+    let screen = tabBar.tasksScreen
     screen.select(.open)
     try await soon {
       window.layoutIfNeeded()
@@ -99,11 +99,11 @@ private func copy() throws -> Workspace {
     let list = screen.list.collectionView
     list.setContentOffset(CGPoint(x: 0, y: 300), animated: false)
 
-    #expect(tabs.delegate?.tabBarController?(tabs, shouldSelectTab: tasksTab) == true)
+    #expect(tabBar.delegate?.tabBarController?(tabBar, shouldSelectTab: tasksTab) == true)
     try await soon { abs(list.contentOffset.y + list.adjustedContentInset.top) < 0.5 }
     #expect(screen.selectedView == .open, "first the top")
 
-    #expect(tabs.delegate?.tabBarController?(tabs, shouldSelectTab: tasksTab) == true)
+    #expect(tabBar.delegate?.tabBarController?(tabBar, shouldSelectTab: tasksTab) == true)
     try await soon { screen.selectedView == .today }
     window.isHidden = true
   }

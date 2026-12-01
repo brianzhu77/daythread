@@ -12,11 +12,51 @@ private func shows(_ tasks: TasksScreen, _ view: TaskLists.View, _ taskId: Strin
   tasks.items(view).contains { $0.taskId == taskId }
 }
 
-/// The world moved on: the same to-dos at revision `revision`, so the workspace drawn differs.
-private func later(revision: Int) throws -> Workspace {
-  var object = try #require(try TasksFixtures.workspace().json().objectValue)
+/// The world moved on: the same to-dos (each with `changing`'s fields) at revision `revision`, so the workspace drawn
+/// differs.
+private func later(revision: Int, changing changes: [String: JSONObject] = [:]) throws -> Workspace {
+  var object = try #require(try TasksFixtures.workspace(changing: changes).json().objectValue)
   object["revision"] = .number(String(revision))
   return try #require(Workspace(.object(object)))
+}
+
+/// A reader that waits for the test to release each call (`waits`, in the order called), and records how many ran
+/// at once.
+actor ReadGate {
+  let waits = Waits()
+  private(set) var running = 0
+  private(set) var most = 0
+
+  func enter() {
+    running += 1
+    most = max(most, running)
+  }
+
+  func leave() { running -= 1 }
+
+  /// Lets every call made so far run.
+  func releaseAll() async {
+    for index in 0..<(await waits.requested.count) { await waits.release(index) }
+  }
+
+  nonisolated var read: TasksViewController.Read {
+    { [self] workspace, previous, view, today, held in
+      await enter()
+      try? await waits.wait(.zero)
+      let answer = await TasksViewController.readOffMain(workspace, previous, view, today, held)
+      await leave()
+      return answer
+    }
+  }
+}
+
+/// The rows the list holds now, whichever view's lists they are.
+@MainActor
+private func rowsHeld(_ tasks: TasksScreen) -> [TaskLists.ItemID] {
+  tasks.drawn()
+  return tasks.screen.list.dataSource.snapshot().itemIdentifiers.compactMap {
+    if case .row(let id) = $0 { id } else { nil }
+  }
 }
 
 /// A to-do row under `pageId`'s rows, typed on that page: the document as drawn with it.
@@ -58,7 +98,6 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
 
     #expect(tasks.screen.selectedView == .today)
     #expect(tasks.screen.navigationItem.largeTitleDisplayMode == .always)
-    #expect(tasks.navigation.navigationBar.prefersLargeTitles)
     try await soon { !tasks.items(.today).isEmpty }
     #expect(tasks.screen.navigationItem.title == "Tasks")
     tasks.close()
@@ -79,46 +118,118 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     tasks.close()
   }
 
-  @Test func a_state_with_the_same_workspace_brings_no_reading() async throws {
+  @Test func a_state_with_the_same_workspace_applies_no_lists() async throws {
     let h = try await TasksScreen.harness()
     let tasks = try TasksScreen(h)
     try await soon { tasks.screen.readingsApplied == 1 }
-    let started = tasks.screen.readingsStarted
 
     // A state that changes only the offline flag: the server, asked, does not answer. (An unchanged answer publishes
-    // no state.)
+    // no state.) It may be asked about, off the main actor; its lists are not applied.
     await h.model.refresh()
     try await soon { h.model.state.offline }
     try await turns()
-    #expect(tasks.screen.readingsStarted == started)
+    #expect(tasks.screen.readingsApplied == 1)
 
     // A state with a new revision.
     await h.server.add([.workspace(.full(try later(revision: 2), owner: "one"))])
     await h.model.refresh()
-    try await soon { tasks.screen.readingsStarted == started + 1 }
+    try await soon { tasks.screen.readingsApplied == 2 }
     tasks.close()
   }
 
-  @Test func an_older_reading_is_never_applied_over_a_newer() async throws {
-    let gate = Waits()
-    let tasks = try TasksScreen(
-      try await TasksScreen.harness(),
-      read: { workspace, previous, view, today, held in
-        try? await gate.wait(.zero)
-        return await TasksViewController.readOffMain(workspace, previous, view, today, held)
-      })
-    try await eventually { await gate.requested.count == 1 }
+  /// A burst of states whose workspaces are equal but built apart (a stored draft is drawn over each one again): each
+  /// may start a reading, none is applied. The main actor compares no workspace: what it compares holds none.
+  @Test func a_burst_of_equal_workspaces_applies_the_list_once() async throws {
+    let world = try TasksFixtures.workspace()
+    let milk = try typed("milk", "Buy milk", on: "errands", in: world)
+    let stored = PageDraft(
+      pageId: "errands", owner: "one", base: ContentKey.of(milk.base), baseDocument: milk.base,
+      document: milk.document, singleDeleteIds: [], sent: nil, changedAt: Date(timeIntervalSince1970: 1_795_694_400))
+    let h = try await TasksScreen.harness(drafts: [stored])
+    let tasks = try TasksScreen(h)
+    tasks.screen.select(.open)
+    try await soon { shows(tasks, .open, "milk") && tasks.screen.readingsApplied == 1 }
+    let started = tasks.screen.readingsStarted
+
+    // The server sends the same copy again each time: each state's workspace is built anew, the draft drawn over it.
+    for _ in 0..<5 {
+      let published = h.model.state.published
+      await h.server.add([.workspace(.full(world, owner: "one"))])
+      await h.model.refresh()
+      try await soon { h.model.state.published > published }
+    }
+    try await soon { tasks.screen.readingsStarted > started }
+    try await turns()
+    #expect(tasks.screen.readingsApplied == 1, "nothing applied again")
+    #expect(shows(tasks, .open, "milk"))
+    tasks.close()
+  }
+
+  @Test func an_older_reading_is_never_applied_over_a_newer_and_two_never_overlap() async throws {
+    let gate = ReadGate()
+    let tasks = try TasksScreen(try await TasksScreen.harness(), read: gate.read)
+    try await eventually { await gate.waits.requested.count == 1 }
     tasks.screen.select(.open)
     tasks.drawn()
-    try await eventually { await gate.requested.count == 2 }
+    try await turns()
+    #expect(await gate.waits.requested.count == 1, "the newer waits for the one out")
 
-    await gate.release(1)
+    await gate.waits.release(0)
+    try await eventually { await gate.waits.requested.count == 2 }
+    #expect(tasks.screen.readingsApplied == 0, "the first, overtaken, is not applied")
+    await gate.waits.release(1)
     try await soon { tasks.screen.readingsApplied == 1 }
     #expect(tasks.screen.list.lists?.view == .open)
-    await gate.release(0)
-    try await turns()
-    #expect(tasks.screen.readingsApplied == 1, "the first, released last, is dropped")
-    #expect(tasks.screen.list.lists?.view == .open)
+    #expect(await gate.most == 1)
+    tasks.close()
+  }
+
+  @Test func a_state_arriving_during_a_reading_is_caught_up_after_it() async throws {
+    let gate = ReadGate()
+    let h = try await TasksScreen.harness()
+    let tasks = try TasksScreen(h, read: gate.read)
+    try await eventually { await gate.waits.requested.count == 1 }
+
+    let renamed = try later(revision: 2, changing: ["pack": ["title": .string("Pack the bags")]])
+    await h.server.add([.workspace(.full(renamed, owner: "one"))])
+    await h.model.refresh()
+    try await soon { h.model.state.workspace?.revision == 2 }
+    tasks.drawn()
+    await gate.waits.release(0)
+    try await eventually { await gate.waits.requested.count == 2 }
+    await gate.waits.release(1)
+
+    try await soon { tasks.screen.list.lists?.sections.first?.rows.first?.words == "Pack the bags" }
+    #expect(tasks.screen.readingsApplied == 1)
+    #expect(await gate.most == 1)
+    tasks.close()
+  }
+
+  /// A reading made under one account comes back while the state has gone to another and back: it is asked again,
+  /// and the list is shown.
+  @Test func a_reading_back_after_the_account_went_and_came_back_is_asked_again() async throws {
+    let gate = ReadGate()
+    let relay = StateRelay()
+    let h = try await TasksScreen.harness(relay: relay)
+    let tasks = try TasksScreen(h, read: gate.read)
+    try await eventually { await gate.waits.requested.count == 1 }
+
+    relay.hold()
+    await h.server.add([.workspace(.full(try later(revision: 5), owner: "two"))])
+    await h.model.refresh()
+    await h.server.add([.workspace(.full(try later(revision: 6), owner: "one"))])
+    await h.model.refresh()
+    await h.engine.settled()
+    try await soon { relay.kept.contains { $0.owner == "two" } && relay.kept.last?.owner == "one" }
+    relay.release()
+    try await soon { h.model.state.owner == "one" && h.model.state.workspace?.revision == 6 }
+
+    try await eventually {
+      await gate.releaseAll()
+      return tasks.screen.readingsApplied >= 1 && !tasks.screen.list.collectionView.isHidden
+    }
+    #expect(shows(tasks, .today, "pack"))
+    #expect(await gate.most == 1)
     tasks.close()
   }
 
@@ -129,7 +240,7 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     try await soon { shows(tasks, .upcoming, "passport") }
     let passport = tasks.items(.upcoming).filter { $0.taskId == "passport" }
     #expect(passport.map(\.date) == [LocalDate("2026-11-29"), LocalDate("2026-12-01")])
-    let applied = tasks.screen.readingsApplied
+    let appliedBefore = tasks.screen.readingsApplied
 
     tasks.screen.tick("passport")
 
@@ -137,7 +248,7 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     #expect(Set(tasks.screen.list.reconfigured) == Set(passport))
     #expect(tasks.screen.held == ["passport": .done])
     try await soon { h.model.state.pending == 1 }
-    try await soon { tasks.screen.readingsApplied > applied }
+    try await soon { tasks.screen.readingsApplied > appliedBefore }
     #expect(tasks.items(.upcoming).filter { $0.taskId == "passport" } == passport, "both still listed")
     #expect(passport.allSatisfy { tasks.screen.list.look(of: $0)?.drawnDone == true })
 
@@ -164,15 +275,40 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     #expect(tasks.screen.held["passport"] == nil)
     #expect(passport.allSatisfy { tasks.screen.list.look(of: $0)?.drawnDone == false })
     #expect(h.status("passport") == .open)
-    let applied = tasks.screen.readingsApplied
-    try await soon { tasks.screen.readingsApplied > applied }
+    let appliedBefore = tasks.screen.readingsApplied
+    try await soon { tasks.screen.readingsApplied > appliedBefore }
     await tasks.holds.release(0)
     try await turns()
     #expect(tasks.items(.upcoming).filter { $0.taskId == "passport" } == passport, "still listed")
     tasks.close()
   }
 
-  @Test func the_hold_survives_a_segment_change_and_a_tab_change() async throws {
+  /// A tap, a tap that reopens, and a third tap: the first hold's sleep answered late does not end the third hold.
+  @Test func a_late_sleep_of_an_ended_hold_does_not_end_a_later_one() async throws {
+    let clock = TasksScreen.thursdayNoon()
+    let h = try await TasksScreen.harness(clock: clock)
+    let tasks = try TasksScreen(h)
+    tasks.screen.select(.open)
+    try await soon { shows(tasks, .open, "passport") }
+    tasks.screen.tick("passport")
+    clock.date = clock.date.addingTimeInterval(0.6)
+    tasks.screen.tick("passport")
+    clock.date = clock.date.addingTimeInterval(0.6)
+    tasks.screen.tick("passport")
+    #expect(tasks.screen.held["passport"] == .done)
+    try await eventually { await tasks.holds.requested.count == 2 }
+
+    await tasks.holds.release(0)
+    try await turns()
+    #expect(tasks.screen.held["passport"] == .done, "the third hold goes on")
+    #expect(shows(tasks, .open, "passport"))
+
+    await tasks.holds.release(1)
+    try await soon { !shows(tasks, .open, "passport") }
+    tasks.close()
+  }
+
+  @Test func the_hold_survives_a_segment_change_and_the_screen_leaving() async throws {
     let tasks = try TasksScreen(try await TasksScreen.harness())
     tasks.screen.select(.upcoming)
     try await soon { shows(tasks, .upcoming, "passport") }
@@ -215,11 +351,11 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     tasks.screen.select(.open)
     try await soon { shows(tasks, .open, "paint") }
     #expect(try tasks.look("paint").blockedLine == "Blocked by Buy paint")
-    let applied = tasks.screen.readingsApplied
+    let appliedBefore = tasks.screen.readingsApplied
 
     tasks.screen.tick("buy")
 
-    try await soon { tasks.screen.readingsApplied == applied + 1 }
+    try await soon { tasks.screen.readingsApplied > appliedBefore }
     let paint = try tasks.item("paint")
     #expect(tasks.screen.list.lists?.row(paint)?.blockedBy == nil)
     #expect(tasks.screen.list.state.keptBlocked == [paint])
@@ -233,15 +369,20 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
   }
 
   @Test func an_account_change_goes_back_to_today_and_drops_the_holds() async throws {
+    let gate = ReadGate()
     let h = try await TasksScreen.harness()
-    let tasks = try TasksScreen(h)
+    let tasks = try TasksScreen(h, read: gate.read)
     tasks.screen.select(.open)
-    try await soon { shows(tasks, .open, "passport") }
+    try await eventually {
+      await gate.releaseAll()
+      return shows(tasks, .open, "passport")
+    }
     let collectionView = tasks.screen.list.collectionView
     collectionView.setContentOffset(CGPoint(x: 0, y: 200), animated: false)
     tasks.screen.tick("passport")
     tasks.screen.screenNotice.show(Notice(text: "On today", kind: .done, undoing: nil), offering: nil)
     #expect(tasks.notice != nil)
+    await gate.releaseAll()
 
     await h.server.add([.workspace(.full(try later(revision: 7), owner: "two"))])
     await h.model.refresh()
@@ -252,7 +393,18 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     #expect(abs(collectionView.contentOffset.y + collectionView.adjustedContentInset.top) < 0.5, "at the top")
     #expect(tasks.screen.held.isEmpty)
     #expect(tasks.notice == nil)
-    try await soon { !tasks.items(.today).isEmpty }
+    // From the turn the new owner is seen until its lists are applied: the list hidden, holding nothing of the first's.
+    #expect(collectionView.isHidden)
+    #expect(rowsHeld(tasks).isEmpty)
+    try await turns()
+    #expect(collectionView.isHidden)
+    #expect(rowsHeld(tasks).isEmpty)
+
+    try await eventually {
+      await gate.releaseAll()
+      return !tasks.items(.today).isEmpty
+    }
+    #expect(!collectionView.isHidden)
     tasks.close()
   }
 
@@ -281,9 +433,12 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     await h.server.add([.workspace(.full(try later(revision: 2), owner: "one"))])
     await h.model.refresh()
     try await soon { h.model.state.workspace?.revision == 2 }
+    let updatesAway = tasks.screen.updatesOffWindow
+    tasks.screen.setNeedsUpdateProperties()
     tasks.screen.updatePropertiesIfNeeded()
     try await turns()
     #expect(tasks.screen.readingsStarted == started, "nothing while off screen")
+    #expect(tasks.screen.updatesOffWindow > updatesAway, "an update while away returns at once")
 
     tasks.back()
     try await soon { tasks.screen.readingsStarted == started + 1 }
