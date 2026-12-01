@@ -61,6 +61,14 @@
       GuestRow.Menu.Item(id: "pick@2026-11-26", title: "Pick date\u{2026}", spokenName: "Move to another day"),
     ])
 
+  /// The same menu made a day later (the host's today moved on): other days, other ids.
+  private let fridaysAnotherDay = GuestRow.Menu(
+    title: "Another day", label: "Another day", menuTitle: "Move to",
+    items: [
+      GuestRow.Menu.Item(id: "day:2026-11-30@2026-11-27", title: "Mon 11/30", spokenName: "Move to Mon, Nov 30"),
+      GuestRow.Menu.Item(id: "pick@2026-11-27", title: "Pick date\u{2026}", spokenName: "Move to another day"),
+    ])
+
   /// A carried to-do skipped on two days, with the two actions a suggestion has and, by default, `Another day`.
   private func guest(
     _ id: String, after lineID: String? = "t2", words: String = "Water the ferns", detail: String = "skipped Sun, Mon",
@@ -387,6 +395,34 @@
         _ = screen.list
         #expect(!cell.chose("day:2026-11-28@2026-11-26", of: "s1"))
         #expect(used.isEmpty)
+      }
+
+      /// An open menu closes when its menu goes: made again for a new today, or taken away; never on a configure that
+      /// leaves it as it was (an open menu stays up through a redraw). A unit test cannot see a menu that is not open:
+      /// this counts the closes the cell asks for (`menuCloses`); the simulator sees an open one close.
+      @Test func the_menu_closes_when_it_changes_or_goes_and_only_then() throws {
+        let screen = try showing()
+        let cell = try guestCell("s1", in: screen)
+        let closes = cell.menuCloses
+
+        screen.controller.pausesRowActions = true
+        screen.window.layoutIfNeeded()
+        screen.controller.pausesRowActions = false
+        screen.window.layoutIfNeeded()
+        #expect(try guestCell("s1", in: screen) === cell, "reconfigured in place")
+        #expect(cell.menuCloses == closes, "an unchanged menu stays open through a redraw")
+
+        screen.controller.setGuestRows([guest("s1", menu: fridaysAnotherDay), guest("n1", after: "b1", menu: nil)])
+        _ = screen.list
+        screen.window.layoutIfNeeded()
+        #expect(try guestCell("s1", in: screen) === cell, "reconfigured in place")
+        #expect(cell.menuCloses == closes + 1, "made again for a new today")
+
+        screen.controller.setGuestRows([guest("s1", menu: nil), guest("n1", after: "b1", menu: nil)])
+        _ = screen.list
+        screen.window.layoutIfNeeded()
+        #expect(try guestCell("s1", in: screen) === cell, "reconfigured in place")
+        #expect(cell.menuCloses == closes + 2, "its menu gone")
       }
 
       @Test func a_reused_cell_reports_nothing_for_an_old_guests_menu() throws {
