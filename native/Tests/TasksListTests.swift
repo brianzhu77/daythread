@@ -338,6 +338,15 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     #expect(rect.minY >= packCell.frame.minY && rect.maxY <= packCell.frame.maxY)
     #expect(shown.list.sourceRect(of: try TasksFixtures.item("read", in: try TasksFixtures.lists(.open))) == nil)
     shown.close()
+
+    // At the largest size `⋯`'s target is wider than 44: the anchor is that target, on the glyph.
+    let largest = try ShownList(shownLists, size: .accessibilityExtraExtraExtraLarge)
+    let packRow = try DrawnRow(pack, in: largest)
+    let largeRect = try #require(largest.list.sourceRect(of: pack))
+    #expect(packRow.moreWidth > 44)
+    #expect(abs(largeRect.width - packRow.moreWidth) <= 0.5, "\(largeRect) against \(packRow.moreWidth)")
+    #expect(abs(largeRect.maxX - packRow.content.maxX) <= 1, "\(largeRect) against \(packRow.content.maxX)")
+    largest.close()
   }
 
   /// A text size or Bold Text redraws every row (the step, where the tag goes); a width class only the control.
@@ -386,7 +395,8 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     try #require(runs.count >= 3, "runs: \(runs)")
     let gap = runs[1].lowerBound - runs[0].upperBound
     #expect(gap >= 6, "the words start \(gap) points after the circle")
-    #expect(CGFloat(try #require(runs.last).upperBound) <= packRow.content.maxX + 1, "⋯ past the content: \(runs)")
+    let moreInk = try #require(runs.last)
+    #expect(CGFloat(moreInk.upperBound) <= packRow.content.maxX + 1, "⋯ past the content: \(runs)")
     packRow.expectNothingNearMore(in: free)
     shown.close()
   }
@@ -416,7 +426,8 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     let runs = free.inkColumns(rows: passport.firstLine)
     try #require(runs.count >= 3, "runs: \(runs)")
     #expect(CGFloat(runs[1].lowerBound) >= passport.content.minX + passport.step - 1, "runs: \(runs)")
-    #expect(CGFloat(try #require(runs.last).upperBound) <= passport.content.maxX + 1, "⋯ past the content: \(runs)")
+    let moreInk = try #require(runs.last)
+    #expect(CGFloat(moreInk.upperBound) <= passport.content.maxX + 1, "⋯ past the content: \(runs)")
     passport.expectNothingNearMore(in: free)
     shown.close()
   }
@@ -499,7 +510,7 @@ private struct DrawnRow {
     let traits = collection.traitCollection
     let symbol = UIImage.SymbolConfiguration(textStyle: .body).withTraitCollection(traits)
     let ellipsis = try #require(UIImage(systemName: "ellipsis", withConfiguration: symbol))
-    moreWidth = max(44, ellipsis.size.width + 16)
+    moreWidth = TaskRowLook.moreWidth(glyph: ellipsis.size.width)
     body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
   }
 
