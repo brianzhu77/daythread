@@ -1478,3 +1478,9 @@ Written while building, each with its reason and what it costs if it is wrong.
   configure that leaves it as it was, so an open menu stays up through a redraw. A unit test counts the closes asked
   for (`menuCloses`); an open menu closing is the simulator's to see. Cost if wrong: a menu left open over a rebuilt one
   whose choice reports nothing, as before.
+- **Final wave, item 2: the draft's calendar has one first day and one presenter.** `DayMenu`'s `madeFor` and
+  `firstPickable` were read nowhere (no menu is in reach at the notice's `Pick date…` once its notice has gone), so they
+  went; `DayMenu.firstPickable(madeFor:)` is what the one presenter (`presentMoveCalendar(madeFor:anchor:pick:cancel:)`)
+  passes, and its test pins that. Cost if wrong: none seen; a later menu needing its own first day passes it there.
+- **Final wave, item 6:** the notice menu's dismissal with its notice is not covered by a unit test (a menu that is not
+  open ignores the call); the UI test of Task 9 sees it.
