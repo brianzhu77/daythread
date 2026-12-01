@@ -517,6 +517,39 @@ private func movedAnswer(
     day.close()
   }
 
+  /// The account changed while the calendar was up (`World.accountChanged`): a day picked, or the calendar cancelled,
+  /// does nothing on the other account's screen: its notice stays, nothing is held, nothing is sent.
+  @Test func after_the_account_changed_the_calendar_does_nothing() async throws {
+    for ending in ["picked", "cancelled"] {
+      let h = try await World.harness()
+      let day = try RowScreen(h.model)
+      try await World.settled(day)
+      _ = try await skipOne(h, day)
+      let calendar = try await pickDate(day)
+      try await World.accountChanged(h, to: [World.todayPage(), World.draftPage()])
+      try await World.settled(day)
+      // A notice of the account shown now, which the other account's calendar must leave alone.
+      let theirs = Notice(text: "Added", kind: .done, undoing: nil)
+      day.screen.notice.show(theirs)
+      let before = await h.server.sent.count
+
+      if ending == "picked" {
+        calendar.dateSelection(
+          try selection(of: calendar), didSelectDate: DateComponents(year: 2026, month: 12, day: 2))
+      } else {
+        let presentation = try #require(calendar.presentationController)
+        calendar.dismiss(animated: false)
+        calendar.presentationControllerDidDismiss(presentation)
+      }
+      try await soon { day.screen.presentedViewController == nil }
+      try await turns()
+      #expect(day.notice == theirs, "\(ending): their notice stays")
+      #expect(!day.editor.pausesRowActions && day.factsModel.enabled, "\(ending): nothing held")
+      #expect(await h.server.sent.count == before, "\(ending): nothing sent")
+      day.close()
+    }
+  }
+
   @Test func a_menu_made_yesterday_sends_nothing() async throws {
     let h = try await World.harness()
     let day = try RowScreen(h.model)

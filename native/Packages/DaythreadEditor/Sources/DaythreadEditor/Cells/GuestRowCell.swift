@@ -512,11 +512,16 @@
     }
 
     private var menuMadeFor: MenuMadeFor?
+    /// How many times the cell asked an open menu to close (tests read it: a menu that is not open ignores the call).
+    private(set) var menuCloses = 0
 
-    /// The menu, one action per item, each calling `chose` for this guest; disabled while the actions are held.
+    /// The menu, one action per item, each calling `chose` for this guest; disabled while the actions are held. A menu
+    /// open when its menu changes (made again for a new today, another guest's in a reused cell) or goes is closed: its
+    /// items would report nothing. One left as it was stays open through a redraw.
     private func configureMenu(_ guest: GuestRow) {
       guard let menu = guest.menu else {
         if menuMadeFor != nil {
+          closeMenu()
           menuButton.menu = nil
           menuMadeFor = nil
         }
@@ -525,6 +530,7 @@
       }
       let madeFor = MenuMadeFor(guestID: guest.id, menu: menu)
       if madeFor != menuMadeFor {
+        if menuMadeFor != nil { closeMenu() }
         let guestID = guest.id
         menuButton.menu = UIMenu(
           title: menu.menuTitle,
@@ -535,6 +541,11 @@
         menuMadeFor = madeFor
       }
       if menuButton.isEnabled == held { menuButton.isEnabled = !held }
+    }
+
+    private func closeMenu() {
+      menuCloses += 1
+      menuButton.contextMenuInteraction?.dismissMenu()
     }
 
     private struct MenuLook: Equatable {

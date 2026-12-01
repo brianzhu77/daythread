@@ -173,12 +173,19 @@ enum DraftDecisionFixtures {
 
   /// Today's draft in the skipped world, its two items open unless `states` names them: `i2` carries `Call the dentist`
   /// after the slot, `i4` is a bullet `Pack the charger`. `fields` adds string fields to an item (`until`, `by`, `via`).
-  static func skippedDraft(_ states: [String: String] = [:], fields: [String: [String: String]] = [:]) -> JSONValue {
+  /// `flights`: before them, `i1` carries `Book the flights` (skipped on no day) into the empty slot.
+  static func skippedDraft(
+    _ states: [String: String] = [:], fields: [String: [String: String]] = [:], flights: Bool = false
+  ) -> JSONValue {
     func state(_ id: String) -> String { states[id] ?? "open" }
     func extra(_ id: String) -> String {
       (fields[id] ?? [:]).sorted { $0.key < $1.key }.map { #","\#($0.key)":"\#($0.value)""# }.joined()
     }
-    return draftPage(items: [
+    let first =
+      flights
+      ? [#"{"id":"i1","anchor":"\#(slotId)","place":"fill","taskId":"t1","source":"model","state":"\#(state("i1"))"}"#]
+      : []
+    return draftPage(items: first + [
       #"{"id":"i2","anchor":"\#(slotId)","place":"after","taskId":"t2","source":"model","state":"\#(state("i2"))"\#(extra("i2"))}"#,
       #"{"id":"i4","anchor":"\#(slotId)","place":"after","block":\#(bullet("b-i4", "Pack the charger")),"source":"model","state":"\#(state("i4"))"\#(extra("i4"))}"#,
     ])
@@ -197,6 +204,15 @@ enum DraftDecisionFixtures {
     try await Harness(
       copy: try copy(pages: skippedWorld(draft: draft), tasks: tasks), clock: clock ?? thursday, sleep: neverEnding,
       relay: relay, draftSleep: neverEnding)
+  }
+
+  /// The engine moves to account `two`'s copy of `pages`: a load answered under another owner, as
+  /// `DraftDecisionTests.an_account_change_while_a_decision_waits_sends_nothing` drives it. Returns once the model
+  /// holds that owner's state.
+  @MainActor static func accountChanged(_ h: Harness, to pages: [JSONValue]) async throws {
+    await h.server.add([.workspace(.full(try copy(revision: 7, pages: pages, tasks: tasks), owner: "two"))])
+    await h.model.refresh()
+    try await soon { h.model.state.owner == "two" }
   }
 
   /// Returns once a call waits at the server, or records an issue after ten seconds: a command never sent fails the

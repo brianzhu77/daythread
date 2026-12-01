@@ -61,6 +61,14 @@
       GuestRow.Menu.Item(id: "pick@2026-11-26", title: "Pick date\u{2026}", spokenName: "Move to another day"),
     ])
 
+  /// The same menu made a day later (the host's today moved on): other days, other ids.
+  private let fridaysAnotherDay = GuestRow.Menu(
+    title: "Another day", label: "Another day", menuTitle: "Move to",
+    items: [
+      GuestRow.Menu.Item(id: "day:2026-11-30@2026-11-27", title: "Mon 11/30", spokenName: "Move to Mon, Nov 30"),
+      GuestRow.Menu.Item(id: "pick@2026-11-27", title: "Pick date\u{2026}", spokenName: "Move to another day"),
+    ])
+
   /// A carried to-do skipped on two days, with the two actions a suggestion has and, by default, `Another day`.
   private func guest(
     _ id: String, after lineID: String? = "t2", words: String = "Water the ferns", detail: String = "skipped Sun, Mon",
@@ -194,7 +202,23 @@
         let string = try #require(smallText(cell)).string
         #expect(!string.contains("\u{00B7}"), "a dot in \(string.debugDescription)")
         let drawn = try titlePixels(cell, clipped: true)
+        #expect(hasInk(drawn), "nothing of the title was drawn")
         #expect(drawn == (try titlePixels(cell, clipped: false)), "the title is drawn cut")
+      }
+
+      /// Whether RGBA bytes rendered over black hold any ink: something of the title was drawn, so two renders compared
+      /// are not two empty rects.
+      private func hasInk(_ pixels: [UInt8]) -> Bool {
+        stride(from: 0, to: pixels.count, by: 4).contains { pixels[$0] > 8 || pixels[$0 + 1] > 8 || pixels[$0 + 2] > 8 }
+      }
+
+      /// The join's kind, for an argument to name.
+      private func joinKind(_ join: GuestRowCell.MenuJoin) -> String {
+        switch join {
+        case .inline: "inline"
+        case .ownLine: "ownLine"
+        case .wrapped: "wrapped"
+        }
       }
 
       /// The cell drawn (as the screen draws its layers) inside the title's rect, as RGBA bytes at scale 2; with
@@ -227,14 +251,16 @@
       /// After the words, on a line of its own, and wrapped at the largest size on a narrow screen: the title's glyphs
       /// are drawn whole, nothing of them cut by the button's own clip.
       @Test(arguments: [
-        (UIContentSizeCategory.large, CGFloat(390)),
-        (UIContentSizeCategory.accessibilityExtraExtraExtraLarge, CGFloat(390)),
-        (UIContentSizeCategory.accessibilityExtraExtraExtraLarge, CGFloat(320)),
+        (UIContentSizeCategory.large, CGFloat(390), "inline"),
+        (UIContentSizeCategory.accessibilityExtraExtraExtraLarge, CGFloat(390), "ownLine"),
+        (UIContentSizeCategory.accessibilityExtraExtraExtraLarge, CGFloat(320), "wrapped"),
       ])
-      func the_title_is_drawn_whole(category: UIContentSizeCategory, width: CGFloat) throws {
+      func the_title_is_drawn_whole(category: UIContentSizeCategory, width: CGFloat, joined: String) throws {
         let screen = try showing(width: width, category: category)
         let cell = try guestCell("s1", in: screen)
+        #expect(joinKind(cell.menuJoin) == joined, "\(category) \(width): joined \(cell.menuJoin)")
         let drawn = try titlePixels(cell, clipped: true)
+        #expect(hasInk(drawn), "\(category) \(width): nothing of the title was drawn")
         #expect(drawn == (try titlePixels(cell, clipped: false)), "\(category) \(width): the title is drawn cut")
       }
 
@@ -272,13 +298,16 @@
 
       /// Once the list has settled, more layout passes lay nothing out again and change no join, in each layout.
       @Test(arguments: [
-        ("skipped Sun, Mon", UIContentSizeCategory.large, CGFloat(390)),
-        ("skipped 11/14, 11/15, Mon", UIContentSizeCategory.accessibilityLarge, CGFloat(390)),
-        ("skipped Sun, Mon", UIContentSizeCategory.accessibilityExtraExtraExtraLarge, CGFloat(320)),
+        ("skipped Sun, Mon", UIContentSizeCategory.large, CGFloat(390), "inline"),
+        ("skipped 11/14, 11/15, Mon", UIContentSizeCategory.accessibilityLarge, CGFloat(390), "ownLine"),
+        ("skipped Sun, Mon", UIContentSizeCategory.accessibilityExtraExtraExtraLarge, CGFloat(320), "wrapped"),
       ])
-      func a_settled_row_places_its_button_once(detail: String, category: UIContentSizeCategory, width: CGFloat) throws {
+      func a_settled_row_places_its_button_once(
+        detail: String, category: UIContentSizeCategory, width: CGFloat, joined: String
+      ) throws {
         let screen = try showing(detail: detail, width: width, category: category)
         let cell = try guestCell("s1", in: screen)
+        #expect(joinKind(cell.menuJoin) == joined, "\(detail) \(category): joined \(cell.menuJoin)")
         let copies = cell.menuTextLayouts
         let settledJoin = cell.menuJoin
         let text = smallText(cell)?.string
@@ -387,6 +416,34 @@
         _ = screen.list
         #expect(!cell.chose("day:2026-11-28@2026-11-26", of: "s1"))
         #expect(used.isEmpty)
+      }
+
+      /// An open menu closes when its menu goes: made again for a new today, or taken away; never on a configure that
+      /// leaves it as it was (an open menu stays up through a redraw). A unit test cannot see a menu that is not open:
+      /// this counts the closes the cell asks for (`menuCloses`); the simulator sees an open one close.
+      @Test func the_menu_closes_when_it_changes_or_goes_and_only_then() throws {
+        let screen = try showing()
+        let cell = try guestCell("s1", in: screen)
+        let closes = cell.menuCloses
+
+        screen.controller.pausesRowActions = true
+        screen.window.layoutIfNeeded()
+        screen.controller.pausesRowActions = false
+        screen.window.layoutIfNeeded()
+        #expect(try guestCell("s1", in: screen) === cell, "reconfigured in place")
+        #expect(cell.menuCloses == closes, "an unchanged menu stays open through a redraw")
+
+        screen.controller.setGuestRows([guest("s1", menu: fridaysAnotherDay), guest("n1", after: "b1", menu: nil)])
+        _ = screen.list
+        screen.window.layoutIfNeeded()
+        #expect(try guestCell("s1", in: screen) === cell, "reconfigured in place")
+        #expect(cell.menuCloses == closes + 1, "made again for a new today")
+
+        screen.controller.setGuestRows([guest("s1", menu: nil), guest("n1", after: "b1", menu: nil)])
+        _ = screen.list
+        screen.window.layoutIfNeeded()
+        #expect(try guestCell("s1", in: screen) === cell, "reconfigured in place")
+        #expect(cell.menuCloses == closes + 2, "its menu gone")
       }
 
       @Test func a_reused_cell_reports_nothing_for_an_old_guests_menu() throws {
