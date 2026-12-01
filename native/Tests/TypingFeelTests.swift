@@ -531,6 +531,7 @@ final class TypingFeelTests: XCTestCase {
       list.visibleCells.lazy.compactMap { Self.textView(in: $0) }.first { $0.text == words }, "line \(target)")
     XCTAssertTrue(line.becomeFirstResponder())
     window.layoutIfNeeded()
+    try expectTheMoves(of: screen, editor: editor, in: list, "before the typing")
 
     var runs: [Double] = []
     var drawnRuns: [Double] = []
@@ -617,15 +618,42 @@ final class TypingFeelTests: XCTestCase {
     XCTAssertEqual(screen.suggestionsHeld, variant == .held, "the hold is still pending, or never was")
     XCTAssertEqual(editor.hiddenLines, variant == .placed ? [slot] : [], "the slot is still filled, or never was")
     try expectTheEventsRows(of: editor, above: target, "after the typing")
+    try expectTheMoves(of: screen, editor: editor, in: list, "after the typing")
 
     let median = Self.median(runs)
     print(
-      "TypingFeel: \(count) lines, line \(target), draft \(variant.rawValue), events \(Self.eventsVariant?.rawValue ?? "?"), \(suggestions ?? 0) suggestions on the page, ms per keystroke to the",
+      "TypingFeel: \(count) lines, line \(target), draft \(variant.rawValue), events \(Self.eventsVariant?.rawValue ?? "?"), moves \(Self.movesVariant?.rawValue ?? "?"), \(suggestions ?? 0) suggestions on the page, \(screen.handedGuests.filter { $0.menu != nil }.count) of them with a menu, ms per keystroke to the",
       "list laid out: runs \(Self.shown(runs)),",
       "median \(Self.shown([median])); to the engine's state drawn (not budgeted): runs \(Self.shown(drawnRuns)),",
       "median \(Self.shown([Self.median(drawnRuns)]))")
     window.endEditing(true)
     return median
+  }
+
+  /// The suggestions that end in `Another day` are the ones the draft says were skipped on an earlier day, drawn with
+  /// their button (none while the draft is held or absent), and `four` has all four of them so.
+  private func expectTheMoves(
+    of screen: DayViewController, editor: DocumentViewController, in list: UICollectionView, _ place: String
+  ) throws {
+    let moves = try XCTUnwrap(Self.movesVariant, "DAYTHREAD_FEEL_MOVES is none or four")
+    let shown = screen.handedGuests
+    let skipped = screen.draftView?.suggestions.filter { $0.taskId?.isEmpty == false && !$0.skipped.isEmpty }.map(\.id)
+    let expected = screen.suggestionsHeld ? [] : (skipped ?? [])
+    XCTAssertEqual(
+      shown.filter { $0.menu != nil }.map(\.id).sorted(), expected.sorted(),
+      "\(place): the guests that carry a menu are the suggestions skipped on an earlier day")
+    // Those of them in view (the 10-line page's strip and events rows push the farthest ones off the screen) show it.
+    let items = editor.orderedItems
+    let inView = Set(list.indexPathsForVisibleItems.compactMap { items.indices.contains($0.item) ? items[$0.item] : nil })
+    let expectedInView = expected.filter { inView.contains(.guest($0)) }
+    let buttons = list.visibleCells.compactMap { $0 as? GuestRowCell }.filter { !$0.menuButton.isHidden }
+    XCTAssertEqual(buttons.count, expectedInView.count, "\(place): each of them in view shows its button")
+    if moves == .four, Self.variant == .placed {
+      XCTAssertGreaterThan(expectedInView.count, 0, "\(place): a button is in view")
+    }
+    if moves == .four, Self.variant == .placed {
+      XCTAssertEqual(expected.count, Self.typingSuggestions, "\(place): all four suggestions carry `Another day`")
+    }
   }
 
   /// The events rows are all on the screen, labelled, above line `target` (the one typed into).
@@ -1106,14 +1134,19 @@ final class TypingFeelTests: XCTestCase {
     let todayItems: ([String]) -> [String]
     /// The ids of the to-dos today's draft lists as `N more open`, from the ids of to-dos it may offer.
     let todayMoreOpen: ([String]) -> [String]
+    /// The ids of carried to-dos skipped, besides the items of every stored draft, in the drafts of the two days
+    /// before today (so each reads as skipped on two earlier days, and carries `Another day`).
+    let skippedOnTwoEarlierDays: ([String]) -> [String]
 
     init(
       pastDays: Int, todayItems: @escaping ([String]) -> [String],
-      todayMoreOpen: @escaping ([String]) -> [String] = { _ in [] }
+      todayMoreOpen: @escaping ([String]) -> [String] = { _ in [] },
+      skippedOnTwoEarlierDays: @escaping ([String]) -> [String] = { _ in [] }
     ) {
       self.pastDays = pastDays
       self.todayItems = todayItems
       self.todayMoreOpen = todayMoreOpen
+      self.skippedOnTwoEarlierDays = skippedOnTwoEarlierDays
     }
   }
 
@@ -1127,7 +1160,8 @@ final class TypingFeelTests: XCTestCase {
   }
 
   /// Today's draft, and one stored draft for each of the days before it: 10 carried to-dos and 10 lines, applied and
-  /// skipped alternately, 5 of the lines with `from`, 2 of them of recipe 3.
+  /// skipped alternately, 5 of the lines with `from`, 2 of them of recipe 3; the two latest also skip
+  /// `skippedOnTwoEarlierDays`.
   private static func draftPages(_ fixture: DraftFixture, offered: [String]) -> [JSONValue] {
     var pages = [draftPage(of: today, items: fixture.todayItems(offered), moreOpen: fixture.todayMoreOpen(offered))]
     var day = today
@@ -1144,6 +1178,11 @@ final class TypingFeelTests: XCTestCase {
             "l\(k)", words: k == 0 ? "Gym" : "Line \(k) of \(day.value)", anchor: "",
             state: k % 2 == 0 ? "skipped" : "applied", from: k % 2 == 0 ? "line-\(day.value)-\(k)" : nil,
             recipe: k % 6 == 0 ? 3 : nil))
+      }
+      if number < 2 {
+        for (k, taskId) in fixture.skippedOnTwoEarlierDays(offered).enumerated() {
+          items.append(carriedItem("x\(k)", taskId, anchor: "", state: "skipped"))
+        }
       }
       pages.append(draftPage(of: day, items: items))
     }
@@ -1210,6 +1249,20 @@ final class TypingFeelTests: XCTestCase {
     var rows: Int { self == .few ? 2 : 20 }
   }
 
+  /// Whether the typed page's suggestions carry `Another day`: `TEST_RUNNER_DAYTHREAD_FEEL_MOVES` takes `none` (the
+  /// default: the fixture as it was) or `four` (the four placed suggestions are carried to-dos, each skipped in the
+  /// drafts of the two days before today, so each ends in the menu button).
+  private static var movesVariant: MovesVariant? {
+    MovesVariant(rawValue: ProcessInfo.processInfo.environment["DAYTHREAD_FEEL_MOVES"] ?? "none")
+  }
+
+  private enum MovesVariant: String {
+    case without = "none", four
+  }
+
+  /// The to-dos `four` skips on two earlier days: past the ones the stored drafts of the days with a page decide.
+  private static func skippedTwice(_ offered: [String]) -> [String] { Array(offered[400..<(400 + typingSuggestions)]) }
+
   /// The suggestions the typed page's draft holds, placed above the line typed into.
   private static let typingSuggestions = 4
   /// The to-dos the typed page's draft lists as `N more open`.
@@ -1241,6 +1294,7 @@ final class TypingFeelTests: XCTestCase {
       return Self.todoRow("line-\(index)", "todo-\(index)", on: Self.today, words: Self.words(of: index))
     }
     let target = count / 2
+    let moves = try XCTUnwrap(Self.movesVariant, "DAYTHREAD_FEEL_MOVES is none or four")
     let fixture: DraftFixture? =
       draft
       ? DraftFixture(
@@ -1248,6 +1302,16 @@ final class TypingFeelTests: XCTestCase {
         todayItems: { offered in
           let above = "line-\(target - 1)"
           let farther = "line-\(target - 4)"
+          if moves == .four {
+            // Four carried to-dos, each skipped on the two days before today: each suggestion ends in `Another day`.
+            let skipped = Self.skippedTwice(offered)
+            return [
+              carriedItem("s1", skipped[0], anchor: slot, state: "open", place: "fill"),
+              carriedItem("s2", skipped[1], anchor: above, state: "open"),
+              carriedItem("s3", skipped[2], anchor: farther, state: "open"),
+              carriedItem("s4", skipped[3], anchor: farther, state: "open"),
+            ]
+          }
           return [
             carriedItem("s1", offered[0], anchor: slot, state: "open", place: "fill"),
             carriedItem("s2", offered[1], anchor: above, state: "open"),
@@ -1255,7 +1319,8 @@ final class TypingFeelTests: XCTestCase {
             lineItem("s4", words: "Water the plants", anchor: farther, state: "open"),
           ]
         },
-        todayMoreOpen: { offered in Array(offered[2..<(2 + typingMoreOpen)]) })
+        todayMoreOpen: { offered in Array(offered[2..<(2 + typingMoreOpen)]) },
+        skippedOnTwoEarlierDays: { offered in moves == .four ? Self.skippedTwice(offered) : [] })
       : nil
     // `twenty`: ten events on past day pages and ten on document pages, on top of the 190 chips of other days.
     let events = try XCTUnwrap(Self.eventsVariant, "DAYTHREAD_FEEL_EVENTS is few or twenty")
