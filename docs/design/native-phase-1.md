@@ -29,7 +29,7 @@ then what surrounds the day.
 | **1f. Chips, menus, moving lines** | `@date` chips drawn and made, the `/` and `@` lists, the formatting bar, drag to move lines | Write as he does on the web |
 | **1g. The day keeps running** | Reminders scheduled on the device; `run-repeats` on opening | Stop opening the web app |
 
-- 1a is designed in §3 to §8, 1b in §10, 1c in §11 and 1d in §12 (in two parts: above the page, then the day draft). Each later slice gets its own section in this document when its turn
+- 1a is designed in §3 to §8, 1b in §10, 1c in §11 and 1d in §12 (in two parts: above the page, then the day draft), and 1e in §15 (cut in three: Tasks first). Each later slice gets its own section in this document when its turn
   comes, written against what the earlier slices built, as phase 1 was written against phase 0.
 - 1b follows 1a whatever happens. The order after 1b is looked at again then.
 - **Changed from `native-app.md`:** it lists Tomorrow in phase 1. The web's Tomorrow block is gone (B76); the day
@@ -1880,3 +1880,610 @@ that waits for another day's draw. It is built and merged in two parts, each of 
   `undo-a-move` files of `draft/actions/`.
 - Seeds: the draft's server (3744) gains the carried to-do skipped on two earlier days, and no event.
 - Needs from 1d.3a: `DayGuests` and the cell's small-text layout; nothing of the events rows.
+
+## 15. Slice 1e: Tasks, Upcoming, Calendar
+
+Written 2026-11-30 against the web as it is (`src/routes/tasks.tsx`, `src/routes/calendar.tsx`,
+`src/components/tasks-screen.tsx`, `calendar-screen.tsx`, `future-day.tsx`, `task-row.tsx`, `task-tree.tsx`,
+`date-tag.tsx`, `task-ticks.ts`, `use-day.tsx`'s ticks, `navigation.tsx`, `src/domain/upcoming.ts`,
+`src/domain/task-tree.ts`, `src/domain/workspace.ts`'s `getDayView` and `getCalendarTasks`, the phone rules of
+`src/styles.css`, `tests/task-ticks.test.ts`, `tests/v2-model.test.ts`, `tests/v2-blank-tasks.test.ts`) and the app as
+built at the head of slice 1d.3b (`b41efa95`; the plans' Corrections and Decisions of 1c, 1d, 1d.3a and 1d.3b bind
+here). §2's row said: "the three screens and the system tab bar that holds them". What the web has is narrower than
+that row and the brief assumed, and the code wins:
+
+- **Upcoming is not a screen.** It is one of four lists of the Tasks screen, chosen by a row of pills under its title:
+  `Today`, `Upcoming`, `Open`, `Not today` (`tasks-screen.tsx:17-20, 45-57`). One screen, one row, one menu.
+- **The Calendar is no month.** It is ten days as a list, one header per day, the day's page as a card, then the
+  to-dos planned or due that day, with `Earlier`, `Later` and `Today` (`calendar-screen.tsx:12, 19-48`). There are no
+  day cells.
+- **Nothing on Tasks sets a Start or a Due date.** A Tasks row's menu offers `Plan today` (or `Bring back to today`),
+  `Not today`, `Another day`, `Blocked by…` and `Repeat…` (`tasks-screen.tsx:121-136`). The web sets dates only in the
+  To-dos database: a cell (`edit-todos`, `database-block.tsx:656`) or the timeline (`set-task-dates`,
+  `database-timeline.tsx:79`). §11's "setting them comes with Tasks (1e)" was wrong; see §15.14.
+- **A tick on Tasks says `Done` with `Undo` on the web** (`task-row.tsx:17-18`), as a tick on the day page says `Task
+  completed` (`page-editor.tsx:283`). 1c left the second out (§11.8); 1e.1 leaves the first out for the same reason
+  (§15.6).
+
+### 15.1 The cut
+
+Three sub-slices, in this order. Each can be used alone, and each plans as eight to eleven tasks.
+
+| Sub-slice | Holds | Why here |
+|---|---|---|
+| **1e.1 Tasks** | The Tasks tab: its four lists (`Today`, `Upcoming`, `Open`, `Not today`), each row's circle, words, marks and the web's `⋯` menu (`Plan today`, `Bring back to today`, `Not today`, `Another day`, `Pick date…`), the notices with `Undo`, and a ticked row kept in place for a second | It is where he plans beyond today: `Open` is every to-do not planned ahead, `Upcoming` every planned, start and due date after today, and the menu moves any of them. Every rule it reads is a pure function already ported in part (`DateTag`, `RowMenu.anotherDayOptions`, `plannedOn`), and every command it sends is sent today by the strip or a row |
+| **1e.2 The Calendar, and a later day without a page** | The Calendar tab (ten days, the page card, the day's to-dos, `Earlier`, `Later`, `Today`, the future day's `Create page`), and on the day screen the web's `Planned or due this day` and events under "… hasn't happened yet" | Both read the same reading (`getCalendarTasks`) and the same events; neither shares the Tasks row (their to-dos are read-only squares). Second, because Upcoming already answers "what comes when" |
+| **1e.3 `Repeat…` and `Blocked by…`** | The third group of a Tasks row's menu: the repeat editor (`set-todo-repeat`) and the blocker picker; the day row's repeat mark and `Blocked by` line become controls as on the web | Two forms of their own, as large as a sub-slice each together; nothing in 1e.1 or 1e.2 waits on them. Brian may take 1f before it |
+
+Why the cut is where it is: Upcoming is a list of the Tasks screen with the same row and menu as the other three, so
+building it apart would build the row and its actions twice or leave a screen with three of its four pills. The
+Calendar shares only the tab bar with Tasks. The two editors are forms with their own rules and words, which a
+Tasks row only opens.
+
+1e.1 is designed in full below (§15.2 to §15.12); 1e.2 and 1e.3 are outlined in §15.13.
+
+### 15.2 Goals, non-goals, anti-goals (1e.1)
+
+**Goals.** The Tasks tab shows the web's four lists of his to-dos, each with the web's rule, order, outline (a sub-task
+under its parent) and words. He ticks a to-do from any list; a ticked row stays in place, drawn done, for a second.
+From a row's menu he plans it for today, sets it aside, brings it back, or plans it for another day, and the notice
+says what happened with `Undo` while the server can still undo it.
+
+**Non-goals** (each in §15.12 with its reason): the Calendar and a later day without a page (1e.2); `Blocked by…` and
+`Repeat…` (1e.3); setting a Start or a Due date (the web's Tasks cannot either); the notice after a tick; a tap on a
+row opening its line; tags tinted in a title; the held changes' button and the offline line on this screen.
+
+**Anti-goals.** The standing ones bind: the server stays the authority and nothing predicted is stored (only a tick is
+predicted, as everywhere); one action out at a time, now for the whole app; a row's action is sent, waited for and said
+in a notice with `Undo`, as on the day page; nothing on a keystroke's path (Tasks has no typing, and works nothing out
+while the day page is shown); no search of `workspace.tasks` or `workspace.pages` per row per state (every reading
+goes through `TodoIndex`, built once per state); no TypeScript, no web view; Apple frameworks only; system components
+with their default look. For this slice also: a list whose rows jump while he taps (a ticked row leaving under his
+finger); a list that freezes while it is worked out on a year of pages; a menu that offers what the server will
+refuse for a reason the app knows; an `Undo` the server will refuse for a reason the app knows.
+
+### 15.3 What he sees
+
+**The tab.** The second tab of the bar, `Tasks` with `checkmark.square`, as now (`AppTabs.swift:17`). It holds a
+navigation controller whose root is the Tasks screen, in place of `Not in the app yet`.
+
+**The title.** `Tasks`, the system's large title (`prefersLargeTitles`, `largeTitleDisplayMode = .always`), as the
+web's `large-title` (`tasks-screen.tsx:44`). It collapses into the bar as he scrolls, as the system's does. The bar has
+nothing else.
+
+**The four lists' control.** Directly under the title, the first row of the list, scrolling with it as the web's pills
+do (`.pills` is in the page's flow, `styles.css:823`): a system `UISegmentedControl` with four segments, `Today`,
+`Upcoming`, `Open`, `Not today`, in the web's order (`taskViews`, `tasks-screen.tsx:17`), `Today` selected when the
+screen first opens (the web's default, `tasks.tsx:7-9`). Default look; it takes the row's full width inside the list's
+margins. **Marked for Brian (D1):** the web's pills are links in a row; the system's control for "one of four views of
+one list" is the segmented control. A changed segment shows that list from its top, not animated.
+
+**One list, four contents.** A plain `UICollectionView` list (`UICollectionLayoutListConfiguration(appearance:
+.plain)`, as the day page's), no separators between rows (the web's `.task-list` has none), the whole screen scrolling
+as one. Below the control:
+
+| List | Sections | Each row | Empty |
+|---|---|---|---|
+| `Today` | one, untitled | a to-do planned for today: its date tag | `Nothing planned for today.` |
+| `Upcoming` | one per date after today, ascending, titled with the date's long form, `Tue, Dec 1` (no year, as the web's `longLabel`) | a to-do with a fact on that date: what falls due, `Do`, `Start · Due`, … in place of the tag; ` · Not today` after it when the to-do is set aside | `Nothing planned, starting or due after today.` |
+| `Open` | one, untitled | an open to-do not planned after today: its date tag | `No open tasks.` |
+| `Not today` | one, untitled | a to-do set aside: its date tag; its words in the secondary colour | `Nothing set aside.` |
+
+- No list has a count: the web shows none.
+- **The empty state** is one row under the control, the system's `UIContentUnavailableConfiguration.empty()` as the
+  cell's content with the web's sentence as its text and nothing else (the web's `.empty-box`,
+  `tasks-screen.tsx:142-144`): the control stays above it, which a screen-wide content-unavailable view would cover.
+- With no copy of the workspace yet, the one row says `Loading tasks…` (`tasks-screen.tsx:40`) the same way.
+- **An Upcoming date's header** is the list's own section header (`UICollectionView.elementKindSectionHeader`, the
+  system's list header content configuration `.header()`), a header to VoiceOver. A to-do with facts on two dates has
+  a row under each (`getUpcomingByDate`: "one row per task per date").
+- Nothing is folded. Pull to refresh asks the server, as on the day page (`UIRefreshControl`, `model.refresh()`).
+
+**A row**, the web's `ListTaskRow` (`tasks-screen.tsx:105-140`) in the strip's arrangement (`FactRowView`,
+`DayFactsView.swift:407-453`), so a to-do reads the same in `Due soon` and in Tasks:
+
+- **The circle**, leading, as the day page's: the system's button with `circle`, or `checkmark.circle.fill` once
+  ticked (the symbol replace transition, the light haptic), at least 44 points square, level with the middle of the
+  words' first line. A tap ticks (§15.6).
+- **The parent line**, above the words, only when the row's parent to-do is not in this list
+  (`outsideParent`, `task-tree.ts:76`) and the parent's title is not blank: `↳ Clean the garage`, footnote, the
+  tertiary colour, one line, cut at its end (`ParentLine`, `task-tree.tsx:19-24`; `.task-parent`, `styles.css:504`).
+- **The words**: the to-do's title, body text, wrapping, in the label colour; the secondary colour on a set-aside
+  to-do's row in `Not today` and `Upcoming` (`.task-row.is-paused .task-title`, `styles.css:465`); the tertiary colour
+  struck through while a ticked row is held (`.is-done .task-title`, `styles.css:540`); the tertiary colour while its
+  action is out. A `#tag` in a title is drawn as words, as on the day page (the web tints it; §15.12).
+- **The tag**: footnote, the secondary colour, one line, at the row's end level with the words' first line when both
+  fit, else under the words, as the strip's rows. The web's `taskDateTag` with the planned day (`DateTag`,
+  `date-tag.tsx:7-11`): `Due Fri`, `Start tomorrow · Due Sun 12/6`, `Was due Mon`, `Unscheduled`, or none. **Red** (the
+  system's red, as a page row's) when the Due date has passed (`deadlinePassed`): unlike the strip, the web's Tasks tag
+  is red then (`.app-tag.warn`). In `Upcoming` the label replaces the tag, red under the same rule. The web draws these
+  as grey pills with a clock; the app draws words, as the strip does.
+- **` · Not today`** after the label, in `Upcoming` only, for a set-aside to-do (`tasks-screen.tsx:118-119`; the web's
+  outlined pill). **Marked for Brian (D7).**
+- **The repeat mark**: the `repeat` symbol after the tag, footnote, the secondary colour, on a to-do that is a repeat's
+  current one and is not drawn done (`!done && repeat`, `tasks-screen.tsx:120`). Not a control in 1e.1 (1e.3).
+- **Blocked by**: a line of its own under the words, `Blocked by Buy paint` or `Blocked by 2`, footnote, the secondary
+  colour (`BlockedMark`, inside the title, `tasks-screen.tsx:116`). Words only, as on the day page (1e.3 makes it a
+  control).
+- **The `⋯` button**, trailing, level with the words' first line: the `ellipsis` symbol in the secondary colour, a
+  44-point target around it, opening the row's menu (§15.6); the web's phone row shows it always (the hover rule hides
+  it only with a fine pointer, `styles.css:655-660`); the app shows it at every width.
+- **The outline**: a sub-task whose parent is in the same list comes right after it, indented one step per level
+  (`asTaskTree`; `treeIndent`, 30 px a level on the web, `styles.css:499`). The app indents with the list cell's own
+  `indentationLevel` and the system's default `indentationWidth`.
+- **What a tap on a row does: nothing.** The web's row is no link (`tasks-screen.tsx:114`); its controls are the box
+  and `⋯`. Cells are not selectable (`allowsSelection = false`). §15.12 records the jump to the line as left out.
+- Each row is at least 44 points tall with its content centred; 8 points above and below its words, as the strip's.
+
+**A ticked row** (the web's B72 hold, `task-ticks.ts:3-9`, `use-day.tsx:815-820`): drawn done at once, it stays in the
+list in its place for **one second from the tap**, then leaves when the lists are worked out again. A tap on it in that
+second reopens it (a second tap under half a second is dropped, as everywhere). The web counts its second from the
+save's answer; the app counts from the tap, since the app's tick does not wait for the server (1a), and a row held
+until an offline tick is answered would stay for hours. **Marked for Brian (D3).**
+
+**A row an action moves out of its list** (`Not today` out of `Today` and `Open`, a day of `Another day` out of
+`Open`, `Bring back to today` out of `Not today`) leaves with the state that holds the answer, as a strip's row does,
+not before; `Undo` brings it back the same way. The notice says where it went.
+
+**What the list shows while an action is out**: the acting row's words in the tertiary colour; every row's `⋯`, swipe
+and context menu disabled (the system's dimmed look on `⋯`); the circles still tick (a tick is not an action).
+
+### 15.4 How it is drawn
+
+**The list is UIKit; each row's content is SwiftUI.** A `UICollectionView` list with a diffable data source, each cell
+a `UICollectionViewListCell` whose `contentConfiguration` is a `UIHostingConfiguration` holding the row's SwiftUI view
+(`native-app.md` §4: "a cell's contents may be SwiftUI through `UIHostingConfiguration` where the cell holds no
+editable text"; a Tasks row holds none).
+
+Weighed for a list of several hundred to-dos:
+
+| | UIKit list, SwiftUI row (chosen) | SwiftUI `List` (as the strip) | UIKit list, system content configuration |
+|---|---|---|---|
+| Diffing hundreds of rows | the diffable data source, by item id; only changed rows reconfigured | SwiftUI's identity diff; fine, but a row leaving under a held row and the scroll position on a change are less in the app's hands | as the first |
+| Cell reuse | the list's | the `List`'s | the list's |
+| The row's layout (tag at the end or under the words; the parent line above) | `ViewThatFits`, as the strip's rows already do | the same | no place for a line above the words: the parent line would have to go under them, against the web |
+| `⋯` menu | SwiftUI `Menu` in the row | the same | a trailing `UIButton` accessory with a `UIMenu` |
+| Swipe actions | the list's `trailingSwipeActionsConfigurationProvider`, as 1c's | `swipeActions` | the list's |
+| VoiceOver custom actions | on the row's words element (`accessibilityActions`) | the same | `accessibilityCustomActions` |
+| Largest text size | SwiftUI's own wrapping | the same | the system's |
+| Matches | the strip's rows, a to-do's look everywhere in the app | the strip | the day page's marks line |
+
+The `List` would be the least code, but the screen is a structure that holds navigation, a hold that must not move rows
+under his finger, an off-main reading and a sheet; `native-app.md` §4 keeps those in UIKit. The content
+configuration of the system has no line above the words. So the structure is UIKit and the row's inside is SwiftUI,
+the strip's own parts.
+
+**Checked first** (the first UI task, on the simulator, before the screen is built on it): with 1,000 rows of a
+fixture, that (a) a tap on `⋯` opens its menu and nothing else, (b) the trailing swipe opens and a tap on the circle
+neither selects the cell nor starts the swipe, (c) a touch and hold on a row opens the list's context menu and on `⋯`
+its own menu, (d) `indentationLevel` indents a hosting configuration's content, (e) VoiceOver meets the circle, the words
+and `⋯` as three elements, and (f) scrolling the whole list has a hitch ratio under 5 ms/s on the iPhone 17 simulator
+(`XCTOSSignpostMetric.scrollingAndDecelerationMetric`). If (d) fails, the row's view pads its leading edge by depth
+times the cell's `indentationWidth`. If (a), (b), (c) or (f) fails, the row is built from the system's content
+configuration in the day page's arrangement (the tag, ` · Not today` and the repeat mark on a marks line under the
+words, `Blocked by` after a line break, the parent line as the first line of the words in footnote) and the report says
+which failed. Recorded either way.
+
+### 15.5 The readings
+
+All four lists are worked out from `model.workspace` (the server's copy with this model's ticks replayed over it) and a
+`TodoIndex` of it, **once per state, off the main actor**, and only while the Tasks screen is on screen. `today` is
+`model.today` (the account's day, as everywhere; the web's is the device's).
+
+**`Today`** (`getDayView(state, today).planned`, `workspace.ts:1952-1982`; `tasksOnDay`, `:125-137`): the to-dos with a
+plan row on today's live day page, in the page's document order (a nested row right after its parent), each once
+(the first row), the first to-do of the workspace with that id, open, and not blank (`isBlankTask`, a title empty
+after JavaScript's `trim()`, `workspace.ts:483`). With no live page of today, none.
+
+**`Open`** (`openPool`, `workspace.ts:1958`): every to-do of the workspace, in the workspace's order, that is not
+blank, open, not set aside (`!paused`), and whose planned day (`plannedOn`, the newest live day page holding a plan row
+of it) is today or earlier, or none.
+
+**`Not today`** (`paused`, `workspace.ts:1979`): every to-do, in the workspace's order, not blank, open and set aside.
+
+**`Upcoming`** (`getUpcomingByDate(workspace, tomorrow)`, `upcoming.ts:12-35`): for every to-do open and not blank,
+its three facts: `do` its planned day, `start` its Start date (`attentionOn`), `due` its Due date (`deadlineOn`); each
+fact on tomorrow or later puts the to-do under that date, once, its kinds in the order met (do, start, due). Dates
+ascending; under a date the to-dos by `createdOn`, then by id (both `localeCompare`). The row's label
+(`upcomingLabel`, `tasks-screen.tsx:25-29`): the kinds named `Do`, `Start`, `Due`, joined by ` · `, in the order `Do,
+Start, Due`, or `Do, Due, Start` when the Due date is two days or less after today (`daysBetween(today, due) <= 2`,
+past included). A set-aside to-do is in it (Upcoming keeps its dates, `tasks-screen.tsx:118`).
+
+**The outline** of every list, and of each date's rows (`useTaskTree` over the list, `task-tree.tsx:10-13`):
+
+- `taskAncestry` (`task-tree.ts:11-41`): for each to-do, the to-do rows above its row, nearest first, on one page:
+  the page holding its plan row on its planned day, else the newest day page holding a row of it (ties: the first in
+  the workspace's page order), else the first page in that order holding one. Every page not in Trash is walked for
+  this (the template included; a draft page's document reads as no blocks), each to-do's first row on a page counts,
+  and a to-do is never its own ancestor.
+- `asTaskTree` (`task-tree.ts:46-80`): a row's parent is its nearest ancestor that is in the list; a loop of parents
+  is broken at the row whose page's date is oldest (ties: the later in the list); then the rows are placed in the
+  list's order, each parent followed by its children in the list's order, depth one more each level; a row whose
+  nearest ancestor is not in the list gets that ancestor as its parent line (`outsideParent`); and a row not yet placed
+  at the end is placed at depth 0.
+
+**A row's facts** (all from the index; the to-do as the workspace holds it, not as held):
+
+- the tag: `DateTag.text(for: task, today: today, pageDate: today, planned: index.plannedOn(id))`, already held to the
+  web's (`fixtures/core/dates/tags.json`), and `passed` (`deadlinePassed`);
+- the repeat: `index.repeatRule(of:)`'s `markName`, when the row is not drawn done;
+- `Blocked by`: `Blockers.words(index.blockers(of:))`;
+- the parent line: the parent to-do's title, from `index.task(_:)`, none when blank;
+- the menu (§15.6): from the to-do's `paused`, whether `index.plannedOn(id) == today`, and today.
+
+**The hold** (`heldWorkspace`, `task-ticks.ts:46-55`): while a to-do is held, it counts as open for which list it is
+in; everything else about the row is read from the workspace as it is (the web reads the marks from the unheld
+workspace too: `useWorkspace` in `ListTaskRow`).
+
+**What the Core gains** (`DaythreadCore`, Foundation only, every value equatable and `Sendable`):
+
+- `TodoIndex` records, in the walk it already makes, each row's ancestor to-do ids (nearest first) and each page's plan
+  rows in document order; it also walks the day template for the ancestors (one page more, parsed once), and answers
+  `ancestry(of:) -> (parents: [String], fromDay: LocalDate?)?` (the web's `Ancestry`) and `planRows(onPage:)`. It does
+  not search `workspace.pages` per to-do: the ancestry's page choice reads the index's own rows and `plannedOn`.
+- `TaskTree.rows(of ids: [String], ancestry: (String) -> Ancestry?) -> [(id, depth, outsideParent)]`, `asTaskTree`
+  with a children map in place of the web's nested scan (the same order; the web's is quadratic).
+- `TaskLists`: `enum View { case today, upcoming, open, notToday }`; `static func of(_ view: View, in workspace:
+  Workspace, index: TodoIndex, today: LocalDate, holding held: Set<String>) -> TaskLists`, holding `sections: [Section]`
+  (`date: LocalDate?`, `title: String?`, `rows: [Row]`) and `empty: String`; a `Row` holds `taskId`, `words`, `depth`,
+  `parentWords`, `tag`, `tagPassed`, `setAside`, `repeatName`, `blockedBy`, `menu: TaskMenu`, its item id
+  (`<taskId>` or `<date>:<taskId>` in Upcoming), and its VoiceOver words (§15.8). Strings and ids only.
+- `TaskMenu`: the row's groups as `RowMenu.Group`s (§15.6), the swipe's first item, and `More`'s items.
+- `Command.notToday(taskId:date:onlyThisDay:)`: the web's Tasks sends no `onlyThisDay` (`task-row.tsx:28`), the
+  day row sends `true` (`Command.swift:65-72`); the existing call keeps `true` as its default.
+
+**What it costs at his size, and what is measured first.** The index is already built for every state the day
+screen draws (about 49 ms in Debug for 3,000 to-dos, 1c's Decisions); the ancestry adds a list per row in the same
+walk and one page. The lists are one pass over the to-dos each, the tree linear with its children map, and Upcoming a
+pass and a sort. The second index (the day screen builds its own for its drawn page) is built only while Tasks is on
+screen, and off the main actor, so it never costs a frame. **Measured before the screen is built** (the plan's Core
+task, `swift test -c release` and Debug on the Mac): the index with ancestry, then `TaskLists.of` for each view, on a
+workspace of 3,000 to-dos (300 open and unplanned, 100 set aside, 200 with a Start or Due date in the next month, 100
+nested two levels), 365 day pages and 200 chips. Recorded, not a budget. If index and lists together take more than
+100 ms in Release, the remedy is the one 1d.1 named: keep each page's part of the index between states (a page's
+document rarely changes). **No spike is needed before planning**: the risk is in the cell (§15.4's check, the first UI
+task), not the reading.
+
+**Off the main actor, exactly.** When a state arrives (or today moves, a hold ends, the segment changes, the screen
+appears), the screen takes a number, and a detached task builds the index (`reusing:` the last, which lends its parsed
+drafts) and the selected view's `TaskLists`, and hands both back; the main actor applies them only when their number
+is still the newest asked, and only when the owner they were made under is still the state's. The last index and the
+workspace it is of are kept, so a segment change or a hold's end reuses it. Until the first lists arrive the screen
+shows the last it had, or the control alone.
+
+### 15.6 What a tap does
+
+**The circle** ticks, **the same code path as the day page's**: `model.tick(taskId:)` (`AppModel.swift:272`), so the
+outbox, the prediction drawn in the tap's frame, the light haptic, the 500 ms guard and the merge of a held tick are
+1a's, unchanged. A tap on a held (done) row sends `open`. In the tap's turn the screen records the hold and
+reconfigures that one item with the status read from `model.workspace` (one lookup); it works no list out then.
+VoiceOver: the circle is a button `Mark <words> done` (the web's label, `tasks-screen.tsx:115`), value `done` or `not
+done`. **No notice after a tick** (the web says `Done` or `Reopened` with `Undo`, `task-row.tsx:18`): the tick is
+queued and may be answered much later, as 1c decided for the day page (§11.8). **Marked for Brian (D4).**
+
+**The row's menu** (`⋯`), the web's groups in its order (`tasks-screen.tsx:121-136`):
+
+| Group | Items |
+|---|---|
+| first (no title), exactly one item | `Plan today` when the to-do is not planned today and not set aside; `Bring back to today` when it is set aside and not planned today; `Not today` when it is planned today |
+| `Another day` | the web's `anotherDayItems` (`task-row.tsx:41-50`): every option of the weekday (`Tomorrow · Fri 11/27`, `This weekend · Sat 11/28` Monday to Thursday, `Next week · Mon 11/30`; never two for one date; `Tomorrow` even when planned tomorrow), then `Pick date…`. The same group as the strip's `Not today` row (`DayFacts.swift:99-106`) |
+
+The web's third group (`Blocked by…`, `Repeat…`) is 1e.3's. A menu of a row drawn done (held) has the same items (the
+web's does; the to-do is open as far as the list knows), and the server answers for the to-do as it is.
+
+**The same actions, other ways in** (the app's, as on the day page; **Marked for Brian (D5)**):
+
+- **A trailing swipe**: the first group's item (`Plan today`, `Bring back to today` or `Not today`), then `More`, which
+  opens the system's action sheet holding the `Another day` options and `Pick date…` and the system's `Cancel` (1c's
+  `More`, a popover from the row on a wide screen). No full-swipe action. None on a held row, none while an action is
+  out.
+- **A touch and hold on the row** (a secondary click on the Mac): the list's context menu holding the same groups as
+  `⋯`. The day page could not use the list's context menu because its rows are text views (§11.3); a Tasks row has
+  none.
+- **VoiceOver**: the same items, flattened, as custom actions of the row's words.
+
+**What each sends, its notice, its Undo.** Every one is sent and waited for as the strip's actions are (§12.4):
+nothing drawn ahead; his words on any page handed over and saved first in the same pass (`handOverHisWords`); then the
+command on the copy's revision with `readsBeyond: true`, a stale copy loaded and the command sent once more; the
+screen holds the action as out until the state that holds the answer has arrived.
+
+| Item | Command | Page not overtaken | Notice (8 s, `Undo` under §11.5's rule) |
+|---|---|---|---|
+| `Plan today`, `Bring back to today` | `{ "type": "plan-task", "taskId", "date": <today>, "today" }` (no `from`; `planOnAction`, `plan-on.ts:7-9`) | today's live page | `On today` |
+| a day of `Another day`, a day picked | the same with `date` that day | that day's live page, or none | `Moved to Sat 11/28` (the short form, `planOnNotice`, `plan-on.ts:12-14`) |
+| `Not today` | `{ "type": "not-today", "taskId", "date": <today> }` (no `onlyThisDay`, `task-row.tsx:27-31`) | today's live page | `Not today — won’t carry over`, then ` · due Fri still tracked` when it has a Due date (`notTodayText(task, today, today)`, `row-notices.ts:8-11`) |
+| `Undo` | `{ "type": "undo", "targetOperationId" }` | as its action's | `Undone` (4 s, no button) |
+
+- `Plan today`, `Bring back to today` and the days go through `AppModel.plan` (`AppModel.swift:737`), the strip's
+  path, unchanged. `Not today` goes through a new `AppModel.setAside(_:owner:still:)` beside it, which sends the web's
+  Tasks form and words its notice from the to-do as drawn once his words are handed over (as `act` does).
+- **What the server does**: `plan-task` (`planOn`, `workspace.ts:579-596`) plans the to-do on the day (a row it already
+  has on that day's page becomes its plan row, else a new plan row at the day's insert place; that page is made if
+  there is none), removes its plan rows from later day pages, and unsets `paused`; a plan row on an earlier day stays
+  as history (so a to-do planned today and moved to Monday keeps today's row, drawn `Moved to Mon 11/30` at regular
+  width). `not-today` (`workspace.ts:1221-1229`) sets it aside (`paused`) and removes its plan rows from today's page;
+  receipt `Not today`.
+- **`Pick date…`** opens the calendar the strip's `Pick date…` opens (`DayCalendar.picker`, `DayCalendar.swift:15`):
+  nothing selected, today the first day that can be picked; a popover from the row's `⋯` on a wide screen, a sheet on
+  the phone. Today picked is `Plan today` (`On today`), as the strip's (§12.4). Cancelling sends nothing. The choice is
+  sent once the calendar's dismissal has completed (§14.4's path).
+- **`still`**, asked once his words are handed over (as the strip's `isListedAside`): the to-do is still in the list
+  he acted from, and still offers the item he chose (the first group's item is still that one), both read from
+  `model.workspace` and an index of it now (the kept one when it is of that workspace). False: nothing is sent, and the
+  notice says `Not done · your text is kept`.
+- **Refusals and failures**, each with no `Undo`, nothing changed: offline, a failure, a refusal of the server, a page
+  not overtaken that still has a draft after the pass, `still` false: `Not done · your text is kept` (6 s; the app's
+  one words for an action not done, as the strip's; the web's Tasks says its save bar's error instead). The account
+  changed while it was out: nothing is said (the screen checks the owner, as the day screen does). A day before today
+  (a calendar left open across midnight): not sent, `Not done · your text is kept`.
+- **`Undo`**: offered only while nothing of his waits to be sent and the server's slot is this action's
+  (`model.offersUndo`, §11.5), withdrawn for good the moment that stops; sent and waited for; refused for a later
+  change: `Can't undo · changed since` (6 s); failed: `Couldn't undo · your text is kept` (6 s). Its row is dimmed
+  again while it is out when it is still listed.
+
+**The notice** is the day screen's `NoticeView`, one per screen: the Tasks screen holds its own above its navigation
+bar exactly as the day screen does (`DayViewController.swift:402-406`; on a phone under the status bar, at regular
+width under the bar). A notice stays with its screen when he changes tab (its time runs on); a new one replaces it.
+
+**One action at a time, for the whole app.** Today the day screen holds its own (`actionOut`,
+`DayViewController.swift:252`). From 1e.1 the model holds it: `AppModel.beginAction(for holder:) -> Bool` (false when
+another holder has one out) and `endAction(for:)`, observable, beside `holdUndoSlot(_:for:)`. Each screen starts an
+action only when `beginAction` answers true, and ends it when its answer is said. A screen gone ends its own (its
+`deinit`, as the slot's hold). The Tasks screen's `⋯`, swipes and context menus are disabled while any action is out
+anywhere; the day screen's controls stay as they are drawn while Tasks has one out (he cannot reach them on a phone),
+and an action started there then does nothing.
+
+**What is lifted out of `DayViewController`** so both screens use one path (first, in its own commit, behaviour
+unchanged, the day screen's tests unchanged, as §14.2 did):
+
+- **`ScreenNotice`** (internal, `DaythreadUI`, a `@MainActor` final class each screen owns): the notice view, what
+  its notice is of (`Acted` with `UndoOf` moved as they are, its origin generic over the screen's own origin type),
+  `say(_: RowActed, …)`, `followUndo`, the slot's hold (`noteUndoSlot`, told by the screen whether an action is out),
+  and `undo`'s sending for every `UndoOf` case. The day screen keeps what only it knows: what an origin dims, the
+  `Skipped` notice it shows again, and `stillShows`.
+- **The action gate** above, replacing the day screen's own check in every place an action starts.
+- Nothing else: `AppModel.plan`, `act`, `undo`, `offersUndo`, `DayCalendar`, `DayMenu`, `NoticeView` are already the
+  model's or shared.
+
+### 15.7 The tab bar and the three places
+
+- **Today** is unchanged: tapped from another tab it shows the day screen as he left it; tapped again on another day,
+  it goes back to today; on today, to the top (`AppTabBarController.swift:47-55`).
+- **Tasks**: tapped from another tab, the Tasks screen as he left it: the same list, where he scrolled. Tapped again
+  while shown: to the top of the list; tapped again at the top, the `Today` list. The web's tab is a link to `/tasks`,
+  which always opens `Today` (`navigation.tsx:20`, `tasks.tsx:7-9`). **Marked for Brian (D2).**
+- **Calendar** keeps `Not in the app yet` until 1e.2.
+- **A row does not take him to its line** (the web's does not); 1d.3a's `openEvent` jump is how it would, if he asks:
+  the Tasks screen would select the Today tab and call the day screen's `open(day)` with a pending jump to the row
+  (`LineTarget` resolves a to-do's row today).
+- What a tab keeps when he leaves it: the system's, its controller as it was. The Tasks screen works nothing out while
+  it is off screen; when it comes back it works its list out once, from the state then.
+- A day's page changed from Tasks (a plan, `Not today`) is an outside change to the day screen, which takes it as it
+  takes any (§10.5, §11.4 step 5 for a row holding his caret).
+
+### 15.8 Accessibility, sizes, the Mac and iPad
+
+- **VoiceOver's order**: the title; the segmented control (the system reads `Today, 1 of 4, selected`); then per
+  section its header (`Tue, Dec 1`, a header) and per row three elements: the circle (`Mark Buy paint done`, a button,
+  value `not done`); the words, read as one element `Buy paint, Due Fri, Repeats every week, Blocked by Fix the bike`
+  (in `Upcoming` `Buy paint, Do, Not today`), led by `under Clean the garage, ` when the row has a parent line (my
+  words: the web's `↳` has no spoken form; **Marked for Brian (D12)**), carrying the menu's items as custom actions in
+  the web's order (`Plan today`, `Tomorrow · Fri 11/27`, …, `Pick date…`); and `⋯` (`Actions for Buy paint`, the web's
+  label, `tasks-screen.tsx:122`), a pop-up button. The empty row reads its sentence.
+- **The largest text sizes**: the words wrap; the tag goes under them, and wraps itself when it alone is wider than
+  the row (the strip's rule); the parent line stays one line, cut; the circle and `⋯` keep 44 points and sit level with
+  the words' first line. The segmented control keeps the system's size and shows the system's large content viewer on
+  a touch and hold, as every segmented control does.
+- **Light and dark** are the system's colours; nothing of the row has a colour of its own but the red of a passed tag.
+- **iPad and the Mac**: the phone's arrangement, the list at the window's full width inside the list's margins, as the
+  day page is drawn there. The web's desktop layout is the same column with a sidebar beside it (`.list-screen`
+  changes only its top padding, `styles.css:815`); the sidebar is phase 3 (`native-app.md` §10). On the Mac a click on
+  `⋯` opens the menu and a secondary click on a row its context menu; there is no swipe.
+
+### 15.9 What is built (1e.1)
+
+- **Web (its own pull request, merged first)**: nothing it shows changes. Out of `tasks-screen.tsx` into a new
+  `src/components/task-lists.ts` (no React), which the component then calls: the views and their labels, the empty
+  sentences, `upcomingLabel`, the list row's menu (`listRowMenu({ paused, plannedToday, today })`, the groups with
+  each item's words and intent), the parent line's rule (`ParentLine`'s blank check), the VoiceOver words
+  (`Mark … done`, `Actions for …`), the Tasks `not-today` builder, and a composer `taskListSections(workspace, today,
+  view, held)` that calls `getDayView`, `getUpcomingByDate`, `taskAncestry`, `asTaskTree`, `taskDateTag`,
+  `deadlinePassed`, `repeatsIn`, `blockedIn` and `heldWorkspace` as the components do, so one call gives the cases.
+  `getDayView`, `getUpcomingByDate`, `taskAncestry`, `asTaskTree` and `heldWorkspace` are already pure `.ts`.
+  `scripts/export-core-fixtures.ts` writes the cases of §15.11.
+- **Core**: §15.5's `TodoIndex` additions, `TaskTree`, `TaskLists`, `TaskMenu`, `Command.notToday(…onlyThisDay:)`;
+  the measurement.
+- **Sync**: nothing.
+- **UI**: `ScreenNotice` and the action gate lifted (first, behaviour unchanged); `AppModel.setAside`; the Tasks screen
+  (`TasksViewController`: the navigation item, the list and its data source, the segmented control row, the empty row,
+  pull to refresh, the off-main reading and its numbering, the hold and its timer through an injected sleep, the
+  menus, swipes and context menus, the calendar, the notice); the row's SwiftUI view (`TaskRowView`); the Tasks tab in
+  `AppTabBarController` with its reselect rule.
+- **Seed**: a server of its own for the Tasks tests, port 3747 (`native/scripts/ui-test.sh`), so no earlier test's
+  world moves (§15.11).
+- **Documents**: every string of §15.10 into `docs/design/native-system.md`, with where it shows, in the task that
+  first shows it; `docs/plan/native-parity.md`'s Tasks and Upcoming rows; the Commands list gains `not-today` without
+  `onlyThisDay`.
+
+### 15.10 Every string 1e.1 shows
+
+The middle dot is U+00B7, the ellipsis U+2026, the em dash U+2014, and `won’t` keeps the web's typographic apostrophe.
+
+| Words | Where | Source |
+|---|---|---|
+| `Tasks` | the tab (exists) and the screen's large title | `navigation.tsx:20`, `tasks-screen.tsx:44` |
+| `Today`, `Upcoming`, `Open`, `Not today` | the segmented control | `viewLabels`, `tasks-screen.tsx:20` |
+| `Nothing planned for today.` | `Today`'s empty row | `tasks-screen.tsx:53` |
+| `No open tasks.` | `Open`'s empty row | `tasks-screen.tsx:55` |
+| `Nothing set aside.` | `Not today`'s empty row | `tasks-screen.tsx:56` |
+| `Nothing planned, starting or due after today.` | `Upcoming`'s empty row | `tasks-screen.tsx:67` |
+| `Loading tasks…` | the one row with no copy yet | `tasks-screen.tsx:40` |
+| `Tue, Dec 1` | an Upcoming date's header | `longLabel`, `tasks-screen.tsx:77` |
+| `Do`, `Start`, `Due`, joined by ` · ` | an Upcoming row's label | `kindLabels`, `upcomingLabel`, `tasks-screen.tsx:22-29` |
+| ` · Not today` | after an Upcoming row's label, for a to-do set aside | `tasks-screen.tsx:119` (an outlined pill there) |
+| `Due today`, `Due Fri`, `Start tomorrow · Due Sun 12/6`, `Was due Mon`, `Unscheduled`, … | a row's tag | `taskDateTag` via `DateTag`, `date-tag.tsx:9`; held by `dates/tags.json` |
+| `↳ Clean the garage` | a row's parent line | `ParentLine`, `task-tree.tsx:23` |
+| `Blocked by Buy paint`, `Blocked by 2` | a row's line under its words | `blockedByWords`, `blockers-view.ts:16` |
+| `repeat` symbol; `Repeats every week` | a row's repeat mark and its spoken name | `RepeatMark`, `repeatMarkName`, `todo-repeat-view.ts:31` |
+| `Mark Buy paint done` | the circle's VoiceOver label | `tasks-screen.tsx:115` |
+| `Actions for Buy paint` | `⋯`'s VoiceOver label | `tasks-screen.tsx:122` |
+| `under Clean the garage` | before a row's words for VoiceOver, with a parent line | my words |
+| `Plan today`, `Bring back to today`, `Not today` | the menu's first group; the swipe's first action | `tasks-screen.tsx:126-127` |
+| `Another day`, `Tomorrow · Fri 11/27`, `This weekend · Sat 11/28`, `Next week · Mon 11/30`, `Pick date…` | the menu's second group; `More`'s sheet | `tasks-screen.tsx:130`, `anotherDayItems`, `task-row.tsx:41-50` |
+| `More`, `Cancel` | the swipe's second action; the system's sheet | 1c (§11.3) |
+| `On today` | after `Plan today`, `Bring back to today`, or today picked | `planOnNotice`, `plan-on.ts:13` |
+| `Moved to Sat 11/28` | after a day of `Another day` or a later day picked | `planOnNotice`, `plan-on.ts:13` |
+| `Not today — won’t carry over`, then ` · due Fri still tracked` | after `Not today` | `notTodayText`, `row-notices.ts:8-11` |
+| `Undo`, `Undone`, `Can't undo · changed since`, `Couldn't undo · your text is kept`, `Not done · your text is kept` | the notice, as on the day page | `rowNotices`, `row-notices.ts:14-20` |
+
+### 15.11 How 1e.1 is checked
+
+- **The Core, against the web** (shared cases, generated by the web's own functions; none exists yet):
+  - `tasks/lists.json`: `{ name, workspace, today, view, held, sections: [{ date, title, rows: [{ taskId, words, depth,
+    parent, tag, passed, setAside, repeat, blockedBy }] }], empty }` from `taskListSections`, for each view: order
+    (document order for `Today`, workspace order for `Open` and `Not today`); a blank and a whitespace title left out;
+    a to-do planned later left out of `Open`; one planned yesterday in it; one set aside in `Not today` and in
+    `Upcoming` with `setAside`; two rows of one to-do on today's page (once); a to-do on today's page in Trash; a held
+    done to-do still listed; Upcoming with do, start and due on one date and on three, a Due two days ahead and three
+    days ahead (the label's order), a passed Due with a later plan (red `Do`), equal `createdOn` ordered by id (ids of
+    the forms the app meets: UUIDs and `<repeat id>.<date>`, so `localeCompare` and the Core's code-unit order are
+    seen to agree).
+  - `tasks/tree.json`: `{ name, workspace, ids, rows: [{ id, depth, outsideParent }] }`: a parent and child both
+    listed; a child whose parent is not (and whose grandparent is); a parent loop across two pages (`ratchet-b28`'s),
+    broken on the older page; a to-do with rows on two pages (its planned day's page wins, then the newest day page,
+    then the first page); a row under a to-do row on the day template; a nested row under a non-to-do line.
+  - `tasks/menus.json`: `{ paused, plannedToday, today, groups }` for both states on each weekday.
+  - `tasks/words.json`: the view labels, the empty sentences, `upcomingLabel` as `[kinds, deadlineOn, today, text]`,
+    the VoiceOver words.
+  - `tasks/actions/`: `not-today-from-tasks.json` (no `onlyThisDay`), `plan-today-from-tasks.json`,
+    `another-day-for-a-to-do-planned-today.json` (today's row stays as history), each `{ before, taskId, today, action,
+    receipt, after, notice }` applied by the server's own code with the Undo marker in `after`. `plan-task` without
+    `from` is already held by `facts-actions/`.
+- **The measurement** of §15.5, recorded in the plan.
+- **The lifted pieces**: the day screen's hosted tests pass unchanged after the lift; `ScreenNotice`'s own tests hold
+  each `UndoOf` case's offer, withdrawal and send; the gate's: an action begun on one screen refuses the other's, and a
+  screen gone lets go.
+- **The screen** (hosted, the test server): each view's rows, words, tags, red tag, outline and parent line, empty
+  row, `Loading tasks…`; the segment shows its list from the top; a tick draws in the tap's turn and holds the row one
+  second (an injected sleep), a second tap in it reopens; the hold survives a segment change; each menu item sends its
+  command after his words are handed over, says its words and offers `Undo` under §11.5; `Undo` brings the row back; a
+  choice after the to-do left the list sends nothing and says `Not done · your text is kept`; offline says the same;
+  one action at a time across Tasks and the day screen; a result of an older state is not applied over a newer one; an
+  account change empties the lists and says nothing of an action out; midnight works the lists out again; the swipe's
+  and the context menu's items per row; the custom actions; the reselect rule of the tab.
+- **The typing budget** is run once after the lift (the day screen's code moved; nothing of a keystroke should).
+- **On the simulator** (the seeded server on 3747): today's page with `Pack the bag` and nested `Buy sunscreen`, `Call
+  the bank` due today, `Take out the bins` repeating; `Fix the bike` unplanned with no dates (`Unscheduled`); `Read a
+  chapter` planned yesterday; yesterday's done `Clean the garage` with nested open `Sort the boxes` (the parent line);
+  `Water the ferns` set aside with a Due date next week; `Book the flights` planned tomorrow with nested `Choose seats`;
+  `Renew the passport` starting in three days, due in five; `Pay the rent` starting tomorrow, due the day after (`Do,
+  Due, Start` order); `Paint the fence` blocked by `Buy paint`; forty more unplanned to-dos for scrolling. Each test
+  that changes a to-do has its own. Seen: the four lists, light and dark, the largest text size, landscape if the
+  simulator turns the app; tick and the second's hold; `Plan today`, `Not today`, `Bring back to today`, a day of
+  `Another day`, `Pick date…`, each with `Undo`; the swipe and `More`; the context menu. Screenshots in
+  `tests/evidence/native-phase-1e1/`.
+- **His data**, by him: the four lists on his phone against the web's phone layout.
+
+### 15.12 What 1e.1 leaves out, recorded
+
+- **The Calendar and a later day without a page**: 1e.2.
+- **`Blocked by…` and `Repeat…`** in a Tasks row's menu, and the repeat mark and `Blocked by` line as controls: 1e.3.
+- **Setting a Start or a Due date**: the web's Tasks has no control for it; the web sets dates in the To-dos database
+  only (phase 4, `native-app.md` §10). If he needs it before then, it is a decision of his (an item the web does not
+  have), not a port.
+- **The notice after a tick** (`Done`, `Reopened`, with `Undo`): the tick is queued (1a), its answer may come much
+  later, and the engine does not publish an acknowledged tick's operation (`SyncEngine.enqueue` returns a ticket, not
+  the operation id). The one-second hold and a second tap to reopen are the way back.
+- **A tap on a row opening its line** on a day page: the web's row has none; the jump exists (1d.3a) if he asks.
+- **Tags tinted in a title** (`TagText`): the app draws no tag on any screen yet (Tags is absent).
+- **The held changes' button and the status line** on the Tasks screen: they are the day screen's; a tick held from
+  Tasks shows on the Today tab's button.
+- **Words typed on a day page and not saved yet** reach Tasks with the state that holds their save (a to-do typed
+  offline is in Tasks once it is saved): Tasks reads the model's workspace, which draws ticks but not drafts. The day
+  page draws its own draft as before.
+- **Remembering where each list was scrolled** when he changes segment: each opens at its top.
+- **Actions offline**: waited for, like every action (`Not done · your text is kept`).
+
+### 15.13 The later sub-slices, outlined
+
+**1e.2 The Calendar, and a later day without a page.** Holds: the Calendar tab, the web's `CalendarScreen`
+(`calendar-screen.tsx`): the large title `Calendar`; `Earlier` and `Later` (ten days back and on) and `Today` (hidden,
+keeping its place, when the first day is today), quiet controls at the top of the list; ten days from the first (today
+by default), each a section: its header `Nov 30 · Today · Monday` (`Today`, `Tomorrow`, `Yesterday` when they apply,
+`Today` in the tint as the web's `is-today`), which opens that day; the day page's card when the page has written
+lines (`pagePreview(page, 2, 160)`: its first two written lines, up to 160 characters; titled with the relative word or
+the weekday), which opens the day; then, for today and later days, `getCalendarTasks` (`workspace.ts:1985-1990`: the
+day's open plan rows' to-dos, then the to-dos due that day and not planned there), each a read-only square, its words
+and its date tag; for a past day, `Task history not shown yet.` or `No page for this day · task history not shown
+yet.`. A later day without a page is drawn in the secondary colour; its header asks first, as the web's phone alert
+does (`future-day.tsx:44-99`): `Tue, Dec 1 hasn't happened yet` (the web's `longLabel`; the day screen's own empty state
+says `Tuesday, Dec 1 hasn't happened yet`, §6: which one the alert says is 1e.2's to settle), `Cancel`, `Create page` (`ensure-day`, waited
+for, then the day opened). And on the day screen, the web's `FutureDayState` (`future-day.tsx:103-134`) under a later
+day's "… hasn't happened yet": `Planned or due this day` with the same rows (without a page, only the to-dos due that
+day), then `Events` and that day's events rows. Needs from 1e.1: the tab's place in `AppTabBarController`, the
+off-main reading pattern, `DateTag`'s words; from 1d.3a, the events rows and the day screen's `open(day)`. Hard parts
+already seen: **opening a day from another tab** (select the Today tab, then `dayScreen.open(day)`, with the Today
+tab's own "back to today" rule unchanged; what the Calendar keeps when he comes back); **`pagePreview`** has no port
+and needs a shared case (written lines, chips, page links, trimming at 160); **a list on the day screen's empty
+state** (today a `UIContentUnavailableConfiguration`, which holds no rows: the later day's state becomes a list of its
+own, its prompt the first row); **ten days as pages** versus a list that scrolls on (the web pages by ten; the app
+follows unless he says otherwise); and `getCalendarTasks` on a past day is not drawn at all (the web says so in words).
+The Calendar's ten days read ten pages' documents for the cards: once per state, off the main actor, as Tasks.
+
+**1e.3 `Repeat…` and `Blocked by…`.** Holds: the third group of a Tasks row's menu (`tasks-screen.tsx:131-135`):
+`Blocked by…` (`Blocked by 2…` with links; `blockedByLabel`, `blockers.tsx:23`), opening the blocker picker (a
+searchable list of open to-dos, `link-tasks` and its removal); `Repeat…` (`Repeat · Every week…` when it repeats;
+`repeatMenuLabel`, `todo-repeat-view.ts:26-28`; none for a to-do with no words), opening the repeat editor (the rule's
+fields: every N days, weeks or months, weekdays, from the slot or from done, an end; `ruleAfter`, `nextLine`'s `Next
+Mon, Dec 7` and `Ends after this one`; `set-todo-repeat`). On the day page the repeat mark and the `Blocked by` line
+become the controls they are on the web (the mark opens the editor; one blocker's line opens its line, several a menu
+of them). Needs from 1e.1: the row's menu and its gate. Hard parts: both are forms (SwiftUI sheets, `native-app.md`
+§4); the repeat rules' words and `ruleAfter` need shared cases (`repeats/words.json` holds only the mark's words); the
+picker's search over to-dos must go through the index, not `workspace.tasks` per keystroke; `set-todo-repeat` is
+drawn ahead on the web (`draw-ahead.ts:21`) and waited for in the app; opening a blocker's line needs the jump, and a
+line on a document page has nowhere to go (as an events row's, §14.7). Brian may take 1f before this.
+
+### 15.14 Corrections
+
+The code as built, and the web as it is, win over these documents:
+
+- **§11 (`:654`) and §11.8 (`:888`)**: "setting them comes with Tasks (1e)", "Setting a Start or a Due date … with Tasks
+  (1e)". The web's Tasks has no such item (`tasks-screen.tsx:121-136`); dates are set only in the
+  To-dos database (`database-block.tsx:656`, `database-timeline.tsx:79`). Not in 1e.
+- **§2's row for 1e and the brief**: "the three screens"; "the calendar's month and its day cells". Upcoming is a list
+  of Tasks (`tasks-screen.tsx:17`); the Calendar is a list of ten days (`calendar-screen.tsx:12`).
+- **§6's table**: "The web's lists of what is planned or due that day come with 1e": they are `FutureDayState`'s
+  `Planned or due this day` (`future-day.tsx:113`), from `getCalendarTasks`, which without a page holds only the to-dos
+  due that day (`tasksOnDay` reads the day's page, `workspace.ts:125-129`). In 1e.2.
+- **§9**: "The web keeps a ticked row in place for a second": from the save's answer (`use-day.tsx:815-820`,
+  `task-ticks.ts:8-9`), not the tap. The app counts from the tap (§15.3).
+- **`Command.notToday` always writes `onlyThisDay: true`** (`Command.swift:65-72`): right for the day row
+  (`rowAction`, `row-menu-model.ts:66`), not for Tasks, which sends none (`task-row.tsx:28`).
+- **1c's Decisions left "the model building one to-do index per published state and sharing it"** for later; 1e.1
+  does not share it either: Tasks builds its own, off the main actor, only while on screen (§15.5), and the measurement
+  says whether sharing is needed.
+- **"One action at a time" was per screen in the code** (`DayViewController.actionOut`, `:252`) though the documents
+  say "for the whole screen" (§12.4): with a second screen it becomes the model's (§15.6).
+- **The list context menu is not ruled out for every list**: §11.3's trial ruled it out for rows whose words are a text
+  view; a Tasks row has none (§15.6).
+
+### 15.15 Decisions the user may want to overrule
+
+Each is 1e.1's unless named; each with what it costs to change later.
+
+| | Decision | The web / the other way | Cost to change later |
+|---|---|---|---|
+| D1 | The four lists are a system segmented control, the list's first row, scrolling with it | The web's pills; or a menu in the title, or a control pinned under the bar | One view's place |
+| D2 | The Tasks tab keeps its list and scroll when he leaves and comes back; tapped again: to the top, then `Today` | The web's tab always opens `Today` | One delegate rule |
+| D3 | A ticked row stays one second from the tap | The web's second runs from the server's answer | Where a timer starts |
+| D4 | No notice after a tick (no `Done` / `Reopened`, no `Undo`) | The web says `Done` with `Undo` | The engine publishes an acknowledged entry's operation and receipt; the notice and its `Undo` (also for the day page's `Task completed`) |
+| D5 | Besides the web's `⋯`, a trailing swipe (first item, `More`) and the list's context menu | The web has `⋯` only | Two providers removed |
+| D6 | The row's look is the strip's (the tag at the end, under the words when they do not fit), drawn by SwiftUI inside UIKit list cells | The day page's marks line under the words, in the system's content configuration | A cell rewritten |
+| D7 | A set-aside to-do in Upcoming reads `Do · Not today` (words after the label) | An outlined `Not today` pill | One string's shape |
+| D8 | One action at a time for the whole app, held by the model | Per screen, as built | One gate |
+| D9 | Tasks draws the model's workspace: words typed on a day page reach it with their save | The web's lists see the editor's words at once | The engine publishes stored drafts drawn into the workspace |
+| D10 | `Not done · your text is kept` for an action not done on Tasks | The web's save bar error | One string |
+| D11 | iPad and the Mac: the phone's arrangement at full width | A sidebar (phase 3) | Phase 3's |
+| D12 | VoiceOver reads a parent line as `under <parent>` | No spoken form on the web | One string |
+| D13 | No Start or Due date set anywhere in 1e | The web sets them in the To-dos database only | An item and a date sheet, a feature of the app's own |
+| D14 | 1e.2: the Calendar is the web's ten days, not a month grid | A `UICalendarView` month | A screen of its own |
