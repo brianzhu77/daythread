@@ -649,10 +649,8 @@ final class TypingFeelTests: XCTestCase {
     let buttons = list.visibleCells.compactMap { $0 as? GuestRowCell }.filter { !$0.menuButton.isHidden }
     XCTAssertEqual(buttons.count, expectedInView.count, "\(place): each of them in view shows its button")
     if moves == .four, Self.variant == .placed {
-      XCTAssertGreaterThan(expectedInView.count, 0, "\(place): a button is in view")
-    }
-    if moves == .four, Self.variant == .placed {
       XCTAssertEqual(expected.count, Self.typingSuggestions, "\(place): all four suggestions carry `Another day`")
+      XCTAssertGreaterThan(expectedInView.count, 0, "\(place): a button is in view")
     }
   }
 
@@ -1260,7 +1258,9 @@ final class TypingFeelTests: XCTestCase {
     case without = "none", four
   }
 
-  /// The to-dos `four` skips on two earlier days: past the ones the stored drafts of the days with a page decide.
+  /// The to-dos `four` makes its suggestions and has skipped on the two days before today: four of the offered ones
+  /// from the 401st on, past the first 290 or so that the stored drafts of the days with a page (10 a day) already
+  /// decide, so nothing else of the fixture touches them.
   private static func skippedTwice(_ offered: [String]) -> [String] { Array(offered[400..<(400 + typingSuggestions)]) }
 
   /// The suggestions the typed page's draft holds, placed above the line typed into.
