@@ -10,6 +10,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
     let window = UIWindow(windowScene: windowScene)
     window.rootViewController = RootViewController(model: app.model)
+    #if DEBUG
+      if TasksListTestHost.isOn { window.rootViewController = TasksListTestHost.makeScreen() }
+    #endif
     window.makeKeyAndVisible()
     self.window = window
   }
