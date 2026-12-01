@@ -90,6 +90,30 @@ public struct RowMenu: Hashable, Sendable {
       swipe: swipeFirst + [off], more: another + [pick, cancel])
   }
 
+  /// `anotherDayItems`: every option of the weekday, none left out, then `Pick date…`.
+  public static func anotherDayGroup(today: LocalDate) -> Group {
+    let options = anotherDayOptions(today: today).map {
+      Item(title: "\($0.label) · \(DayWords.shortLabel($0.date))", action: .move($0.date), destructive: false)
+    }
+    return Group(
+      title: "Another day", items: options + [Item(title: "Pick date…", action: .pickDate, destructive: false)])
+  }
+
+  /// A Tasks row's menu (`listRowMenu`, less the screen's third group): first `Plan today` when neither,
+  /// `Bring back to today` when `setAside`, `Not today` when `plannedToday` (which wins); then `anotherDayGroup`. The
+  /// swipe is the first item alone with its short title, and `more` the second group's items.
+  public static func tasks(setAside: Bool, plannedToday: Bool, today: LocalDate) -> RowMenu {
+    let first =
+      plannedToday
+      ? Item(title: "Not today", action: .notToday, destructive: false)
+      : Item(title: setAside ? "Bring back to today" : "Plan today", action: .bringToToday, destructive: false)
+    let swipeTitle = plannedToday ? "Not today" : setAside ? "Bring back" : "Plan today"
+    let another = anotherDayGroup(today: today)
+    return RowMenu(
+      groups: [Group(title: nil, items: [first]), another],
+      swipe: [Item(title: swipeTitle, action: first.action, destructive: false)], more: another.items)
+  }
+
   /// A past day's and a cancelled row's one action, in the swipe as well as the menu.
   private static func only(_ item: Item) -> RowMenu {
     RowMenu(groups: [Group(title: nil, items: [item])], swipe: [item], more: [])

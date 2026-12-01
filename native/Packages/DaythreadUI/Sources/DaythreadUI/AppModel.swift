@@ -126,7 +126,7 @@ public final class AppModel {
   /// How an ask waits out `DraftAsk.lostAfter`.
   @ObservationIgnored let draftSleep: @Sendable (Duration) async throws -> Void
 
-  /// True while any day screen holds the server's Undo slot (`holdUndoSlot`): an action of its is out, or its notice
+  /// True while any screen holds the server's Undo slot (`holdUndoSlot`): an action of its is out, or its notice
   /// offers an `Undo` that the slot holds. While true, an answer's `set-draft` waits (§13.3); it goes as soon as this
   /// is false.
   public private(set) var holdsUndoSlot = false
@@ -148,6 +148,29 @@ public final class AppModel {
     let waiting = undoSlotWaits
     undoSlotWaits = []
     for wait in waiting { wait.resume() }
+  }
+
+  /// True while some holder has an action (or an `Undo`) out: one at a time for the whole app (§15.6, D8), whichever
+  /// screen began it. Observed.
+  public private(set) var actionIsOut = false
+  /// The holder of the action out, by its identity. A holder ends its action before it is gone (its deinit), so the
+  /// identity is never one a new object has taken.
+  @ObservationIgnored private var actionHolder: ObjectIdentifier?
+
+  /// True, and the action held for `holder`, when no action is out; false otherwise, the same holder's included: no
+  /// site begins twice.
+  public func beginAction(for holder: AnyObject) -> Bool {
+    guard actionHolder == nil else { return false }
+    actionHolder = ObjectIdentifier(holder)
+    actionIsOut = true
+    return true
+  }
+
+  /// Ends `holder`'s action; nothing when another holds it, or none is out.
+  public func endAction(for holder: AnyObject) {
+    guard actionHolder == ObjectIdentifier(holder) else { return }
+    actionHolder = nil
+    actionIsOut = false
   }
 
   /// The web drops a second tap on the same to-do this soon after the first.
@@ -702,14 +725,15 @@ extension AppModel {
   /// §11.4 steps 2 to 4 for the row's to-do: hands over every writing call queued before it, then performs the
   /// command with the page not to overtake. Returns once a state holding the answer has arrived (counted by
   /// `SyncState.published`, never assumed from order), so the words read the workspace after it. `action` is never
-  /// `.pickDate`. `owner` is the account the row was drawn under; another's answers `.notDone`.
+  /// `.pickDate`. `owner` is the account the row was drawn under; another's answers `.notDone`. `pageId` nil: a screen
+  /// with no page of its own (Tasks), so there is no page for the answer not to overtake.
   ///
   /// `still` is asked after his words are handed over and before the command goes; false sends nothing and answers
   /// `.notDone`. The screen reads in it what it showed when he tapped (the row and its menu, or the to-do in `Not
   /// today`), against the workspace and the words it draws now: the hand-over suspends, and a state may have arrived
   /// meanwhile.
   public func act(
-    _ action: RowAction, taskId: String, pageId: String, pageDate: LocalDate, owner: String,
+    _ action: RowAction, taskId: String, pageId: String?, pageDate: LocalDate, owner: String,
     still: @MainActor () -> Bool
   ) async -> RowActed {
     let today = today
