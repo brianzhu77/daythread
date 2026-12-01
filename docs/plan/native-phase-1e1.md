@@ -1861,6 +1861,17 @@ Each with its reason and what it costs if it is wrong.
     row failed ("the row is 639 tall, its words need 3721", "the last line is not drawn"). The clip comparison alone
     did not catch the cut: SwiftUI truncates inside the cell, so the last-line check is the one that does. The `⋯` gap
     check was mutation-checked in the third round (below).
+  - **The `⋯` gap check does not pin the padding** (mutation-checked in the third round, not committed): with the 8
+    points removed, every drawn check still passed, a word broken by letter included; the ink read 10 to 51 points
+    clear at AX5 and 15 to 19 at the default size, since a line's slack (under one letter) and the glyph's own side
+    bearing add room the frames do not promise. The padding makes the 8 points hold in the worst case (a line filled
+    to the column's end); the check guards what is drawn, not the padding.
+  - **The empty row's sentence is the configuration's `secondaryText` (review ruling)**, with no `text` and no image:
+    as `text` it was drawn as the system's large bold title, far heavier than the web's quiet empty line. If wrong: one
+    property.
+  - **The pop-up button's title starts at the list's leading margin** (`contentInsets.leading = 0`): with the plain
+    configuration's own inset it began about 23 points in, right of both the margin and the rows' circles; now it
+    starts where the segmented control does. If wrong: one inset.
   - **The step's cache is keyed by the text size and Bold Text** (both registered); a width class change reconfigures
     only the control's item, a text size or Bold Text every item (`reconfiguredForTraits`, read by a test).
   - **` · Not today` can only follow a tag** (the view draws it inside the tag's text); `Not today` alone is not drawn.

@@ -287,7 +287,8 @@
       }
       let empty = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, _ in
         var content = UIContentUnavailableConfiguration.empty()
-        content.text = self?.lists?.empty
+        // The web's quiet empty line: the sentence as the secondary text alone, not the configuration's bold title.
+        content.secondaryText = self?.lists?.empty
         cell.contentConfiguration = content
       }
       let rows = UICollectionView.CellRegistration<UICollectionViewListCell, TaskLists.ItemID> {
@@ -365,6 +366,8 @@
         }, for: .valueChanged)
       var configuration = UIButton.Configuration.plain()
       configuration.indicator = .popup
+      // Its title starts at the rows' leading margin, where the segmented control does.
+      configuration.contentInsets.leading = 0
       button.configuration = configuration
       button.showsMenuAsPrimaryAction = true
       button.changesSelectionAsPrimaryAction = true

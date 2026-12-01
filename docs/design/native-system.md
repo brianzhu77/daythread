@@ -330,13 +330,15 @@ editable text, `native-app.md` §4):
   diffed. Then the selected list's sections: one untitled section, or in `Upcoming` one per date, its header the
   system's `UIListContentConfiguration.header()` with the date's long form (`Fri, Nov 27`), a header to VoiceOver, not
   pinned (it scrolls away with the rows, as the web's). An empty list is one row whose content is the system's
-  `UIContentUnavailableConfiguration.empty()` with the list's sentence as its text (a screen-wide one would cover the
-  control). A new reading redraws only the rows whose facts changed; a hold or an action redraws only the rows it
+  `UIContentUnavailableConfiguration.empty()` with the list's sentence as its secondary text alone (no title, no
+  image), so it is drawn quietly in the secondary colour, as the web's empty line, not as the configuration's large
+  bold title (a screen-wide one would cover the control). A new reading redraws only the rows whose facts changed; a hold or an action redraws only the rows it
   changes.
 - **The control:** the system's `UISegmentedControl` with the four lists, filling the row inside the list's margins at
   compact width, its own width at the leading edge at regular width. From the accessibility text sizes, where four
   titles do not fit a phone, the same row holds a plain system button titled with the selected list and the system's
-  pop-up indicator, whose menu lists the four with a check by the selected one (`changesSelectionAsPrimaryAction`).
+  pop-up indicator, whose menu lists the four with a check by the selected one (`changesSelectionAsPrimaryAction`);
+  its title starts at the list's leading margin, where the segmented control does (no leading inset of its own).
 - **A Tasks row** (`TaskRowView` in a `UIHostingConfiguration`, at least 44 points tall): one line of the circle, the
   words' column, the tag and its marks, and `⋯`, as the web's phone row. The circle is a plain button with `circle` or
   `checkmark.circle.fill` (the symbol replace transition) at the body style, in the secondary colour (the tint once
