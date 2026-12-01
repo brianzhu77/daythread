@@ -1766,10 +1766,11 @@ seen beside any of them; medians in ms, 300 lines / 10 lines; limits 10.56 / 4.0
 | base 2 | 7.889 | 3.395 |
 | head 2 | 7.854 | 3.513 |
 
-All four passed their budget. The save on leaving is on no keystroke's path (it runs when the screen disappears), and
-the figures agree with the base to within the runs' own spread. Task 2's one unbudgeted run of 8.65 / 3.95 inside a
-whole-suite run is not reproduced by a budgeted run alone, on the base or the head (the cause is not measured). Task 8
-writes the rest.
+All four passed their budget. Two runs each, head against base: +0.006 / +0.038 ms (pair 1) and -0.035 / +0.118 ms
+(pair 2), a change in neither direction beyond the runs' own spread of 0.1 to 0.2 ms; that is what four runs support.
+That nothing of the change is on a keystroke's path (it runs when the screen disappears) is read from the code, not
+measured. Task 2's one unbudgeted run of 8.65 / 3.95 inside a whole-suite run is not reproduced by a budgeted run
+alone, on the base or the head (the cause is not measured). Task 8 writes the rest.
 
 ## Decisions made while building
 
@@ -1778,10 +1779,22 @@ writes the rest.
 - **Task 3: `viewWillDisappear` saves unconditionally** (`commitComposition()`, then `saveNow()`), as the day screen's
   own leaving of a day does (`model.saveNow()`): `saveNow` stores nothing and sends nothing when nothing is waiting, so
   a leave with nothing written, and a second leave with nothing new, send nothing (`LeavingTodayTests` pins both).
-  Hiding a window or changing a tab now also reaches `viewWillDisappear`; no existing assertion changed: the whole unit
-  suite (545 tests before, 549 plus Task 3's 5 after, with its one known issue) passed unchanged. If wrong: a flush
-  request more per leave, which the engine answers with a pass that sends nothing.
-- **Task 3: the tab bar tells the screen it is going a turn after `selectedTab` is set**, so the composition test waits
-  (`soon`) for `markedTextRange` to be nil rather than reading it inside the selection.
+  Hiding a window or changing a tab now also reaches `viewWillDisappear`; no existing assertion changed. The whole unit
+  suite reported 545 tests in 42 suites on the base (`e3beaeb7`); 550 in 44 with Task 3's five first tests (existing
+  tests all passing unchanged); 551 with Task 2's review commits merged (one test more); 553 with the review round's
+  two tests (the sheet over the day screen, and a page with unsaved words against `act`'s page). If wrong: a flush request more per leave, which
+  the engine answers with a pass that sends nothing.
+- **Task 3: when the screen is told it is going is observed, not known.** Observed on this Mac's simulator: with the
+  save in place, a check made right after `selectedTab` was set still found the line composing, and a check made by
+  waiting passed. So the leave tests wait (`soon`) for the day screen's view to be off its window before they assert,
+  and the composition test waits for `markedTextRange` to be nil. The cause (the tab bar delivering the callback a turn
+  later) is a reading, not a probe.
 - **Task 3: `act(pageId: String?)` changes no caller** (a `String` passes as `String?`); nil is `performWaited`'s
-  `notOvertaking: nil`.
+  `notOvertaking: nil`. Pinned by `ActWithoutAPageTests`: a page with unsaved words holds an action that names it
+  (nothing sent but its save attempt) and does not hold one that names none.
+- **Carried to Tasks 9 and 10 (i):** `model.workspace` is the drawn copy with stored drafts over it, so a to-do just
+  typed shows on Tasks before its save is answered, which differs from §15.7 and D9 ("once the save is answered").
+  Not built; the controller rules.
+- **Carried to Tasks 9 and 10 (ii):** with `pageId: nil` the guard "its page has words not saved yet" is gone. Only the
+  leave's `saveNow` puts the save ahead of the command, and not when the save is refused, queued behind another, or
+  offline. Not built; the controller rules.
