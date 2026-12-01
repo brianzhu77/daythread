@@ -124,6 +124,65 @@ import Testing
     #expect(lists.rows(of: decomposed).count == 1)
   }
 
+  // Rules no shared case pins, on small worlds. Today is Thu 2026-11-26.
+
+  private static func world(
+    today rows: [Block] = [], tomorrow: [Block] = [], yesterday: [Block] = [], tasks: [JSONValue]
+  ) throws -> Workspace {
+    try TestWorkspace.make(
+      pages: [
+        TestWorkspace.day("2026-11-25", rows: yesterday), TestWorkspace.day("2026-11-26", rows: rows),
+        TestWorkspace.day("2026-11-27", rows: tomorrow),
+      ],
+      tasks: tasks)
+  }
+
+  private static func ids(_ view: TaskLists.View, in workspace: Workspace, holding held: Set<String> = []) throws
+    -> [String]
+  {
+    let today = try #require(LocalDate("2026-11-26"))
+    return TaskLists.of(view, in: workspace, index: TodoIndex(workspace, ancestry: true), today: today, holding: held)
+      .sections.flatMap(\.rows).map(\.taskId)
+  }
+
+  @Test func a_held_done_to_do_stays_listed_in_today_upcoming_and_not_today() throws {
+    // `heldWorkspace` draws a held done to-do open (`task-ticks.ts`), whichever list it is in.
+    let workspace = try Self.world(
+      today: [TestWorkspace.row("planned")], tomorrow: [TestWorkspace.row("later")],
+      tasks: [
+        TestWorkspace.task("planned", status: "done"), TestWorkspace.task("later", status: "done"),
+        TestWorkspace.task("aside", status: "done", paused: true),
+      ])
+    let held: Set<String> = ["planned", "later", "aside"]
+    #expect(try Self.ids(.today, in: workspace, holding: held) == ["planned"])
+    #expect(try Self.ids(.upcoming, in: workspace, holding: held) == ["later"])
+    #expect(try Self.ids(.notToday, in: workspace, holding: held) == ["aside"])
+    for view in TaskLists.View.allCases { #expect(try Self.ids(view, in: workspace).isEmpty, "not held: \(view)") }
+  }
+
+  @Test func a_to_do_with_a_blank_title_is_in_none_of_the_lists() throws {
+    // `isBlankTask` (`!t.title.trim()`, `workspace.ts`) filters `getDayView`'s lists and `getUpcomingByDate`; JavaScript's
+    // `trim` takes a no-break space too.
+    let workspace = try Self.world(
+      today: [TestWorkspace.row("on-today")], tomorrow: [TestWorkspace.row("on-tomorrow")],
+      tasks: [
+        TestWorkspace.task("on-today", title: " \u{A0}"), TestWorkspace.task("on-tomorrow", title: ""),
+        TestWorkspace.task("free", title: "  "), TestWorkspace.task("aside", title: "\t", paused: true),
+      ])
+    for view in TaskLists.View.allCases { #expect(try Self.ids(view, in: workspace).isEmpty, "\(view)") }
+  }
+
+  @Test func open_lists_what_is_planned_today_or_not_at_all_and_not_what_is_planned_later() throws {
+    let workspace = try Self.world(
+      today: [TestWorkspace.row("today")], tomorrow: [TestWorkspace.row("tomorrow")],
+      yesterday: [TestWorkspace.row("yesterday")],
+      tasks: [
+        TestWorkspace.task("today"), TestWorkspace.task("tomorrow"), TestWorkspace.task("none"),
+        TestWorkspace.task("yesterday"),
+      ])
+    #expect(try Self.ids(.open, in: workspace) == ["today", "none", "yesterday"])
+  }
+
   @Test func the_menu_key_is_the_lists() throws {
     let today = try Self.listCase("today-in-document-order").made()
     let ferns = "6b409779-f7d2-4798-aeff-4b19e9f3e250"

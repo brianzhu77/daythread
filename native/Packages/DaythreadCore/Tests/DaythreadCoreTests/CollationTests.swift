@@ -31,8 +31,68 @@ import Testing
     }
   }
 
-  @Test func a_character_outside_ascii_falls_back_to_code_units() {
+  /// The answers of the web's `localeCompare` (en-US), worked in Node and each following from the fixture's rule:
+  /// primary weights first (a shorter string leads one it prefixes), then the case of the first letter that differs.
+  @Test func whole_strings_are_ordered_by_letters_first_then_by_case_left_to_right() {
+    let pairs: [(String, String, Int)] = [
+      ("A", "ab", -1), ("aB", "Ab", -1), ("Ab", "aB", 1), ("aBc", "AbC", -1), ("abC", "aBc", -1),
+      ("a", "B", -1), ("Cb", "cB", 1),
+    ]
+    for (first, second, wanted) in pairs {
+      #expect(Self.sign(JavaScriptCollation.compare(first, second)) == wanted, "\(first) against \(second)")
+    }
+  }
+
+  @Test func a_character_outside_ascii_sorts_after_every_ascii_one() {
     #expect(JavaScriptCollation.compare("a\u{E9}", "az") == .orderedDescending)
     #expect(JavaScriptCollation.compare("\u{E9}", "\u{E9}") == .orderedSame)
+    #expect(JavaScriptCollation.compare("Z", "\u{E9}") == .orderedAscending)
+    #expect(JavaScriptCollation.compare("B", "B\u{E9}") == .orderedAscending)
+  }
+
+  @Test(arguments: ["B", "C"])
+  func a_non_ascii_id_makes_one_order_whatever_the_input_order(capital: String) {
+    let ids = ["a", capital, capital + "\u{E9}"]
+    let orders = [
+      [0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0],
+    ].map { permutation in
+      permutation.map { ids[$0] }.sorted { JavaScriptCollation.compare($0, $1) == .orderedAscending }
+    }
+    #expect(Set(orders).count == 1, "\(orders)")
+    #expect(orders[0] == ids)
+  }
+
+  /// A seeded generator, so a failure repeats.
+  private struct Seeded: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+      state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+      return state
+    }
+  }
+
+  @Test func the_order_is_total_over_mixed_strings() {
+    var generator = Seeded(state: 20_261_201)
+    let alphabet = Array("aAbBzZ09 -_.:\u{E9}\u{C9}\u{FC}\u{65E5}\u{1F600}").map(String.init) + ["e\u{301}"]
+    let strings = (0..<300).map { _ in
+      (0..<Int.random(in: 0...5, using: &generator)).map { _ in alphabet.randomElement(using: &generator)! }.joined()
+    }
+    func order(_ a: String, _ b: String) -> Int { Self.sign(JavaScriptCollation.compare(a, b)) }
+
+    for (position, first) in strings.enumerated() {
+      for second in strings[position...] { #expect(order(first, second) == -order(second, first), "\(first) \(second)") }
+    }
+    for _ in 0..<30_000 {
+      let (x, y, z) = (
+        strings.randomElement(using: &generator)!, strings.randomElement(using: &generator)!,
+        strings.randomElement(using: &generator)!
+      )
+      if order(x, y) <= 0, order(y, z) <= 0 { #expect(order(x, z) <= 0, "\(x) \(y) \(z)") }
+    }
+    let reference = strings.sorted { JavaScriptCollation.compare($0, $1) == .orderedAscending }
+    for _ in 0..<3 {
+      let shuffled = strings.shuffled(using: &generator)
+      #expect(shuffled.sorted { JavaScriptCollation.compare($0, $1) == .orderedAscending } == reference)
+    }
   }
 }
