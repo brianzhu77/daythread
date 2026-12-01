@@ -1,3 +1,4 @@
+import Synchronization
 import XCTest
 
 /// The day draft (`native-phase-1.md` §13, slices 1d.2a and 1d.2b): the draft's line under the title and each open
@@ -17,8 +18,21 @@ final class DraftUITests: XCTestCase {
   private static let fixTheBike = "Fix the bike"
   private static let allItems = ["i1", "i2", "i3", "i4", "i5"]
 
-  override func setUp() {
+  /// The first test whose restore found a move the server could no longer undo, and what it said: the seed is changed
+  /// for the rest of the run (no command clears a move's `until` once the undo slot holds something else), so every
+  /// later test of the class would meet a draft that is not the seed and fail for that one cause. Set once.
+  private static let seedChangedBy = Mutex<String?>(nil)
+
+  private struct SeedChanged: Error, CustomStringConvertible {
+    let first: String
+    var description: String {
+      "not run against a changed seed: \(first). Run native/scripts/ui-test.sh again: it seeds the servers afresh"
+    }
+  }
+
+  override func setUpWithError() throws {
     continueAfterFailure = false
+    if let first = Self.seedChangedBy.withLock({ $0 }) { throw SeedChanged(first: first) }
   }
 
   override func tearDown() {
@@ -713,6 +727,39 @@ final class DraftUITests: XCTestCase {
     app.terminate()
   }
 
+  /// §14.5, a shared snooze: `Dismiss` skips all five, and `Move to` moves the three that are to-dos with one
+  /// `snooze-draft` (`i4` is a new to-do with no to-do yet, `i5` a bullet: lines, left as they are). The seed plans the
+  /// three eight days back and nothing changes them meanwhile, so all three move and none changed elsewhere: the menu is
+  /// titled `Move 3 to-dos to` and the notice says `Moved 3 to …`. The move is left standing: the teardown undoes its one
+  /// operation once for the three items and reopens the five.
+  @MainActor
+  func test_dismiss_then_move_to_moves_the_three_to_dos_with_one_snooze() async throws {
+    let server = try draftServer()
+    let today = try Wrapper.today()
+    let page = Self.todayPage(today)
+    putTheDraftBackWhenDone(on: server)
+    let app = try open()
+
+    // From the tap of `Dismiss` to the day chosen, everything happens inside the notice's 10 seconds: no wait before it.
+    app.buttons["Dismiss"].tap()
+    let moveTo = app.buttons[Self.moveTo]
+    XCTAssertTrue(moveTo.waitForExistence(timeout: 30), "the Skipped 5 notice's Move to")
+    moveTo.tap()
+    let chosen = try chooseTheFirstDay(today, inTheMenuTitled: "Move 3 to-dos to", in: app)
+
+    XCTAssertTrue(app.showsNotice("Moved 3 to \(Words.longLabel(today, adding: chosen))", timeout: 30), "the count form")
+    XCTAssertTrue(app.buttons["Undo"].exists, "with Undo")
+    let items = try await server.draftItems(on: page)
+    let until = Dictionary(uniqueKeysWithValues: items.compactMap { item in
+      (item["id"] as? String).map { ($0, item["until"] as? String ?? "none") }
+    })
+    let day = Words.iso(today, adding: chosen)
+    XCTAssertEqual(until, ["i1": day, "i2": day, "i3": day, "i4": "none", "i5": "none"], "the three to-dos moved, one operation")
+    let by = Set(items.filter { $0["until"] is String }.compactMap { $0["by"] as? String })
+    XCTAssertEqual(by.count, 1, "one snooze moved the three: \(by)")
+    app.terminate()
+  }
+
   /// §14.4: `Pick date…` of `Another day` opens the calendar's sheet; swiped down, it goes and nothing is sent.
   @MainActor
   func test_pick_date_from_another_day_opens_the_calendar_and_a_swipe_down_sends_nothing() async throws {
@@ -938,6 +985,27 @@ final class DraftUITests: XCTestCase {
         "on a Sunday the menu of days holds Pick date… alone (next week's Monday is tomorrow): the calendar's tests cover it")
     }
     return first
+  }
+
+  /// With a menu of days just opened inside a notice's time: waits only for its title and its first item (two queries
+  /// a pass, no walk of every button), then chooses its first day, or on a day whose menu holds `Pick date…` alone (a
+  /// Sunday) tomorrow in the calendar `Pick date…` opens. Returns the day chosen, counted from today.
+  @MainActor
+  private func chooseTheFirstDay(
+    _ today: Date, inTheMenuTitled title: String, in app: XCUIApplication, file: StaticString = #filePath,
+    line: UInt = #line
+  ) throws -> Int {
+    let first = Self.menuItems(today)[0]
+    guard waitUntil(timeout: 10, { app.staticTexts[title].exists && app.buttons[first].exists }) else {
+      failKeepingTheScreen("no menu titled \(title) holding \(first)", of: app, file: file, line: line)
+      throw XCTestError(.failureWhileWaiting)
+    }
+    app.buttons[first].tap()
+    guard let day = Words.moveDays(today).first else {
+      try calendarDay(today, adding: 1, in: app).tap()
+      return 1
+    }
+    return day
   }
 
   /// A menu of days' items as the menu shows them: the days' short labels, then `Pick date…`.
@@ -1190,6 +1258,7 @@ final class DraftUITests: XCTestCase {
   /// restore; with `throughTheSlowProxy` the restore also waits until the proxy holds no command and has no command on
   /// its way to the server. If it cannot say, that is a failure of the test, and the draft is still put back.
   private func putTheDraftBackWhenDone(on server: SeededServer, throughTheSlowProxy: Bool = false) {
+    let testName = name
     addTeardownBlock {
       if throughTheSlowProxy {
         do {
@@ -1199,7 +1268,14 @@ final class DraftUITests: XCTestCase {
         }
       }
       let today = try Wrapper.today()
-      try await server.reopenTodaysDraft(today: today)
+      let notUndone = try await server.reopenTodaysDraft(today: today)
+      guard notUndone.isEmpty else {
+        // Said once, here; the later tests of the class are stopped in `setUpWithError`, naming this one.
+        let said = "\(testName) left a move the server could not undo (\(notUndone.joined(separator: "; ")))"
+        Self.seedChangedBy.withLock { if $0 == nil { $0 = said } }
+        XCTFail("\(said); the seed is changed for the rest of this run")
+        return
+      }
       try await server.waitForDraftItems(["i1", "i2", "i3", "i4", "i5"], "open", on: Self.todayPage(today))
     }
     endTheAppFirstWhenDone()
@@ -1271,11 +1347,13 @@ extension SeededServer {
   /// `snooze-draft`: an item with `until`) undone by the server's `undo` of the operation that moved it, the only
   /// command that clears an `until` (`reopen-draft` passes over such an item and, with nothing reopened, refuses); then
   /// an apply undone the same way (each item names its operation, `by`), and a skip reopened as the notice's Undo does
-  /// (`reopen-draft`, with the day each skipped to-do is planned on).
-  fileprivate func reopenTodaysDraft(today: Date) async throws {
+  /// (`reopen-draft`, with the day each skipped to-do is planned on). Returns the moves it could not undo, each said in
+  /// words; an item still moved is left out of the reopen, which would refuse it.
+  @discardableResult
+  fileprivate func reopenTodaysDraft(today: Date) async throws -> [String] {
     let pageId = "day:\(Words.iso(today))"
-    try await undoTheMoves(on: pageId, today: today)
-    let items = try await draftItems(on: pageId)
+    let notUndone = try await undoTheMoves(on: pageId, today: today)
+    let items = try await draftItems(on: pageId).filter { !($0["until"] is String) }
     let applied = Set(items.filter { $0["state"] as? String == "applied" }.compactMap { $0["by"] as? String })
     for operation in applied {
       try await send(["type": "undo", "targetOperationId": operation])
@@ -1295,26 +1373,34 @@ extension SeededServer {
         "skippedBy": operation, "seen": seen,
       ])
     }
+    return notUndone
   }
 
-  /// Undoes each move left in the draft while the workspace's one undo slot still holds it, and waits until its to-do is
-  /// planned where the seed plans it again (eight days ago). A move the slot no longer holds cannot be undone by any
-  /// command: that is a failure, and the item is left moved for the rest of this run (a fresh `ui-test.sh` reseeds).
-  private func undoTheMoves(on pageId: String, today: Date) async throws {
-    let moves = try await draftItems(on: pageId).filter { $0["until"] is String }
-    guard !moves.isEmpty else { return }
+  /// Undoes each move left in the draft while the workspace's one undo slot still holds it, and waits until each of its
+  /// to-dos is planned where the seed plans it again (eight days ago). One `snooze-draft` moves several items under one
+  /// operation, which one `undo` takes back together: the moves are grouped by their operation (`by`) and each undone
+  /// once. A move the slot no longer holds cannot be undone by any command: it is returned, said in words, and its items
+  /// stay moved for the rest of this run (a fresh `ui-test.sh` reseeds).
+  private func undoTheMoves(on pageId: String, today: Date) async throws -> [String] {
+    let moved = try await draftItems(on: pageId).filter { $0["until"] is String }
+    let moves = Dictionary(grouping: moved) { $0["by"] as? String ?? "(none)" }
+    guard !moves.isEmpty else { return [] }
     let now = try await workspace().workspace
     let tasks = try XCTUnwrap(now["tasks"] as? [[String: Any]])
-    for item in moves {
-      let by = item["by"] as? String ?? "(none)"
+    var notUndone: [String] = []
+    for (by, group) in moves.sorted(by: { $0.key < $1.key }) {
+      let ids = group.compactMap { $0["id"] as? String }.sorted()
       let slot = (try await workspace().workspace["undo"] as? [String: Any])?["operationId"] as? String
       guard slot == by else {
-        XCTFail("the move \(by) could not be undone: the undo slot holds \(slot ?? "nothing"); the seed is changed for this run")
+        notUndone.append("the move \(by) of \(ids) could not be undone: the undo slot holds \(slot ?? "nothing")")
         continue
       }
       try await send(["type": "undo", "targetOperationId": by])
-      let title = tasks.first { $0["id"] as? String == item["taskId"] as? String }?["title"] as? String ?? ""
-      try await waitForPlannedDay(of: title, Words.iso(today, adding: -8))
+      for item in group {
+        let title = tasks.first { $0["id"] as? String == item["taskId"] as? String }?["title"] as? String ?? ""
+        try await waitForPlannedDay(of: title, Words.iso(today, adding: -8))
+      }
     }
+    return notUndone
   }
 }
