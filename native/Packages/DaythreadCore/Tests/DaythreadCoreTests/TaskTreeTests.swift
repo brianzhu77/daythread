@@ -99,9 +99,11 @@ import Testing
   // an id repeats, the loop is the chain from the repeated id on, and `reduce` keeps `a` unless `from(b) < from(a)` or
   // (equal and `order(b) > order(a)`), where `from` is `''` for no day and `order` is the place in the list. That row's
   // parent is cleared, the passes repeat until no loop remains, then rows with no parent are placed in list order, each
-  // followed by its children in list order. A workspace cannot make equal days or a day-less row in one loop (a row's
-  // chosen page holds its parent, and a page with a day for the parent gives the child one too), so these give the
-  // ancestries themselves.
+  // followed by its children in list order. A loop is all dated or all day-less, never mixed: a row's chosen page holds
+  // its parent, and a day page for the child gives the parent a day-page holder too. Equal days do occur in a workspace:
+  // in a loop of three (see the last test), and in a two-loop when two day pages share a date and one row is planned
+  // there while the other has only reference rows there. These tests give the ancestries themselves, to reach the
+  // day-less case and the shapes a workspace makes awkward; the last one is a real workspace.
 
   private static func outline(_ ids: [String], _ ancestries: [String: (parents: [String], day: String?)]) -> [String] {
     let rows = TaskTree.rows(of: ids) { id in
@@ -156,5 +158,33 @@ import Testing
     ] as [String: (parents: [String], day: String?)]
     #expect(Self.outline(["y", "a", "b"], skipped) == ["a/0/-", "y/1/-", "b/1/-"])
     #expect(Self.outline(["y"], skipped) == ["y/0/z"])
+  }
+
+  @Test func in_a_real_loop_of_three_with_two_rows_of_one_day_the_later_in_the_list_is_dropped() throws {
+    // Page D (11-24) holds c over b over a: b has [c] and a has [b, c] above it there. Page E (11-26) holds a over c: c
+    // has [a]. Plan rows: a and b on D only, c on E only, so a's and b's chosen page is D (planned 11-24, and E is dated
+    // otherwise) and c's is E: a and b have the day 11-24, c 11-26. Nearest listed parents: a over b, b over c, c over a.
+    // `asTaskTree` over [a, b, c]: the chain from a is a, b, c, then a repeats; the loop is [a, b, c]; reduce(a = a):
+    // b is equal with order 1 > 0, so b; c: '2026-11-26' < '2026-11-24' is false and not equal, so b. b drops.
+    // Roots: b, whose children are a (a's parent is b), whose child is c: b/0, a/1, c/2. With the tie flipped a drops:
+    // a/0, c/1, b/2.
+    let pageD = TestWorkspace.day(
+      "2026-11-24",
+      rows: [
+        TestWorkspace.row(
+          "c", role: "reference", children: [TestWorkspace.row("b", children: [TestWorkspace.row("a")])])
+      ])
+    let pageE = TestWorkspace.day(
+      "2026-11-26", rows: [TestWorkspace.row("a", role: "reference", children: [TestWorkspace.row("c")])])
+    let workspace = try TestWorkspace.make(
+      pages: [pageD, pageE], tasks: ["a", "b", "c"].map { TestWorkspace.task($0) })
+    let index = TodoIndex(workspace, ancestry: true)
+    #expect(index.ancestry(of: "a")?.fromDay == LocalDate("2026-11-24"))
+    #expect(index.ancestry(of: "b")?.fromDay == LocalDate("2026-11-24"))
+    #expect(index.ancestry(of: "c")?.fromDay == LocalDate("2026-11-26"))
+    #expect(
+      Self.described(TaskTree.rows(of: ["a", "b", "c"], index: index)) == [
+        "b depth 0 outside -", "a depth 1 outside -", "c depth 2 outside -",
+      ])
   }
 }
