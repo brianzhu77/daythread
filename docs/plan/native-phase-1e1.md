@@ -1867,6 +1867,49 @@ when the items are unchanged and reconfigure the changed rows alone.
 *Not proven:* Release builds; a real device; a real year's `Upcoming` (the fixture's one date of 2,910); the reading on
 the screen's own `@concurrent` reader (a detached task here); the day screen's figures against Task 3's on another day.
 
+**Task 8, the remedy for the off-main reading (the controller ruled the stop: the causes are local; 2026-12-01, same
+machine and conditions, every run in the lock, load average 7 to 14).** Three changes to the Core, each measured alone
+(four invocations of `test_the_tasks_reading_on_a_large_workspace`, medians of five runs) with the stages timed by the
+same throwaway test (pieces copied from `TaskLists.of`, not committed):
+
+*A correction of the cause written above.* The sort's cost was not moving each element: the throwaway test had sorted
+rows already in order (Swift's sort is linear on sorted input), so its 5.9 ms was a sort that made almost no
+comparisons. The fixture's rows arrive in the workspace's order and need about 33,000 comparisons, each of which walked
+the two ids' long shared prefix (`past-2026-1…`) up to four times (`!=`, then `<`, which asks `!=` again), generically,
+in a Debug build.
+
+| Change (commit) | `Upcoming` medians (four invocations) | index reusing + `Upcoming` medians | stage c, keys and sort |
+|---|---|---|---|
+| before (`69a1bc8b`) | 194.7 196.8 198.5 193.6 | 272.7 277.3 278.3 272.5 | 131.6 |
+| 1. sort the places, gather once (`8136c449`) | 179.6 180.5 181.3 180.1 | 256.8 256.9 259.2 256.1 | 114.7 to 120.1 |
+| 2. one three-way walk per pair, by `memcmp` of each key's bytes (`ae9a550a` red, `b3cede7c`) | 95.0 95.5 94.4 97.0 | 176.8 172.2 171.4 177.7 | 34.2 to 35.1 (change measured first as a plain loop: 96 ms, 160 ms `Upcoming`; not kept) |
+| 3. one run of bytes per row, createdOn then id (`fbd18512` red, `c4741bb2`) | 87.6 87.9 86.1 93.6 | 165.9 166.2 163.1 173.0 | 13.5 to 13.8 keys + 11.2 to 11.8 sort |
+
+The index reusing reads 76 to 82 ms throughout and `Open` 45 to 48 ms; index reusing plus `Open`: 124.2 125.9 123.1
+127.3 after the last change (met, as before). The order is unchanged: the tie rule is explicit (createdOn's key, then
+the id's, then the place met), so the order is total and the sort's stability never mattered; the shared cases
+(`the_lists_are_the_webs`, `the_order_is_the_webs`) and every `TaskLists` and collation test pass unchanged, and two new
+tests pin that a key's one walk answers as its `<` and `==` do (209 mixed strings, every pair, non-ASCII and prefixes
+included) and that a run of two keys orders pairs by the first then the second. Core `swift test`: 479 tests in 56
+suites before, 481 after.
+
+*Stages of `Upcoming` after the last change* (medians of five, one invocation each of four, ms): to-dos and facts 2.4 to
+2.6; bucketing by date 10.8 to 11.5; keys 13.5 to 13.8; sort and gather 11.2 to 11.8; kinds 1.8 to 1.9; outline
+(`TaskTree`) 14.2 to 14.8; labels 10.9 to 11.1; date titles 0.08; the rows' facts 8.7 to 9.1. The list's own
+construction is the remainder (about 2).
+
+*The variant, measured after the code on the brief's fixture* (`spreadingDueDates`: every to-do due tomorrow is due
+instead on one of the 60 days, by its place; `Open` 2,760 rows as before; `Upcoming` 60 dates, 3,358 rows, 53 to 59 a
+date), same four invocations: `Upcoming` 85.6 86.9 87.6 87.9; index reusing plus `Upcoming` 163.8 164.0 166.7 166.6;
+index reusing plus `Open` 128.6 128.1 129.5 129.9. On the brief's fixture in the same invocations: `Upcoming` 87.0 88.6
+88.4 88.9, plus the index 165.8 169.4 168.7 169.1.
+
+**Which bars are met now.** Off-main reading, 150 ms: `Open` met (123 to 130); **`Upcoming` still missed** (163 to 173,
+9 to 15 percent over), on both fixtures. The rest of `Upcoming` is spread over six stages of 9 to 15 ms each;
+the largest single piece of the state is the index reusing the one before (76 to 82 ms, the whole workspace walked again
+with ancestry), whose remedy is §15.5's first (keep each page's part of the index between states), not a local change.
+Not taken further here; the controller rules. Main actor: the first layout met; the 16 ms state missed (part B).
+
 ## Decisions made while building
 
 Each with its reason and what it costs if it is wrong.
