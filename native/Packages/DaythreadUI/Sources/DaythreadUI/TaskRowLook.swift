@@ -48,7 +48,12 @@ struct TaskRowLook: Equatable, Sendable {
   /// The tag (and ` · Not today`, the repeat) under the words, at the words' leading edge (D6).
   var tagUnderWords: Bool { accessibilitySize }
 
-  var leadingPadding: CGFloat { CGFloat(row.depth) * step }
+  /// The depth the row is drawn at: its own below the accessibility sizes (not capped, as the web's); at most one from
+  /// them, so a sub-task still stands under its parent's words and nothing deeper squeezes the words to a few letters
+  /// a line. What VoiceOver hears does not change.
+  var drawnDepth: Int { accessibilitySize ? min(row.depth, 1) : row.depth }
+
+  var leadingPadding: CGFloat { CGFloat(drawnDepth) * step }
 
   var circleValue: String { drawnDone ? "done" : "not done" }
 

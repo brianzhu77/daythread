@@ -85,13 +85,13 @@
       }
     }
 
-    private var hasMarks: Bool { look.tag != nil || look.showsNotTodayMark || look.showsRepeat }
+    private var hasMarks: Bool { look.tag != nil || look.showsRepeat }
 
     /// The tag, ` · Not today` and the repeat mark, in the footnote; read by VoiceOver as part of the words.
     private var marks: some View {
       HStack(alignment: .firstTextBaseline, spacing: 4) {
-        if look.tag != nil || look.showsNotTodayMark {
-          Text(tagWords).font(.footnote).foregroundStyle(.secondary)
+        if let tag = look.tag {
+          Text(tagWords(tag)).font(.footnote).foregroundStyle(.secondary)
         }
         if look.showsRepeat {
           Image(systemName: "repeat").font(.footnote).foregroundStyle(.tertiary)
@@ -100,11 +100,12 @@
       .accessibilityHidden(true)
     }
 
-    /// The tag, red when its Due date has passed, then ` · Not today` in the secondary colour.
-    private var tagWords: AttributedString {
-      var text = AttributedString(look.tag ?? "")
+    /// The tag, red when its Due date has passed, then ` · Not today` in the secondary colour: the mark only ever
+    /// follows a tag (an Upcoming row always has its label).
+    private func tagWords(_ tag: String) -> AttributedString {
+      var text = AttributedString(tag)
       if look.tagIsRed { text.foregroundColor = .red }
-      if look.showsNotTodayMark { text += AttributedString(look.tag == nil ? "Not today" : " · Not today") }
+      if look.showsNotTodayMark { text += AttributedString(" · Not today") }
       return text
     }
 

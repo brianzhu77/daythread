@@ -72,8 +72,12 @@ final class TasksListUITests: XCTestCase {
   func test_the_swipes_own_action_runs_and_leaves_no_swipe_open() {
     let app = launch()
     openTheBanksSwipe(app)
-    let notToday = app.collectionViews.firstMatch.buttons["Not today"]
-    XCTAssertTrue(notToday.exists, "the swipe's first action")
+    // The control's `Not today` segment has the same name: the swipe's is the one level with its `More`.
+    let more = swipeMore(app).frame
+    let notToday = app.collectionViews.firstMatch.buttons.matching(identifier: "Not today").allElementsBoundByIndex
+      .first { abs($0.frame.midY - more.midY) < 1 }
+    XCTAssertNotNil(notToday, "the swipe's first action")
+    guard let notToday else { return }
     notToday.tap()
     waitForReport("chose Not today on bank", in: app)
     XCTAssertTrue(swipeMore(app).waitForNonExistence(timeout: 5), "the swipe is closed")

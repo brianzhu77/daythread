@@ -1812,18 +1812,48 @@ Each with its reason and what it costs if it is wrong.
     closed the swipe even with the mechanism removed (the system's own), so that UI test pins the behaviour but not the
     call. If wrong: a toggle of editing has a side effect not seen yet (no row has an editing accessory); remove one
     call.
-  - **The VoiceOver order and the swipe are proved by UI tests on a Debug-only test host** (`TasksListTestHost`,
-    `-DaythreadTasksListTestHost YES`, in `DaythreadUI` and hooked in `SceneDelegate` under `#if DEBUG`;
-    `TasksListUITests`), not in a hosted unit test: there the hosted SwiftUI row hands accessibility nothing (the walk
-    found no element). The host shows a list of four to-dos, touches no model, store or server, and is the only way to
-    open a swipe by a drag before the Tasks screen exists. Each UI test was seen to fail against its rule turned off
-    (no close: the swipe stayed open; the custom actions declared in order: VoiceOver got them reversed), except the
-    `⋯` one (above). If wrong: Task 9 or 11 moves the three tests onto the real screen and deletes the host (one file
-    and three lines).
-  - **The drawn-pixel test draws the list a screen at a time** (`ListDrawing`, in `TasksFixtures.swift`): a window
-    taller than the screen draws nothing, and the 60-word row at AX5 is several screens tall. It compares every pixel
-    with each cell clipped and not, reads that the words' ink reaches their last line, and the gap and `⋯` on the
-    first line.
+  - **The VoiceOver order and the swipe are proved by UI tests on a Debug-only test host, a temporary exception
+    (review ruling): it goes with Task 11**, which moves `TasksListUITests` onto the real Tasks screen and deletes
+    `TasksListTestHost.swift`, `AppDelegate.Launch` with `launch(arguments:)`, the switch in `SceneDelegate` and
+    `TasksListTestHostTests`. Not a hosted unit test: there the hosted SwiftUI row hands accessibility nothing (the walk
+    found no element). What holds: the host is on only for the launch argument `-DaythreadTasksListTestHost YES`, read
+    from the argument domain (as `AppDelegate.launchArgument`), never a stored default
+    (`TasksListTestHostTests.a_stored_default_does_not_turn_the_host_on`); `AppDelegate.launch` is decided from it
+    before anything else, and with the host on `application(_:didFinishLaunchingWithOptions:)` returns before
+    `model.start()`, `SceneDelegate` builds the host without reading `app.model`, and `sceneDidEnterBackground`
+    returns before reading it, so the lazy model (store, engine, transport) is never made. Checked by the decision's
+    unit test (`launch(arguments:)` is a pure function) and by reading every read of `model` in `native/App` (three:
+    `didFinishLaunching`, the scene's root, the background save), each behind `launch == .app`. The host shows four
+    to-dos and asks no server. If wrong: one file and the `Launch` switch to delete early.
+  - **The UI tests came after the red commit: an exemption, stated as such.** Each was seen to fail once against its
+    rule turned the other way, a change not committed, in place of a red: no close, the swipe stayed open after a tap
+    on another row's circle; the custom actions declared in order, VoiceOver got them reversed. One passes with the rule
+    off and pins behaviour, not the call: an item of another row's `⋯` menu (the system closes the swipe itself
+    there). The swipe's own action (review round) was not run against a change: it pins that `perform`'s close, run
+    inside UIKit's action handler before `done(true)`, leaves the action run, no swipe open and the app alive, which it
+    does, so the close is kept on that path too.
+  - **Two red tests were reworked in the feat commit** (`6a6a0e62`): the VoiceOver unit test was dropped, since a hosted
+    unit test reads no element from the SwiftUI row (its walk found `[]`), and the order moved to the UI test; the AX5
+    pixel test was rebuilt to draw the list a screen at a time, since a window taller than the screen draws nothing (its
+    first run read a blank image). A nested `#require` that did not compile was split.
+  - **Depth at the accessibility sizes (review ruling): drawn at `min(depth, 1)`** (`TaskRowLook.drawnDepth`), so a
+    sub-task still stands under its parent's words and nothing deeper squeezes the words to a few letters a line (seen
+    at AX5: a depth-two row's words wrapped `Bu / y / su / n`). Below them depth is not capped (§15.3). VoiceOver's
+    words do not change. (The day page's editor indents a fixed 20 points a level at every size.) If wrong: one `min`.
+  - **The drawn-pixel tests draw the list a screen at a time** (`ListDrawing`, in `TasksFixtures.swift`): a window
+    taller than the screen draws nothing, and the 60-word row at AX5 is several screens tall. Each compares every pixel
+    with each cell clipped and not. At AX5 the long row's words' ink reaches their last line, with the column read with
+    `⋯`'s real width (the `ellipsis` symbol at the body style, at least 44); the circle-to-words gap and `⋯` inside the
+    content on the first line. At the default size a long trailing tag (`Start Sun · Due Tue`) leaves the words their
+    column's start and their last line and `⋯` inside the content. At AX5 a depth-two row's circle stands where its
+    parent's does and its row is no taller than its words need in a depth-one column. Mutation-checked once, not
+    committed: the words given `.lineLimit(10)` and the depth left uncapped at once; the AX5 long row failed ("the row
+    is 639 tall, its words need 3721", "the last line is not drawn") and the sub-task failed (its circle not under its
+    parent's, "the row is 391 tall, its words need 187"), as did the look's depth test. The clip comparison alone did
+    not catch the cut: SwiftUI truncates inside the cell, so the last-line check is the one that does.
+  - **The step's cache is keyed by the text size and Bold Text** (both registered); a width class change reconfigures
+    only the control's item, a text size or Bold Text every item (`reconfiguredForTraits`, read by a test).
+  - **` · Not today` can only follow a tag** (the view draws it inside the tag's text); `Not today` alone is not drawn.
   - **`apply` also redraws a kept row when the lists' today changed** (its menu's days changed though its `Row` did not),
     and the empty row when its sentence changed. If wrong: a few rows redrawn more on a new day.
   - **The tick's light haptic is the screen's** (as `DayViewController.tickFeedback`), not the row's: Task 9.

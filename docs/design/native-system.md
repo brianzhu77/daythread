@@ -345,7 +345,9 @@ editable text, `native-app.md` §4):
   on each side, never under 44 (`TaskRowLook.step`): a sub-task is padded one step per level, so its circle stands
   under its parent's words, and a gap lies between the circle and the words at every size (about 12 points at the default
   size; at the largest sizes the glyph alone is wider than 44 points, and without the 8 points the words began at its
-  edge). Depth is not capped: at the largest sizes a sub-task's words may wrap a few letters a line. The words'
+  edge). Depth is not capped below the accessibility sizes; from them a row is drawn at depth one at most, so a
+  sub-task still stands under its parent's words and nothing deeper squeezes the words to a few letters a line (what
+  VoiceOver reads does not change). The words'
   column: the parent line (`↳ Clean the garage`, footnote, tertiary, one line, cut at its end) above the words (body,
   wrapping, never cut), `Blocked by …` (footnote, secondary, one line, cut) under them, a kept line drawn empty at
   its height; the words have 9 points above and below. **Inks:** the words in the label colour; secondary when the
