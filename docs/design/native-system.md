@@ -164,6 +164,11 @@
 | under Clean the garage | Before a Tasks row's words for VoiceOver, when the row has a parent line |
 | Plan today, Bring back to today, Not today | The first item of a Tasks row's menu, context menu and custom actions: `Not today` when the to-do is planned today, `Bring back to today` in `Not today`, else `Plan today`; then `Another day` with its days and `Pick date…` |
 | Plan today, Bring back, Not today; More | A Tasks row's trailing swipe: the first item with its short title, then `More` |
+| Tomorrow · Fri 11/27, This weekend · Sat 11/28, Next week · Mon 11/30, Pick date…, Cancel | `More` in a Tasks row's swipe (slice 1e.1): the system's action sheet (`UIAlertController`, `.actionSheet`, default look) with the row's `Another day` items in the web's order and the system's `Cancel`; a popover from the row's trailing square (where `⋯` is drawn), from the middle of the list when the row is not drawn. Nothing destructive: a Tasks row has no `Cancel task` |
+| On today | The Tasks screen's notice (slice 1e.1) after `Plan today`, `Bring back to today`, or today picked in a Tasks row's calendar: `plan-task` with today and no `from`. 8 seconds, with `Undo` while the server's slot holds it |
+| Moved to Sat 11/28 | The Tasks screen's notice after a day of a Tasks row's `Another day`, or a later day picked in its calendar: the short form, as the strip's. The to-do leaves the lists it is no longer in with the state holding the answer; one planned today stays in `Today`, its first item `Plan today` again (D25: no `from` is sent, so today's row stays as history) |
+| Not today — won’t carry over (· due Thu still tracked), Removed from Thu · still planned for Fri | The Tasks screen's notice after a Tasks row's `Not today`, the day row's words: it sends the day row's `not-today` with today and `onlyThisDay`; `Removed from …` when another device had planned it elsewhere meanwhile. 8 seconds, with `Undo` while the server's slot holds it |
+| Undo, Undone, Can't undo · changed since, Couldn't undo · your text is kept, Not done · your text is kept | The Tasks screen's notice and its answers, as the day page's row's: `Undo` sends the server's `undo` and the to-do's rows are dimmed again while it is out; `Not done · your text is kept` when a Tasks action was not sent (its to-do's page has words that could not be saved first, no connection, the to-do left the list he chose in or its first item changed while his words went, a menu or calendar made before the account's midnight, a day picked that is before today by then, the row held by a tick, or something presented), failed or was refused. A choice made while another action is out anywhere in the app says nothing (the row's actions are drawn held then), and nothing is said under an account other than the one it was made under |
 
 The sign-in lines are the web's (`src/routes/sign-in.tsx`).
 
@@ -374,6 +379,16 @@ the large title `Tasks`, the list pulled to refresh as the day page is. Its four
 is shown from its top. The Tasks tab tapped again while shown scrolls to the top, and tapped again at the top shows
 `Today`. A tick gives the day page's light haptic and draws every row of its to-do done at once, for one second, in
 place; a second tap in that second reopens it. With no copy yet the screen is `Loading tasks…` alone.
+
+A Tasks row's actions (slice 1e.1): `⋯`'s menu, the swipe, `More`'s sheet, the context menu and VoiceOver's custom
+actions all run the list's one entry point. Each action is sent and waited for, never drawn ahead: while it is out the
+to-do's rows are in the tertiary colour, every row's actions are held (no swipe, `⋯` disabled, no context menu) here and
+on the day page, and the circles still tick. The row leaves or stays with the state holding the answer, and the notice
+(the day page's, held by the Tasks screen over its navigation bar) says what came of it. `Pick date…` opens the system's
+calendar a row's `Pick date…` opens (nothing selected, today the first day that can be picked): a popover from the row's
+trailing square on a wide screen (from the middle of the list when the row is not drawn), a sheet on the phone; a day
+picked is sent once the calendar has gone, and a cancelled calendar sends nothing. A calendar or sheet made under one
+account sends nothing under another.
 
 ## Not decided yet
 

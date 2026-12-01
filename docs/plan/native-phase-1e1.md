@@ -1902,4 +1902,37 @@ Each with its reason and what it costs if it is wrong.
     `viewDidDisappear`. Both test files changed after the red commit for this, before the feat commit.
   - The whole app unit suite: 580 tests in 46 suites on the base (`ac69e00f`), 597 in 47 after (15 `TasksScreenTests`,
     two `AppTabBarTests`). The packages unchanged: Core 479, Sync 277, Editor 32.
+- **Task 10 (a Tasks row's actions, its notice and its Undo, 2026-12-01).**
+  - **Every action names the to-do's own page (`sourcePageId`), `plan` as well as `act`, and its `Undo` the same
+    page; nil only when the to-do has none** (the controller's ruling on Task 3's note, read as covering every Tasks
+    action). This replaces the brief's `DayContent` reading of the target day's page (today's for `Not today`), so
+    `DayContent` is not read and no state of today's page changes what is sent (the three-state test still pins that
+    each sends and says `On today`). Reason: the page that holds the to-do's words is the one whose unsaved save the
+    command must not overtake (a to-do typed and not saved is unknown to the server); the day page's own row move also
+    names only the row's page, not the target day's. If wrong: the target day's page, when it has words that could not be
+    saved, is not guarded (the server's answer is merged under them as any change from elsewhere is); one argument.
+  - **Every guard on the way says `Not done · your text is kept`**, but the app-wide gate (silent, as on the day page,
+    whose row swipe also says nothing then; the rows' actions are drawn held meanwhile), and an account changed under an
+    action, a calendar or `More`'s sheet (silent: what was chosen was the other account's, as the day page's M1).
+    Concern, not built (Task 7's file): `TasksList.perform` itself returns silently when the row is gone, held or no
+    longer offers the item, so a SwiftUI `⋯` menu or context menu chosen after its row left the list says nothing.
+    `More`'s sheet checks the same three things itself before calling `perform` and says `Not done` when they fail.
+  - **`More`'s sheet item is taken to run once the sheet has gone** (UIKit calls an alert action's handler from the
+    dismissal's completion), so it meets the "nothing presented" guard as any choice does; the test helper waits for
+    the sheet to go before running the handler. Changed in the test file after the red commit: a non-animated
+    dismissal in a test window has not finished in the same turn. If wrong (the handler ran with the sheet still up):
+    every `More` item would say `Not done`; Task 11's UI pass taps one on the simulator.
+  - **`Pick date…` with its row not drawn** (`sourceRect` nil) anchors on a zero-size rect in the middle of the list's
+    visible bounds, as the day page's `Pick date…` does. A day picked is checked against today when picked, not against
+    the today the menu was made for: a calendar left open across midnight still sends a day that is not before the new
+    today. If wrong: one comparison.
+  - **`Undo` always sets `acting`** (the to-do's rows dim where listed): `acting` is what the notice reads to hold the
+    server's slot while an action is out, so it is set even when no row of the to-do is listed, as the day page holds
+    its slot for an Undo whose row has gone.
+  - **The record of the notice (`noticeOf`) reads nil once the notice has gone** or its offer was taken or withdrawn:
+    a getter over a stored record, checked against `ScreenNotice.offer` and the notice shown, so no site has to clear it
+    when the notice times out.
+  - **What the brief said and the code changed:** `TasksViewController.swift` beyond its three seams: `model` and
+    `acting` became internal and `kept` readable (the extension in its own file reads them), and `noticeOf` became the
+    `Acted?` record.
 

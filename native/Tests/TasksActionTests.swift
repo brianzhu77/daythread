@@ -126,14 +126,16 @@ private enum Answer {
     return try #require(shown.menus[drawnRow.menuKey]?.groups.first?.items.first)
   }
 
-  /// Chooses `title` in the action sheet showing: the sheet goes, then its action's handler runs, as the system does
-  /// on a tap. The handler is read by key: UIKit gives a test no other way to run it.
-  private func chooseInSheet(_ tasks: TasksScreen, _ title: String) throws {
+  /// Chooses `title` in the action sheet showing: the sheet goes, and once it has gone its action's handler runs, as
+  /// the system does on a tap (the handler is called from the dismissal's completion). The handler is read by key:
+  /// UIKit gives a test no other way to run it.
+  private func chooseInSheet(_ tasks: TasksScreen, _ title: String) async throws {
     typealias Handler = @convention(block) (UIAlertAction) -> Void
     let sheet = try #require(tasks.screen.presentedViewController as? UIAlertController, "no sheet")
     let action = try #require(sheet.actions.first { $0.title == title }, "no \(title)")
     let handler = try #require(action.value(forKey: "handler") as AnyObject?)
     sheet.dismiss(animated: false)
+    try await soon { tasks.screen.presentedViewController == nil }
     unsafeBitCast(handler, to: Handler.self)(action)
   }
 
@@ -732,7 +734,7 @@ private enum Answer {
     tasks.screen.presentMore(try tasks.item("read"))
     try await soon { tasks.screen.presentedViewController is UIAlertController }
     await h.server.add([applied(try changes(from: 1, to: 2))])
-    try chooseInSheet(tasks, "Tomorrow · Fri 11/27")
+    try await chooseInSheet(tasks, "Tomorrow · Fri 11/27")
     try await soon { tasks.notice != nil }
     #expect(
       await h.server.sent.last
@@ -744,7 +746,7 @@ private enum Answer {
     tasks.screen.presentMore(try tasks.item("bike"))
     try await soon { tasks.screen.presentedViewController is UIAlertController }
     tasks.screen.tick("bike")
-    try chooseInSheet(tasks, "Next week · Mon 11/30")
+    try await chooseInSheet(tasks, "Next week · Mon 11/30")
     try await soon { tasks.notice == notDone }
     try await turns()
     #expect(await h.server.sent.filter { type(of: $0) == "plan-task" }.count == 1)

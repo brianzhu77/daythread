@@ -34,7 +34,7 @@
     }
 
     let list = TasksList()
-    private let model: AppModel
+    let model: AppModel
     private let noticeSleep: @Sendable (Duration) async throws -> Void
     private let voiceOverRunning: @MainActor () -> Bool
     private let holdSleep: @Sendable (Duration) async throws -> Void
@@ -48,10 +48,21 @@
       model: model, sleep: noticeSleep, voiceOverRunning: voiceOverRunning,
       actionIsOut: { [weak self] in self?.acting != nil },
       onWithdrawn: { [weak self] _ in self?.noticeOf = nil })
-    /// The operation the notice shown offers `Undo` for; nil when it offers none.
-    private var noticeOf: String?
-    /// The to-do whose action (or Undo) is out on this screen.
-    private var acting: String? {
+    /// What the notice shown is of, while it offers `Undo` (`Acted`): set right after `screenNotice.say` returns an
+    /// offer; read as nil once that offer was taken or withdrawn, or the notice has gone.
+    var noticeOf: Acted? {
+      get {
+        guard let noticeRecord, screenNotice.notice.shown != nil,
+          screenNotice.offer?.operationId == noticeRecord.operationId
+        else { return nil }
+        return noticeRecord
+      }
+      set { noticeRecord = newValue }
+    }
+    private var noticeRecord: Acted?
+    /// The to-do whose action (or Undo) is out on this screen: its rows are dimmed, and the notice holds the server's
+    /// Undo slot meanwhile.
+    var acting: String? {
       didSet {
         guard acting != oldValue else { return }
         drawState()
@@ -75,7 +86,7 @@
     private var lastAsked: ReadingKey?
     /// The last index applied, the workspace it is of and the account it was built under: the next reading of that
     /// account reuses it (its parsed drafts).
-    private var kept: (workspace: Workspace, index: TodoIndex, owner: String?)?
+    private(set) var kept: (workspace: Workspace, index: TodoIndex, owner: String?)?
     /// The account whose lists the list holds; nil before the first.
     private var appliedOwner: String?
     /// The account last drawn: another, or none, is an account change.
@@ -118,6 +129,9 @@
       list.onSelectView = { [weak self] view in self?.select(view) }
       list.onTick = { [weak self] taskId in self?.tick(taskId) }
       list.onDragBegan = { [weak self] in self?.endKeptBlocked() }
+      list.onChoose = { [weak self] itemID, item, madeFor in self?.choose(item, on: itemID, madeFor: madeFor) }
+      list.onMore = { [weak self] itemID in self?.presentMore(itemID) }
+      screenNotice.notice.onUndo = { [weak self] operationId in self?.undo(operationId) }
       screenNotice.attach(to: view)
     }
 
