@@ -54,14 +54,21 @@
       collectionView.allowsSelection = false
       collectionView.delegate = self
       dataSource = makeDataSource()
-      // The text size changes the step, where the tag goes and which control the first row holds; the width class
-      // changes how wide the control is. Nothing else of a row's look depends on the traits.
+      // The text size and Bold Text change the step (and the size, where the tag goes and which control the first row
+      // holds); the width class changes only how wide the control is. Nothing else of a row's look reads the traits.
       collectionView.registerForTraitChanges([
-        UITraitPreferredContentSizeCategory.self, UITraitHorizontalSizeClass.self,
+        UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self,
       ]) { [weak self] (_: UICollectionView, _: UITraitCollection) in
-        self?.reconfigureEverything()
+        self?.reconfigureForTraits(everything: true)
+      }
+      collectionView.registerForTraitChanges([UITraitHorizontalSizeClass.self]) {
+        [weak self] (_: UICollectionView, _: UITraitCollection) in
+        self?.reconfigureForTraits(everything: false)
       }
     }
+
+    /// The items the last trait change reconfigured (tests read it).
+    private(set) var reconfiguredForTraits: [Item] = []
 
     // MARK: Applying
 
@@ -125,10 +132,13 @@
       dataSource.apply(snapshot, animatingDifferences: false)
     }
 
-    private func reconfigureEverything() {
+    /// Every item, or only the control's.
+    private func reconfigureForTraits(everything: Bool) {
       var snapshot = dataSource.snapshot()
-      guard !snapshot.itemIdentifiers.isEmpty else { return }
-      snapshot.reconfigureItems(snapshot.itemIdentifiers)
+      let items = everything ? snapshot.itemIdentifiers : snapshot.itemIdentifiers.filter { $0 == .control }
+      reconfiguredForTraits = items
+      guard !items.isEmpty else { return }
+      snapshot.reconfigureItems(items)
       dataSource.apply(snapshot, animatingDifferences: false)
     }
 
@@ -147,17 +157,18 @@
     }
 
     /// The step for the last text size asked about: a state change reads every row's look twice.
-    private var stepOfSize: (size: UIContentSizeCategory, step: CGFloat)?
+    private var stepOfSize: (size: UIContentSizeCategory, weight: UILegibilityWeight, step: CGFloat)?
 
-    /// The circle symbol's width at the body style for the text size (the day page's configuration), with the gap
-    /// on each side.
+    /// The circle symbol's width at the body style for the text size and Bold Text (the day page's configuration),
+    /// with the gap on each side.
     private func step(for traits: UITraitCollection) -> CGFloat {
       let size = traits.preferredContentSizeCategory
-      if let stepOfSize, stepOfSize.size == size { return stepOfSize.step }
+      let weight = traits.legibilityWeight
+      if let stepOfSize, stepOfSize.size == size, stepOfSize.weight == weight { return stepOfSize.step }
       let configuration = UIImage.SymbolConfiguration(textStyle: .body, scale: .medium).withTraitCollection(traits)
       let glyph = UIImage(systemName: "circle", withConfiguration: configuration)?.size.width ?? 0
       let step = TaskRowLook.step(circleWidth: glyph + 2 * Self.circleInset)
-      stepOfSize = (size, step)
+      stepOfSize = (size, weight, step)
       return step
     }
 
@@ -227,7 +238,8 @@
       return configuration
     }
 
-    /// The row's trailing 44-point square level with its first line, in the list's coordinates; nil when not drawn.
+    /// The row's trailing `⋯` target level with its first line, 44 points tall and `TaskRowLook.moreWidth` wide (44
+    /// below the accessibility sizes), in the list's coordinates; nil when not drawn.
     func sourceRect(of item: TaskLists.ItemID) -> CGRect? {
       guard let path = dataSource.indexPath(for: .row(item)),
         collectionView.indexPathsForVisibleItems.contains(path),
@@ -242,7 +254,12 @@
       if drawn.parentLine != nil { middle += footnote.lineHeight + 2 }
       let centre = cell.frame.minY + max(22, middle)
       let trailing = cell.frame.maxX - cell.directionalLayoutMargins.trailing
-      return CGRect(x: trailing - 44, y: centre - 22, width: 44, height: 44)
+      // `⋯`'s target, as wide as the view draws it (wider than 44 from the accessibility sizes), so a popover's
+      // arrow points at the glyph.
+      let symbol = UIImage.SymbolConfiguration(textStyle: .body).withTraitCollection(traits)
+      let glyph = UIImage(systemName: "ellipsis", withConfiguration: symbol)?.size.width ?? 0
+      let width = TaskRowLook.moreWidth(glyph: glyph)
+      return CGRect(x: trailing - width, y: centre - 22, width: width, height: 44)
     }
 
     // MARK: The list
@@ -276,7 +293,8 @@
       }
       let empty = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, _ in
         var content = UIContentUnavailableConfiguration.empty()
-        content.text = self?.lists?.empty
+        // The web's quiet empty line: the sentence as the secondary text alone, not the configuration's bold title.
+        content.secondaryText = self?.lists?.empty
         cell.contentConfiguration = content
       }
       let rows = UICollectionView.CellRegistration<UICollectionViewListCell, TaskLists.ItemID> {
@@ -354,6 +372,8 @@
         }, for: .valueChanged)
       var configuration = UIButton.Configuration.plain()
       configuration.indicator = .popup
+      // Its title starts at the rows' leading margin, where the segmented control does.
+      configuration.contentInsets.leading = 0
       button.configuration = configuration
       button.showsMenuAsPrimaryAction = true
       button.changesSelectionAsPrimaryAction = true

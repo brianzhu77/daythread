@@ -28,6 +28,34 @@ final class TasksListRenders: XCTestCase {
       ], grandchild: true)
   }
 
+  /// `Not today` with nothing set aside: the empty row, light, at the default size and the largest.
+  func test_render_the_empty_row() throws {
+    let world = try TasksFixtures.workspace(changing: [
+      "ferns": ["paused": .bool(false)], "plants": ["paused": .bool(false)],
+    ])
+    for (name, size) in [("default", UIContentSizeCategory.large), ("ax5", .accessibilityExtraExtraExtraLarge)] {
+      let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+      let window = UIWindow(windowScene: scene)
+      window.frame = scene.screen.bounds
+      window.overrideUserInterfaceStyle = .light
+      window.traitOverrides.preferredContentSizeCategory = size
+      let root = UIViewController()
+      root.view.backgroundColor = .systemBackground
+      window.rootViewController = root
+      window.makeKeyAndVisible()
+      let list = TasksList()
+      list.selectedView = .notToday
+      list.collectionView.frame = root.view.bounds
+      root.view.addSubview(list.collectionView)
+      list.apply(try TasksFixtures.lists(.notToday, in: world))
+      window.layoutIfNeeded()
+      let drawing = ListDrawing.image(of: list.collectionView, scale: 2, clippingCells: false)
+      let data = try XCTUnwrap(drawing.pngData())
+      try data.write(to: URL(fileURLWithPath: "\(folder)/empty-light-\(name).png"))
+      window.isHidden = true
+    }
+  }
+
   func test_render_today_and_upcoming() throws {
     let looks: [(name: String, style: UIUserInterfaceStyle, size: UIContentSizeCategory)] = [
       ("light-default", .light, .large), ("dark-default", .dark, .large),
@@ -53,9 +81,9 @@ final class TasksListRenders: XCTestCase {
         list.apply(try TasksFixtures.lists(view, in: world))
         window.layoutIfNeeded()
         for clip in [true, false] {
-          let image = ListDrawing.image(of: list.collectionView, scale: 2, clippingCells: clip)
+          let drawing = ListDrawing.image(of: list.collectionView, scale: 2, clippingCells: clip)
           let name = "\(view == .today ? "today" : "upcoming")-\(shot.name)-clip-\(clip ? "on" : "off").png"
-          let data = try XCTUnwrap(image.pngData())
+          let data = try XCTUnwrap(drawing.pngData())
           try data.write(to: URL(fileURLWithPath: "\(folder)/\(name)"))
         }
         window.isHidden = true

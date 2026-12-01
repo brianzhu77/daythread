@@ -48,7 +48,14 @@ struct TaskRowLook: Equatable, Sendable {
   /// The tag (and ` · Not today`, the repeat) under the words, at the words' leading edge (D6).
   var tagUnderWords: Bool { accessibilitySize }
 
-  var leadingPadding: CGFloat { CGFloat(row.depth) * step }
+  /// One outline level from the accessibility sizes: the day page editor's own indentation
+  /// (`DocumentViewController.indentationWidth`, internal to DaythreadEditor). There the circle's width (about 78 points
+  /// at the largest size) would leave a sub-task's words a few letters a line.
+  static let accessibilityLevel: CGFloat = 20
+
+  /// One step a level below the accessibility sizes, so a sub-task's circle stands under its parent's words; 20 points
+  /// a level from them. Depth is not capped (the web's).
+  var leadingPadding: CGFloat { CGFloat(row.depth) * (accessibilitySize ? Self.accessibilityLevel : step) }
 
   var circleValue: String { drawnDone ? "done" : "not done" }
 
@@ -61,4 +68,12 @@ struct TaskRowLook: Equatable, Sendable {
 
   /// `max(44, circleWidth)`: `TodoBlockCell`'s target rule, the circle's width at the body style for the text size.
   static func step(circleWidth: CGFloat) -> CGFloat { max(44, circleWidth) }
+
+  /// The room `⋯`'s target keeps each side of its glyph: at the largest sizes the glyph alone is wider than 44 points,
+  /// and the words ran into its ink.
+  static let moreInset: CGFloat = 8
+
+  /// `⋯`'s target width for the `ellipsis` glyph's width at the body style: the glyph and `moreInset` each side, never
+  /// under 44. The view draws it; `TasksList.sourceRect` anchors on it.
+  static func moreWidth(glyph: CGFloat) -> CGFloat { max(44, glyph + 2 * moreInset) }
 }
