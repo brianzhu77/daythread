@@ -198,7 +198,15 @@ median the time to the engine's state drawn, which is not budgeted: that is wher
 screen reads them for each state it draws. `test_the_draft_view_on_a_large_workspace` and
 `test_what_the_draft_adds_to_a_state` print the draft's index and view and what it adds to a state. A fourth test,
 `test_the_strips_facts_on_a_large_workspace`, prints the time to build the index of 3,000 to-dos and the time of today's
-facts read from it. A median is the middle of five runs; read the runs beside it, since a run that overlaps other work
+facts read from it. Two tests measure the Tasks screen on the draft view's workspace with a Tasks fixture added (150
+to-dos planned on the 30 days after today, 300 starting over the next 60, 50 to-dos nested under another and a day
+template of 10 rows nested two deep; the test asserts and prints `Open`'s rows and `Upcoming`'s dates first):
+`test_the_tasks_reading_on_a_large_workspace` prints, off the main thread, the index with ancestry built whole and
+reusing the one before, `Open` and `Upcoming` read from it, and their sums for a state;
+`test_the_tasks_list_on_a_large_workspace` prints, on the main thread, the first `apply` of each list into a `TasksList`
+with its layout, and for a state with one due date changed the key compare of two equal workspaces, the `apply` and
+the layout, and their sum. Neither is budgeted; the bars are in `docs/plan/native-phase-1e1.md` ("Cost, measured"). A median is
+the middle of five runs; read the runs beside it, since a run that overlaps other work
 on the machine (another build, a simulator in use) reads high. The measurement must be run alone: check `pgrep -fl
 xcodebuild` first, and discard and repeat a run that overlapped another. The medians measured are written at the end of
 `docs/plan/native-phase-1d.md` and `docs/plan/native-phase-1d2a.md` ("Cost, measured"); in short, on an M4 Mac: the
