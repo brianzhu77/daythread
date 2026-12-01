@@ -2,14 +2,24 @@
   import DaythreadCore
   import UIKit
 
-  /// A test host for `TasksListUITests` until the Tasks screen exists (slice 1e.1, Task 9): a Tasks list of four
-  /// to-dos on Thursday 2026-11-26, shown in place of the app when it is launched with `-DaythreadTasksListTestHost
-  /// YES`. Only a UI test can open a swipe by a drag and read what the app hands VoiceOver (a hosted unit test gets no
-  /// accessibility tree from SwiftUI). It touches no model, store or server. A tick holds its row done; a choice is
-  /// reported, never run. Its last report is the label `TasksListTestHost.report`; the toolbar's `Read` reports the
-  /// first row's accessibility elements, walked as VoiceOver walks a container.
+  /// TEMPORARY, a Debug build only: a test host for `TasksListUITests`, which goes with slice 1e.1's Task 11 (that
+  /// task moves the UI tests onto the real Tasks screen and deletes this file, `AppDelegate.Launch` and the switch in
+  /// `SceneDelegate`). A Tasks list of four to-dos on Thursday 2026-11-26, shown in place of the app when the process
+  /// is launched with the argument `-DaythreadTasksListTestHost YES` (the argument domain only, never a stored
+  /// default). Only a UI test can open a swipe by a drag and read what the app hands VoiceOver (a hosted unit test gets
+  /// no accessibility tree from SwiftUI). With it on, `AppDelegate` never starts or makes the model (no store opened,
+  /// no engine made, no server asked) and `SceneDelegate` never builds `RootViewController`. A tick holds its row done;
+  /// a choice is reported, never run. Its last report is the label `TasksListTestHost.report`; the toolbar's `Read`
+  /// reports the first row's accessibility elements, walked as VoiceOver walks a container.
   public enum TasksListTestHost {
-    public static var isOn: Bool { UserDefaults.standard.bool(forKey: "DaythreadTasksListTestHost") }
+    public static var isOn: Bool {
+      isOn(arguments: UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain))
+    }
+
+    /// Whether launch arguments (the argument domain's values) turn the host on: `-DaythreadTasksListTestHost YES`.
+    public static func isOn(arguments: [String: Any]) -> Bool {
+      (arguments["DaythreadTasksListTestHost"] as? String).map { ($0 as NSString).boolValue } ?? false
+    }
 
     @MainActor
     public static func makeScreen() -> UIViewController {

@@ -9,17 +9,28 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       return
     }
     let window = UIWindow(windowScene: windowScene)
-    window.rootViewController = RootViewController(model: app.model)
-    #if DEBUG
-      if TasksListTestHost.isOn { window.rootViewController = TasksListTestHost.makeScreen() }
-    #endif
+    window.rootViewController = Self.root(of: app)
     window.makeKeyAndVisible()
     self.window = window
   }
 
+  /// The test host is chosen before `app.model` is read: reading it makes the model.
+  private static func root(of app: AppDelegate) -> UIViewController {
+    switch app.launch {
+    case .app:
+      return RootViewController(model: app.model)
+    case .tasksListTestHost:
+      #if DEBUG
+        return TasksListTestHost.makeScreen()
+      #else
+        return RootViewController(model: app.model)
+      #endif
+    }
+  }
+
   /// What he wrote goes now, not after the wait: the app may not run again until it is opened again.
   func sceneDidEnterBackground(_ scene: UIScene) {
-    guard let app = UIApplication.shared.delegate as? AppDelegate else { return }
+    guard let app = UIApplication.shared.delegate as? AppDelegate, app.launch == .app else { return }
     _ = SavingInBackground(model: app.model, time: UIApplication.shared)
   }
 }
