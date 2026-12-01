@@ -95,4 +95,23 @@ import Testing
       #expect(shuffled.sorted { JavaScriptCollation.compare($0, $1) == .orderedAscending } == reference)
     }
   }
+
+  /// A sort compares keys with one walk (`Key.order`), which answers as the keys' `<` and `==` do, for every pair of
+  /// mixed strings, prefixes and case differences included.
+  @Test func one_walk_of_two_keys_orders_them_as_their_less_than_and_equal_do() {
+    var generator = Seeded(state: 20_261_202)
+    let alphabet = Array("aAbBzZ09 -_.:\u{E9}\u{C9}\u{FC}\u{65E5}\u{1F600}").map(String.init) + ["e\u{301}"]
+    let strings =
+      ["", "a", "A", "ab", "aB", "Ab", "past-2026-11-24-1", "past-2026-11-24-10", "past-2026-11-3-1"]
+      + (0..<200).map { _ in
+        (0..<Int.random(in: 0...5, using: &generator)).map { _ in alphabet.randomElement(using: &generator)! }.joined()
+      }
+    let keys = strings.map(JavaScriptCollation.key)
+    for (i, first) in keys.enumerated() {
+      for (j, second) in keys.enumerated() {
+        let wanted = first < second ? -1 : first == second ? 0 : 1
+        #expect(JavaScriptCollation.Key.order(first, second) == wanted, "\(strings[i]) against \(strings[j])")
+      }
+    }
+  }
 }
