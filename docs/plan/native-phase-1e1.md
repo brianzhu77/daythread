@@ -1755,8 +1755,33 @@ to make. Nothing in Tasks 1 to 11 runs against production.
 
 ## Cost, measured
 
-(Empty: Task 3 writes the typing budget's run after the lift; Task 8 writes the rest.)
+**Task 3, the typing budget (2026-12-01, `TypingFeelTests` budgeted, each run alone in the lock, no other `xcodebuild`
+seen beside any of them; medians in ms, 300 lines / 10 lines; limits 10.56 / 4.01).** Base `e3beaeb7` and head
+`6d5ebdf3` (Task 3's feat commit, before Task 2's review fixes were merged), interleaved:
+
+| Run | 300 lines | 10 lines |
+|---|---|---|
+| base 1 | 7.826 | 3.362 |
+| head 1 | 7.832 | 3.400 |
+| base 2 | 7.889 | 3.395 |
+| head 2 | 7.854 | 3.513 |
+
+All four passed their budget. The save on leaving is on no keystroke's path (it runs when the screen disappears), and
+the figures agree with the base to within the runs' own spread. Task 2's one unbudgeted run of 8.65 / 3.95 inside a
+whole-suite run is not reproduced by a budgeted run alone, on the base or the head (the cause is not measured). Task 8
+writes the rest.
 
 ## Decisions made while building
 
-(Empty: written while building, each with its reason and what it costs if it is wrong. Task 6 writes its outcome here.)
+(Written while building, each with its reason and what it costs if it is wrong. Task 6 writes its outcome here.)
+
+- **Task 3: `viewWillDisappear` saves unconditionally** (`commitComposition()`, then `saveNow()`), as the day screen's
+  own leaving of a day does (`model.saveNow()`): `saveNow` stores nothing and sends nothing when nothing is waiting, so
+  a leave with nothing written, and a second leave with nothing new, send nothing (`LeavingTodayTests` pins both).
+  Hiding a window or changing a tab now also reaches `viewWillDisappear`; no existing assertion changed: the whole unit
+  suite (545 tests before, 549 plus Task 3's 5 after, with its one known issue) passed unchanged. If wrong: a flush
+  request more per leave, which the engine answers with a pass that sends nothing.
+- **Task 3: the tab bar tells the screen it is going a turn after `selectedTab` is set**, so the composition test waits
+  (`soon`) for `markedTextRange` to be nil rather than reading it inside the selection.
+- **Task 3: `act(pageId: String?)` changes no caller** (a `String` passes as `String?`); nil is `performWaited`'s
+  `notOvertaking: nil`.
