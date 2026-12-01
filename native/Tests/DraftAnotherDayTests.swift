@@ -177,6 +177,59 @@ private func moveDraft(to date: String) throws -> JSONValue {
     day.close()
   }
 
+  /// The account's midnight passed while the move's Undo was out: its answer says nothing on the next day's screen.
+  @Test func a_moved_undo_answered_after_midnight_says_nothing() async throws {
+    let clock = World.thursday
+    let h = try await World.skippedHarness(clock: clock)
+    let day = try await shown(h)
+    _ = try await movedToSaturday(h, day)
+
+    await h.server.holdCommands()
+    try day.undo()
+    try await World.held(h)
+    clock.date = World.thursdayNoon.addingTimeInterval(86_400)
+    h.model.checkToday()
+    try await soon { h.model.today == World.tomorrow }
+    day.drawn()
+    try await soon { day.notice == nil }
+
+    await h.server.add([applied(try changes(from: 2, to: 3, pages: [World.skippedDraft()]))])
+    await h.server.release()
+    try await soon { h.model.state.workspace?.revision == 3 }
+    try await turns()
+    #expect(day.notice == nil, "no Undone on Friday's screen")
+    day.close()
+  }
+
+  /// `Another day` chosen while the `Skipped` notice of another skip offers `Move to`: as the move's send starts, that
+  /// notice loses both its controls, its `Undo` and `Move to`.
+  @Test func another_day_takes_both_controls_from_another_skips_notice() async throws {
+    let h = try await World.skippedHarness(draft: World.skippedDraft(flights: true))
+    let day = try await shown(h)
+    #expect(day.screen.drawnSuggestions == ["i1", "i2", "i4"])
+    await h.server.holdCommands()
+    day.screen.suggestionTapped("i1", .skip)
+    _ = try await World.answerHeld(h) {
+      applied(
+        try changes(from: 1, to: 2, pages: [World.skippedDraft(["i1": "skipped"], flights: true)], undo: $0),
+        receipt: World.said("Skipped"))
+    }
+    try await soon { day.notice?.kind == .skipped }
+    #expect(day.notice?.choices != nil, "the skip of a to-do offers Move to")
+    #expect(day.screen.notice.choicesButton != nil)
+
+    await h.server.holdCommands()
+    day.editor.onGuestAction?("i2", "day:2026-11-28@2026-11-26")
+    try await World.held(h)
+    #expect(day.notice?.undoing == nil, "its Undo withdrawn")
+    #expect(day.notice?.choices == nil, "its Move to withdrawn")
+    try await soon { day.screen.notice.choicesButton == nil }
+
+    _ = try await World.answerHeld(h) { try movedAnswer(from: 2, $0, to: "2026-11-28") }
+    try await soon { day.notice?.text.hasPrefix("Moved") == true }
+    day.close()
+  }
+
   @Test func undone_within_three_seconds_of_a_key_the_suggestion_comes_back_held() async throws {
     let clock = World.thursday
     let h = try await World.skippedHarness(draft: World.skippedDraft(["i4": "skipped"]), clock: clock)
