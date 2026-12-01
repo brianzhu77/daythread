@@ -470,4 +470,11 @@ enum Words {
     if toMonday != 1 { options.append(("Next week", toMonday)) }
     return options
   }
+
+  /// The days the draft's menus of days offer on today's page (the web's `moveDays(today, today)`), counted from
+  /// today: `anotherDay`'s days, since every one is after today and none is tomorrow. Monday to Thursday the Saturday
+  /// and the next Monday, Friday and Saturday the next Monday, Sunday none.
+  static func moveDays(_ today: Date) -> [Int] {
+    anotherDay(today).map(\.days)
+  }
 }
