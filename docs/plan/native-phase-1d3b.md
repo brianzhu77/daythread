@@ -1497,11 +1497,18 @@ The warm-ups, not counted: base 8.328 / 3.850, 160.0 / 99.7; head 8.146 / 3.596,
   that shows. The reason is read from the code: a button is a view of its cell, built when a guest's row is configured
   (`GuestRowCell.configureMenu`, `drawMenuButton`), and a keystroke asks for no guest's configuration; this is
   §14.1's anti-goal kept.
-- **A state drawn (measured): the same.** `placed` +12.9 and +1.4 ms on 300 lines, -0.2 and 0.0 on 10 (the first +12.9
-  is the one slow run); `held` +3.4 and -11.0 / -4.1 and +1.0; `off` -1.1 and -2.7 / +1.1 and +1.3. No sign repeats
-  across the six pairs of either page that the spread (the same fixture reads 155 to 170) does not cover. `off`, which
-  1d.3a found 4 to 5 ms above main for its parse of the page, reads the same here on both sides, as it should: both
-  trees hold 1d.3a.
+- **A state drawn (measured): the same on 300 lines; about 1 ms (1 percent) higher on the head on 10 lines, and not the
+  button's.** Head minus base, per pair (300 / 10): `placed` +12.9 / +1.2 and +1.4 / 0.0; `held` +3.4 / -4.1 and -11.0 /
+  +1.0; `off` -1.1 / +1.1 and -2.7 / +1.3. On 300 lines the signs are mixed, three positive and three negative, and the
+  one large figure (+12.9, the head's run 1, which read slow throughout) is not repeated by its twin. On 10 lines five of
+  the six differences are not negative and four sit at about +1.1 ms, of about 95 (1 percent), against runs of one kind
+  that spread over 2 ms. Two of those four are `held` and `off`, which draw no button (`held` draws no guest, `off` has no
+  draft), and `placed`'s own two pairs are +1.2 and 0.0, so the button of `placed` does not explain it. What does is not
+  found: the head's code that runs on every state drawn and is not in the base (`DayGuests.anotherDay` asks per
+  suggestion; with no suggestion drawn it is not asked) was not isolated, and 1 ms is below what these runs can
+  attribute. The conclusion that one button adds nothing to a state that the runs can show stands on `placed`'s pairs
+  (+1.4 ms on 300 lines in the pair that is not slow, +1.2 and 0.0 on 10), not on the other two. `off`, which 1d.3a found 4 to 5 ms above main
+  for its parse of the page, reads the same here on both sides, as it should: both trees hold 1d.3a.
 
 **Step 2: the new variant, `none` and `four`** (`TEST_RUNNER_DAYTHREAD_FEEL_MOVES`, draft `placed`, events `few`, the
 merged head; `976b522d`). `four` makes all four placed suggestions carried to-dos, each skipped in the stored drafts of
@@ -1527,29 +1534,65 @@ demanded all four and failed there, the warm-up of the first row below, which al
 The two `four` warm-ups were the first runs after a build and read high (4.686 and 4.262 on 10 lines, over the limit,
 with no budget asked); the budgeted `four` runs after them did not.
 
-- **A keystroke with `four` reads as `none` (measured).** Runs 3 and 4 and the whole of 2c, in which the order is
-  reversed, are the figures: `four` 7.956, 7.957, 7.970 against `none` 7.985, 8.052, 8.017, 7.989 on 300 lines (about -0.06
-  ms); on 10 lines `four` 3.525, 3.521, 3.502 against `none` 3.554, 3.580, 3.566, 3.600 (about -0.06 ms). Within the spread of runs
-  of one kind (inner runs 7.7 to 8.25 and 3.1 to 3.8). Three more buttons than the old fixture cost a keystroke nothing
-  that shows, for the reason given in Step 1.
-- **Run 1, `four`, read 9.208 / 3.786: an outlier, not explained.** All five of its inner runs on 300 lines read 9.0 to 9.3
-  (the others 7.7 to 8.25), so the whole run was slow, by 1.2 ms. It was the first run after a 130-second wait for the lock,
-  alone by the sampler, with no restart. The second `four` of that block (run 3) and both of 2c, in the opposite order,
-  read as `none`, so the cost is not the variant's: I did not find what disturbed run 1. Its twenty-rows twin below (2b-1)
-  is also a `four` run that reads high, the first `four` of its block, and the same order reversed shows nothing; the
-  cause of "the first `four` of a block reads high" is not known.
-- **A state drawn with `four` is lower than with `none`, by about 6 ms on 300 lines and 5.5 on 10 (measured, and the cause
-  is read from the code).** `four` 147.8, 150.4, 147.1 against `none` 154.0, 153.2, 154.5; on 10 lines 87.7, 88.0, 87.7
-  against 93.3 to 93.9. The buttons do not make a state cheaper. `none`'s third and fourth suggestions are lines
-  (`lineItem`), `four`'s are to-dos: `DraftView.of` builds the check "was this line decided on another day"
-  (`decidedElsewhere`, `DraftElsewhere.swift:38`, whose `DecidedMatch` walks every stored draft's decided items, a year of
-  them) only when an open item holds a line (`DraftView.swift:101-103`), and in `four` no open item does. So the fixture
-  that adds the buttons also takes that work away, and the figures cannot say what the buttons add to a state: it is at
-  most the 6 ms the other change hides, and per button the code does the work of one `DayMenu.draftMove` and one `UIMenu`
-  with its handful of `UIAction`s (`DayGuests.anotherDay`, `GuestRowCell.configureMenu`) when its guest is placed or its
-  cell configured, and one `UIButton.Configuration` and one measure of its title when its look changes
-  (`drawMenuButton`). I did not measure that cost alone: it would take a variant that keeps the lines and adds the buttons
-  (a skipped line cannot carry one, `anotherDay` asks for a to-do), which is not built.
+- **A keystroke: `four` against `none`, every counted run (measured).** On 300 lines, in the order made, `four` 9.208,
+  7.956, 7.957, 7.970 (Step 2 and 2c), 7.884, 7.903, 7.907 (Step 2d below) and `none` 7.985, 8.052, 8.017, 7.989, 7.917,
+  7.834. Means: `four` 8.112 against `none` 7.966 (+0.15 ms); without run 1, 7.929 (-0.04). Medians: 7.956 against 7.987
+  (-0.03). Step 2 alone, four runs against four, is +0.26 ms (`four` 8.273, `none` 8.011), and all of that is run 1. On 10
+  lines `four` 3.786, 3.525, 3.521, 3.502, 3.428, 3.442, 3.472 and `none` 3.554, 3.580, 3.566, 3.600, 3.395, 3.381: means
+  3.525 against 3.513 (+0.01), medians 3.502 against 3.560 (-0.06). So: apart from run 1, `four` reads as `none` within
+  the spread of runs of one kind (inner runs 7.5 to 8.3 and 3.0 to 3.8); with run 1 in, `four` reads up to 0.26 ms higher
+  on 300 lines and the same on 10. Three more buttons than the old fixture cost a keystroke no more than that. The reason
+  there is none is read from the code, as in Step 1.
+- **The first `four` of a block read high; the cause is open.** Run 1 (9.208 / 3.786, 1.2 ms over `none`, all five inner
+  runs on 300 lines 9.0 to 9.3, the 10-line runs rising from 3.5 to 4.3), run 2b-1 (8.580, 0.6 over, inner runs 7.715
+  then 8.07 to 8.67), and both unbudgeted `four` warm-ups (8.725 / 4.686 and 8.445 / 4.262, over the 10-line limit)
+  each read high; the `four` in second place of each block did not. The `none` warm-up, after a build too, read normal
+  (8.213 / 3.614), so "first run after a build" does not explain it, and I do not offer it. Step 2c reversed the order
+  (`none`, `four`, `none`, `four`) and the first `four` there (2c-2, second in its block) read as `none`. **Step 2d** made
+  the check asked for: `four`, `four`, `four`, `none`, `none`, budgeted, back to back, alone, on the merged head:
+
+| run | variant | keystroke 300 / 10 | state drawn 300 / 10 | held budget |
+|---|---|---|---|---|
+| 2d-1 | `four` | 7.884 / 3.428 | 146.5 / 87.3 | yes |
+| 2d-2 | `four` | 7.903 / 3.442 | 147.6 / 86.8 | yes |
+| 2d-3 | `four` | 7.907 / 3.472 | 146.9 / 86.5 | yes |
+| 2d-4 | `none` | 7.917 / 3.395 | 153.2 / 93.4 | yes |
+| 2d-5 | `none` | 7.834 / 3.381 | 151.3 / 92.2 | yes |
+
+  The first `four` of the three read in family (7.884 / 3.428, after a 350-second wait for the lock), as did all three, and
+  the first `none` after them. **What this shows:** the high is not a property of `four` on a cold start; a first `four`
+  can read as the rest. **What it does not show:** why runs 1, 2b-1 and the warm-ups read high; the Mac read faster in this
+  last hour (7.8 to 7.9 against 8.0 and, in Step 1's hour, 8.2 to 8.7), and I think the highs belong to an hour or a
+  moment of the machine, but nothing in the logs says so. The inner runs say it is not a first-keystroke cost: in run 1
+  all five inner runs read high, in 2b-1 the first inner run is the lowest, and in 2d-1 none is high; the 10-line figures
+  rise through a run in every log (3.0 to 3.5, the typed line growing as it is typed into), which is not the high either.
+  Read from `TypingFeelTests`: whatever `four` does once per process (building the first `UIMenu`, the button's
+  configuration and its measure, the cell's TextKit copy of the small text) happens when the guest's cell is first
+  configured, in the first state drawn, the scroll and the layout before the typing loop (`firstDraw`, the call to
+  `expectTheMoves`), and the measured span is each keystroke's `insertText` and `layoutIfNeeded` only; a cost of that kind
+  would sit before the window, or in the first keystrokes of the first inner run, and would not raise five. A run made
+  after the edit of this section's test (`s5`, the first run after a build, unbudgeted: 8.263 / 3.718; 152.9 / 90.3) read
+  a little high too, as a first run after a build can; it is not counted and does not settle the question. Nothing in
+  shipped code is proposed from this.
+- **A state drawn: `four` against `none`, every counted run (measured); the net is about -5.5 ms, and the cause of it is
+  read from the code, not isolated.** On 300 lines `four` 166.7, 147.8, 150.4, 147.1, 146.5, 147.6, 146.9 and `none` 153.6,
+  154.0, 154.5, 153.2, 153.2, 151.3; on 10 lines `four` 91.9, 87.7, 88.0, 87.7, 87.3, 86.8, 86.5 and `none` 93.3, 93.9,
+  93.8, 93.6, 93.4, 92.2. With run 1 in, the means differ by -2.9 ms (150.4 against 153.3) on 300 lines and -5.4 (88.0
+  against 93.4) on 10, the medians by -5.8 and -5.8. With run 1 out: -5.6 and -6.0. On 10 lines every `four` run, run 1
+  included, is below every `none` run (91.9 against 92.2 at the closest); on 300 lines six of the seven are below every
+  `none` run and run 1 is 13 above `none`'s mean, the one slow run of the block (the high keystroke of the same run).
+  So the net is a fall, not a rise, by about 5.5 ms on both pages once run 1 is set aside. It is a net of two changes,
+  and the fixture makes both: `four` gives the page four more skipped items on each of two days (so each suggestion has
+  skipped days to word and a menu to make) and **swaps `none`'s two line suggestions for to-do rows** (`lineItem` for
+  `carriedItem`). The line suggestions are what make `DraftView.of` build `decidedElsewhere`
+  (`DraftElsewhere.swift:38`, its `DecidedMatch` walking every stored draft's decided items, a year of them), which it
+  does only when an open item holds a line (`DraftView.swift:101-103`); with four to-dos it does not. That is the cause I
+  read for the fall. I did not measure what share of it is that; the figures therefore give no bound on what the buttons
+  themselves add to a state (buttons = the work removed - 5.5 ms, and the work removed is not known). Per button the code
+  does one `DayMenu.draftMove` and one `UIMenu` with its `UIAction`s (`DayGuests.anotherDay`,
+  `GuestRowCell.configureMenu`) when its guest is placed or its cell configured, and one `UIButton.Configuration` and one
+  measure of its title when its look changes (`drawMenuButton`); that is read, not timed. Timing it alone would take a
+  variant that keeps the lines and adds the buttons, and a line cannot carry one (`anotherDay` asks for a to-do); not built.
 
 **Step 2b: the page §14.10 asks for, twenty events rows with the suggestions' buttons** (events `twenty`, draft
 `placed`, the merged head), in the order made:
@@ -1562,21 +1605,31 @@ with no budget asked); the budgeted `four` runs after them did not.
 | 2b-4 | `none` | 7.950 / 3.631 | 154.5 / 95.8 | yes |
 
 All four held their budget. A keystroke: `four`'s second run reads as `none` (7.968 against 8.018 and 7.950; 3.562
-against 3.586 and 3.631); its first reads 0.6 ms high on 300 lines, as in Step 2. Twenty rows against `few` (this
-sitting's `none`): +0.03 and -0.10 ms on a keystroke on 300 lines (8.018 and 7.950 against 7.985 and 8.052), +0.03 and
-+0.05 on 10, and +4.0 and +0.5 ms on a state drawn on 300 lines (157.6, 154.5 against 153.6, 154.0): as 1d.3a read it
-(at most +0.5 ms on a keystroke, about 5 ms on a state). The page of §14.10 holds its budgets.
+against 3.586 and 3.631); its first reads 0.6 ms high on 300 lines, the first-`four` effect above. Twenty rows against
+`few`, `none` of this section against `none` of Steps 2 to 2d (six runs): on a keystroke +0.02 ms on 300 lines (7.984
+against 7.966) and +0.10 on 10 (3.609 against 3.513); on a state drawn +2.8 ms on 300 lines (156.1 against 153.3) and
++1.7 on 10 (95.1 against 93.4). 1d.3a read twenty against `few` as +0.53, -0.01, +0.25 ms (300 lines) and +0.41, +0.08,
++0.09 (10) on a keystroke, and +13.2, -3.1, +4.6 and +4.0, -0.3, +2.7 on a state drawn: these figures are inside those
+ranges, so the page holds as 1d.3a read it. With the buttons (`four`, twenty against `four`, few: 7.968 against
+7.956 to 7.970 on 300 lines, 3.562 against 3.502 to 3.525 on 10) the keystroke is the same. The page of §14.10 holds its
+budgets.
 
-**What this costs, in one place.** A keystroke: nothing that the runs can tell from noise, with one button or four, on
-both pages and with twenty events rows; every counted run on the merged head held its budget (margin on 10 lines: 0.2 to
-0.5 ms; on 300 lines: 1.4 ms for the slow run 1, 2.4 to 2.6 ms for the rest). A state drawn: nothing seen in Step 1; in Step 2 the fixture that adds buttons also removes
-a larger cost, so the buttons' own part is not isolated and is bounded above by about 6 ms (300 lines) for four buttons
-(read from the code, not measured). Nothing is proposed for removal.
+**What this costs, in one place.** *A keystroke:* nothing that the runs can tell from noise, with one button or four, on
+both pages and with twenty events rows (`four` against `none`: +0.15 ms on 300 lines and +0.01 on 10 by means over every
+counted run, -0.04 and -0.03 without run 1; the old fixture's one button against the base: +0.05 and +0.03). The first
+`four` of a block read 0.6 to 1.2 ms high in two budgeted runs (run 1, 2b-1) and in both unbudgeted `four` warm-ups,
+with 10-line figures of 4.3 to 4.7 over the limit in the warm-ups; three `four` in a row, budgeted, did not reproduce
+it, and its cause is open. *The budgets:* every counted run on the merged head held (margin on 10 lines 0.2 to 0.6 ms,
+the least 0.22 at run 1; on 300 lines 1.4 ms at run 1 and 2.0 at 2b-1, the two slow runs, and 2.4 or more for the rest);
+the 10-line limit has little room on this Mac in a slow hour, as the base's own failure shows. *A state drawn:* nothing
+the runs show in Step 1 on 300 lines and about +1 ms (1 percent) on 10 for reasons that are not the button; in Step 2 the
+net of `four` against `none` is about -5.5 ms, from two changes in the fixture, so the buttons' own part is not isolated
+and no bound on it follows (read from the code, not measured). Nothing is proposed for removal.
 
-**Not counted, or flagged:** the three warm-ups above and the base's budget failure in Step 1 (counted, as a result);
-run 1 of Step 2 and run 2b-1 (counted, flagged as slow outliers, repeated in family). The logs are in
-`scratchpad/t8-1d3b/logs`, named for the run (`s1-<round>-<tree>-<draft>`, `s2-<n>-<variant>`, `s2b-…`, `s3-…`,
-`warm-…`).
+**Not counted, or flagged:** the warm-ups above (the two `four` warm-ups and the `none` warm-up of Step 2, the base's and
+the head's of Step 1, and `s5`); the base's budget failure in Step 1 (counted, as a result); Step 2 run 1 and 2b-1
+(counted, flagged: slow, repeated in family). The logs are in `scratchpad/t8-1d3b/logs`, named for the run
+(`s1-<round>-<tree>-<draft>`, `s2-<n>-<variant>`, `s2b-…`, `s3-…` for 2c, `s4-…` for 2d, `warm-…`, `s5-…`).
 
 ## Decisions made while building
 
