@@ -3,7 +3,7 @@
     "name": "today-in-document-order",
     "workspace": {
       "schemaVersion": 2,
-      "revision": 26,
+      "revision": 28,
       "timezone": "America/Vancouver",
       "pages": [
         {
@@ -19,7 +19,7 @@
           "type": "daily",
           "date": "2026-11-26",
           "title": "2026-11-26",
-          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"b56e209e-5692-4eb7-905a-229df33a3054\",\"type\":\"task\",\"props\":{\"taskId\":\"c40b1475-b3d7-4369-b063-2549c388d7f7\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the class\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
           "editedAt": "2026-11-26T09:09:00.000Z"
         },
         {
@@ -283,6 +283,18 @@
           "createdOn": "2026-11-26",
           "sourcePageId": "day:2026-11-26",
           "doneOn": null
+        },
+        {
+          "id": "c40b1475-b3d7-4369-b063-2549c388d7f7",
+          "title": "Cancel the class",
+          "status": "cancelled",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": "2026-11-30",
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26",
+          "doneOn": null
         }
       ],
       "deletedTasks": [],
@@ -307,8 +319,8 @@
       ],
       "receipts": {},
       "undo": {
-        "operationId": "op-22",
-        "revision": 26
+        "operationId": "op-23",
+        "revision": 28
       }
     },
     "today": "2026-11-26",
@@ -383,7 +395,7 @@
     "name": "open-in-workspace-order",
     "workspace": {
       "schemaVersion": 2,
-      "revision": 26,
+      "revision": 28,
       "timezone": "America/Vancouver",
       "pages": [
         {
@@ -399,7 +411,7 @@
           "type": "daily",
           "date": "2026-11-26",
           "title": "2026-11-26",
-          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"b56e209e-5692-4eb7-905a-229df33a3054\",\"type\":\"task\",\"props\":{\"taskId\":\"c40b1475-b3d7-4369-b063-2549c388d7f7\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the class\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
           "editedAt": "2026-11-26T09:09:00.000Z"
         },
         {
@@ -663,6 +675,18 @@
           "createdOn": "2026-11-26",
           "sourcePageId": "day:2026-11-26",
           "doneOn": null
+        },
+        {
+          "id": "c40b1475-b3d7-4369-b063-2549c388d7f7",
+          "title": "Cancel the class",
+          "status": "cancelled",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": "2026-11-30",
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26",
+          "doneOn": null
         }
       ],
       "deletedTasks": [],
@@ -687,8 +711,8 @@
       ],
       "receipts": {},
       "undo": {
-        "operationId": "op-22",
-        "revision": 26
+        "operationId": "op-23",
+        "revision": 28
       }
     },
     "today": "2026-11-26",
@@ -829,7 +853,7 @@
     "name": "not-today",
     "workspace": {
       "schemaVersion": 2,
-      "revision": 26,
+      "revision": 28,
       "timezone": "America/Vancouver",
       "pages": [
         {
@@ -845,7 +869,7 @@
           "type": "daily",
           "date": "2026-11-26",
           "title": "2026-11-26",
-          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"b56e209e-5692-4eb7-905a-229df33a3054\",\"type\":\"task\",\"props\":{\"taskId\":\"c40b1475-b3d7-4369-b063-2549c388d7f7\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the class\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
           "editedAt": "2026-11-26T09:09:00.000Z"
         },
         {
@@ -1109,6 +1133,18 @@
           "createdOn": "2026-11-26",
           "sourcePageId": "day:2026-11-26",
           "doneOn": null
+        },
+        {
+          "id": "c40b1475-b3d7-4369-b063-2549c388d7f7",
+          "title": "Cancel the class",
+          "status": "cancelled",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": "2026-11-30",
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26",
+          "doneOn": null
         }
       ],
       "deletedTasks": [],
@@ -1133,8 +1169,8 @@
       ],
       "receipts": {},
       "undo": {
-        "operationId": "op-22",
-        "revision": 26
+        "operationId": "op-23",
+        "revision": 28
       }
     },
     "today": "2026-11-26",
@@ -1176,7 +1212,7 @@
     "name": "upcoming",
     "workspace": {
       "schemaVersion": 2,
-      "revision": 26,
+      "revision": 28,
       "timezone": "America/Vancouver",
       "pages": [
         {
@@ -1192,7 +1228,7 @@
           "type": "daily",
           "date": "2026-11-26",
           "title": "2026-11-26",
-          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"b56e209e-5692-4eb7-905a-229df33a3054\",\"type\":\"task\",\"props\":{\"taskId\":\"c40b1475-b3d7-4369-b063-2549c388d7f7\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the class\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
           "editedAt": "2026-11-26T09:09:00.000Z"
         },
         {
@@ -1456,6 +1492,18 @@
           "createdOn": "2026-11-26",
           "sourcePageId": "day:2026-11-26",
           "doneOn": null
+        },
+        {
+          "id": "c40b1475-b3d7-4369-b063-2549c388d7f7",
+          "title": "Cancel the class",
+          "status": "cancelled",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": "2026-11-30",
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26",
+          "doneOn": null
         }
       ],
       "deletedTasks": [],
@@ -1480,8 +1528,8 @@
       ],
       "receipts": {},
       "undo": {
-        "operationId": "op-22",
-        "revision": 26
+        "operationId": "op-23",
+        "revision": 28
       }
     },
     "today": "2026-11-26",
@@ -1836,7 +1884,7 @@
     "name": "today-page-with-an-empty-trash-stamp",
     "workspace": {
       "schemaVersion": 2,
-      "revision": 26,
+      "revision": 28,
       "timezone": "America/Vancouver",
       "pages": [
         {
@@ -1852,7 +1900,7 @@
           "type": "daily",
           "date": "2026-11-26",
           "title": "2026-11-26",
-          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"b56e209e-5692-4eb7-905a-229df33a3054\",\"type\":\"task\",\"props\":{\"taskId\":\"c40b1475-b3d7-4369-b063-2549c388d7f7\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the class\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
           "editedAt": "2026-11-26T09:09:00.000Z",
           "trashedAt": ""
         },
@@ -2117,6 +2165,18 @@
           "createdOn": "2026-11-26",
           "sourcePageId": "day:2026-11-26",
           "doneOn": null
+        },
+        {
+          "id": "c40b1475-b3d7-4369-b063-2549c388d7f7",
+          "title": "Cancel the class",
+          "status": "cancelled",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": "2026-11-30",
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26",
+          "doneOn": null
         }
       ],
       "deletedTasks": [],
@@ -2141,8 +2201,8 @@
       ],
       "receipts": {},
       "undo": {
-        "operationId": "op-22",
-        "revision": 26
+        "operationId": "op-23",
+        "revision": 28
       }
     },
     "today": "2026-11-26",
@@ -2217,7 +2277,7 @@
     "name": "today-page-in-trash",
     "workspace": {
       "schemaVersion": 2,
-      "revision": 27,
+      "revision": 29,
       "timezone": "America/Vancouver",
       "pages": [
         {
@@ -2233,7 +2293,7 @@
           "type": "daily",
           "date": "2026-11-26",
           "title": "2026-11-26",
-          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"b56e209e-5692-4eb7-905a-229df33a3054\",\"type\":\"task\",\"props\":{\"taskId\":\"c40b1475-b3d7-4369-b063-2549c388d7f7\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the class\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
           "editedAt": "2026-11-26T09:09:00.000Z",
           "trashedAt": "2026-11-26T09:08:00.000Z",
           "trashId": "trash-today"
@@ -2499,6 +2559,18 @@
           "createdOn": "2026-11-26",
           "sourcePageId": "day:2026-11-26",
           "doneOn": null
+        },
+        {
+          "id": "c40b1475-b3d7-4369-b063-2549c388d7f7",
+          "title": "Cancel the class",
+          "status": "cancelled",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": "2026-11-30",
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26",
+          "doneOn": null
         }
       ],
       "deletedTasks": [],
@@ -2524,7 +2596,7 @@
       "receipts": {},
       "undo": {
         "operationId": "trash-today",
-        "revision": 27
+        "revision": 29
       }
     },
     "today": "2026-11-26",
@@ -2537,7 +2609,7 @@
     "name": "a-held-done-to-do-is-still-listed",
     "workspace": {
       "schemaVersion": 2,
-      "revision": 27,
+      "revision": 29,
       "timezone": "America/Vancouver",
       "pages": [
         {
@@ -2553,7 +2625,7 @@
           "type": "daily",
           "date": "2026-11-26",
           "title": "2026-11-26",
-          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"b56e209e-5692-4eb7-905a-229df33a3054\",\"type\":\"task\",\"props\":{\"taskId\":\"c40b1475-b3d7-4369-b063-2549c388d7f7\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the class\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
           "editedAt": "2026-11-26T09:09:00.000Z"
         },
         {
@@ -2818,6 +2890,18 @@
           "createdOn": "2026-11-26",
           "sourcePageId": "day:2026-11-26",
           "doneOn": null
+        },
+        {
+          "id": "c40b1475-b3d7-4369-b063-2549c388d7f7",
+          "title": "Cancel the class",
+          "status": "cancelled",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": "2026-11-30",
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26",
+          "doneOn": null
         }
       ],
       "deletedTasks": [],
@@ -2842,8 +2926,8 @@
       ],
       "receipts": {},
       "undo": {
-        "operationId": "op-23",
-        "revision": 27
+        "operationId": "op-24",
+        "revision": 29
       }
     },
     "today": "2026-11-26",
@@ -2986,7 +3070,7 @@
     "name": "a-held-open-repeating-to-do-keeps-its-mark",
     "workspace": {
       "schemaVersion": 2,
-      "revision": 26,
+      "revision": 28,
       "timezone": "America/Vancouver",
       "pages": [
         {
@@ -3002,7 +3086,7 @@
           "type": "daily",
           "date": "2026-11-26",
           "title": "2026-11-26",
-          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"b56e209e-5692-4eb7-905a-229df33a3054\",\"type\":\"task\",\"props\":{\"taskId\":\"c40b1475-b3d7-4369-b063-2549c388d7f7\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the class\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
           "editedAt": "2026-11-26T09:09:00.000Z"
         },
         {
@@ -3266,6 +3350,18 @@
           "createdOn": "2026-11-26",
           "sourcePageId": "day:2026-11-26",
           "doneOn": null
+        },
+        {
+          "id": "c40b1475-b3d7-4369-b063-2549c388d7f7",
+          "title": "Cancel the class",
+          "status": "cancelled",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": "2026-11-30",
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26",
+          "doneOn": null
         }
       ],
       "deletedTasks": [],
@@ -3290,8 +3386,8 @@
       ],
       "receipts": {},
       "undo": {
-        "operationId": "op-22",
-        "revision": 26
+        "operationId": "op-23",
+        "revision": 28
       }
     },
     "today": "2026-11-26",
@@ -3434,7 +3530,7 @@
     "name": "a-held-done-repeating-to-do-shows-no-mark",
     "workspace": {
       "schemaVersion": 2,
-      "revision": 27,
+      "revision": 29,
       "timezone": "America/Vancouver",
       "pages": [
         {
@@ -3450,7 +3546,7 @@
           "type": "daily",
           "date": "2026-11-26",
           "title": "2026-11-26",
-          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"b56e209e-5692-4eb7-905a-229df33a3054\",\"type\":\"task\",\"props\":{\"taskId\":\"c40b1475-b3d7-4369-b063-2549c388d7f7\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the class\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"pb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[{\"id\":\"bs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy sunscreen\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"cb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the bank\",\"styles\":{}}],\"children\":[]},{\"id\":\"tb\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:tb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"blank2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:blank2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"wf\",\"type\":\"task\",\"props\":{\"taskId\":\"6b409779-f7d2-4798-aeff-4b19e9f3e250\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]},{\"id\":\"pb2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Pack the bag\",\"styles\":{}}],\"children\":[]},{\"id\":\"gym-row\",\"type\":\"task\",\"props\":{\"taskId\":\"98fd1254-0fe1-4767-ad1b-ec94e21a70fb\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Cancel the gym\",\"styles\":{}}],\"children\":[]}]",
           "editedAt": "2026-11-26T09:09:00.000Z"
         },
         {
@@ -3496,7 +3592,7 @@
           "type": "daily",
           "date": "2026-12-03",
           "title": "2026-12-03",
-          "document": "[{\"id\":\"59163ec8-cb85-40ba-8c9d-f49bf854b11d\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"97e92457-bc9c-46e7-8316-56628057a8e5\",\"type\":\"task\",\"props\":{\"taskId\":\"c4247ea8-db54-44dc-a514-7dfa34916063.2026-12-03\",\"role\":\"plan\",\"planDate\":\"2026-12-03\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"d9e35a1d-519d-4d73-83eb-dd5eac10fa48\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:d9e35a1d-519d-4d73-83eb-dd5eac10fa48\",\"role\":\"plan\",\"planDate\":\"2026-12-03\"},\"content\":[],\"children\":[]},{\"id\":\"c548b4f5-1817-4227-ba30-964d56133b44\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"8491c569-a153-4110-a984-cf0bdbfdf279\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"e5b23fd6-9e47-4572-98d8-6b138a3b8930\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"2efec93f-d8fb-4ac4-8bdc-bf3b617653f3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"a66b39fc-795d-4054-9f95-6c33c584ea00\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"27b44de8-57a3-4a33-a34b-953b1eb9d4c9\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"603d5197-f001-475e-a058-cddf692be351\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:603d5197-f001-475e-a058-cddf692be351\",\"role\":\"plan\",\"planDate\":\"2026-12-03\"},\"content\":[],\"children\":[]}]"
+          "document": "[{\"id\":\"8e4dbaee-a4da-4bc9-a7bf-924341a45adc\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"e039f11e-1297-4dd8-9e6d-22988424bc36\",\"type\":\"task\",\"props\":{\"taskId\":\"c4247ea8-db54-44dc-a514-7dfa34916063.2026-12-03\",\"role\":\"plan\",\"planDate\":\"2026-12-03\"},\"content\":[{\"type\":\"text\",\"text\":\"Take out the bins\",\"styles\":{}}],\"children\":[]},{\"id\":\"59b3b874-276f-4065-ad27-79cae83402d9\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:59b3b874-276f-4065-ad27-79cae83402d9\",\"role\":\"plan\",\"planDate\":\"2026-12-03\"},\"content\":[],\"children\":[]},{\"id\":\"8bba6c47-92e1-4b74-aeed-526ca3aed20d\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"7d007ee5-55a7-4616-826a-70429374e070\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"6ce81932-1f9c-47aa-b359-f56dcd832d91\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"2da6a1f3-8947-4def-aa1e-7b58fa4e49dd\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"3aa166a4-33ca-4709-b76b-a51d4370a03d\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"1ee7e71e-00dc-45d3-9575-b455d5aaf4dc\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"b39d4e61-ff1f-4768-895c-86224723e92b\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:b39d4e61-ff1f-4768-895c-86224723e92b\",\"role\":\"plan\",\"planDate\":\"2026-12-03\"},\"content\":[],\"children\":[]}]"
         }
       ],
       "tasks": [
@@ -3724,6 +3820,18 @@
           "doneOn": null
         },
         {
+          "id": "c40b1475-b3d7-4369-b063-2549c388d7f7",
+          "title": "Cancel the class",
+          "status": "cancelled",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": "2026-11-30",
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26",
+          "doneOn": null
+        },
+        {
           "id": "c4247ea8-db54-44dc-a514-7dfa34916063.2026-12-03",
           "title": "Take out the bins",
           "status": "open",
@@ -3761,8 +3869,8 @@
       ],
       "receipts": {},
       "undo": {
-        "operationId": "op-23",
-        "revision": 27
+        "operationId": "op-24",
+        "revision": 29
       }
     },
     "today": "2026-11-26",

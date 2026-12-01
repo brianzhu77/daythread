@@ -1582,12 +1582,21 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
       h.run({ type: 'add-task', pageId: dayId(date), title, plannedOn: date, attentionOn: date, deadlineOn: date })
     }
     h.run({ type: 'add-task', pageId: dayId(TOMORROW), title: 'File the taxes', plannedOn: TOMORROW, deadlineOn: '2026-11-24' })
-    // Cancelled: each of the four lists would list it if a cancelled to-do counted (a plan row today, due in the Upcoming window, set aside).
+    // Two cancelled to-dos, each added last so the orders above stand. Open leaves out a set-aside to-do, so `Cancel the gym`
+    // (set aside) proves Today, Upcoming and Not today, and `Cancel the class` (not set aside, due in the window) proves Open too.
+    const listedIn = (title: string) => taskViews.filter(v => taskListSections(forBrowser(h.ws), TODAY, v, []).sections.some(x => x.rows.some(r => r.words === title)))
     h.run({ type: 'add-task', pageId: dayId(TODAY), title: 'Cancel the gym', plannedOn: TODAY, deadlineOn: '2026-11-30' }, 'add-gym')
     const gym = idOf(h, 'Cancel the gym')
     setAside(h, gym)
     h.save(dayId(TODAY), d => [...d, taskRow('gym-row', gym, 'Cancel the gym', 'plan', TODAY)], at(9))
+    h.run({ type: 'add-task', pageId: dayId(TODAY), title: 'Cancel the class', plannedOn: TODAY, deadlineOn: '2026-11-30' }, 'add-class')
+    const lesson = idOf(h, 'Cancel the class')
+    expect('tasks: Cancel the gym while open', listedIn('Cancel the gym'), ['today', 'upcoming', 'paused'])
+    expect('tasks: Cancel the class while open', listedIn('Cancel the class'), ['today', 'upcoming', 'open'])
     h.run({ type: 'task-status', taskId: gym, status: 'cancelled', today: TODAY })
+    h.run({ type: 'task-status', taskId: lesson, status: 'cancelled', today: TODAY })
+    expect('tasks: Cancel the gym once cancelled', listedIn('Cancel the gym'), [])
+    expect('tasks: Cancel the class once cancelled', listedIn('Cancel the class'), [])
     return h
   }
   // ---- lists.json
@@ -1676,6 +1685,7 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
         const row = rowsOf(r).find(x => x.words === 'Take out the bins')
         expect('tasks/lists a-held-open-repeating-to-do-keeps-its-mark', [Boolean(row), row?.repeat], [true, 'Repeats every week'])
       })
+      // Done, the repeat has moved to its successor to-do, so the mark is absent because the repeat left this to-do (what the web shows); the composer's own done branch is not what this case exercises.
       h.run({ type: 'task-status', taskId: id, status: 'done', today: TODAY })
       const doneWs = forBrowser(h.ws)
       listCase('a-held-done-repeating-to-do-shows-no-mark', doneWs, 'open', [id], r => {
@@ -1690,7 +1700,7 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
     }
     for (const view of taskViews) {
       const listed = taskListSections(world, TODAY, view, []).sections.flatMap(x => x.rows.map(y => y.words))
-      if (listed.includes('Cancel the gym')) throw new Error(`tasks/lists: a cancelled to-do is listed in ${view}`)
+      for (const title of ['Cancel the gym', 'Cancel the class']) if (listed.includes(title)) throw new Error(`tasks/lists: ${title} is cancelled and listed in ${view}`)
     }
     expect('tasks/lists: the cases', cases.length, 12)
     put('tasks/lists.json', cases)
@@ -2880,7 +2890,7 @@ The morning: the strip above a day's page. Today is Thu 2026-11-26 here too.
 
 The Tasks screen (\`task-lists.ts\`). Today is Thu 2026-11-26 here too.
 
-- \`tasks/lists.json\`: \`{ name, workspace, today, view, held, sections, empty }\`, \`taskListSections\`: one list as the screen draws it, \`held\` the to-dos whose tick is held. A section is \`{ date, title, rows }\` (\`date\` and \`title\` \`null\` for a list that is not Upcoming); a row is \`{ taskId, words, depth, parent, tag, passed, setAside, repeat, blockedBy }\` (\`parent\` the title of the parent outside the list, \`tag\` \`null\` for none). \`empty\` is the view's sentence whether or not the list is empty. \`taskListSections\` composes from the same pieces what the screen composes inline; the one known difference is a tick in its \`saving\` phase, where the screen already draws the row done and hides its repeat mark, which the composer (reading the workspace) does not. No case touches that phase.
+- \`tasks/lists.json\`: \`{ name, workspace, today, view, held, sections, empty }\`, \`taskListSections\`: one list as the screen draws it, \`held\` the to-dos whose tick is held. A section is \`{ date, title, rows }\` (\`date\` and \`title\` \`null\` for a list that is not Upcoming); a row is \`{ taskId, words, depth, parent, tag, passed, setAside, repeat, blockedBy }\` (\`parent\` the title of the parent outside the list, \`tag\` \`null\` for none). \`empty\` is the view's sentence whether or not the list is empty. \`taskListSections\` composes from the same pieces what the screen composes inline; the one known difference is a tick in its \`saving\` phase, where the screen already draws the row done and hides its repeat mark, which the composer (reading the workspace) does not. No case touches that phase. In \`a-held-done-repeating-to-do-shows-no-mark\` the repeat has already moved to its successor to-do, so the mark is absent because the repeat left this to-do, which is what the web shows; the composer's own done branch is not what that case exercises.
 - \`tasks/tree.json\`: \`{ name, workspace, ids, rows: [{ id, depth, outsideParent }], chosen? }\`, \`asTaskTree\` over \`taskAncestry\` for the listed ids; \`chosen\` (\`two-day-pages-of-one-date\`) is the id of the page \`taskAncestry\` read the to-do's place from. That case is a recorded answer, not a rule the web states: the web's comparator for equal dates never answers 0, so the result depends on the engine's sort for pages in this array order (and for three or more such pages it is the last).
 - \`tasks/menus.json\`: \`{ paused, plannedToday, today, groups }\`, \`listRowMenu\`'s two groups for each \`today\` of a week (an item's \`intent\` is \`{ kind: "plan", date }\`, \`{ kind: "not-today" }\` or \`{ kind: "pick" }\`).
 - \`tasks/words.json\`: \`{ views, empty, loading, upcoming, markDone, actions, parentLine }\`: \`[view, label]\`, \`[view, sentence]\`, the loading words, \`[kinds, deadlineOn, today, text]\` (\`upcomingLabel\`), \`[title, text]\` for \`markDoneLabel\` and \`actionsLabel\`, and \`[title, text]\` for \`parentLine\` (\`null\` for a blank title).
