@@ -1434,7 +1434,149 @@ his to make. Nothing in Tasks 1 to 9 runs against production.
 
 ## Cost, measured
 
-To be written by Task 8.
+Measured 2026-11-30 on an Apple M4 Mac (macOS 27.0.1, Xcode 27.2), the iPhone 17 simulator on iOS 26.5, a Debug build,
+as 1d.3a measured (`docs/plan/native-phase-1d3a.md`, "Cost, measured"): the README's budgeted command
+(`TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1 xcodebuild test ... -only-testing:DaythreadTests/TypingFeelTests`), each run inside
+the simulator's lock, bounded by a watchdog (ten minutes for a counted run, twenty-five for a warm-up, which also builds;
+the watchdog fired in none), the figure of a run its median of five inner runs. Limits: 10.56 ms on 300 lines, 4.0065 ms
+on 10 (one and a half times 2.671; "4.01" below). The sampler beside each run (`ps` every 5 s) saw no `xcodebuild` but the
+run's own in any run listed here, and none restarted the app. Every run in the tables was therefore alone; the others'
+shell commands that contain the word `xcodebuild` and wait for the lock are not builds.
+
+**Trees.** Base: main at `def9e394` (1d.3a's merge, what this slice branched from), exported to a folder of its own.
+Head before the merge: `15fc1986` (Tasks 1 to 7 as first reviewed), exported. Head after the merge: Task 7's review fixes
+(`fe6a89d1`, merged as `302ea96a`) and the fixture change (`976b522d`). One unbudgeted warm-up per tree came first and is
+not counted. **Which runs were made before the merge and which after:** Step 1 (base against `15fc1986`) and the first
+`four` warm-up were before it; everything in Steps 2, 2b and 2c, which includes the final budgeted pairs, was after it, on
+the merged head. Step 1 still stands because the merge changed `DayViewController`'s move guard (`canMoveSuggestion`
+became `whyNotMove`, which names why a move cannot go, and the failure notice after a calendar), `DayGuests.meaning(of:)`
+(a menu's choice is read only when a guest has a menu) and one comment in `AppModel+DraftMove.swift`: all run when a
+control is tapped or a move is answered, none on a keystroke or when a state is drawn (`DayGuests.place` and
+`composeGuests` are untouched).
+
+**The premise of the old fixture was wrong, found while measuring.** The brief expected the old fixture's suggestions to
+carry no skipped day, so no button. One does: the first suggestion's to-do (`offered[0]`) is skipped in the stored draft of
+yesterday (the fixture's year of drafts skips the even-numbered carried items), so `DraftView` gives it a skipped day and
+`DayGuests.anotherDay` (`DayGuests.swift:156`) gives it `Another day`. The `none` run on the merged head prints
+`4 suggestions on the page, 1 of them with a menu`, and the screen now asserts it (the guests with a menu are the
+suggestions the draft says were skipped). So Step 1's head runs drew **one** button, on the first suggestion of `placed`;
+`held` draws no guest and `off` has no draft, so those two drew none. (That the pre-merge head drew the same one is read
+from the code, which the merge did not touch; it was measured on the merged head.) `none` below is "the fixture as it
+was", so one button; `four` has four.
+
+**Step 1: base and head, the old fixture** (events `few`; milliseconds per keystroke on 300 / 10 lines, then to the
+engine's state drawn on 300 / 10), the pairs back to back in the order made, base first:
+
+| draft | run | tree | keystroke 300 / 10 | state drawn 300 / 10 |
+|---|---|---|---|---|
+| `placed` | 1 | base | 8.082 / 3.877 | 157.1 / 97.7 |
+| `placed` | 1 | head | 8.771 / 3.845 | 170.0 / 98.8 |
+| `held` | 1 | base | 8.673 / **4.020** | 164.3 / 101.0 |
+| `held` | 1 | head | 8.695 / 3.894 | 167.7 / 96.9 |
+| `off` | 1 | base | 8.380 / 3.606 | 132.1 / 74.7 |
+| `off` | 1 | head | 8.255 / 3.700 | 131.0 / 75.8 |
+| `placed` | 2 | base | 8.192 / 3.714 | 156.1 / 95.6 |
+| `placed` | 2 | head | 8.352 / 3.856 | 157.6 / 95.6 |
+| `held` | 2 | base | 8.586 / 3.833 | 166.4 / 96.1 |
+| `held` | 2 | head | 8.278 / 3.894 | 155.4 / 97.1 |
+| `off` | 2 | base | 8.335 / 3.555 | 134.0 / 73.5 |
+| `off` | 2 | head | 8.200 / 3.591 | 131.4 / 74.8 |
+
+The warm-ups, not counted: base 8.328 / 3.850, 160.0 / 99.7; head 8.146 / 3.596, 158.8 / 94.4.
+
+- **One run failed its budget, and it was the base's.** `held` run 1 of the base read 4.020 on 10 lines against 4.0065
+  (it held on 300 lines). It was not repeated at once; the same pair in the second round read 3.833. The brief said to
+  stop at a failure; the queue ran unattended and I did not. This Mac read slow in this sitting (the old fixture's
+  keystroke 8.1 to 8.8 on 300 lines, 3.55 to 3.9 on 10, against the 8.1 to 8.4 and 3.4 to 3.5 of recent days), so the
+  10-line limit had less than 0.15 ms of room on most runs. It is a result about the machine and the limit, not about the
+  slice: the limit sat above every head run, and above every base run but one.
+- **A keystroke (measured): nothing the runs can tell from noise.** Head minus base, per pair (300 / 10): `placed` +0.69 /
+  -0.03 and +0.16 / +0.14; `held` +0.02 / -0.13 and -0.31 / +0.06; `off` -0.13 / +0.09 and -0.14 / +0.04; the mean of the
+  six pairs is +0.05 ms on 300 lines and +0.03 on 10, against runs of one kind that spread over 0.3 to 0.6 ms (`placed`'s
+  first pair, +0.69, is the head's run 1 reading slow throughout). The one button of `placed` costs a keystroke nothing
+  that shows. The reason is read from the code: a button is a view of its cell, built when a guest's row is configured
+  (`GuestRowCell.configureMenu`, `drawMenuButton`), and a keystroke asks for no guest's configuration; this is
+  §14.1's anti-goal kept.
+- **A state drawn (measured): the same.** `placed` +12.9 and +1.4 ms on 300 lines, -0.2 and 0.0 on 10 (the first +12.9
+  is the one slow run); `held` +3.4 and -11.0 / -4.1 and +1.0; `off` -1.1 and -2.7 / +1.1 and +1.3. No sign repeats
+  across the six pairs of either page that the spread (the same fixture reads 155 to 170) does not cover. `off`, which
+  1d.3a found 4 to 5 ms above main for its parse of the page, reads the same here on both sides, as it should: both
+  trees hold 1d.3a.
+
+**Step 2: the new variant, `none` and `four`** (`TEST_RUNNER_DAYTHREAD_FEEL_MOVES`, draft `placed`, events `few`, the
+merged head; `976b522d`). `four` makes all four placed suggestions carried to-dos, each skipped in the stored drafts of
+the two days before today, so each ends in `Another day`; the screen asserts, before the typing and after it, that the
+guests with a menu are the draft's skipped suggestions and that, in view, each shows its button (on the 10-line page the
+strip and events rows push the farthest two off the screen: two of four in view; the first version of the assertion
+demanded all four and failed there, the warm-up of the first row below, which also checked the tree built).
+
+| run | variant | keystroke 300 / 10 | state drawn 300 / 10 | held budget |
+|---|---|---|---|---|
+| warm-up (not counted, before the merge) | `four` | 8.725 / 4.686 | 167.1 / 99.8 | not budgeted; failed its assertion on 10 lines, as above |
+| warm-up (not counted, after the merge) | `four`, assertion fixed | 8.445 / 4.262 | 157.7 / 97.1 | not budgeted |
+| warm-up (not counted) | `none` | 8.213 / 3.614 | 155.3 / 94.1 | not budgeted |
+| 1 | `four` | 9.208 / 3.786 | 166.7 / 91.9 | yes |
+| 2 | `none` | 7.985 / 3.554 | 153.6 / 93.3 | yes |
+| 3 | `four` | 7.956 / 3.525 | 147.8 / 87.7 | yes |
+| 4 | `none` | 8.052 / 3.580 | 154.0 / 93.9 | yes |
+| 2c-1 | `none` | 8.017 / 3.566 | 154.5 / 93.8 | yes |
+| 2c-2 | `four` | 7.957 / 3.521 | 150.4 / 88.0 | yes |
+| 2c-3 | `none` | 7.989 / 3.600 | 153.2 / 93.6 | yes |
+| 2c-4 | `four` | 7.970 / 3.502 | 147.1 / 87.7 | yes |
+
+The two `four` warm-ups were the first runs after a build and read high (4.686 and 4.262 on 10 lines, over the limit,
+with no budget asked); the budgeted `four` runs after them did not.
+
+- **A keystroke with `four` reads as `none` (measured).** Runs 3 and 4 and the whole of 2c, in which the order is
+  reversed, are the figures: `four` 7.956, 7.957, 7.970 against `none` 7.985, 8.052, 8.017, 7.989 on 300 lines (about -0.06
+  ms); on 10 lines `four` 3.525, 3.521, 3.502 against `none` 3.554, 3.580, 3.566, 3.600 (about -0.06 ms). Within the spread of runs
+  of one kind (inner runs 7.7 to 8.25 and 3.1 to 3.8). Three more buttons than the old fixture cost a keystroke nothing
+  that shows, for the reason given in Step 1.
+- **Run 1, `four`, read 9.208 / 3.786: an outlier, not explained.** All five of its inner runs on 300 lines read 9.0 to 9.3
+  (the others 7.7 to 8.25), so the whole run was slow, by 1.2 ms. It was the first run after a 130-second wait for the lock,
+  alone by the sampler, with no restart. The second `four` of that block (run 3) and both of 2c, in the opposite order,
+  read as `none`, so the cost is not the variant's: I did not find what disturbed run 1. Its twenty-rows twin below (2b-1)
+  is also a `four` run that reads high, the first `four` of its block, and the same order reversed shows nothing; the
+  cause of "the first `four` of a block reads high" is not known.
+- **A state drawn with `four` is lower than with `none`, by about 6 ms on 300 lines and 5.5 on 10 (measured, and the cause
+  is read from the code).** `four` 147.8, 150.4, 147.1 against `none` 154.0, 153.2, 154.5; on 10 lines 87.7, 88.0, 87.7
+  against 93.3 to 93.9. The buttons do not make a state cheaper. `none`'s third and fourth suggestions are lines
+  (`lineItem`), `four`'s are to-dos: `DraftView.of` builds the check "was this line decided on another day"
+  (`decidedElsewhere`, `DraftElsewhere.swift:38`, whose `DecidedMatch` walks every stored draft's decided items, a year of
+  them) only when an open item holds a line (`DraftView.swift:101-103`), and in `four` no open item does. So the fixture
+  that adds the buttons also takes that work away, and the figures cannot say what the buttons add to a state: it is at
+  most the 6 ms the other change hides, and per button the code does the work of one `DayMenu.draftMove` and one `UIMenu`
+  with its handful of `UIAction`s (`DayGuests.anotherDay`, `GuestRowCell.configureMenu`) when its guest is placed or its
+  cell configured, and one `UIButton.Configuration` and one measure of its title when its look changes
+  (`drawMenuButton`). I did not measure that cost alone: it would take a variant that keeps the lines and adds the buttons
+  (a skipped line cannot carry one, `anotherDay` asks for a to-do), which is not built.
+
+**Step 2b: the page §14.10 asks for, twenty events rows with the suggestions' buttons** (events `twenty`, draft
+`placed`, the merged head), in the order made:
+
+| run | variant | keystroke 300 / 10 | state drawn 300 / 10 | held budget |
+|---|---|---|---|---|
+| 2b-1 | `four` | 8.580 / 3.689 | 154.2 / 90.1 | yes |
+| 2b-2 | `none` | 8.018 / 3.586 | 157.6 / 94.3 | yes |
+| 2b-3 | `four` | 7.968 / 3.562 | 147.9 / 88.0 | yes |
+| 2b-4 | `none` | 7.950 / 3.631 | 154.5 / 95.8 | yes |
+
+All four held their budget. A keystroke: `four`'s second run reads as `none` (7.968 against 8.018 and 7.950; 3.562
+against 3.586 and 3.631); its first reads 0.6 ms high on 300 lines, as in Step 2. Twenty rows against `few` (this
+sitting's `none`): +0.03 and -0.10 ms on a keystroke on 300 lines (8.018 and 7.950 against 7.985 and 8.052), +0.03 and
++0.05 on 10, and +4.0 and +0.5 ms on a state drawn on 300 lines (157.6, 154.5 against 153.6, 154.0): as 1d.3a read it
+(at most +0.5 ms on a keystroke, about 5 ms on a state). The page of §14.10 holds its budgets.
+
+**What this costs, in one place.** A keystroke: nothing that the runs can tell from noise, with one button or four, on
+both pages and with twenty events rows; every counted run on the merged head held its budget (margin on 10 lines: 0.2 to
+0.5 ms; on 300 lines: 1.4 ms for the slow run 1, 2.4 to 2.6 ms for the rest). A state drawn: nothing seen in Step 1; in Step 2 the fixture that adds buttons also removes
+a larger cost, so the buttons' own part is not isolated and is bounded above by about 6 ms (300 lines) for four buttons
+(read from the code, not measured). Nothing is proposed for removal.
+
+**Not counted, or flagged:** the three warm-ups above and the base's budget failure in Step 1 (counted, as a result);
+run 1 of Step 2 and run 2b-1 (counted, flagged as slow outliers, repeated in family). The logs are in
+`scratchpad/t8-1d3b/logs`, named for the run (`s1-<round>-<tree>-<draft>`, `s2-<n>-<variant>`, `s2b-…`, `s3-…`,
+`warm-…`).
 
 ## Decisions made while building
 
