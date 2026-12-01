@@ -50,6 +50,31 @@ import Testing
     #expect(drawn(try TasksFixtures.listed("pack", in: todayLists), step: 61).leadingPadding == 0)
   }
 
+  /// From the accessibility sizes a level is the day page editor's fixed 20 points, depth not capped: the circle's
+  /// width there would leave the words a few letters a line. The circle's target keeps the step; VoiceOver's words do
+  /// not change.
+  @Test func at_the_accessibility_sizes_a_level_is_twenty_points() throws {
+    let todayLists = try TasksFixtures.lists(.today, in: try TasksFixtures.workspace(grandchild: true))
+    let cream = try TasksFixtures.listed("cream", in: todayLists)
+    let sun = try TasksFixtures.listed("sun", in: todayLists)
+    let pack = try TasksFixtures.listed("pack", in: todayLists)
+    #expect(TaskRowLook.accessibilityLevel == 20)
+    #expect(drawn(cream, accessibilitySize: true, step: 77).leadingPadding == 40)
+    #expect(drawn(sun, accessibilitySize: true, step: 77).leadingPadding == 20)
+    #expect(drawn(pack, accessibilitySize: true, step: 77).leadingPadding == 0)
+    #expect(drawn(cream, accessibilitySize: true, step: 77).step == 77)
+    #expect(drawn(cream, step: 44).leadingPadding == 88)
+    #expect(drawn(cream, accessibilitySize: true).spoken == drawn(cream).spoken)
+  }
+
+  /// `⋯`'s target: the glyph with 8 points each side, never under 44, so the words keep 8 points before its ink.
+  @Test func the_more_target_keeps_eight_points_each_side_of_its_glyph() {
+    #expect(TaskRowLook.moreInset == 8)
+    #expect(TaskRowLook.moreWidth(glyph: 18) == 44)
+    #expect(TaskRowLook.moreWidth(glyph: 28) == 44)
+    #expect(TaskRowLook.moreWidth(glyph: 60) == 76)
+  }
+
   @Test func the_step_is_the_circles_target() {
     #expect(TaskRowLook.step(circleWidth: 20) == 44)
     #expect(TaskRowLook.step(circleWidth: 61) == 61)
