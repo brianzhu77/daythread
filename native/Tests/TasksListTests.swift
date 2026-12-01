@@ -196,9 +196,9 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     ] {
       let shownLists = try TasksFixtures.lists(view)
       let shown = try ShownList(shownLists)
-      let swipe = try #require(shown.list.swipe(of: try TasksFixtures.item(taskId, in: shownLists)))
-      #expect(swipe.actions.map(\.title) == [first, "More"], "\(taskId)")
-      #expect(!swipe.performsFirstActionWithFullSwipe)
+      let offered = try #require(shown.list.swipe(of: try TasksFixtures.item(taskId, in: shownLists)))
+      #expect(offered.actions.map(\.title) == [first, "More"], "\(taskId)")
+      #expect(!offered.performsFirstActionWithFullSwipe)
       shown.close()
     }
     let shownLists = try TasksFixtures.lists(.today)
@@ -239,14 +239,14 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     let shown = try ShownList(shownLists)
     let reports = Reports(shown.list)
     let read = try TasksFixtures.item("read", in: shownLists)
-    let swipe = try #require(shown.list.swipe(of: read))
-    swipe.actions[0].handler(swipe.actions[0], UIView()) { _ in }
+    let readSwipe = try #require(shown.list.swipe(of: read))
+    readSwipe.actions[0].handler(readSwipe.actions[0], UIView()) { _ in }
     #expect(reports.choices.count == 1)
     #expect(reports.choices.first?.0 == read)
     #expect(reports.choices.first?.1.action == .bringToToday)
     #expect(reports.choices.first?.1.title == "Plan today")
     #expect(reports.choices.first?.2 == TasksFixtures.today)
-    swipe.actions[1].handler(swipe.actions[1], UIView()) { _ in }
+    readSwipe.actions[1].handler(readSwipe.actions[1], UIView()) { _ in }
     #expect(reports.more == [read])
     #expect(reports.choices.count == 1)
     shown.close()
@@ -337,50 +337,144 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     shown.close()
   }
 
-  // MARK: What is drawn at the largest size
+  /// A text size or Bold Text redraws every row (the step, where the tag goes); a width class only the control.
+  @Test func a_width_class_change_reconfigures_only_the_control() throws {
+    let shownLists = try TasksFixtures.lists(.today)
+    let shown = try ShownList(shownLists)
+    shown.window.traitOverrides.horizontalSizeClass = .regular
+    shown.window.layoutIfNeeded()
+    #expect(shown.list.reconfiguredForTraits == [.control])
+    shown.window.traitOverrides.legibilityWeight = .bold
+    shown.window.layoutIfNeeded()
+    #expect(shown.list.reconfiguredForTraits.count == 1 + shownLists.sections.flatMap(\.rows).count)
+    shown.close()
+  }
+
+  @Test func a_row_scrolled_off_the_screen_has_no_source_rect() throws {
+    let shownLists = try TasksFixtures.lists(.open)
+    let shown = try ShownList(shownLists, height: 300)
+    let passport = try TasksFixtures.item("passport", in: shownLists)
+    #expect(shown.list.dataSource.indexPath(for: .row(passport)) != nil, "the row is in the list")
+    #expect(shown.list.sourceRect(of: passport) == nil)
+    #expect(shown.list.sourceRect(of: try TasksFixtures.item("pack", in: shownLists)) != nil)
+    shown.close()
+  }
+
+  // MARK: What is drawn
 
   @Test func at_the_largest_size_nothing_is_cut_and_the_words_keep_a_gap_after_the_circle() throws {
     let long = (1...59).map { "word\($0)" }.joined(separator: " ") + " lastword"
     let world = try TasksFixtures.workspace(changing: ["pack": ["title": .string(long)]])
     let shownLists = try TasksFixtures.lists(.today, in: world)
-    let pack = try TasksFixtures.item("pack", in: shownLists)
     let shown = try ShownList(shownLists, size: .accessibilityExtraExtraExtraLarge)
-    let collection = shown.list.collectionView
-
-    // Clipped to each cell or not, the list draws the same pixels: nothing of a row lies outside its cell.
-    let clipped = try Ink(ListDrawing.image(of: collection, clippingCells: true))
-    let free = try Ink(ListDrawing.image(of: collection, clippingCells: false))
-    #expect(clipped.bytes == free.bytes, "a row draws outside its cell at AX5")
-
-    let path = try #require(shown.list.dataSource.indexPath(for: .row(pack)))
-    let frame = try #require(collection.layoutAttributesForItem(at: path)).frame
-    let margins = try shown.cell(.row(pack)).directionalLayoutMargins
-    let content = CGRect(
-      x: frame.minX + margins.leading, y: frame.minY, width: frame.width - margins.leading - margins.trailing,
-      height: frame.height)
+    let free = try Ink.ofEveryCellClippedOrNot(shown.list.collectionView)
+    let packRow = try DrawnRow(try TasksFixtures.item("pack", in: shownLists), in: shown)
 
     // The words are drawn down to their last line: the text's own height at the size, in the column it has.
-    let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: collection.traitCollection)
-    let step = try #require(shown.list.look(of: pack)).step
-    let column = content.width - step - 44
-    let needed = (long as NSString).boundingRect(
-      with: CGSize(width: column, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin,
-      attributes: [.font: body], context: nil
-    ).height
-    #expect(frame.height >= needed + 18, "the row is \(frame.height) tall, its words need \(needed)")
-    let columns = Int(content.minX + step)..<Int(content.maxX - 44)
-    let wordsInk = try #require(free.inkRows(columns: columns, rows: Int(frame.minY)..<Int(frame.maxY)).last)
-    #expect(CGFloat(wordsInk) >= frame.minY + 9 + needed - body.lineHeight, "the last line is not drawn: \(wordsInk)")
+    let needed = packRow.wordsHeight(long, besides: 0)
+    #expect(packRow.frame.height >= needed + 18, "the row is \(packRow.frame.height) tall, its words need \(needed)")
+    let wordsInk = try #require(free.inkRows(columns: packRow.wordsColumns(besides: 0), rows: packRow.rows).last)
+    #expect(
+      CGFloat(wordsInk) >= packRow.frame.minY + 9 + needed - packRow.body.lineHeight,
+      "the last line is not drawn: \(wordsInk)")
 
     // On the first line: the circle's ink, a gap, then the words' first letter; `⋯`'s ink inside the content.
-    let firstLine = Int(frame.minY)..<Int(frame.minY + 9 + body.lineHeight)
-    let runs = free.inkColumns(rows: firstLine)
+    let runs = free.inkColumns(rows: packRow.firstLine)
     try #require(runs.count >= 3, "runs: \(runs)")
     let gap = runs[1].lowerBound - runs[0].upperBound
     #expect(gap >= 6, "the words start \(gap) points after the circle")
-    let dots = try #require(runs.last)
-    #expect(CGFloat(dots.upperBound) <= content.maxX + 1, "⋯ is drawn past the content: \(runs)")
+    #expect(CGFloat(try #require(runs.last).upperBound) <= packRow.content.maxX + 1, "⋯ past the content: \(runs)")
     shown.close()
+  }
+
+  @Test func at_the_default_size_a_long_tag_pushes_neither_the_words_nor_more_out() throws {
+    let words = (1...16).map { "word\($0)" }.joined(separator: " ")
+    let world = try TasksFixtures.workspace(changing: ["passport": ["title": .string(words)]])
+    let shownLists = try TasksFixtures.lists(.open, in: world)
+    let shown = try ShownList(shownLists)
+    let free = try Ink.ofEveryCellClippedOrNot(shown.list.collectionView)
+    let passport = try DrawnRow(try TasksFixtures.item("passport", in: shownLists), in: shown)
+    let tag = try #require(try TasksFixtures.listed("passport", in: shownLists).tag)
+    #expect(tag == "Start Sun · Due Tue")
+    let footnote = UIFont.preferredFont(
+      forTextStyle: .footnote, compatibleWith: shown.list.collectionView.traitCollection)
+    let tagWidth = ceil((tag as NSString).size(withAttributes: [.font: footnote]).width) + 8
+
+    // The words wrap in what the tag leaves them, down to their last line.
+    let needed = passport.wordsHeight(words, besides: tagWidth)
+    #expect(needed > passport.body.lineHeight * 1.5, "the words fit one line: the check would not tell")
+    #expect(passport.frame.height >= needed + 18, "the row is \(passport.frame.height) tall, its words need \(needed)")
+    let wordsInk = try #require(
+      free.inkRows(columns: passport.wordsColumns(besides: tagWidth), rows: passport.rows).last)
+    #expect(CGFloat(wordsInk) >= passport.frame.minY + 9 + needed - passport.body.lineHeight)
+
+    // The first line: the circle, the words from their column's start, and `⋯` inside the content.
+    let runs = free.inkColumns(rows: passport.firstLine)
+    try #require(runs.count >= 3, "runs: \(runs)")
+    #expect(CGFloat(runs[1].lowerBound) >= passport.content.minX + passport.step - 1, "runs: \(runs)")
+    #expect(CGFloat(try #require(runs.last).upperBound) <= passport.content.maxX + 1, "⋯ past the content: \(runs)")
+    shown.close()
+  }
+
+  @Test func at_the_largest_size_a_sub_task_of_a_sub_task_stands_one_step_in() throws {
+    let shownLists = try TasksFixtures.lists(.today, in: try TasksFixtures.workspace(grandchild: true))
+    let shown = try ShownList(shownLists, size: .accessibilityExtraExtraExtraLarge)
+    let free = try Ink.ofEveryCellClippedOrNot(shown.list.collectionView)
+    let sun = try DrawnRow(try TasksFixtures.item("sun", in: shownLists), in: shown)
+    let cream = try DrawnRow(try TasksFixtures.item("cream", in: shownLists), in: shown)
+
+    // Its circle stands where its parent's does, and its words wrap in a depth-one column, not a few letters a line.
+    let sunCircle = try #require(free.inkColumns(rows: sun.firstLine).first)
+    let creamCircle = try #require(free.inkColumns(rows: cream.firstLine).first)
+    #expect(abs(sunCircle.lowerBound - creamCircle.lowerBound) <= 1, "\(sunCircle) against \(creamCircle)")
+    let needed = cream.wordsHeight("Buy sun cream", besides: 0, depth: 1)
+    #expect(cream.frame.height <= needed + 18 + 2, "the row is \(cream.frame.height) tall, its words need \(needed)")
+    shown.close()
+  }
+}
+
+/// A drawn row's places, in the list's content coordinates, read from the list as laid out.
+@MainActor
+private struct DrawnRow {
+  let frame: CGRect
+  /// The cell inside its layout margins.
+  let content: CGRect
+  let step: CGFloat
+  /// `⋯`'s target: the `ellipsis` symbol's width at the body style, never under 44 points.
+  let moreWidth: CGFloat
+  let body: UIFont
+
+  init(_ item: TaskLists.ItemID, in shown: ShownList) throws {
+    let collection = shown.list.collectionView
+    let path = try #require(shown.list.dataSource.indexPath(for: .row(item)))
+    frame = try #require(collection.layoutAttributesForItem(at: path)).frame
+    let margins = try shown.cell(.row(item)).directionalLayoutMargins
+    content = CGRect(
+      x: frame.minX + margins.leading, y: frame.minY, width: frame.width - margins.leading - margins.trailing,
+      height: frame.height)
+    step = try #require(shown.list.look(of: item)).step
+    let traits = collection.traitCollection
+    let symbol = UIImage.SymbolConfiguration(textStyle: .body).withTraitCollection(traits)
+    let ellipsis = try #require(UIImage(systemName: "ellipsis", withConfiguration: symbol))
+    moreWidth = max(44, ellipsis.size.width)
+    body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
+  }
+
+  var rows: Range<Int> { Int(frame.minY)..<Int(frame.maxY) }
+  var firstLine: Range<Int> { Int(frame.minY)..<Int(frame.minY + 9 + body.lineHeight) }
+
+  /// The words' column of a row at depth zero, less `marks` points of marks beside them.
+  func wordsColumns(besides marks: CGFloat) -> Range<Int> {
+    Int(content.minX + step)..<Int(content.maxX - moreWidth - marks)
+  }
+
+  /// The words' height at the body style in their column at `depth`, less `marks` points of marks beside them.
+  func wordsHeight(_ words: String, besides marks: CGFloat, depth: Int = 0) -> CGFloat {
+    let column = content.width - CGFloat(depth + 1) * step - moreWidth - marks
+    return (words as NSString).boundingRect(
+      with: CGSize(width: column, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin,
+      attributes: [.font: body], context: nil
+    ).height
   }
 }
 
@@ -404,6 +498,18 @@ private struct Ink {
       context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
     }
     self.bytes = bytes
+  }
+
+  /// The list drawn with every cell clipped to its bounds and not, which must be the same pixels (nothing of a row
+  /// lies outside its cell); the unclipped drawing.
+  @MainActor
+  static func ofEveryCellClippedOrNot(
+    _ list: UICollectionView, sourceLocation: SourceLocation = #_sourceLocation
+  ) throws -> Ink {
+    let clipped = try Ink(ListDrawing.image(of: list, clippingCells: true))
+    let free = try Ink(ListDrawing.image(of: list, clippingCells: false))
+    #expect(clipped.bytes == free.bytes, "a row draws outside its cell", sourceLocation: sourceLocation)
+    return free
   }
 
   private func inked(_ x: Int, _ y: Int) -> Bool {

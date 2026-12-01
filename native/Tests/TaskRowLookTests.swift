@@ -50,6 +50,21 @@ import Testing
     #expect(drawn(try TasksFixtures.listed("pack", in: todayLists), step: 61).leadingPadding == 0)
   }
 
+  /// A sub-task still stands under its parent's words, and nothing deeper squeezes the words to a few letters a line;
+  /// what VoiceOver hears does not change.
+  @Test func at_the_accessibility_sizes_a_row_is_drawn_at_depth_one_at_most() throws {
+    let todayLists = try TasksFixtures.lists(.today, in: try TasksFixtures.workspace(grandchild: true))
+    let cream = try TasksFixtures.listed("cream", in: todayLists)
+    let sun = try TasksFixtures.listed("sun", in: todayLists)
+    let pack = try TasksFixtures.listed("pack", in: todayLists)
+    #expect(drawn(cream, accessibilitySize: true, step: 77).drawnDepth == 1)
+    #expect(drawn(cream, accessibilitySize: true, step: 77).leadingPadding == 77)
+    #expect(drawn(sun, accessibilitySize: true, step: 77).leadingPadding == 77)
+    #expect(drawn(pack, accessibilitySize: true, step: 77).leadingPadding == 0)
+    #expect(drawn(cream, step: 44).drawnDepth == 2)
+    #expect(drawn(cream, accessibilitySize: true).spoken == drawn(cream).spoken)
+  }
+
   @Test func the_step_is_the_circles_target() {
     #expect(TaskRowLook.step(circleWidth: 20) == 44)
     #expect(TaskRowLook.step(circleWidth: 61) == 61)

@@ -53,9 +53,9 @@ final class TasksListRenders: XCTestCase {
         list.apply(try TasksFixtures.lists(view, in: world))
         window.layoutIfNeeded()
         for clip in [true, false] {
-          let image = ListDrawing.image(of: list.collectionView, scale: 2, clippingCells: clip)
+          let drawing = ListDrawing.image(of: list.collectionView, scale: 2, clippingCells: clip)
           let name = "\(view == .today ? "today" : "upcoming")-\(shot.name)-clip-\(clip ? "on" : "off").png"
-          let data = try XCTUnwrap(image.pngData())
+          let data = try XCTUnwrap(drawing.pngData())
           try data.write(to: URL(fileURLWithPath: "\(folder)/\(name)"))
         }
         window.isHidden = true
