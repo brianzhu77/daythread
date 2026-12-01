@@ -292,15 +292,30 @@ private func fold(_ handed: DayGuests.Handed) -> GuestRow? {
     #expect(guests.meaning(of: DayGuests.eventsLabelID, "open", in: handed) == .nothing)
   }
 
+  /// The skipped world's today (`DraftDecisionFixtures.skippedWorld`) handed whole: `i2` skipped on two earlier days,
+  /// with its menu; `i4` a bullet, with none.
+  private func skippedHanded(_ guests: inout DayGuests) throws -> DayGuests.Handed {
+    let workspace = try copy(pages: DraftDecisionFixtures.skippedWorld(), tasks: DraftDecisionFixtures.tasks)
+    let page = try #require(workspace.dayPage(today))
+    let view = try #require(DraftView.of(page: page, in: workspace, index: TodoIndex(workspace)))
+    let placed = guests.place(on: page.document, view: view, events: nil, today: today)
+    return guests.compose(placed, view: view, preparing: false, answer: .everything).handed
+  }
+
   @Test func a_menus_item_reads_as_a_move_or_a_pick() throws {
     var guests = DayGuests()
-    let handed = try everything(&guests).handed
+    let handed = try skippedHanded(&guests)
+    #expect(handed.guests.first { $0.id == "i2" }?.menu != nil)
+    #expect(handed.guests.first { $0.id == "i4" }?.menu == nil)
     #expect(
       guests.meaning(of: "i2", "day:2026-11-28@2026-11-26", in: handed)
         == .moveTo(itemId: "i2", date: LocalDate("2026-11-28")!, madeFor: today))
     #expect(guests.meaning(of: "i2", "pick@2026-11-26", in: handed) == .pickDay(itemId: "i2", madeFor: today))
     #expect(guests.meaning(of: "more-open", "day:2026-11-28@2026-11-26", in: handed) == .nothing)
     #expect(guests.meaning(of: "i2", "later", in: handed) == .nothing, "an unknown id is never a skip")
+    #expect(guests.meaning(of: "i4", "day:2026-11-28@2026-11-26", in: handed) == .nothing, "i4 has no menu")
+    #expect(guests.meaning(of: "i4", "pick@2026-11-26", in: handed) == .nothing, "i4 has no menu")
+    #expect(guests.meaning(of: "i4", "apply", in: handed) == .apply(itemId: "i4"))
   }
 
   @Test func a_new_today_places_again() throws {

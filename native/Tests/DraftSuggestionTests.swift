@@ -400,8 +400,9 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
     #expect(flights.accessibilityLabel == "Suggestion, Book the flights, Thu 11/12")
 
     let dentist = try guestCell(day, "i2")
-    // Skipped on earlier days, it ends in `Another day` (§14.6), whose place follows the days.
-    #expect(detail(dentist)?.string.hasPrefix("skipped Sat, Sun ·") == true)
+    // Skipped on earlier days, it ends in `Another day` (§14.6): after the days, ` ·`, a no-break space and the clear
+    // attachment that keeps the button's place.
+    #expect(detail(dentist)?.string == "skipped Sat, Sun \u{00B7}\u{00A0}\u{FFFC}")
     #expect(dentist.accessibilityLabel == "Suggestion, Call the dentist, skipped Sat 11/21, Sun 11/22")
     #expect(dentist.button(symbol: "checkmark")?.accessibilityLabel == "Apply Call the dentist")
     #expect(dentist.button(symbol: "xmark")?.accessibilityLabel == "Skip Call the dentist")
