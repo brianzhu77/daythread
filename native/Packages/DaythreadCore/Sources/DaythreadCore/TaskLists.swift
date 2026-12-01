@@ -116,7 +116,9 @@ public struct TaskLists: Hashable, Sendable {
     isOpen(task, held: held) && !Workspace.isBlankInJavaScript(task.title)
   }
 
-  /// The web's `dayPage` for `today`: the index's when it walked for ancestry, else read from the pages once.
+  /// The web's `dayPage` for `day`: the index's `dayPageId(on:)` when it walked for ancestry, else the first page of type
+  /// `daily` dated that day whose trash stamp is absent or empty (the rule `dayPageId(on:)` applies), found with one
+  /// scan of the pages.
   private static func dayPageId(on day: LocalDate, workspace: Workspace, index: TodoIndex) -> String? {
     if index.hasAncestry { return index.dayPageId(on: day) }
     return workspace.pages.first { $0.type == "daily" && $0.date == day && ($0.trashedAt?.isEmpty ?? true) }?.id
@@ -137,7 +139,8 @@ public struct TaskLists: Hashable, Sendable {
   }
 
   /// Whether `of` would list `taskId` in `view` (in `Upcoming`, under any date), read for that to-do alone; any index
-  /// of `workspace`.
+  /// of `workspace`. For one to-do at a tap: without ancestry, `Today` scans the workspace's pages once, so never call it
+  /// per row per state; `of` is the reading for a screen.
   public static func holds(
     _ taskId: String, in view: View, workspace: Workspace, index: TodoIndex, today: LocalDate,
     holding held: Set<String>
@@ -164,7 +167,7 @@ public struct TaskLists: Hashable, Sendable {
   public static func of(
     _ view: View, in workspace: Workspace, index: TodoIndex, today: LocalDate, holding held: Set<String>
   ) -> TaskLists {
-    assert(index.hasAncestry, "TaskLists.of reads the outline: build the index with ancestry")
+    precondition(index.hasAncestry, "TaskLists.of reads the outline: build the index with ancestry")
     let heldKeys = Set(held.map(CodeUnitKey.init))
 
     /// The first to-do of each id, in the workspace's order, that the list's rule takes.
@@ -225,12 +228,17 @@ public struct TaskLists: Hashable, Sendable {
         }
       }
       let sections = byDate.keys.sorted().map { date -> Section in
-        let ordered = byDate[date]!.enumerated().sorted { a, b in
-          let created = JavaScriptCollation.compare(Self.createdOn(a.element.task), Self.createdOn(b.element.task))
-          if created != .orderedSame { return created == .orderedAscending }
-          let ids = JavaScriptCollation.compare(a.element.task.id, b.element.task.id)
-          return ids == .orderedSame ? a.offset < b.offset : ids == .orderedAscending
-        }.map(\.element)
+        // Each row's keys are worked out once, not inside the comparator; the place met breaks a tie.
+        let keyed = byDate[date]!.enumerated().map { place, entry in
+          (
+            created: JavaScriptCollation.key(Self.createdOn(entry.task)), id: JavaScriptCollation.key(entry.task.id),
+            place: place, entry: entry
+          )
+        }
+        let ordered = keyed.sorted { a, b in
+          if a.created != b.created { return a.created < b.created }
+          return a.id != b.id ? a.id < b.id : a.place < b.place
+        }.map(\.entry)
         let kinds = Dictionary(ordered.map { (CodeUnitKey($0.task.id), $0.kinds) }, uniquingKeysWith: { first, _ in first })
         let rows = TaskTree.rows(of: ordered.map(\.task.id), index: index).compactMap { placed -> Row? in
           guard let task = index.task(placed.id) else { return nil }
