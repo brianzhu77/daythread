@@ -1,7 +1,7 @@
 // The Tasks screen's words and rules (docs/design/native-phase-1.md §15). Today is Thu 2026-11-26.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { actionsLabel, listRowMenu, markDoneLabel, parentLine, taskListSections, upcomingLabel, type TaskView } from '../src/components/task-lists.ts'
+import { actionsLabel, emptySentences, listRowMenu, loadingWords, markDoneLabel, parentLine, taskListSections, taskViews, upcomingLabel, viewLabels, type TaskView } from '../src/components/task-lists.ts'
 import { planOnAction } from '../src/components/plan-on.ts'
 import { dayId, harness, todo } from './v2-helpers.ts'
 
@@ -107,4 +107,45 @@ test('a to-do planned today and moved to a later day with no from is still in To
   assert.ok(!titles(h, 'open').includes('Call the bank'))
   const upcoming = taskListSections(h.ws, today, 'upcoming', []).sections
   assert.deepEqual(upcoming.filter(s => s.date === '2026-11-30').map(s => s.rows.map(r => [r.words, r.tag])), [[['Call the bank', 'Do']]])
+})
+
+test('the screen\'s words: view labels, empty sentences and loading', () => {
+  assert.deepEqual(taskViews.map(v => [v, viewLabels[v]]), [['today', 'Today'], ['upcoming', 'Upcoming'], ['open', 'Open'], ['paused', 'Not today']])
+  assert.deepEqual(emptySentences, { today: 'Nothing planned for today.', upcoming: 'Nothing planned, starting or due after today.', open: 'No open tasks.', paused: 'Nothing set aside.' })
+  assert.equal(loadingWords, 'Loading tasks…')
+})
+
+test('a row carries its tag, passed, blocked-by, repeat and parent', () => {
+  const h = small()
+  const bank = h.task('Call the bank').id, bag = h.task('Pack the bag').id
+  h.run({ type: 'set-task-dates', taskId: bank, deadlineOn: '2026-11-24' })
+  h.run({ type: 'set-todo-repeat', taskId: bank, repeat: { every: 'week', interval: 1, from: 'schedule' }, today, at })
+  h.run({ type: 'link-tasks', taskId: bank, add: [bag], remove: [], at })
+  const r = row(h, 'today', 'Call the bank')
+  assert.deepEqual([r.tag, r.passed, r.blockedBy, r.repeat, r.parent], ['Was due Tue', true, 'Blocked by Pack the bag', 'Repeats every week', null])
+  // Held and done, the repeat mark goes; a sub-task whose parent is not listed names it.
+  h.run({ type: 'task-status', taskId: h.task('Pack the bag').id, status: 'done', today })
+  const child = taskListSections(h.ws, today, 'today', []).sections.flatMap(s => s.rows).find(x => x.words === 'Buy sunscreen')!
+  assert.equal(child.parent, 'Pack the bag')
+})
+
+test('a cancelled to-do is in none of the lists, though it is planned today, due and set aside', () => {
+  const h = small()
+  h.run({ type: 'add-task', pageId: dayId(today), title: 'Cancel the gym', plannedOn: today, deadlineOn: '2026-11-30' })
+  const gym = h.task('Cancel the gym').id
+  h.run({ type: 'not-today', taskId: gym, date: today })
+  h.save(dayId(today), d => [...d, { id: 'g', type: 'task', props: { taskId: gym, role: 'plan', planDate: today }, content: [{ type: 'text', text: 'Cancel the gym', styles: {} }], children: [] }], { today, at })
+  assert.ok(titles(h, 'paused').includes('Cancel the gym'))
+  h.run({ type: 'task-status', taskId: gym, status: 'cancelled', today })
+  for (const view of ['today', 'upcoming', 'open', 'paused'] as const) assert.ok(!titles(h, view).includes('Cancel the gym'), view)
+})
+
+test('a repeating to-do held after it is done shows no repeat mark; held and open it does', () => {
+  const h = small()
+  const bank = h.task('Call the bank').id
+  h.run({ type: 'set-todo-repeat', taskId: bank, repeat: { every: 'week', interval: 1, from: 'schedule' }, today, at })
+  const mark = () => taskListSections(h.ws, today, 'open', [bank]).sections.flatMap(s => s.rows).find(x => x.taskId === bank)?.repeat
+  assert.equal(mark(), 'Repeats every week')
+  h.run({ type: 'task-status', taskId: bank, status: 'done', today })
+  assert.equal(mark(), null)
 })
