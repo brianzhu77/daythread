@@ -128,6 +128,8 @@ public struct TodoIndex: Sendable {
     topLevel: Bool = true
   ) -> [(taskId: String, row: TaskRow)] {
     var found: [(taskId: String, row: TaskRow)] = []
+    // One check a call: an index built without ancestry pays nothing more per block.
+    let recording = notes != nil
     var heading = heading
     for block in blocks {
       // `sectionTitleOf`: the last top-level heading met, the block itself when it is one; a nested one is no section.
@@ -137,15 +139,16 @@ public struct TodoIndex: Sendable {
         taskId = id
         let role = RowRole(block.props["role"])
         found.append((id, TaskRow(pageId: page.id, day: day, blockId: block.id, role: role)))
-        notes?.noteRow(id, role: role, above: trail)
+        if recording { notes?.noteRow(id, role: role, above: trail) }
       }
       chips.read(block, on: page, pageDate: day, taskId: taskId, section: heading)
       sources.read(block, at: position)
-      if notes != nil, let taskId { trail.append(taskId) }
+      let above = recording ? taskId : nil
+      if let above { trail.append(above) }
       found += rows(
         in: block.children, of: page, at: position, day: day, chips: &chips, sources: &sources, notes: &notes,
         trail: &trail, heading: heading, topLevel: false)
-      if notes != nil, taskId != nil { trail.removeLast() }
+      if above != nil { trail.removeLast() }
     }
     return found
   }
@@ -368,7 +371,8 @@ private struct AncestryNotes: Sendable {
 
   mutating func beginPage(_ page: Page, day: LocalDate?, live: Bool) {
     self.day = day
-    metOnPage.removeAll(keepingCapacity: true)
+    // A fresh set: keeping a huge page's capacity would charge every later page for it.
+    metOnPage = []
     plansOn = nil
     if let day, dayPages[day] == nil { dayPages[day] = page.id }
     let key = CodeUnitKey(page.id)

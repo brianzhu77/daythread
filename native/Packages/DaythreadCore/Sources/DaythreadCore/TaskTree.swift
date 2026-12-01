@@ -7,6 +7,12 @@ public enum TaskTree {
     public let depth: Int
     /// The nearest ancestor, only for a row with no listed ancestor at all (`parents[0]`).
     public let outsideParent: String?
+
+    public init(id: String, depth: Int, outsideParent: String?) {
+      self.id = id
+      self.depth = depth
+      self.outsideParent = outsideParent
+    }
   }
 
   /// `ids` in outline order: a row's parent is its nearest ancestor that is listed; a loop of parents is broken at the
@@ -16,6 +22,11 @@ public enum TaskTree {
   ///
   /// Read from the index once per id, with no search of the workspace; placing uses a stack, so a chain of any depth is safe.
   public static func rows(of ids: [String], index: TodoIndex) -> [Row] {
+    rows(of: ids, ancestry: index.ancestry(of:))
+  }
+
+  /// The same over any ancestry: the tests give loops a workspace cannot make (a loop of a day-less page against a dated one).
+  static func rows(of ids: [String], ancestry ancestryOf: (String) -> TaskAncestry?) -> [Row] {
     var items: [String] = []
     var place: [CodeUnitKey: Int] = [:]
     for id in ids where place[CodeUnitKey(id)] == nil {
@@ -23,7 +34,7 @@ public enum TaskTree {
       items.append(id)
     }
 
-    let ancestries = items.map { index.ancestry(of: $0) }
+    let ancestries = items.map(ancestryOf)
     var parentOf: [Int?] = ancestries.map { ancestry in
       ancestry?.parents.lazy.compactMap { place[CodeUnitKey($0)] }.first
     }
