@@ -149,12 +149,12 @@
 | Database, Page, Image, File, Button, Smart note, Synced block, Table, Code, Block | The names of placeholder rows |
 | Today, Tasks, Calendar, Pages | The tab bar's tabs, the web's places in its order: the system's tab bar with its default appearance (the floating glass capsule on iOS 26). Symbols: `<day of month>.calendar` for Today (the account's today, `26.calendar` on the 26th; it changes at the account's midnight), `checkmark.square`, `calendar`, `doc.text` |
 | Search | The system's search tab (`UISearchTab`), its own title and symbol, after the four; the system draws it apart, as the round button at the end of the bar |
-| <place>, Not in the app yet | A tab whose place is not built yet (Calendar, Pages, and the search tab): its symbol, its name and this line, centred, nothing to press |
+| <place>, Not in the app yet | A tab whose place is not built yet: its symbol, its name and this line, centred, nothing to press |
 | Tasks | The Tasks screen's title (slice 1e.1): the system's large title in the Tasks tab's navigation bar (`largeTitleDisplayMode = .always`), collapsing into the bar as the list scrolls; nothing else in the bar. Empty while `Loading tasks…` shows |
 | Loading tasks… | The whole Tasks screen while there is no copy of the workspace yet: the screen's `UIContentUnavailableConfiguration.empty()` with this text alone, the title empty and the list hidden |
 | Today, Upcoming, Open, Not today | The Tasks list's first row (slice 1e.1): the four lists' segmented control, in the web's order; from the accessibility text sizes the pop-up button's title (the selected list) and its menu |
 | Nothing planned for today., Nothing planned, starting or due after today., No open tasks., Nothing set aside. | A Tasks list's empty row, the only row under the control when that list is empty |
-| Fri, Nov 27 (Tue, Dec 1) | An `Upcoming` date's header, the web's long form with no year; the section's header in the Tasks list, which scrolls away with its rows |
+| Fri, Nov 27 (Tue, Dec 1) | An `Upcoming` date's header, the web's long form with no year |
 | Do, Start, Due (Do · Due, Do · Start · Due) | An `Upcoming` row's label, in place of its tag; red under the tag's rule |
 | · Not today | After an `Upcoming` row's label, for a to-do set aside |
 | ↳ Clean the garage | A Tasks row's parent line, above its words, when no ancestor of the to-do is in the list |

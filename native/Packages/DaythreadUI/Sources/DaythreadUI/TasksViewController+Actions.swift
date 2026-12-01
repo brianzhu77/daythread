@@ -191,8 +191,11 @@
       _ taskId: String, in view: TaskLists.View, today: LocalDate, owner: String, plannedToday: Bool?
     ) -> Bool {
       guard model.today == today, model.state.owner == owner, let workspace = model.workspace else { return false }
-      // The kept index when it is of the workspace drawn; else one built now, with no outline: membership needs none.
-      let index = kept.flatMap { $0.owner == owner && $0.workspace == workspace ? $0.index : nil } ?? TodoIndex(workspace)
+      // The shown lists' index when they were read from the workspace drawn now under this account (`shown` has no
+      // owner of its own: it is of `appliedOwner`'s lists, and goes with an account change); else one built now, with
+      // no outline: membership needs none.
+      let index =
+        shown.flatMap { appliedOwner == owner && $0.from.workspace == workspace ? $0.index : nil } ?? TodoIndex(workspace)
       guard
         TaskLists.holds(
           taskId, in: view, workspace: workspace, index: index, today: today, holding: Set(held.keys))

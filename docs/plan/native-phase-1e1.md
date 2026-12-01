@@ -1948,9 +1948,15 @@ Each with its reason and what it costs if it is wrong.
     is no longer kept. Cleared by a drag (`onDragBegan`), a segment, an account change and `reselected()`.
   - **`acting` and the notice's record are seams only** (Task 10 sets them): `screenNotice`'s `actionIsOut` reads
     `acting != nil`, `onWithdrawn` clears the record; the screen ends its own action in `deinit`.
-  - **The top is `-adjustedContentInset.top`**, the day screen's rule, animated for the tab's reselect and not for a
-    segment. With the large title collapsed, that offset is the collapsed bar's top, so the title may stay collapsed
-    after a reselect (seen or not: the report says).
+  - **The top is read with the large title expanded** (corrected after review). Seen on the simulator at AX5 on the
+    seeded morning server: with the title collapsed (bar 54 points, expanded 127), the day screen's rule
+    `-adjustedContentInset.top` is the collapsed bar's top, so a reselect left the title collapsed and a second tap
+    then went to `Today` with it still collapsed. The screen now keeps the most the top inset has been at the current
+    text size (`expandedTop`, read in `viewDidLayoutSubviews`, forgotten on a text size change) and scrolls to that;
+    "at the top" is measured against it. `TasksReselectUITests` pins it (bar back to its expanded height, still
+    `Open`; a second tap, `Today`), seen to fail before the change. iOS 26's tab bar does nothing visible by itself on
+    a reselect of this tab with our delegate answering true (the screen's root is shown, so there is nothing to pop).
+    If wrong: a text size change while collapsed reads a smaller top until the next layout at the top.
   - **Two of the brief's test steps were done otherwise, each because the brief's way does not happen:** a state that
     changes only `offline` is the engine's own (a refresh the server does not answer), since a refresh answered
     `unchanged` publishes no state for `StateRelay.changeKept` to change; and "the screen off screen" is a controller
@@ -1958,6 +1964,30 @@ Each with its reason and what it costs if it is wrong.
     `viewDidDisappear`. Both test files changed after the red commit for this, before the feat commit.
   - The whole app unit suite: 580 tests in 46 suites on the base (`ac69e00f`), 597 in 47 after (15 `TasksScreenTests`,
     two `AppTabBarTests`). The packages unchanged: Core 479, Sync 277, Editor 32.
+  - **Ruled after review (the controller, 2026-12-01): the main actor never compares workspaces.** The plan's key "the
+    workspace, `==`" (Question 28) was its mistake: Task 8 read that compare at about 126 ms at a year's size while a
+    draft or a pending entry makes every state's workspace equal but built apart. Now:
+    - **The ask** is decided on the main actor from `AskKey`: `SyncState.published` (every state), the model's
+      replayed records by id (`AppModel.replayedRecords`, new: every prediction), today, the view, the held ids and
+      the owner. The type holds no `Workspace`, so no compare of one can happen on the main actor; it changes on
+      every state, which is the "ask on every state" fallback made cheap (no complete token finer than the published
+      number exists: any state may change the drawn workspace). If wrong: readings started that apply nothing, off the
+      main actor.
+    - **One reading at a time**: an ask while one is out waits in one slot; when the reading returns, a waiting ask
+      starts (handed the index just built) and the returned lists are not applied.
+    - **Off the main actor** (`work`, the screen's `@concurrent` step around `read`; `Read` and `readOffMain`
+      unchanged): what is to be read (`ReadFrom`: workspace, view, today, held) is compared with what the lists shown
+      were read from; equal, nothing is read or applied. Reset by an account change.
+    - **A reading back under an account the state no longer shows** forgets what was asked and asks again
+      (`setNeedsUpdateProperties()`), so an account gone and back before an update asks cannot leave the list hidden.
+    - **Off its window** `updateProperties` returns at once, reading nothing of the model (it does run there:
+      `updatesOffWindow` counts it); `viewIsAppearing` asks.
+    - **An account change empties the list** (it applies the lists of an empty workspace) as well as hiding it, so no
+      row of the last account's is held while the new one's are worked out; the title alone shows meanwhile.
+    - `shown` (what the lists shown were read from, and their index) replaces `kept`; Task 10's `still` reads it.
+    - A row whose `Blocked by` line a reading takes away is still reconfigured twice in that turn (by `apply`, its
+      row changed, and by the state, its kept line): one reconfigure needs `TasksList` to take both at once (Task 7's
+      file), not done.
 - **Task 10 (a Tasks row's actions, its notice and its Undo, 2026-12-01).**
   - **The page an action names (the controller's ruling after review, replacing the first).** The first build applied
     the ruling on Task 3's note to every action: each named the to-do's own page (`sourcePageId`), never the target
@@ -2002,6 +2032,9 @@ Each with its reason and what it costs if it is wrong.
     a getter over a stored record, checked against `ScreenNotice.offer` and the notice shown, so no site has to clear it
     when the notice times out.
   - **What the brief said and the code changed:** `TasksViewController.swift` beyond its three seams: `model` and
-    `acting` became internal and `kept` readable (the extension in its own file reads them), and `noticeOf` became the
-    `Acted?` record.
+    `acting` became internal (the extension in its own file reads them), and `noticeOf` became the `Acted?` record.
+    After Task 9's fix round was merged, `still` reads `shown` (Task 9's, in place of `kept`): it reuses `shown.index`
+    only when `shown.from.workspace` is the workspace it checks and `appliedOwner` (made readable for this) is the
+    owner the action was made under, since `shown` carries no owner of its own (it is of `appliedOwner`'s lists and
+    goes with an account change); else it builds an index without an outline.
 

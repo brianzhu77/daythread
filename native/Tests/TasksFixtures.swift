@@ -1,4 +1,5 @@
 import DaythreadCore
+import DaythreadSync
 import Foundation
 import Testing
 import UIKit
@@ -211,12 +212,14 @@ struct TasksScreen {
 
   /// A model signed in as `one` over the Tasks world (or `world`), at `clock`'s time. The engine's waits never run
   /// out, so it sends only what a test's step makes it send. `starts`: false leaves the model not started, with no
-  /// copy shown.
+  /// copy shown. `drafts` are in the store before the engine starts.
   static func harness(
-    world: Workspace? = nil, clock: Clock = thursdayNoon(), relay: StateRelay? = nil, starts: Bool = true
+    world: Workspace? = nil, clock: Clock = thursdayNoon(), drafts: [PageDraft] = [], relay: StateRelay? = nil,
+    starts: Bool = true
   ) async throws -> Harness {
     try await Harness(
-      copy: try world ?? TasksFixtures.workspace(), clock: clock, sleep: neverEnding, relay: relay, starts: starts)
+      copy: try world ?? TasksFixtures.workspace(), clock: clock, drafts: drafts, sleep: neverEnding, relay: relay,
+      starts: starts)
   }
 
   func drawn() {
