@@ -2,6 +2,7 @@ import { useMemo, type CSSProperties } from 'react'
 import { asTaskTree, taskAncestry, type TreeRow } from '../domain/task-tree'
 import { useWorkspace } from './use-day'
 import { TagText } from './tag-text'
+import { parentLine } from './task-lists'
 
 /**
  * B28 (Jazz rule 3): a task list in outline order. A sub-task sits indented under its parent when both are listed;
@@ -19,6 +20,6 @@ export const treeIndent = (depth: number): { style?: CSSProperties } => (depth ?
 export function ParentLine({ parentId }: { parentId: string | null }) {
   const { workspace } = useWorkspace()
   const parent = parentId ? workspace?.tasks.find(t => t.id === parentId) : undefined
-  if (!parent?.title.trim()) return null
-  return <span className="task-parent">↳ <TagText text={parent.title} /></span>
+  if (parentLine(parent?.title) === null) return null
+  return <span className="task-parent">↳ <TagText text={parent!.title} /></span>
 }

@@ -1,0 +1,128 @@
+{
+  "views": [
+    [
+      "today",
+      "Today"
+    ],
+    [
+      "upcoming",
+      "Upcoming"
+    ],
+    [
+      "open",
+      "Open"
+    ],
+    [
+      "paused",
+      "Not today"
+    ]
+  ],
+  "empty": [
+    [
+      "today",
+      "Nothing planned for today."
+    ],
+    [
+      "upcoming",
+      "Nothing planned, starting or due after today."
+    ],
+    [
+      "open",
+      "No open tasks."
+    ],
+    [
+      "paused",
+      "Nothing set aside."
+    ]
+  ],
+  "loading": "Loading tasks…",
+  "upcoming": [
+    [
+      [
+        "do"
+      ],
+      null,
+      "2026-11-26",
+      "Do"
+    ],
+    [
+      [
+        "do",
+        "start",
+        "due"
+      ],
+      "2026-11-28",
+      "2026-11-26",
+      "Do · Due · Start"
+    ],
+    [
+      [
+        "do",
+        "start",
+        "due"
+      ],
+      "2026-11-29",
+      "2026-11-26",
+      "Do · Start · Due"
+    ],
+    [
+      [
+        "start",
+        "due"
+      ],
+      "2026-11-24",
+      "2026-11-26",
+      "Due · Start"
+    ],
+    [
+      [
+        "start"
+      ],
+      null,
+      "2026-11-26",
+      "Start"
+    ]
+  ],
+  "markDone": [
+    [
+      "Buy paint",
+      "Mark Buy paint done"
+    ],
+    [
+      "Clean the garage",
+      "Mark Clean the garage done"
+    ],
+    [
+      "",
+      "Mark  done"
+    ]
+  ],
+  "actions": [
+    [
+      "Buy paint",
+      "Actions for Buy paint"
+    ],
+    [
+      "Clean the garage",
+      "Actions for Clean the garage"
+    ],
+    [
+      "",
+      "Actions for "
+    ]
+  ],
+  "parentLine": [
+    [
+      "Clean the garage",
+      "↳ Clean the garage"
+    ],
+    [
+      "  ",
+      null
+    ],
+    [
+      "",
+      null
+    ]
+  ]
+}
