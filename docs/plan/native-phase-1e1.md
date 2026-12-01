@@ -1874,4 +1874,32 @@ Each with its reason and what it costs if it is wrong.
   - **Not proven here:** the real `⋯` menu's look and the context menu's preview (Task 11); the swipe and the menu at
     the accessibility sizes; iPad and the Mac; `sourceRect`'s height on a row with a parent line (computed from font
     metrics, not read back from SwiftUI).
+- **Task 9 (the Tasks screen and its tab, 2026-12-01).**
+  - **The list follows every published state, as ruled** (Task 3's note (i)): `updateProperties` reads `model.workspace`
+    (stored drafts drawn over it) and asks a reading whenever the key differs, never once on appearing.
+    `a_to_do_typed_shows_at_once_whether_shown_or_back_from_another_tab` pins both halves through the real tab bar: a
+    draft stored by `model.wrote` reaches `Open` while Tasks is shown, and one stored while Calendar is shown reaches
+    it when Tasks is shown again, with nothing sent to the server. If wrong: one filter on the reading's input.
+  - **The list is hidden until lists of the account shown are applied** (the brief: shown once there is a workspace).
+    Before the first reading `TasksList` has no item, not even its control, and after an account change it still
+    holds the last account's rows; hiding it covers both for the frame or two a reading takes. The title shows
+    meanwhile. If wrong: one line; the other shows an empty list, or another account's rows, for that moment.
+  - **A tick's haptic fires for every tick the model takes**, reopening a held to-do included (as the day page's).
+    The held status is read once per tap with `model.workspace?.task(_:)` (one search of the workspace per tap, never
+    per row). A second tap ends the hold and cancels its sleep; the token still guards a sleep answered late.
+  - **`keptBlocked`** is worked out when a reading is applied: a row of the new lists with no `Blocked by` line is kept
+    when the lists drawn had one for it, or it was kept already; a row that leaves the lists, or whose line comes back,
+    is no longer kept. Cleared by a drag (`onDragBegan`), a segment, an account change and `reselected()`.
+  - **`acting` and the notice's record are seams only** (Task 10 sets them): `screenNotice`'s `actionIsOut` reads
+    `acting != nil`, `onWithdrawn` clears the record; the screen ends its own action in `deinit`.
+  - **The top is `-adjustedContentInset.top`**, the day screen's rule, animated for the tab's reselect and not for a
+    segment. With the large title collapsed, that offset is the collapsed bar's top, so the title may stay collapsed
+    after a reselect (seen or not: the report says).
+  - **Two of the brief's test steps were done otherwise, each because the brief's way does not happen:** a state that
+    changes only `offline` is the engine's own (a refresh the server does not answer), since a refresh answered
+    `unchanged` publishes no state for `StateRelay.changeKept` to change; and "the screen off screen" is a controller
+    pushed over it in its navigation (`TasksScreen.away()`/`back()`), since hiding the test window reaches no
+    `viewDidDisappear`. Both test files changed after the red commit for this, before the feat commit.
+  - The whole app unit suite: 580 tests in 46 suites on the base (`ac69e00f`), 597 in 47 after (15 `TasksScreenTests`,
+    two `AppTabBarTests`). The packages unchanged: Core 479, Sync 277, Editor 32.
 
