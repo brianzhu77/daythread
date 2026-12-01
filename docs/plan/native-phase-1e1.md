@@ -106,7 +106,14 @@ plus the design of slice 1e). The slice is built on a branch cut from main once 
 - **Tests wait with `soon` / `eventually` (`native/Tests/DayScreenFixtures.swift`) or the editor's `Screen.wait`, which
   count the main actor's time; never a fixed sleep or a fixed count of run-loop turns. A UI test waits for a thing to
   be on screen with a bounded predicate expectation; it never reads a frame once right after `waitForExistence`. An
-  animation runs only in an app-hosted test (`native/Tests`), not in the editor package's hosted window.**
+  animation runs only in an app-hosted test (`native/Tests`), not in the editor package's hosted window.** **The one
+  exception, the suites' existing idiom: `turns()` (`DayScreenFixtures.swift`, a 300 ms sleep) asserts an ABSENCE only,
+  and only after a positive wait (`soon` / `eventually` on something that did happen) in the same test; it never waits
+  for something to happen.** (`until`, `TestModel.swift`, stays the `Harness`'s own start-up wait.)
+- **Whatever a task sets on the shared simulator for the whole device (the text size by `xcrun simctl ui <udid>
+  content_size`, the appearance, the orientation) is put back (`content_size large`, `appearance light`, portrait) as its
+  last step, inside the lock, pass or fail.** A UI test prefers the app's own launch arguments
+  (`-UIPreferredContentSizeCategoryName …`) and sets an appearance it needs and puts it back, as 1d.3b's did.
 - **An async `@MainActor` teardown block in a UI test hangs the run when the test fails: end the app in a synchronous
   block of its own and talk to the server from a nonisolated one (`DraftUITests`' `endTheAppFirstWhenDone`). A UI test
   that types or moves anything leaves the server's page as it found it and waits for the server to hold it so.**
@@ -217,8 +224,24 @@ and `won’t` keeps the web's typographic apostrophe (U+2019); every other apost
 - **`ScreenNotice` holds the server's slot under its own identity**: the day screen's `holdsUndoSlot` and the line of
   its `deinit` that lets go (`:247`, `:302`) move into `ScreenNotice` and its `isolated deinit`. No test reads the
   holder's identity (`AppModel.holdUndoSlot` keeps a set of identities and publishes one Boolean).
-- **The day screen's `screenNotice` is `lazy`** (its two closures name the screen), and `notice` stays a read-only
-  alias, `var notice: NoticeView { screenNotice.notice }`: 42 test lines read `screen.notice`, and none changes.
+- **The day screen's `screenNotice` is `lazy`** (its two closures name the screen, `[weak self]`), made from two stored
+  properties that today are consumed in `init` (`noticeSleep`, `voiceOverRunning`, `DayViewController.swift:283-292`),
+  and `notice` stays a read-only alias, `var notice: NoticeView { screenNotice.notice }`: 26 test lines read
+  `screen.notice` (and more read `day.notice`), all through the alias, and none changes.
+- **Every notice the day screen shows goes through `ScreenNotice`**, with or without an offer, and
+  `show(_:offering: nil)` clears any offer kept: `lineNotFound` (`:784`) and a draft's refusal (`:1184`) and `sayFailed`
+  (`:1579`) through `show(_, offering: nil)`; `say(_: RowActed…)` (`:1161-1173`) through `screenNotice.say`; the `Undo`'s
+  answer (`:1278`) through `said`; `showSkipped` (`:1463`) through `show(_, offering: Offer(skippedBy, usesSlot:
+  false))`; the move's answer (`:1552`) through `show(_, offering: offers ? Offer(op, usesSlot: true) : nil)`. At each
+  of these the day screen's `noticeOf` is already nil or set right after, as today, so clearing the offer changes nothing
+  it shows.
+- **The notice is placed at two moments, both moved**: `viewDidLoad` adds it over the screen's own view
+  (`:378-382`) and `viewIsAppearing` moves it over the navigation controller's view (`:400-410`); `ScreenNotice` takes
+  both as `attach(to:)` and `place(in:)`. No existing test pins either (only `NoticeViewTests`' own host), so Task 2 adds
+  two.
+- **`AppModel.actionIsOut` is stored in the class body** beside `holdsUndoSlot` (`AppModel.swift:129-132`; an
+  `@Observable` class takes no stored property in an extension), with `@ObservationIgnored private var actionHolder:
+  ObjectIdentifier?`; `beginAction` and `endAction` may sit in an extension.
 - **The day screen keeps `actionOut`** (its origin: what it dims and what its Undo dims again). Its `didSet` calls
   `model.beginAction(for: self)` when it goes from nil to an origin (asserted true: every site that sets it checked the
   gate in the same turn) and `model.endAction(for: self)` when it goes back to nil; its `deinit` ends it. **The eleven
@@ -280,6 +303,26 @@ and `won’t` keeps the web's typographic apostrophe (U+2019); every other apost
   days make two rows of one kind each, which no label orders). Its Open tag is not shown (planned after today).
 - **The Tasks UI tests have a server of their own, 3747** (§15.9), seeded by a heredoc in `ui-test.sh` as 3743's is,
   reached through `TEST_RUNNER_DAYTHREAD_TASKS_SERVER_URL`.
+- **`Another day` from Tasks keeps a to-do planned today in `Today` (D25, the web's behaviour, mirrored).** Tasks sends
+  `plan-task` with no `from` (`planOnAction`, `src/components/plan-on.ts:7-9`), and the server's `planOn` takes a plan row
+  off an earlier day page only when that page's date is the command's `from` (and not past) or after the new day
+  (`src/domain/workspace.ts:579-587`): today's row stays, as history, and the web's `Today` is `getDayView().planned`,
+  the plan rows of today's page whatever the planned day (`tasksOnDay`, `:126-137`; `:1973`). So after `Next week` from
+  Tasks the to-do is in `Today` (its menu `Plan today`, no tag), out of `Open`, and in `Upcoming` under its new day; the
+  day page draws its row `Moved to Mon 11/30` at regular width. The Core's `Today` is the web's rule (Task 5), the shared
+  case shows it (Task 1), and Tasks 5 and 10 test it.
+- **Two live day pages of one date** (not reachable from the server, which makes one page a day): which one a to-do's
+  ancestry is read from is the web's answer in `tasks/tree.json`'s case `two-day-pages-of-one-date`, not a guess. The
+  web sorts the holders with `(a, b) => (a.date! < b.date! ? 1 : -1)` (`src/domain/task-tree.ts:34`), which never
+  answers 0, so the order of equal dates is whatever V8's sort leaves; "ties: the first" (§15.5) is not assumed. Task 4
+  implements what the file says (the first or the last of the two in page order) and writes which under "Decisions made
+  while building". `dayPageId(on:)` is the web's `dayPage` (`find`: the first), which is certain.
+- **The template-only to-do and the to-dos with no live row are made by hand in the script**: no command makes them
+  (`add-task` refuses a template, `workspace.ts:75-78`; a template's save rewrites every to-do row to its own
+  `editor-task:<row id>` and makes no task, `day-template.ts:59-66`, `workspace.ts:1014`). Precedents in
+  `scripts/export-core-fixtures.ts`: `aTask` (`:476`) and `handMade` (`:1163`) add a task to `h.ws` directly;
+  `setDocument` (`:584`) writes a page's document directly (the events area writes a template page this way, `:1000`);
+  `h.ws.pages.push` (`:309`) adds a page. Task 1 names each use.
 - **The Xcode project is not edited for a new file**: `Tests`, `UITests` and `App` are file-system-synchronized groups;
   `DaythreadUI` and `DaythreadCore` are packages.
 - A correction found while building is written here with its reason before the code that follows it.
@@ -345,8 +388,34 @@ Each names the option taken, the other, and what it costs if wrong.
     gets a test failure, not a flat list. If wrong: none.
 24. **The typing budget is run once in Task 3** (after the lift and the save on leaving, §15.11), and the day screen is
     measured against the base again in Task 8 after the Core's change. If wrong: one budgeted run more than needed.
+25. **One entry point runs a row's item** (`TasksList.perform(_:on:)`): the menu, the swipe, the context menu and
+    VoiceOver's custom actions all call it, and it is tested directly; the custom actions' names and order are a value
+    (`TaskRowLook.customActions`). That the view wires them is the simulator's to see (ruling 2). The other: each path
+    reports on its own. If wrong: one function.
+26. **Any of the spike's (a) to (e) failing selects the UIKit fallback whole**, (c) alone included (no "context menu
+    dropped" middle way): the fallback's cell is a UIKit view, where the list's context menu is the system's own path.
+    The other: keep SwiftUI and drop the context menu. If wrong: a UIKit row where SwiftUI might have done; D5 kept.
+27. **The spike's (d) is proved by the three elements alone** (an XCUITest snapshot); the custom actions are a value
+    (Question 25) and his eyes (Task 12), since no shell tool reads them. If wrong: a custom action not wired, found by
+    him.
+28. **The reading's key compares workspaces with `==`** (the day screen's `readingIndexes` rule), and Task 8 measures that
+    compare with a tick pending (two equal workspaces of distinct storage) inside the 16 ms bar. The other: key on
+    `state.published` and the model's predictions. If wrong: a few milliseconds of `updateProperties` with a tick out;
+    the remedy is the other key.
+29. **Every row in the worlds is a plan row dated its page's day unless said** (the `Errands` rows have no plan day), and
+    `tasksWorld()` creates its to-dos in a stated order (Task 1). If wrong: none; the cases say what the web gives.
+30. **The context-menu path of the fallback and the UI tests are written against `TasksList` and accessibility labels
+    only**, so Tasks 9 to 11 build unchanged on either form of the row. If wrong: a test that reads a form's internals.
+31. **The spike's (f) figure is reported beside Task 8's own first layout**, which keeps its bar; a flagged (f) adds no
+    variant. If wrong: one figure compared by eye.
+32. **`TasksList` marks an Upcoming header with the `.header` trait itself**, so a hosted test pins it rather than
+    relying on what `UIListContentConfiguration.header()` gives. If wrong: none.
 
-**Of §15.15's decisions, those a person would notice** (D4, D13, D21, D1/D19, D5, D2, D18, D6, D15) stand as designed;
+**D25 (new, a behaviour of the web the app mirrors, for Brian):** moved to another day from Tasks, a to-do planned today
+stays on today's page (as history) and in `Today`, with `Plan today` in its menu (Corrections). Changing it would take a
+`from` in the command on both sides (the web's `planOnAction` and the app's `plan`) and new shared cases.
+
+**Of §15.15's decisions, those a person would notice** (D4, D13, D21, D1/D19, D5, D2, D18, D6, D15) and D25 stand as designed;
 Task 12 lists them as rulings he may overrule, with Questions 3, 4, 5, 8, 13 and 16 above.
 
 **Where §15 and the code as built cannot both be satisfied, flagged:**
@@ -402,7 +471,12 @@ Constraints).
 - Not modified: any Swift file (the new directory is read by no existing pin: `Fixtures.actionNames()` lists
   `actions/` only, `factsActionNames()` `facts-actions/` only).
 
-**Interfaces** (in `task-lists.ts`, no React; bodies the expressions `tasks-screen.tsx` holds today, moved unchanged):
+**Interfaces** (in `task-lists.ts`, no React; bodies the expressions `tasks-screen.tsx` holds today, moved unchanged).
+**Imports carry their `.ts` extension**, as every pure module the script and `node --test` reach does
+(`plan-on.ts:3-4`, `row-menu-model.ts:4-5`, `blockers-view.ts:3-5`): `./dates.ts`, `./task-ticks.ts`,
+`./todo-repeat-view.ts`, `./blockers-view.ts`, `../domain/workspace.ts`, `../domain/upcoming.ts`,
+`../domain/task-tree.ts`, and `import type` for `../domain/types.ts`; never a line copied from `tasks-screen.tsx`, whose
+imports have none. No `.tsx` file is imported.
 
 ```ts
 export const taskViews = ['today', 'upcoming', 'open', 'paused'] as const
@@ -448,25 +522,35 @@ export function taskListSections(workspace: Workspace, today: LocalDate, view: T
 
 **The cases** (each value computed by the web's functions, never written by hand; the script asserts each case's chosen
 values against a literal, as the other areas do; today `TODAY`, Thursday 2026-11-26; worlds built with `harness()` and
-the server's own commands, as `facts-actions/`' are; `taskOf(id)` the editor's `editor-task:<id>` form):
+the server's own commands, as `facts-actions/`' are, except where no command can reach a state, which is written into
+`h.ws` directly as the script's other areas do (Corrections: `aTask`/`handMade` `:476`/`:1163`, `setDocument` `:584`,
+`h.ws.pages.push` `:309`); `taskOf(id)` the editor's `editor-task:<id>` form; **every to-do row is a plan row dated its
+page's day unless said**; the `Errands` rows are plan rows with `planDate` `''`, so they plan nothing):
 
 - **`tasks/lists.json`**: `[{ name, workspace, today, view, held, sections, empty }]` from `taskListSections`, 10 cases.
-  The world `tasksWorld()`: today's page holds, in order, `Pack the bag` with `Buy sunscreen` nested under it, `Call
-  the bank` (due today), `Take out the bins` (a weekly repeat, `set-todo-repeat`), `Water the ferns` (set aside with
-  `not-today`, then a plan row of it typed again on today's page by a save), a row with no words and a row of two spaces,
-  and a second plan row of `Pack the bag`; yesterday's page `Read a chapter` (planned there) and `Clean the garage`
-  (done) with `Sort the boxes` (open) nested; tomorrow's page `Book the flights` with `Choose seats` nested; an `Errands`
-  document with `Fix the bike`, `Paint the fence` and `Buy paint` (rows with no plan day), `Paint the fence` blocked by
-  `Buy paint` (`link-tasks`); the day template with `Tidy the desk` (its only row); `Water the plants` set aside, due
-  2026-11-30, with no live row; `Renew the passport` (start 2026-11-29, due 2026-12-01); `Pay the rent` planned, started
-  and due 2026-11-28; `Book the hotel` planned, started and due 2026-11-29; `File the taxes` due 2026-11-24 and planned
-  2026-11-27.
+  The world `tasksWorld()`, made in this order (so `workspace.tasks` holds the to-dos in this order, which `Open`
+  and `Not today` show): (1) yesterday's page (`ensure-day`) saved with `Read a chapter`, then `Clean the garage` with
+  `Sort the boxes` nested under it (one `save-editor` of the page, as `ui-test.sh`'s 3743 seed nests), then
+  `task-status` done of `Clean the garage`; (2) today's page saved with, in order, `Pack the bag` with `Buy sunscreen`
+  nested, `Call the bank`, `Take out the bins`, a row with no words and a row of two spaces; `set-task-dates` due today
+  on `Call the bank`; `set-todo-repeat` weekly from the schedule on `Take out the bins`; (3) tomorrow's page saved with
+  `Book the flights` and `Choose seats` nested; (4) `Errands` (`create-document`, `errands`) saved with `Fix the bike`,
+  `Paint the fence`, `Buy paint`; `link-tasks` with `Paint the fence` blocked by `Buy paint` (the script asserts
+  `blockedIn` reads it so); (5) `Water the ferns` added to today's page (`add-task`, `plannedOn` today), set aside
+  (`not-today`), then a plan row of it saved onto today's page again, then a second plan row of `Pack the bag` saved at
+  the page's end; (6) by hand (`aTask` with the title, as `handMade` does): `Tidy the desk`, with one to-do row of it
+  written into the day template's document by `setDocument`; `Water the plants` (`paused` true, due 2026-11-30) and
+  `Renew the passport` (start 2026-11-29, due 2026-12-01), with no row anywhere; (7) by commands: `Pay the rent` and
+  `Book the hotel` (`ensure-day`, then `add-task` on that day's page with `plannedOn`, `attentionOn`, `deadlineOn`
+  2026-11-28 and 2026-11-29), `File the taxes` (`add-task` on tomorrow's page, `plannedOn` 2026-11-27, `deadlineOn`
+  2026-11-24). Every `aTask`'s `createdOn` is `2026-11-01`.
   - `today-in-document-order` (today): `Pack the bag` 0, `Buy sunscreen` 1, `Call the bank` 0 tag `Due today`, `Take
     out the bins` 0 repeat `Repeats every week`, `Water the ferns` 0 `setAside` false; the blank rows and the second row
     of `Pack the bag` absent.
-  - `open-in-workspace-order` (open): `Read a chapter` (tag null), `Pack the bag`, `Sort the boxes` (depth 0, parent
-    `Clean the garage`), `Fix the bike` (`Unscheduled`), `Paint the fence` (`Unscheduled`, blockedBy `Blocked by Buy
-    paint`), `Tidy the desk` (`Unscheduled`), `Renew the passport` (`Start Sun · Due Tue`) present; `Book the flights`,
+  - `open-in-workspace-order` (open): in this order `Read a chapter` (tag null), `Sort the boxes` (depth 0, parent
+    `Clean the garage`, tag null), `Pack the bag`, `Buy sunscreen` (depth 1), `Call the bank` (`Due today`), `Take out
+    the bins`, `Fix the bike` (`Unscheduled`), `Paint the fence` (`Unscheduled`, blockedBy `Blocked by Buy paint`), `Buy
+    paint` (`Unscheduled`), `Tidy the desk` (`Unscheduled`), `Renew the passport` (`Start Sun · Due Tue`); `Book the flights`,
     `Choose seats`, `Pay the rent`, `Book the hotel`, `File the taxes`, `Water the plants`, `Water the ferns` and `Clean
     the garage` absent.
   - `not-today` (paused): `Water the ferns`, then `Water the plants` (`Due Mon`), both `setAside` true.
@@ -488,16 +572,20 @@ the server's own commands, as `facts-actions/`' are; `taskOf(id)` the editor's `
   - `nothing-upcoming` (upcoming), `nothing-set-aside` (paused): a world of today's page alone; no section, their
     sentences.
 - **`tasks/tree.json`**: `[{ name, workspace, ids, rows: [{ id, depth, outsideParent }] }]` from `asTaskTree(ids,
-  id => id, taskAncestry(workspace))`, 10 cases, each world with nesting written by a save:
+  id => id, taskAncestry(workspace))`, 11 cases, each world with nesting written by a save:
   `parent-and-child-listed` (P over C, ids [P, C]: `[(P,0,null),(C,1,null)]`); `grandparent-listed-parent-not` (G over P
   over C, ids [G, C]: `[(G,0,null),(C,1,null)]`); `no-listed-ancestor` (G over P over C, ids [C]: `[(C,0,P)]`);
-  `a-loop-across-two-pages` (the world of `tests/evidence/ratchet-b28/cycle.ts`, built with the harness's own commands:
-  A over B yesterday, B over A today, A planned today, B planned yesterday; the rows the web gives); `rows-on-two-pages-
+  `a-loop-across-two-pages` (the shape of `tests/evidence/ratchet-b28/cycle.ts`, not its code, whose `add-task` with
+  `sectionId` and `plan-task` with `section` the schema no longer takes: built on `harness()`, A over B yesterday, B
+  over A today, A planned today, B planned yesterday; the rows the web gives); `rows-on-two-pages-
   the-planned-days-page-wins`, `…-the-newest-day-page-wins`, `…-the-first-page-wins` (a to-do nested differently on two
   pages; the parent the chosen page gives); `under-a-row-on-the-day-template` and `under-a-row-on-a-rows-template` (a
   page of type `template` with an id `rows-of:<database id>`, made as the web makes one, or added to the JSON by hand
   when no command makes one: `taskAncestry` reads only its type, stamp and document); `under-a-line-that-is-no-to-do` (C
-  nested under a paragraph nested under P: `[(P,0,null),(C,1,null)]`).
+  nested under a paragraph nested under P: `[(P,0,null),(C,1,null)]`); `two-day-pages-of-one-date` (two live day pages
+  dated 2026-11-24, the second pushed into `h.ws.pages` by hand with the first's date and an id of its own, C nested
+  under P on the first and under Q on the second, C not planned on that day; ids [P, Q, C]: whatever the web gives,
+  written as it is; the script records in the case a field `chosen`, the id of the page `taskAncestry` read C from).
 - **`tasks/menus.json`**: `[{ paused, plannedToday, today, groups }]`, `groups` `listRowMenu`'s, for both `paused`, both
   `plannedToday`, and each `today` of 2026-11-23 (Mon) to 2026-11-29 (Sun): 28 cases. Asserted on Thursday: not paused,
   not planned today: `[{ items: [['Plan today', plan 11-26]] }, { title: 'Another day', items: [['Tomorrow · Fri 11/27',
@@ -520,23 +608,28 @@ the server's own commands, as `facts-actions/`' are; `taskOf(id)` the editor's `
   - `plan-today-from-tasks`: `Read a chapter` (planned yesterday) planned today: `plannedOn(after)` today; notice `On
     today`.
   - `another-day-for-a-to-do-planned-today`: `Pack the bag` (planned today) to 2026-11-30: `plannedOn(after)`
-    2026-11-30, today's page still holds its plan row (history), it is out of `Open` and under Nov 30 in `Upcoming` with
-    `Do`; notice `Moved to Mon 11/30`.
+    2026-11-30; today's page still holds its plan row (history: no `from` is sent, `workspace.ts:579-587`), so
+    `taskListSections(after, TODAY, 'today', [])` still lists it (D25), it is out of `Open`, and under Nov 30 in
+    `Upcoming` with `Do`; notice `Moved to Mon 11/30`. The script asserts all four.
 - The README gains the `tasks/` lines (each file's shape as above).
 
 - [ ] **Step 1:** `tests/task-lists.test.ts`: `listRowMenu` on Thursday for each of the four combinations (labels and
   intents as above); `upcomingLabel` for the five `words.json` cases; `parentLine('  ')` null; `markDoneLabel('Buy
   paint')` `Mark Buy paint done`; `actionsLabel('Buy paint')` `Actions for Buy paint`; `taskListSections` on a small
   world: Today in document order, a to-do planned tomorrow absent from Open, a set-aside to-do with `setAside` true in
-  Upcoming and false in Today, a held done to-do listed in Open.
+  Upcoming and false in Today, a held done to-do listed in Open, and (D25) a to-do planned today moved by `plan-task`
+  with no `from` to a later day still listed in Today.
 - [ ] **Step 2:** Move the pieces; `tasks-screen.tsx`, `task-tree.tsx` and `routes/tasks.tsx` call them. `npm test`, `npm
   run typecheck`. Expected: all pass, every existing test unchanged.
 - [ ] **Step 3:** The fixture area. `npm run fixtures`, `node scripts/export-core-fixtures.ts --check`, `npm test`, `npm
   run typecheck`. Expected: all pass; `git status --short fixtures/` lists the seven new files (`??`) and the README
   (` M`), no other file.
 - [ ] **Step 4:** The Core's `swift test` (no Swift file changed). Expected: `Test run with N tests passed`, none failed.
-- [ ] **Step 5: Look**: the web's phone layout (a dev server from this checkout on a port that is not 3000, sign-in off, a
-  scratch SQLite file, no model variable): the four pills, a row's `⋯` with its three groups, `Loading tasks…` on a cold
+- [ ] **Step 5: Look**: the web's phone layout, a dev server from this checkout started as `ui-test.sh`'s `start` does
+  (`env -u DAYTHREAD_AUTH -u OPENROUTER_API_KEY -u OPENROUTER_MODEL -u OPENROUTER_BASE_URL DAYTHREAD_AUTH=off
+  DAYTHREAD_STORAGE=sqlite DAYTHREAD_SQLITE_PATH=<scratchpad>/look/workspace.sqlite
+  DAYTHREAD_LOCAL_DATA_PATH=<scratchpad>/look/empty.json node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 3761
+  --strictPort`, never 3000), at a phone's width: the four pills, a row's `⋯` with its three groups, `Loading tasks…` on a cold
   load, an Upcoming row with ` Not today`, as before. Report it in the pull request.
 - [ ] **Step 6: Commit** `feat(native): the Tasks screen's words and rules in task-lists.ts, with their shared cases`.
 
@@ -572,9 +665,12 @@ final class ScreenNotice {
   init(
     model: AppModel, sleep: @escaping @Sendable (Duration) async throws -> Void = SyncEngine.sleep,
     voiceOverRunning: @escaping @MainActor () -> Bool = { UIAccessibility.isVoiceOverRunning },
+    announce: @escaping @MainActor (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) },
     actionIsOut: @escaping @MainActor () -> Bool, onWithdrawn: @escaping @MainActor (String) -> Void)
+  // `sleep`, `voiceOverRunning` and `announce` are handed to the `NoticeView` it makes, as `NoticeView.init` takes them
+  // today (`NoticeView.swift:82-94`); `actionIsOut` and `onWithdrawn` are the screen's, captured `[weak self]`.
 
-  /// Shows `notice` and keeps `offer`; an offer that uses the slot is followed (`followUndo`, moved from
+  /// Shows `notice` and keeps `offer` (nil clears any offer kept); an offer that uses the slot is followed (`followUndo`, moved from
   /// `DayViewController.swift:1192-1204`): once `model.offersUndo` is false, the offer is forgotten, `onWithdrawn(op)`
   /// called and the notice's `Undo` withdrawn, in that order.
   func show(_ notice: Notice, offering offer: Offer?)
@@ -591,21 +687,36 @@ final class ScreenNotice {
   func take(_ operationId: String, committing: () -> Void = {}) -> Bool
   /// An `Undo`'s answer, shown with no offer.
   func said(_ answer: Notice)
-  /// The notice over the controller's navigation controller's view (or its own), as `viewIsAppearing` places it today
+  /// The notice over `view`, pinned to its edges: the body of the day screen's `viewDidLoad` lines (`:378-382`); called
+  /// from the screen's `viewDidLoad` with its own view.
+  func attach(to view: UIView)
+  /// The notice over the controller's navigation controller's view (or its own), `barGuide` the controller's safe area
+  /// when it is the navigation's, brought to the front when already there, as `viewIsAppearing` places it today
   /// (`:400-410`); called from the screen's `viewIsAppearing`.
   func place(in controller: UIViewController)
   func dismiss()
 }
 
+// In `AppModel`'s class body, beside `holdsUndoSlot` (`AppModel.swift:129-134`; an `@Observable` class takes no stored
+// property in an extension):
+//   /// True while some holder has an action (or an `Undo`) out. Observed.
+//   public private(set) var actionIsOut = false
+//   @ObservationIgnored private var actionHolder: ObjectIdentifier?
 extension AppModel {
-  /// True while some holder has an action (or an `Undo`) out. Observed.
-  public private(set) var actionIsOut: Bool   // stored beside `holdsUndoSlot`
   /// True and held for `holder` when no action is out; false otherwise (the same holder's included).
   public func beginAction(for holder: AnyObject) -> Bool
   /// Ends `holder`'s action; nothing when another holds it, or none is out.
   public func endAction(for holder: AnyObject)
 }
 ```
+
+  **The day screen's `ScreenNotice`** is `lazy var screenNotice = ScreenNotice(model: model, sleep: noticeSleep,
+  voiceOverRunning: voiceOverRunning, actionIsOut: { [weak self] in self?.actionOut != nil }, onWithdrawn: { [weak self]
+  _ in self?.noticeOf = nil })`, its two values now stored properties set in `init`. Its `actionIsOut` is the screen's
+  OWN action (`actionOut != nil`, today's `noteUndoSlot` at `:1212`), not `model.actionIsOut`: a Tasks action holds the
+  slot through the Tasks screen's own `ScreenNotice`. `viewDidLoad` calls `screenNotice.attach(to: view)` and
+  `viewIsAppearing` `screenNotice.place(in: self)`. Every `notice.show` site goes through `ScreenNotice`, as Corrections
+  lists them by line.
 
   **The day screen keeps** `ActionOrigin`, `Acted`, `UndoOf`, `Skip`, `noticeOf`, `skipShown`, `showSkipped`,
   `showSkippedAgain`, `stillShows`, its dimming, and every `say` that words a draft's answer. `noticeOf` is set only
@@ -629,7 +740,7 @@ extension AppModel {
     undoing: "op1"), offering: Offer(operationId: "op1", usesSlot: true))`: `holdsSlot`, `model.holdsUndoSlot`; a state
     whose marker is `op2` (the server's next workspace, `refresh()`): soon `notice.shown?.undoing == nil`, `offer ==
     nil`, `onWithdrawn` called once with `op1`, `model.holdsUndoSlot` false, the words still `On today`.
-  - `an_offer_that_does_not_use_the_slot_stays_when_the_slot_moves`: the same with `usesSlot: false`: after `turns()`,
+  - `an_offer_that_does_not_use_the_slot_stays_when_the_slot_moves`: the same with `usesSlot: false`: soon the state whose marker is `op2` is the model's (a positive wait), then `turns()`;
     `notice.shown?.undoing == "op1"`, `onWithdrawn` never called, `holdsSlot` false throughout.
   - `the_slot_is_held_while_an_action_is_out`: `actionIsOut` reads a test variable; set true, `noteSlot()`:
     `model.holdsUndoSlot`; false, `noteSlot()`: not.
@@ -640,13 +751,23 @@ extension AppModel {
   - `take_commits_before_it_reads_the_slot`: `committing` makes a word ahead of the state (`model.wrote(…)`): `take`
     false and the notice's `Undo` withdrawn.
   - `say_a_failure_shows_not_done_with_no_offer`: `say(.notDone)`: `Not done · your text is kept`, kind `.failed`, nil.
+  - `show_with_no_offer_clears_the_offer_kept`: an offer shown, then `show(Notice(text: "Couldn't find that line", kind:
+    .notFound, undoing: nil), offering: nil)`: `offer == nil`, `holdsSlot` false.
+  - `placed_over_the_navigation_view_under_its_bar`: the host in a `UINavigationController` in a window;
+    `attach(to: host.view)`: `notice.superview === host.view`; then `place(in: host)` (as at `viewIsAppearing`):
+    `notice.superview === navigation.view`, `notice.frame == navigation.view.bounds`, `notice.barGuide ===
+    host.view.safeAreaLayoutGuide`, it is `navigation.view.subviews.last`; another subview added to `navigation.view`,
+    `place(in: host)` again: the notice is the last subview again. Without a navigation controller: over `host.view`,
+    `barGuide` nil.
+  - `the_day_screens_notice_sits_over_its_navigation_view` (a `RowScreen`): `screen.notice.superview ===
+    screen.navigationController?.view` once drawn.
   Commit `test(native): ScreenNotice's own rules`.
 - [ ] **Step 3: Write the failing tests** (`ActionGateTests`, `@MainActor`, `Harness`):
   - `one_begun_on_one_holder_refuses_another`: holders `a`, `b` (plain objects): `beginAction(for: a)` true,
     `actionIsOut`; `beginAction(for: b)` false; `beginAction(for: a)` false; `endAction(for: b)`: still out;
     `endAction(for: a)`: not out; `beginAction(for: b)` true.
   - `the_day_screen_starts_nothing_while_another_holder_has_one_out`: a `RowScreen` with today's page holding a to-do
-    `r1`; `model.beginAction(for: other)`; the row's swipe `Tomorrow`: after `turns()`, `server.sent` unchanged, no
+    `r1`; `model.beginAction(for: other)`; the row's swipe `Tomorrow`: soon `model.actionIsOut` (true, the positive wait), then `turns()`: `server.sent` unchanged, no
     notice; `endAction(for: other)`, the swipe again: one `plan-task` sent.
   - `the_day_screens_action_is_the_models`: commands held (`server.holdCommands()`), the row's swipe `Tomorrow`:
     `model.actionIsOut`; released: soon not.
@@ -688,8 +809,13 @@ extension AppModel {
   save sent: the engine's own wait never runs out). Commit `test(native): leaving Today saves, and Not today with no page
   (red)`.
 - [ ] **Step 2:** Implement.
-- [ ] **Step 3:** The app's unit tests in full; the Mac Catalyst build; then, alone, inside the lock, the typing budget
-  once (`TypingFeelTests`, budgeted). Expected: pass; every median under its limit. Write the two medians, the date and
+- [ ] **Step 3:** Before running: `grep -n "close()\|selectedTab\|isHidden = true" native/Tests/*.swift` and, for each
+  test that closes a day screen or changes tab and then reads `server.sent` (or counts saves, `savesAnswered`, the
+  engine's drafts), note it: hiding a window or changing a tab now sends `viewWillDisappear`, so a `save-editor` may
+  appear where none did. A failure of such an assertion caused only by that save is this task's expected change: the
+  assertion is updated, named with its reason under "Decisions made while building"; any other failure is a regression
+  and is fixed in the code. Then the app's unit tests in full; the Mac Catalyst build; then, alone, inside the lock, the
+  typing budget once (`TypingFeelTests`, budgeted). Expected: pass; every median under its limit. Write the two medians, the date and
   the commit under "Cost, measured", "Task 3".
 - [ ] **Step 4: Commit** `feat(native): leaving the Today tab commits and saves at once; act takes no page`.
 
@@ -701,7 +827,10 @@ extension AppModel {
 - Modify: `…/Sources/DaythreadCore/TodoIndex.swift`
 
 **Interfaces:**
-- Consumes: Task 1's `tasks/tree.json`; `TodoIndex` as built (`rows(in:)`, `isLive`, `plannedOn`).
+- Consumes: Task 1's `tasks/tree.json`; `TodoIndex` as built: its private walk `private static func rows(in:of:at:day:
+  chips:sources:heading:topLevel:)` (`TodoIndex.swift:104`), which this task extends (it stays private), the internal
+  `static func isLive(_:)` (`:98`), the loop over `workspace.pages` in `init` (`:73-84`), and the public `rows(of:)`
+  (`:223`) and `plannedOn(_:)` (`:217`).
 - Produces:
 
 ```swift
@@ -720,7 +849,8 @@ extension TodoIndex {
   public init(_ workspace: Workspace, reusing previous: TodoIndex? = nil, ancestry: Bool = false)
   public var hasAncestry: Bool { get }
   /// `taskAncestry`'s entry: the chosen page is the first holder (in the workspace's page order) of type `daily` dated
-  /// `plannedOn(taskId)`, else the holder of type `daily` with the latest date (ties: the first), else the first holder.
+  /// `plannedOn(taskId)`, else the holder of type `daily` with the latest date (two of one date: as `tasks/tree.json`'s
+  /// `two-day-pages-of-one-date` says the web chooses), else the first holder.
   /// Nil without `ancestry`, for a to-do with no row on a page not in Trash, or with no to-do row above its row there.
   public func ancestry(of taskId: String) -> TaskAncestry?
   /// The web's `dayPage`: the first page of type `daily` dated `day` whose `trashedAt` is absent or empty. Nil without
@@ -753,9 +883,11 @@ public enum TaskTree {
   id's place in `ids` read from a dictionary rather than `findIndex`. Ids compare by code units throughout.
 
 - [ ] **Step 1: Write the failing tests:**
-  - `TaskTreeTests.the_outline_is_the_webs`: `Fixtures.cases("tasks/tree.json")`, `#expect(cases.count == 10)`; for
+  - `TaskTreeTests.the_outline_is_the_webs`: `Fixtures.cases("tasks/tree.json")`, `#expect(cases.count == 11)`; for
     each, `TaskTree.rows(of: ids, index: TodoIndex(workspace, ancestry: true))` equals `rows` (id, depth,
     outsideParent), named in the failure.
+  - `TaskTreeTests.of_two_day_pages_of_one_date_the_ancestry_is_the_webs`: that case: `ancestry(of: C)`'s `parents[0]` is
+    the parent C has on the page the case's `chosen` names.
   - `TaskTreeTests.a_second_occurrence_of_an_id_is_left_out`: `parent-and-child-listed`'s world, ids `[P, C, P]`:
     `[(P,0,nil),(C,1,nil)]`.
   - `TodoIndexAncestryTests.without_ancestry_nothing_is_recorded_and_the_answers_are_the_same`: for every workspace of
@@ -916,8 +1048,8 @@ extension RowMenu {
     item's action the intent's (`plan` today → `.bringToToday`, `plan` a later day → `.move(d)`, `not-today` →
     `.notToday`, `pick` → `.pickDate`); `swipe` one item titled `Plan today`, `Bring back` or `Not today` with the first
     group's action; `more` the second group's items.
-  - `the_another_day_group_is_the_strips`: for each day 2026-11-23 to 2026-11-29, `RowMenu.anotherDayGroup(today:)`
-    equals `DayFacts.of(…)`'s `notToday.menu` on a workspace with one to-do set aside. `DayFactsTests` whole unchanged.
+  - (No test compares `anotherDayGroup` with `DayFacts`, which calls it after Step 2: `tasks/menus.json` pins the group
+    to the web, and `DayFactsTests` and `FactsActionTests` whole unchanged prove the move.)
   - `TaskWordsTests.the_words_are_the_webs`: `Fixtures.object("tasks/words.json")`: each view's `label` and
     `emptySentence`, `loading`, every `upcoming` case through `upcomingLabel`, `markDone` and `actions` through a `Row`'s
     `circleLabel` and `menuLabel`, and `parentLine`: a title whose line is null gives `parentWords` nil (through `of` on
@@ -925,9 +1057,10 @@ extension RowMenu {
   - `TaskActionTests.the_commands_are_written_as_the_web_writes_them`: `Fixtures.taskActionNames()`, `== 2`: `Command.planTask(taskId:date:from: nil, today:)` writes `action`; `DayFacts.planNotice(date:today:)` is `notice`; the
     marker is `cmd-<name>` at `after`'s revision.
   - `the_answer_moves_the_to_do_between_the_lists`: `plan-today-from-tasks`: before, `Open` lists it with `menuKey`
-    `(false, false)`; after, with `(false, true)`. `another-day-for-a-to-do-planned-today`: before, `Today` lists it;
-    after, neither `Today` nor `Open` does, `Upcoming` lists it under 2026-11-30 with tag `Do`, and `RowFacts.of` its row
-    on today's page (in `after`) holds the mark `.movedTo("Moved to Mon 11/30")`.
+    `(false, false)`; after, with `(false, true)`. `another-day-for-a-to-do-planned-today` (D25): before, `Today` lists it
+    with `menuKey` `(false, true)`; after, `Today` STILL lists it (its plan row stays: no `from`), with tag nil and
+    `menuKey` `(false, false)` (`Plan today`); `Open` does not; `Upcoming` lists it under 2026-11-30 with tag `Do`; and
+    `RowFacts.of` its row on today's page (in `after`) holds the mark `.movedTo("Moved to Mon 11/30")`.
   The Core's `swift test`. Expected: fails to compile (the accepted red). Commit `test(native): the four lists, their
   menus and words, against the web's cases (red)`.
 - [ ] **Step 2:** Implement. `DayFacts` calls `RowMenu.anotherDayGroup`.
@@ -954,41 +1087,49 @@ provider (`Plan today`, `More`), a context menu (`collectionView(_:contextMenuCo
 the same groups, and `allowsSelection = false`. Every fourth row is indented by its depth times 44 points.
 
 **What it must show** (a UI test class `CellSpikeUITests` on the spike branch, real touches, the simulator of the Global
-Constraints; plus the builder's eyes on screenshots and, for (d), Xcode's Accessibility Inspector):
+Constraints; plus the builder's eyes on screenshots; everything a builder with a shell can produce):
 
 | | Shown by | Holds when |
 |---|---|---|
 | (a) `⋯` tapped opens its menu and nothing else | a tap on `Actions for Row 3`: the menu's `Plan today` exists within 5 s; no swipe action button exists; the row's circle unchanged | all three |
 | (b) the trailing swipe opens; a tap on the circle neither selects the cell nor starts the swipe | a swipe left on row 4's words: `Plan today` and `More` buttons; a tap on `Mark Row 5 done`: its value `done`, no swipe button, no cell selected | both |
 | (c) a touch and hold on the row opens the list's context menu; on `⋯`, its own menu | a press of 1 s on row 6's words: the context menu's `Another day` exists; a press on `Actions for Row 6`: its `Menu`'s items, not the context menu's preview | both |
-| (d) VoiceOver meets three elements per row, and the custom actions run | the accessibility snapshot of row 7: a button `Mark Row 7 done`, a text element `Row 7` (with the parent line's words in its label), a button `Actions for Row 7`, in that order; in the Inspector, the words element's custom actions `Plan today`, `Tomorrow …`, and one run changes the scratch screen's last action label | both |
-| (e) at `accessibilityExtraExtraExtraLarge` the row grows to its content, and the list lays out again on a change of size | launched with `-UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL`: a long row taller than at the default size by its lines, its last word on screen (a screenshot looked at: the ink of the last line present, not cut); the size changed while running (`xcrun simctl ui <udid> content_size accessibility-extra-extra-extra-large`): the rows' heights change without a relaunch | both |
-| (f) the cost | the time from the snapshot's first apply to `layoutIfNeeded` done for the first screen of cells (printed by the scratch screen, median of five launches); the hitch ratio of scrolling the whole list (`XCTOSSignpostMetric.scrollingAndDecelerationMetric`, `measure(metrics:)` over five swipe-ups) | recorded, not a gate; over 100 ms is flagged to Task 8 |
+| (d) VoiceOver meets three elements per row, and the custom actions run | the accessibility snapshot of row 7: a button `Mark Row 7 done`, a text element `Row 7` (with the parent line's words in its label), a button `Actions for Row 7`, in that order (an XCUITest snapshot of the cell's children) | the three elements, in that order. The custom actions are not readable by any shell tool (XCUITest has no API for them): their names are a value tested in Task 7 (`TaskRowLook.customActions`) and their running is his to see in Task 12; (d) is not failed for want of that reading |
+| (e) at `accessibilityExtraExtraExtraLarge` the row grows to its content, and the list lays out again on a change of size | launched with `-UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL`: a long row taller than at the default size by its lines, its last word on screen (a screenshot looked at: the ink of the last line present, not cut); the size changed while running (`xcrun simctl ui <udid> content_size accessibility-extra-extra-extra-large`): the rows' heights change without a relaunch; then, pass or fail, `xcrun simctl ui <udid> content_size large` inside the lock (Global Constraints) | both |
+| (f) the cost | the time from the snapshot's first apply to `layoutIfNeeded` done for the first screen of cells (printed by the scratch screen, median of five launches); the hitch ratio of scrolling the whole list (`XCTOSSignpostMetric.scrollingAndDecelerationMetric`, `measure(metrics:)` over five swipe-ups) | recorded, not a gate; Task 8 reports it beside its own first layout of `Open`, whose bar decides |
 
-**What each outcome changes:** (a) to (e) all hold → Task 7 builds `TaskRowView` in SwiftUI as planned. Any of (a) to
-(e) fails → the fallback: Task 7 builds `TaskRowContentView` (a `UIView` and `UIContentView` with
-`TaskRowContentConfiguration`), labels and buttons in stacks with the system's text styles and colours, the same
-arrangement, the same `TaskRowLook` and every test of Task 7 unchanged but those that name SwiftUI; the report says
-which failed and how. A failure of (c) alone keeps SwiftUI and drops the list's context menu to `⋯` only, if the
-controller rules so (D5).
+**What each outcome changes** (written into Task 7, which names both forms): (a) to (e) all hold → Task 7 builds the
+SwiftUI form (`TaskRowView` in `UIHostingConfiguration`). Any one of (a) to (e) fails, (c) alone included → Task 7
+builds the UIKit form (`TaskRowContentView` with `TaskRowContentConfiguration`) and no SwiftUI file; no middle way, no
+ruling left to make (Question 26). (f) selects nothing. Tasks 8 to 11 are written against `TasksList`, `TaskRowLook` and
+accessibility labels only, so they build unchanged on either. The report names which row failed and how.
 
 - [ ] **Step 1:** Build the scratch screen and `CellSpikeUITests` on the spike branch; run it inside the lock.
 - [ ] **Step 2:** Look at each screenshot; describe each plainly (Global Constraints).
-- [ ] **Step 3:** Write the outcome of each row of the table, the measurements, the branch's head and the screenshots'
-  paths under "Decisions made while building", "Task 6", on the slice's branch. Commit `docs(native): the Tasks cell,
+- [ ] **Step 3:** Put the simulator's text size back (`content_size large`) and anything else set for the device,
+  inside the lock. Write the outcome of each row of the table, the FORM selected (`SwiftUI` or `UIKit`), the
+  measurements, the branch's head and the screenshots' paths under "Decisions made while building", "Task 6", on the
+  slice's branch, and set Task 7's line "**Form selected by Task 6:**" to that form. Commit `docs(native): the Tasks cell,
   checked on the simulator` (this plan only).
 
 ### Task 7: UI: the row and the list
 
+**Form selected by Task 6:** (set by Task 6's Step 3: `SwiftUI` or `UIKit`). A builder handed this task reads that line,
+and "Decisions made while building", "Task 6", for why. Both forms are specified below; build only the selected one. No
+test of this task names either form: every test reads `TaskRowLook`, `TasksList` and the cell's size, so the same tests
+hold for both.
+
 **Files:**
-- Create: `native/Packages/DaythreadUI/Sources/DaythreadUI/TaskRowLook.swift`, `…/DaythreadUI/TaskRowView.swift`,
+- Create, either form: `native/Packages/DaythreadUI/Sources/DaythreadUI/TaskRowLook.swift`,
   `…/DaythreadUI/TasksList.swift`, `native/Tests/TasksFixtures.swift`, `native/Tests/TaskRowLookTests.swift`,
   `native/Tests/TasksListTests.swift`
+- Create, the SwiftUI form only: `…/DaythreadUI/TaskRowView.swift`
+- Create, the UIKit form only: `…/DaythreadUI/TaskRowContentView.swift` (the view and its configuration)
 - Modify: `docs/design/native-system.md` (a Tasks row and the Tasks list among the views built, the first
   `UIHostingConfiguration`; the segmented control and its accessibility-size button; the empty row)
 
 **Interfaces:**
-- Consumes: Task 5 (`TaskLists`, `RowMenu.tasks`), Task 6's outcome.
+- Consumes: Task 5 (`TaskLists`, `RowMenu.tasks`), Task 6's form.
 - Produces:
 
 ```swift
@@ -1011,7 +1152,18 @@ struct TaskRowLook: Equatable, Sendable {
   /// Drawn done > acting > set aside > the label.
   var wordsInk: Ink { get }
   var struck: Bool { get }
+  /// `circle`, or `checkmark.circle.fill` when drawn done (the symbol replace transition between them is seen only).
+  var circleSymbol: String { get }
   var showsRepeat: Bool { get }        // repeatName != nil && !drawnDone
+  /// The tag's words (`row.tag`), nil when none; the system's red when `tagIsRed`, else the secondary colour.
+  var tag: String? { get }
+  var tagIsRed: Bool { get }           // row.tag != nil && row.tagPassed
+  /// ` · Not today` after the tag: an Upcoming row set aside only (`tasks-screen.tsx:119`), never a `Not today` row's.
+  var showsNotTodayMark: Bool { get }  // row.id.view == .upcoming && row.setAside
+  /// `↳ <parent>` (U+21B3 and a space), nil when none.
+  var parentLine: String? { get }
+  /// `Blocked by …`; `""` (an empty line of the footnote's height) when kept; nil when neither.
+  var blockedLine: String? { get }
   /// The tag (and ` · Not today`, the repeat) under the words, at the words' leading edge (D6).
   var tagUnderWords: Bool { get }      // accessibilitySize
   var leadingPadding: CGFloat { get }  // depth * step
@@ -1023,13 +1175,27 @@ struct TaskRowLook: Equatable, Sendable {
   static func step(circleWidth: CGFloat) -> CGFloat
 }
 
-/// A Tasks row's content (SwiftUI, in `UIHostingConfiguration`; or Task 6's fallback): §15.3's one line.
+// The SwiftUI form: a Tasks row's content in `UIHostingConfiguration`, §15.3's one line. Its `Menu`'s buttons and the
+// words' `.accessibilityActions` call `choose`, which `TasksList` points at `perform(_:on:)`.
 struct TaskRowView: View {
   let look: TaskRowLook
   let menu: RowMenu
   let tick: @MainActor () -> Void
   let choose: @MainActor (RowMenu.Item) -> Void
 }
+
+// The UIKit form: the same arrangement in stacks of system labels and buttons, the system's text styles and colours;
+// `⋯` a `UIButton` with `showsMenuAsPrimaryAction` and a `UIMenu` of the row's groups; the words' label the element
+// carrying `accessibilityCustomActions` named as `look.customActions(of:)`; every look read from `look`; every choice
+// through `choose`, which `TasksList` points at `perform(_:on:)`.
+struct TaskRowContentConfiguration: UIContentConfiguration {
+  let look: TaskRowLook
+  let menu: RowMenu
+  let tick: @MainActor () -> Void
+  let choose: @MainActor (RowMenu.Item) -> Void
+  // makeContentView() -> TaskRowContentView; updated(for:) -> self
+}
+final class TaskRowContentView: UIView, UIContentView { /* init(configuration:), var configuration */ }
 
 /// The Tasks list (§15.3, §15.4): a plain list, its control's section, the selected view's sections or its empty row.
 @MainActor
@@ -1060,6 +1226,10 @@ final class TasksList: NSObject, UICollectionViewDelegate {
   func apply(_ lists: TaskLists)
   /// Every item of a to-do, reconfigured (a tick).
   func reconfigure(taskId: String)
+  /// The one entry point that runs a row's item, whichever way it was chosen (the row's `⋯`, the swipe, the context
+  /// menu, VoiceOver's custom actions): `onChoose(itemID, item, lists.today)`; nothing when the row is held, actions are
+  /// not enabled, or the item is not in the row's menu now.
+  func perform(_ item: RowMenu.Item, on itemID: TaskLists.ItemID)
   func look(of item: TaskLists.ItemID) -> TaskRowLook?
   /// The context menu of a row: the menu's groups (`Another day` titled), nil when held or not enabled.
   func contextMenu(of item: TaskLists.ItemID) -> UIMenu?
@@ -1083,12 +1253,14 @@ final class TasksList: NSObject, UICollectionViewDelegate {
   the words, `Blocked by` under them (one line each, cut at the end); the tag, ` · Not today` and the repeat mark at the
   line's end, `fixedSize`, never cut, below the accessibility sizes, under the words from them; the leading padding
   `depth * step`; the menu `Menu { Section { first group } Section("Another day") { … } }` built from the row's
-  `RowMenu` when opened. VoiceOver: the circle (label `circleLabel`, value `circleValue`), the words as one element
-  (`spoken`, custom actions `customActions`), `⋯` (`menuLabel`). The step: `TaskRowLook.step(circleWidth:)` with the
-  circle symbol's width at `.body` for the cell's traits.
+  `RowMenu` when opened (in the UIKit form, `⋯`'s `UIMenu`). A row's cell in the UIKit form: its
+  `TaskRowContentConfiguration`, the same rules. VoiceOver: the circle (label `circleLabel`, value `circleValue`), the
+  words as one element (`spoken`, custom actions `customActions`), `⋯` (`menuLabel`). Every way of choosing calls
+  `perform(_:on:)`. The step: `TaskRowLook.step(circleWidth:)` with the circle symbol's width at `.body` for the cell's
+  traits. An Upcoming header's view carries the `.header` accessibility trait, set by `TasksList`.
 
-  **`TasksFixtures`** (a world in Swift, written as JSON, on Thursday 2026-11-26): the pages and to-dos of Task 1's
-  `tasksWorld()` with these ids: today's page `day:2026-11-26` rows `p1` `pack` (`Pack the bag`) with `s1` `sun` nested,
+  **`TasksFixtures`** (a world of its own in Swift, written as JSON, on Thursday 2026-11-26; like Task 1's
+  `tasksWorld()` in kind, not the same world; every row a plan row dated its page's day unless said) with these ids: today's page `day:2026-11-26` rows `p1` `pack` (`Pack the bag`) with `s1` `sun` nested,
   `b1` `bank` (due 11-26), `t1` `bins` (a `todoRepeats` record `{ taskId: "bins", every: "week", interval: 1, from:
   "schedule" }`), `f1` `ferns` (`paused` true); `day:2026-11-25` `r1` `read`, `g1` `garage` (done) with `o1` `boxes`;
   `day:2026-11-27` `k1` `flights` with `c1` `seats`; a document `errands` with rows of `bike`, `paint`, `buy` (no plan
@@ -1106,7 +1278,11 @@ final class TasksList: NSObject, UICollectionViewDelegate {
     `the_tag_goes_under_the_words_only_at_the_accessibility_sizes`. `the_padding_is_depth_times_the_step`: depth 2, step 44
     → 88. `the_step_is_the_circles_target`: `step(circleWidth: 20) == 44`, `step(circleWidth: 61) == 61`.
     `custom_actions_follow_the_menu`: Today's `pack` on Thursday: `["Not today", "Tomorrow · Fri 11/27", "This weekend ·
-    Sat 11/28", "Next week · Mon 11/30", "Pick date…"]`; not enabled: `[]`. `the_circle_says_done_or_not_done`.
+    Sat 11/28", "Next week · Mon 11/30", "Pick date…"]`; not enabled: `[]`. `the_circle_says_done_or_not_done`
+    (`circleValue` and `circleSymbol`). `a_passed_tag_is_red`: `tagPassed` true: `tagIsRed`; false: not; no tag: not.
+    `not_today_follows_the_label_in_upcoming_only`: an Upcoming row set aside: `showsNotTodayMark`; a `Not today` row:
+    not; an Upcoming row not set aside: not. `the_parent_line`: `parentWords` `Clean the garage` → `↳ Clean the garage`;
+    nil → nil. `the_blocked_line`: `blockedBy` set → its words; nil and kept → `""`; nil and not kept → nil.
   - `TasksListTests` (hosted, `TasksList` in `testWindow(width: 402)`, applied with `TasksFixtures`):
     - `the_control_is_the_first_section_alone`: Today: sections `[.control, .list]`, `.control` holds `[.control]` only.
     - `each_view_lists_the_rows_in_order`: the four lists' items as `TasksFixtures` gives them; `seats` and `sun` at depth 1.
@@ -1123,7 +1299,11 @@ final class TasksList: NSObject, UICollectionViewDelegate {
     - `the_control_at_the_accessibility_sizes_is_a_pop_up_button`: at `.accessibilityLarge` (trait override) the control
       cell holds a `UIButton` with `showsMenuAsPrimaryAction`, `changesSelectionAsPrimaryAction`, `configuration?.indicator
       == .popup`, its menu's titles `["Today", "Upcoming", "Open", "Not today"]`, `Today` `.on`; at `.large` a
-      `UISegmentedControl` with those titles, segment 0 selected; choosing `Open` in either calls `onSelectView(.open)`.
+      `UISegmentedControl` with those titles, segment 0 selected. Choosing `Open`: in the button, the menu's `Open`
+      `UIAction` run by its handler (`performWithSender(nil, target: nil)`: a menu cannot be presented in a hosted test,
+      and the handler skips `changesSelectionAsPrimaryAction`'s own update, so the title is not asserted here); in the
+      control, `selectedSegmentIndex = 2` then `sendActions(for: .valueChanged)`: each calls `onSelectView(.open)` once.
+      The real menu and its title are looked at on the simulator (Task 11's screenshots).
     - `the_swipe_holds_the_first_item_then_more`: `swipe(of:)`'s titles for `pack` (Today) `["Not today", "More"]`,
       `read` (Open) `["Plan today", "More"]`, `plants` (Not today) `["Bring back", "More"]`;
       `performsFirstActionWithFullSwipe` false; `state.actionsEnabled = false`: nil; `pack` held: nil.
@@ -1132,6 +1312,11 @@ final class TasksList: NSObject, UICollectionViewDelegate {
       "Pick date…"]`; nil for a held row and when not enabled.
     - `a_choice_reports_the_item_and_the_lists_today`: the swipe's first action on `read` performed: `onChoose(read's
       item, .bringToToday item, 2026-11-26)`; `More`: `onMore(read's item)`.
+    - `perform_is_the_one_entry_point`: `perform(look(of: read)!.customActions(of: menu)[1], on: read's item)`
+      (`Tomorrow · Fri 11/27`): `onChoose(read, .move(2026-11-27), 2026-11-26)` once; the context menu's `Next week`
+      `UIAction` run by its handler: `onChoose(read, .move(2026-11-30), 2026-11-26)`; `perform` on a held row, with
+      actions not enabled, or of an item not in the row's menu: nothing reported.
+    - `an_upcoming_header_is_a_header_for_voiceover`: the first header view's `accessibilityTraits` contains `.header`.
     - `the_row_is_at_least_44_points_and_grows_at_the_largest_size`: a row whose words are sixty words long: its cell's
       height at `.large` ≥ 44, at `.accessibilityExtraExtraExtraLarge` greater than at `.large`; every row ≥ 44.
     - `the_list_takes_no_selection`: `collectionView.allowsSelection == false`.
@@ -1139,7 +1324,7 @@ final class TasksList: NSObject, UICollectionViewDelegate {
       trailing edge within 1; nil for an item not drawn.
   App unit test command with the two suites. Expected: fails to compile (the accepted red). Commit `test(native): a Tasks
   row and the Tasks list (red)`.
-- [ ] **Step 2:** Implement (Task 6's outcome decides SwiftUI or the fallback). In `native-system.md`: the Tasks row
+- [ ] **Step 2:** Implement the form Task 6 selected. In `native-system.md`: the Tasks row
   (its arrangement, its inks, the tag's place below and at the accessibility sizes, the step, the three VoiceOver
   elements), the list (no separators, the headers not pinned, the control's section and its button at the accessibility
   sizes, the empty row), and `UIHostingConfiguration` among the views built.
@@ -1147,7 +1332,8 @@ final class TasksList: NSObject, UICollectionViewDelegate {
 - [ ] **Step 4: Look**: a screenshot test (as `GuestRowScreenshots.swift`, not committed as an assertion) of Today and
   Upcoming at `.large` and `.accessibilityExtraExtraExtraLarge`, light and dark, rendered with the clip on and off: the
   builder looks at each and describes it; at the largest size the last word of the long row and the tag under it are
-  drawn whole (ink present in both renders). Report.
+  drawn whole (ink present in both renders); a passed tag red; ` · Not today` after an Upcoming label. Report. (The
+  symbol's replace transition on a tick and the real menus are judged on the simulator in Task 11.)
 - [ ] **Step 5: Commit** `feat(native): a Tasks row in a list cell, and the Tasks list`.
 
 ### Task 8: The cost, measured
@@ -1178,8 +1364,11 @@ and `Upcoming`'s dates and rows before measuring, and prints them.
   **Bar: each sum's median at most 150 ms.**
 - [ ] **Step 3: The main actor** (`test_the_tasks_list_on_a_large_workspace`, hosted, `TasksList` in `testWindow(width:
   402)`): the first `apply` of `Open` with every row of the fixture's `Open` and `layoutIfNeeded` (**bar: median at most
-  100 ms**); then a state with one to-do's due date changed: `apply` and `layoutIfNeeded` (**bar: median at most 16
-  ms**); and the same for `Upcoming`, recorded.
+  100 ms**; Task 6's (f) figure written beside it with the difference explained; a missed bar stops here whatever (f)
+  said); then a state with one to-do's due date changed: the reading's key compare (two `Workspace` values of the
+  fixture equal in content but of distinct storage, as `model.workspace` gives with a tick pending, compared with `==`;
+  Question 28), `apply` and `layoutIfNeeded`, their sum (**bar: median at most 16 ms**; the compare also printed alone);
+  and the same for `Upcoming`, recorded.
 - [ ] **Step 4:** Write every figure, the machine, the date, the trees and every run made, counted or not, with its
   variants, under "Cost, measured"; say which bar each meets and by how much. Commit `test(native): the Tasks reading and
   list measured on a year's workspace` (the test file and README), then `docs(native): the cost of Tasks, measured`.
@@ -1207,10 +1396,16 @@ final class TasksViewController: UIViewController {
     voiceOverRunning: @escaping @MainActor () -> Bool = { UIAccessibility.isVoiceOverRunning },
     holdSleep: @escaping @Sendable (Duration) async throws -> Void = SyncEngine.sleep,
     read: @escaping Read = TasksViewController.readOffMain)
-  /// A `@concurrent nonisolated static func`: `TodoIndex(workspace, reusing:, ancestry: true)`, then `TaskLists.of`.
-  static let readOffMain: Read
+  /// `TodoIndex(workspace, reusing:, ancestry: true)`, then `TaskLists.of`, off the main actor. A static function (not
+  /// a `static let`), `@concurrent nonisolated`, passed as the default value `TasksViewController.readOffMain`, whose
+  /// type is `Read`.
+  @concurrent nonisolated static func readOffMain(
+    _ workspace: Workspace, _ previous: TodoIndex?, _ view: TaskLists.View, _ today: LocalDate, _ held: Set<String>
+  ) async -> (TodoIndex, TaskLists)
   let list: TasksList
-  let screenNotice: ScreenNotice
+  /// `lazy`, as the day screen's (its closures name the screen, `[weak self]`): `actionIsOut` is this screen's own
+  /// action out (`acting != nil`), `onWithdrawn` forgets the screen's record of its notice.
+  lazy var screenNotice: ScreenNotice
   private(set) var selectedView: TaskLists.View          // .today when made
   private(set) var held: [String: TodoTask.Status]        // the to-dos held, with the status drawn
   private(set) var readingsStarted: Int                   // tests
@@ -1238,24 +1433,52 @@ final class TasksViewController: UIViewController {
   `model.tick(taskId:)`; when it answers true, the light haptic, `held[taskId]` = the status `model.workspace` now
   draws (read once), the to-do's items reconfigured in the tap's turn, and a hold timer by token (`holdSleep(.seconds(1))`):
   a tap on a held to-do (it reopens) ends its hold at once; when a timer ends with its token current, the hold goes and
-  a reading is due. A `Blocked by` line that a reading removes from a row drawn with one is kept (`state.keptBlocked`)
-  until `onDragBegan`, a segment change, an account change or `reselected()`. A segment chosen: `selectedView`, the offset
+  a reading is due. A `Blocked by` line that a reading removes from a row drawn with one is kept (`state.keptBlocked`),
+  set when that reading's lists are applied (for a tick of the blocker, the reading the tick itself brings: the blocker
+  is `done` in `model.workspace` from the tap, `AppModel.swift:187-189`, so the line goes at the first reading after it,
+  not when the hold ends), until `onDragBegan`, a segment change, an account change or `reselected()`. A segment chosen: `selectedView`, the offset
   to the top unanimated, a reading. An account change (the owner differs from the last drawn, or signed out): `Today`,
   the top, the holds dropped, the notice dismissed. Pull to refresh: `model.refresh()`. The notice placed by
   `screenNotice.place(in: self)` in `viewIsAppearing`. `state.actionsEnabled` is `!model.actionIsOut`.
 
-- [ ] **Step 1: Write the failing tests** (`TasksScreenTests`, hosted; a `TasksScreen` fixture struct as `RowScreen`:
-  a `Harness` over `TasksFixtures`' world with its clock at Thursday noon (`Date(timeIntervalSince1970:
-  1_795_694_400)`, 2026-11-26 12:00 UTC), the screen in a
-  `UINavigationController` with large titles in `testWindow(width: 402)`, `neverEnding` notice sleep, a hold sleep the
-  test answers, the default reader unless named):
+- [ ] **Step 1: The fixture** (committed with Step 2's tests in the red commit), in `native/Tests/TasksFixtures.swift` beside the world (Task 10's builder may add members;
+  Task 9's tests keep passing):
+
+```swift
+@MainActor
+struct TasksScreen {
+  let harness: Harness              // over TasksFixtures' world, clock at Thursday noon (1_795_694_400)
+  let window: UIWindow              // testWindow(width:), 402 by default
+  let navigation: UINavigationController   // prefersLargeTitles
+  let screen: TasksViewController
+  let holds: Waits                  // `NoticeViewTests`' actor: the hold sleep the test answers (`release(_:)`)
+  init(_ harness: Harness, width: CGFloat = 402, size: UIContentSizeCategory? = nil,
+       noticeSleep: @escaping @Sendable (Duration) async throws -> Void = neverEnding,
+       read: TasksViewController.Read? = nil)   // nil: the default reader
+  func drawn()                                   // updatePropertiesIfNeeded, layoutIfNeeded
+  func items(_ view: TaskLists.View) -> [TaskLists.ItemID]   // what the list shows once the view's lists applied
+  func item(_ taskId: String, on date: LocalDate? = nil) throws -> TaskLists.ItemID
+  func look(_ taskId: String, on date: LocalDate? = nil) throws -> TaskRowLook
+  func swipeTitles(_ taskId: String) throws -> [String]
+  func choose(_ title: String, on taskId: String) throws    // the row's menu item of that title, through `list.perform`
+  var notice: Notice? { get }                    // screen.screenNotice.notice.shown
+  func undo() throws                             // the notice's Undo, as `RowScreen.undo()` taps it
+  func close()                                   // as `RowScreen.close()`
+}
+```
+
+  A command's answer is scripted as `RowActionTests` scripts it: `harness.server.add([applied(try changes(from:to:
+  tasks:pages:undo:), receipt:)])` with `changes` and `applied` of `DayScreenFixtures.swift`; the command read back from
+  `await harness.server.sent`.
+- [ ] **Step 2: Write the failing tests** (`TasksScreenTests`, hosted, each through `TasksScreen`, the default reader
+  unless named):
   - `with_no_copy_it_says_loading_tasks_alone`: a model not started: `Loading tasks…`, the title empty, the list hidden;
     started over the world: soon the title `Tasks`, the list shown with Today's items.
   - `it_opens_on_today_with_a_large_title`: `selectedView == .today`, `largeTitleDisplayMode == .always`,
     `prefersLargeTitles`.
   - `a_segment_shows_its_list_from_the_top`: scrolled 200 points, `select(.open)`: offset at the top; soon Open's items.
   - `a_state_with_the_same_workspace_brings_no_reading`: soon applied; a state that changes only `offline`
-    (`StateRelay.changeKept`): after `turns()`, `readingsStarted` unchanged; a state with a new revision: one more.
+    (`StateRelay.changeKept`): soon `model.state.offline` (the positive wait), then `turns()`: `readingsStarted` unchanged; a state with a new revision: one more.
   - `an_older_reading_is_never_applied_over_a_newer`: a reader that waits for the test to release each call; two
     readings asked; the second released first, then the first: the lists applied are the second's, `readingsApplied == 1`.
   - `a_tick_draws_every_row_of_its_to_do_in_the_taps_turn_and_holds_them_one_second`: Upcoming; `tick("passport")`: in
@@ -1266,8 +1489,9 @@ final class TasksViewController: UIViewController {
   - `the_hold_survives_a_segment_change_and_a_tab_change`: held, `select(.open)`, then the screen off screen and back:
     `passport` still held and listed until its sleep is answered.
   - `a_held_row_offers_no_action`: held: `list.swipe(of:)` and `contextMenu(of:)` nil, look not `actionsEnabled`.
-  - `a_blocked_by_line_that_goes_keeps_its_height_until_a_scroll`: Open; `tick("buy")`, its hold answered: `paint`'s
-    row `blockedBy` nil and `state.keptBlocked` holds it; `onDragBegan`: not kept.
+  - `a_blocked_by_line_that_goes_keeps_its_height_until_a_scroll`: Open; `tick("buy")`; soon a reading applied after the
+    tick (`readingsApplied` one more), its hold NOT answered: `paint`'s row `blockedBy` nil and `state.keptBlocked` holds
+    `paint`'s item, its look's `blockedLine` `""`; `onDragBegan`: not kept, `blockedLine` nil.
   - `an_account_change_goes_back_to_today_and_drops_the_holds`: Open, scrolled, a hold; the engine's state under owner
     `two`: `.today`, the top, `held` empty, no notice.
   - `midnight_works_the_lists_out_again`: the clock to 2026-11-27 00:00:01 UTC (`1_795_737_601`), `model.checkToday()`: soon a reading with
@@ -1280,14 +1504,14 @@ final class TasksViewController: UIViewController {
   - `AppTabBarTests.the_tasks_tab_tapped_again_goes_to_the_top_then_today`: Tasks selected, `Open`, scrolled 300: the
     delegate's `shouldSelectTab` for it: soon at the top, still `Open`; again: `Today`.
   - `AppTabBarTests.a_place_not_built_yet_says_so`: loops over Calendar and Pages only (changed in this commit).
-  - `DayUITests.test_a_place_not_in_the_app_yet_says_so`: taps `Calendar` (changed in this commit; run in Step 3).
+  - `DayUITests.test_a_place_not_in_the_app_yet_says_so`: taps `Calendar` (changed in this commit; run in Step 4).
   App unit test command with `TasksScreenTests` and `AppTabBarTests`. Expected: fails to compile (the accepted red).
   Commit `test(native): the Tasks screen and its tab (red)`.
-- [ ] **Step 2:** Implement. In `native-system.md`: `Tasks`, the four segments, the four sentences, `Loading tasks…`, the
+- [ ] **Step 3:** Implement. In `native-system.md`: `Tasks`, the four segments, the four sentences, `Loading tasks…`, the
   date header, each where it shows.
-- [ ] **Step 3:** The app's unit tests in full; the Mac Catalyst build;
+- [ ] **Step 4:** The app's unit tests in full; the Mac Catalyst build;
   `"$ROOT/native/scripts/ui-test.sh" -only-testing:DaythreadUITests/DayUITests`. Expected: pass.
-- [ ] **Step 4: Commit** `feat(native): the Tasks screen in its tab, its four lists and the second's hold`.
+- [ ] **Step 5: Commit** `feat(native): the Tasks screen in its tab, its four lists and the second's hold`.
 
 ### Task 10: UI: a Tasks row's actions, its notice and its Undo
 
@@ -1298,7 +1522,7 @@ final class TasksViewController: UIViewController {
   `docs/design/native-system.md` (the notices after a Tasks action; the swipe, `More` and the context menu on a Tasks row)
 
 **Interfaces:**
-- Consumes: Tasks 2, 3, 5, 9; `AppModel.plan`, `act`, `undo`, `beginAction`, `endAction`; `DayCalendar.picker`;
+- Consumes: Tasks 2, 3, 5, 7 (`TasksList`: `onChoose`, `onMore`, `perform`, `swipe`, `contextMenu`, `sourceRect`, `state.acting`), 9; `AppModel.plan`, `act`, `undo`, `beginAction`, `endAction`; `DayCalendar.picker`;
   `DayContent.content`; `DayFacts.planNotice`; `RowNotice.cantUndo`.
 - Produces:
 
@@ -1344,6 +1568,10 @@ extension TasksViewController {
     `Removed from the day` with `bank` planned 11-27 in the answer: `Removed from Thu · still planned for Fri`.
   - `a_day_of_another_day_says_the_short_form`: Open, `read`'s `Next week · Mon 11/30`: `plan-task` with `date`
     `2026-11-30`; `Moved to Mon 11/30`; `read` leaves Open with the state.
+  - `another_day_from_today_keeps_the_row_in_today` (D25): Today, `pack`'s `Next week · Mon 11/30`: `plan-task` with
+    `date` `2026-11-30` and no `from`; the answer scripted as the server gives it (today's row of `pack` kept, a plan row
+    on 2026-11-30 added): `Moved to Mon 11/30`; with the state `pack` STILL in Today, its look's menu `Plan today`
+    (`menuKey` `(false, false)`), and listed in Upcoming under Mon, Nov 30.
   - `plan_today_is_sent_in_each_of_todays_page_states`: today's page live (the command sent; the notice), today's page
     being asked for (a world with no page of today and none in Trash: sent, its notice), today's page in Trash (sent,
     its notice): three sends, three notices, none silent.
@@ -1370,8 +1598,9 @@ extension TasksViewController {
   - `an_account_change_while_an_action_is_out_says_nothing`.
   - `more_holds_another_day_and_pick_date_then_cancel`: `presentMore(read)`: a `UIAlertController` `.actionSheet` with
     `["Tomorrow · Fri 11/27", "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…", "Cancel"]`.
-  - `voiceovers_custom_actions_run_the_same_items`: `look(of: read).customActions(of:)`' second item chosen through the
-    list's custom action path: `plan-task` `2026-11-27`.
+  - `voiceovers_custom_actions_run_the_same_items`: `list.perform(look(of: read).customActions(of: menu)[1], on: read's
+    item)`, the entry point VoiceOver's custom actions call (Task 7): `plan-task` `2026-11-27`, `Moved to Fri 11/27`.
+    That the row's view wires its custom actions to `perform` is seen on the simulator (Task 11) and by him (Task 12).
   App unit test command with `TasksActionTests`. Expected: fails to compile (the accepted red). Commit `test(native): a
   Tasks row's actions, notices and Undo (red)`.
 - [ ] **Step 2:** Implement. In `native-system.md`: `On today`, `Moved to Sat 11/28`, the `Not today` words, `Undo`
@@ -1382,15 +1611,28 @@ extension TasksViewController {
 ### Task 11: On the simulator, and the record
 
 **Files:**
-- Modify: `native/scripts/ui-test.sh` (a server on 3747, seeded; `TEST_RUNNER_DAYTHREAD_TASKS_SERVER_URL`; the header's
-  list of ports), `native/UITests/Launch.swift` (only if a helper is shared: `SeededServer` already reads, plans and
-  sends), `native/README.md`, `docs/plan/native-parity.md`, `docs/design/native-system.md`, `PRODUCT.md`,
+- Modify: `native/scripts/ui-test.sh`, at each of these places: the header's comment (its first line's "four throwaway
+  servers" becomes five, and a `3747` entry in its list, `:2-23`); a `tasks_port=3747` beside the others (`:40-45`); the
+  port-in-use loop (`:58-63`); a `start tasks $tasks_port DAYTHREAD_AUTH=off` and its `wait_for` beside the others'
+  (`:115-135`); the seed's heredoc after the draft's (`:381-483`), echoing `ui-test: seeded the tasks on $tasks_port`;
+  the `--serve` banner (`:486-490`); `TEST_RUNNER_DAYTHREAD_TASKS_SERVER_URL="http://127.0.0.1:$tasks_port"` among the
+  exports (`:493-499`). `native/UITests/Launch.swift` only if a helper is shared (`SeededServer` already reads, plans,
+  sets aside and sends). `endTheAppFirstWhenDone` is `private` in `MorningUITests.swift` and `DraftUITests.swift`: it is
+  copied into `TasksUITests` as they each hold it. Also `native/README.md`, `docs/plan/native-parity.md`, `docs/design/native-system.md`, `PRODUCT.md`,
   `docs/plan/native-phase-1e1.md` (Status)
 - Create: `native/UITests/TasksUITests.swift`, `tests/evidence/native-phase-1e1/*.png`
 
-**The seed** (3747, sign-in off, a heredoc of the server's own commands and saves as 3743's, from the repository root;
-no model variable): today's page with `Pack the bag` and nested `Buy sunscreen`, `Call the bank` due today, `Take out
-the bins` repeating weekly (`set-todo-repeat`), `Set me aside` (planned today, for the `Not today` test); `Fix the bike`
+**The seed** (3747, sign-in off, a heredoc of the server's own commands and saves following 3743's pattern exactly
+(`ui-test.sh:258-377`: its `read`, `post`, `send`, `taskId` and `save` helpers, `today` from the workspace's zone,
+`addDays`), from the repository root, no model variable). The commands: `ensure-day` for yesterday, today, tomorrow and
+the day after; `create-document` for `Errands` (`pageId` `tasks-errands`); `add-task` (`pageId`, `title`, and
+`plannedOn`, `attentionOn`, `deadlineOn` as each needs, `command-schema.ts:90`) for every to-do; nesting by one
+`save` of the page whose blocks move the child under the parent's `children` (as 3743's `morning-events` save edits
+blocks); `task-status` done for `Clean the garage`; `set-todo-repeat` (`{ every: "week", interval: 1, from: "schedule"
+}`, with `today` and `at`) for `Take out the bins`; `not-today` (`date` today) for the two set aside, each first planned
+today; `link-tasks` (`taskId` the fence, `add` [the paint], `remove` [], `at`). The world: today's page with `Pack the bag` and nested `Buy sunscreen`, `Call the bank` due today, `Take out
+the bins` repeating weekly (`set-todo-repeat`), `Set me aside` (planned today, for the `Not today` test), `Move me from today` (planned today, for the D25 test);
+`Fix the bike`
 on an `Errands` document with no dates (`Unscheduled`), `Plan me today`, `Move me`, `Pick a day for me` there too; `Read
 a chapter` planned yesterday; yesterday's `Clean the garage` done with `Sort the boxes` nested and open; `Water the
 ferns` added on today, given a Due date next week, then set aside (`not-today`); `Bring me back` set aside the same way;
@@ -1404,12 +1646,16 @@ in five (on `Errands`, no plan day); `Pay the rent` planned, starting and due on
   planned day or `paused` set back by the server's own commands and waited for with `waitForPlannedDay` /
   `waitForPaused`; expected words from `Wrapper.today()` and `Words`):
   - `test_the_four_lists_show`: the Tasks tab: `Tasks`, the segments; Today's rows `Pack the bag`, `Buy sunscreen`
-    (right of `Pack the bag`'s circle by at least 40 points), `Call the bank` with `Due today`; Upcoming's headers
+    (its circle's `frame.minX` at least 40 points right of `Pack the bag`'s, read inside a bounded predicate expectation
+    that waits until it holds, never once after `waitForExistence`), `Call the bank` with `Due today`; Upcoming's headers
     (`Words.longLabel`) and `Renew the passport` under two of them, `Pay the rent` with `Do · Due · Start`; Open's `Sort
     the boxes` with `↳ Clean the garage` and `Fix the bike` with `Unscheduled`; Not today's `Water the ferns`.
-  - `test_a_tick_holds_both_rows_of_renew_the_passport_for_a_second`: Upcoming; its first circle tapped: both its rows'
-    circles read `done` at once; within 3 s (a predicate expectation) both rows gone; the server holds it done; the
-    teardown reopens it (`task-status` open) and waits.
+  - `test_a_tick_holds_both_rows_of_renew_the_passport_and_then_they_go`: Upcoming; its first circle tapped (a real
+    touch); with no wait or scroll before it, ONE predicate expectation, bounded to 0.8 s, that the row tapped is still
+    there and its circle's value is `done` (a single read that does not race the second: no second value is read inside
+    it); then a bounded wait (5 s) until no row of `Renew the passport` exists; the server holds it done; the teardown
+    reopens it (`task-status` open) and waits. No test hook lengthens the hold: the hold's length, every row of the
+    to-do and the second tap inside it are the hosted tests' (Task 9), with an injected sleep.
   - `test_plan_today_from_open_then_undo` (`Plan me today`, `⋯`, `Plan today`, `On today`, `Undo`, `Undone`).
   - `test_not_today_from_today_then_undo` (`Set me aside`: `Not today — won’t carry over`; the row leaves Today).
   - `test_bring_back_to_today_then_undo` (`Bring me back`).
@@ -1419,9 +1665,14 @@ in five (on `Errands`, no plan day); `Pay the rent` planned, starting and due on
   - `test_the_context_menu_holds_the_menus_groups`: a press on `Fix the bike`'s words: `Plan today`, `Another day`'s
     items; dismissed; nothing sent.
   - `test_the_tab_tapped_again_goes_to_the_top_then_today`.
+  - `test_another_day_from_today_keeps_the_row_in_today` (D25): `Move me from today`'s `⋯`, the last day of
+    `Words.anotherDay(today)`: `Moved to <short label>`; the row still in Today; `Undo`, `Undone`.
   - `test_tasks_as_it_looks`: screenshots (light: the four lists, a menu open, the swipe, `More`, the context menu, a
     notice with `Undo`; dark: Today and Upcoming; `accessibilityExtraExtraExtraLarge`, light: the list button and a row
-    with its tag under its words; landscape, or a note that the simulator does not turn the app).
+    with its tag under its words, through the app's launch argument; landscape, or a note that the simulator does not
+    turn the app). A test that sets the appearance or orientation puts it back in a synchronous teardown block of its
+    own; and the task's last step, inside the lock, sets the simulator's `content_size large` and `appearance light`
+    (Global Constraints).
   - The existing `DayUITests` pass (one changed in Task 9).
 - [ ] **Step 2:** `"$ROOT/native/scripts/ui-test.sh" -only-testing:DaythreadUITests/TasksUITests`. Expected: pass at
   once; each test is then seen to fail once against the rule it pins turned the other way, a change not committed (the
@@ -1456,8 +1707,11 @@ to make. Nothing in Tasks 1 to 11 runs against production.
   date set anywhere), D21 (actions wait and fail offline), D1/D19 (a segmented control; a pop-up button at the
   accessibility sizes), D5 (a swipe and a context menu beside `⋯`), D2 (the tab keeps its list; tapped again, the top
   then `Today`), D18 (`Not today` sends `onlyThisDay`), D6 (the tag under the words at the accessibility sizes), D15
-  (tags as words, not pills); and Questions 3 (the step), 4 (the popover's anchor), 5 (a stale menu says `Not done`), 8
-  (old rows for a moment after a segment change), 13 (the kept `Blocked by` line), 16 (the done look). Record the
+  (tags as words, not pills), D25 (moved to another day from Tasks, a to-do planned today stays on today's page and in
+  `Today`, as on the web: changing it takes a `from` in the command on both sides); and Questions 3 (the step), 4 (the
+  popover's anchor), 5 (a stale menu says `Not done`), 8 (old rows for a moment after a segment change), 13 (the kept
+  `Blocked by` line), 16 (the done look), 26 (any failed cell check selects the UIKit row). Also by him: VoiceOver's
+  custom actions on a row run their items (no shell tool reads them; Question 27). Record the
   results here and set the Status line.
 
 ## Order and independence
@@ -1471,6 +1725,10 @@ to make. Nothing in Tasks 1 to 11 runs against production.
   slice's branch.
 - **Task 7** needs Tasks 5 and 6. **Task 8** needs Tasks 3 and 7, and stops the plan if a bar is missed. **Task 9**
   needs Task 8's bars met (and Tasks 2 and 3). **Task 10** needs Task 9. **Task 11** needs all. **Task 12** is his.
+- **This plan itself** is edited by Tasks 3 and 8 ("Cost, measured"), 6 (its record and Task 7's "Form selected" line),
+  3, 6, 9 and 11 ("Decisions made while building", each its own entry) and 11 (Status): each in its own section, in task
+  order. **`native/README.md`** by Tasks 8 then 11. **`TasksFixtures.swift`** by Tasks 7, 9 (the `TasksScreen`
+  fixture) and 10 (members added, Task 9's tests kept passing).
 - **`docs/design/native-system.md`** is edited by Tasks 7, 9, 10 and 11: each adds only its own paragraph under the
   entry it names, so tasks built side by side merge without a conflict.
 - **"Beside" means editing.** Every verification step runs `xcodebuild` on the one shared simulator inside the lock, so
