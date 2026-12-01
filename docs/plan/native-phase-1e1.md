@@ -1802,8 +1802,11 @@ Each with its reason and what it costs if it is wrong.
     alone is wider than 44); the AX5 drawn-pixel test asks at least 6 of the ink.
     The brief's `step(circleWidth: 20) == 44` and `(61) == 61` hold as written. If wrong: one constant; the other
     reading (a gap added after the step) would put a sub-task's circle 8 points past its parent's words.
-  - **Ruling (2): `⋯`'s label is `.frame(minWidth: 44, minHeight: 44)`** around the glyph at the body style, which is
-    `max(44, scaled)` with no measurement. The AX5 drawn-pixel test checks its ink ends inside the content.
+  - **Ruling (2): `⋯`'s label is the glyph at the body style padded 8 points each side, then `.frame(minWidth: 44,
+    minHeight: 44)`**: `max(44, scaled + 16)` with no measurement. The 8 points came in the third review round: at
+    AX5 the glyph alone is wider than 44, so its frame was the glyph and the words (`Choos…`) ran into its ink; now the
+    words and a tag under them keep at least 8 points from `⋯`'s ink at every size, which the drawn checks read at AX5
+    and at the default size (no ink in the 8 points left of the dots on any line of the row). If wrong: one padding.
   - **Ruling (1), the mechanism: `collectionView.isEditing = true` then `false`, only when a visible cell's
     `configurationState.isSwiped`,** run first by a tick and by `perform` (so by `⋯`'s menu, the context menu, the
     custom actions and the swipe's own action). Checked on the simulator: with `Call the bank`'s swipe open, a tap on
@@ -1836,21 +1839,28 @@ Each with its reason and what it costs if it is wrong.
     unit test reads no element from the SwiftUI row (its walk found `[]`), and the order moved to the UI test; the AX5
     pixel test was rebuilt to draw the list a screen at a time, since a window taller than the screen draws nothing (its
     first run read a blank image). A nested `#require` that did not compile was split.
-  - **Depth at the accessibility sizes (review ruling): drawn at `min(depth, 1)`** (`TaskRowLook.drawnDepth`), so a
-    sub-task still stands under its parent's words and nothing deeper squeezes the words to a few letters a line (seen
-    at AX5: a depth-two row's words wrapped `Bu / y / su / n`). Below them depth is not capped (§15.3). VoiceOver's
-    words do not change. (The day page's editor indents a fixed 20 points a level at every size.) If wrong: one `min`.
+  - **The outline at the accessibility sizes (review ruling, replaced once): a level is a fixed 20 points, depth not
+    capped**: `leadingPadding` is `depth * (accessibilitySize ? 20 : step)` (`TaskRowLook.accessibilityLevel`, a named
+    constant pointing at the day page editor's `DocumentViewController.indentationWidth`, which is internal to
+    DaythreadEditor; making it public would change that package for one number). Below them nothing changes: a level is
+    the step, so a sub-task's circle stands under its parent's words. `TaskRowLook.step` keeps its meaning, the
+    circle's target. The first ruling drew a row at depth `min(depth, 1)` (`drawnDepth`, now removed): it hid the
+    outline (a depth-two row stood beside its parent) and did not fix the cause, a step of the circle's width (about 78
+    points at AX5), so `Choose seats` at depth one still broke inside `Choose`. With 20 points `Choose` fits its line at
+    depth one at AX5 on a 402-point phone (a drawn check). VoiceOver's words do not change. If wrong: one expression.
   - **The drawn-pixel tests draw the list a screen at a time** (`ListDrawing`, in `TasksFixtures.swift`): a window
     taller than the screen draws nothing, and the 60-word row at AX5 is several screens tall. Each compares every pixel
     with each cell clipped and not. At AX5 the long row's words' ink reaches their last line, with the column read with
-    `⋯`'s real width (the `ellipsis` symbol at the body style, at least 44); the circle-to-words gap and `⋯` inside the
-    content on the first line. At the default size a long trailing tag (`Start Sun · Due Tue`) leaves the words their
-    column's start and their last line and `⋯` inside the content. At AX5 a depth-two row's circle stands where its
-    parent's does and its row is no taller than its words need in a depth-one column. Mutation-checked once, not
-    committed: the words given `.lineLimit(10)` and the depth left uncapped at once; the AX5 long row failed ("the row
-    is 639 tall, its words need 3721", "the last line is not drawn") and the sub-task failed (its circle not under its
-    parent's, "the row is 391 tall, its words need 187"), as did the look's depth test. The clip comparison alone did
-    not catch the cut: SwiftUI truncates inside the cell, so the last-line check is the one that does.
+    `⋯`'s real width (the `ellipsis` symbol at the body style plus 16, at least 44); the circle-to-words gap and `⋯`
+    inside the content on the first line; no ink in the 8 points left of `⋯`'s dots on any line. At the default size a
+    long trailing tag (`Start Sun · Due Tue`) leaves the words their column's start and their last line, `⋯` inside
+    the content and 8 points clear before it. At AX5 a depth-two row's circle starts 40 points right of a depth-zero
+    row's (within 1), its row is no taller than its words need, and nothing is near `⋯`; and `Choose seats` at depth
+    one in `Upcoming` breaks between words (`Choose` fits its column; the row at most two lines). Mutation-checked
+    once in the second round, not committed: the words given `.lineLimit(10)` and the depth then uncapped; the AX5 long
+    row failed ("the row is 639 tall, its words need 3721", "the last line is not drawn"). The clip comparison alone
+    did not catch the cut: SwiftUI truncates inside the cell, so the last-line check is the one that does. The `⋯` gap
+    check was mutation-checked in the third round (below).
   - **The step's cache is keyed by the text size and Bold Text** (both registered); a width class change reconfigures
     only the control's item, a text size or Bold Text every item (`reconfiguredForTraits`, read by a test).
   - **` · Not today` can only follow a tag** (the view draws it inside the tag's text); `Not today` alone is not drawn.

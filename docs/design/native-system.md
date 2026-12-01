@@ -342,12 +342,12 @@ editable text, `native-app.md` §4):
   `checkmark.circle.fill` (the symbol replace transition) at the body style, in the secondary colour (the tint once
   ticked); its target is one outline step wide and at least 44 points tall, the glyph centred, so the words start one
   step in. **The step** is the width of the circle symbol's image at the body style for the text size plus 8 points
-  on each side, never under 44 (`TaskRowLook.step`): a sub-task is padded one step per level, so its circle stands
-  under its parent's words, and a gap lies between the circle and the words at every size (about 12 points at the default
-  size; at the largest sizes the glyph alone is wider than 44 points, and without the 8 points the words began at its
-  edge). Depth is not capped below the accessibility sizes; from them a row is drawn at depth one at most, so a
-  sub-task still stands under its parent's words and nothing deeper squeezes the words to a few letters a line (what
-  VoiceOver reads does not change). The words'
+  on each side, never under 44 (`TaskRowLook.step`), and a gap lies between the circle and the words at every size
+  (about 12 points at the default size; at the largest sizes the glyph alone is wider than 44 points, and without the
+  8 points the words began at its edge). **The outline:** below the accessibility sizes a sub-task is padded one step
+  per level, so its circle stands under its parent's words; from them a level is a fixed 20 points, the day page
+  editor's own indentation, since a step of the circle's width (about 78 points) left a sub-task's words a few
+  letters a line. Depth is not capped at any size, and what VoiceOver reads does not change. The words'
   column: the parent line (`↳ Clean the garage`, footnote, tertiary, one line, cut at its end) above the words (body,
   wrapping, never cut), `Blocked by …` (footnote, secondary, one line, cut) under them, a kept line drawn empty at
   its height; the words have 9 points above and below. **Inks:** the words in the label colour; secondary when the
@@ -356,7 +356,8 @@ editable text, `native-app.md` §4):
   set-aside to-do in `Upcoming`, then the `repeat` symbol in the tertiary colour (gone while a tick is held): at the
   line's end, level with the words' first line, never cut, below the accessibility sizes; under the words, at their
   leading edge and wrapping, from them. `⋯` is the `ellipsis` symbol in the secondary colour, a target of at least 44
-  points that grows with the glyph, level with the words' first line; its menu is the row's first group, then a
+  points that grows with the glyph and keeps 8 points each side of it (so the words and a tag under them stay at
+  least 8 points from its ink at every size), level with the words' first line; its menu is the row's first group, then a
   section titled `Another day`. **VoiceOver:** three elements, the circle (`Mark <words> done`, value `not done` or
   `done`), the words read as one element (`under <parent>, ` first when there is a parent line, then the words, the
   tag, `Not today`, the repeat's name, `Blocked by …`) carrying the menu's items as custom actions in the menu's

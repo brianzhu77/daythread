@@ -436,6 +436,22 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     shown.close()
   }
 
+  /// A word wider than its column breaks by letter (the system's), filling each line to the column's end: the column
+  /// ends 8 points before `⋯`'s ink, at the largest size and at the default.
+  @Test func a_word_broken_by_letter_keeps_its_distance_from_more() throws {
+    let word = String(repeating: "pneumonoultramicroscopic", count: 3)
+    let world = try TasksFixtures.workspace(changing: ["pack": ["title": .string(word)]])
+    let shownLists = try TasksFixtures.lists(.today, in: world)
+    for size in [UIContentSizeCategory.accessibilityExtraExtraExtraLarge, .large] {
+      let shown = try ShownList(shownLists, size: size)
+      let free = try Ink.ofEveryCellClippedOrNot(shown.list.collectionView)
+      let packRow = try DrawnRow(try TasksFixtures.item("pack", in: shownLists), in: shown)
+      #expect(packRow.frame.height > 18 + 1.5 * packRow.body.lineHeight, "\(size): the word did not break")
+      packRow.expectNothingNearMore(in: free)
+      shown.close()
+    }
+  }
+
   /// `Choose seats` at depth one at the largest size on a 402-point phone: `Choose` fits its line whole, and the
   /// words keep their distance from `⋯`.
   @Test func at_the_largest_size_a_sub_tasks_words_break_between_words() throws {
@@ -446,8 +462,12 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     let seatsColumn = seats.column(besides: 0, padding: 20)
     let choose = ("Choose" as NSString).size(withAttributes: [.font: seats.body]).width
     #expect(choose <= seatsColumn, "`Choose` is \(choose) wide, its column \(seatsColumn)")
-    // `Choose seats` broken between words is at most two lines; broken inside `Choose`, three.
-    #expect(seats.frame.height <= 18 + 2 * seats.body.lineHeight + 2, "the row is \(seats.frame.height) tall")
+    // `Choose seats` broken between words is at most two lines, then its label `Do` under them; broken inside
+    // `Choose`, three.
+    let footnote = UIFont.preferredFont(
+      forTextStyle: .footnote, compatibleWith: shown.list.collectionView.traitCollection)
+    let twoLines = 18 + 2 * seats.body.lineHeight + 2 + footnote.lineHeight
+    #expect(seats.frame.height <= twoLines + 2, "the row is \(seats.frame.height) tall, two lines and the label \(twoLines)")
     seats.expectNothingNearMore(in: free)
     shown.close()
   }

@@ -119,9 +119,11 @@
           }
         }
       } label: {
-        // The target grows with the glyph from the accessibility sizes, never under 44 points.
+        // The target grows with the glyph from the accessibility sizes, never under 44 points, and keeps 8 points each
+        // side of it: at the largest sizes the glyph alone is wider than 44, and the words ran into its ink.
         Image(systemName: "ellipsis")
           .font(.body)
+          .padding(.horizontal, 8)
           .frame(minWidth: 44, minHeight: 44)
           .contentShape(Rectangle())
       }

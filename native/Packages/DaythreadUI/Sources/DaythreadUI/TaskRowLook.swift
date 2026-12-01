@@ -48,12 +48,14 @@ struct TaskRowLook: Equatable, Sendable {
   /// The tag (and ` · Not today`, the repeat) under the words, at the words' leading edge (D6).
   var tagUnderWords: Bool { accessibilitySize }
 
-  /// The depth the row is drawn at: its own below the accessibility sizes (not capped, as the web's); at most one from
-  /// them, so a sub-task still stands under its parent's words and nothing deeper squeezes the words to a few letters
-  /// a line. What VoiceOver hears does not change.
-  var drawnDepth: Int { accessibilitySize ? min(row.depth, 1) : row.depth }
+  /// One outline level from the accessibility sizes: the day page editor's own indentation
+  /// (`DocumentViewController.indentationWidth`, internal to DaythreadEditor). There the circle's width (about 78 points
+  /// at the largest size) would leave a sub-task's words a few letters a line.
+  static let accessibilityLevel: CGFloat = 20
 
-  var leadingPadding: CGFloat { CGFloat(drawnDepth) * step }
+  /// One step a level below the accessibility sizes, so a sub-task's circle stands under its parent's words; 20 points
+  /// a level from them. Depth is not capped (the web's).
+  var leadingPadding: CGFloat { CGFloat(row.depth) * (accessibilitySize ? Self.accessibilityLevel : step) }
 
   var circleValue: String { drawnDone ? "done" : "not done" }
 
