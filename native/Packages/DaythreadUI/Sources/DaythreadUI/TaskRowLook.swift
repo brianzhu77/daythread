@@ -68,4 +68,12 @@ struct TaskRowLook: Equatable, Sendable {
 
   /// `max(44, circleWidth)`: `TodoBlockCell`'s target rule, the circle's width at the body style for the text size.
   static func step(circleWidth: CGFloat) -> CGFloat { max(44, circleWidth) }
+
+  /// The room `⋯`'s target keeps each side of its glyph: at the largest sizes the glyph alone is wider than 44 points,
+  /// and the words ran into its ink.
+  static let moreInset: CGFloat = 8
+
+  /// `⋯`'s target width for the `ellipsis` glyph's width at the body style: the glyph and `moreInset` each side, never
+  /// under 44. The view draws it; `TasksList.sourceRect` anchors on it.
+  static func moreWidth(glyph: CGFloat) -> CGFloat { max(44, glyph + 2 * moreInset) }
 }
