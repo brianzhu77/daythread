@@ -405,26 +405,42 @@ final class TypingFeelTests: XCTestCase {
   /// `test_the_draft_view_on_a_large_workspace` with the Tasks fixture (`tasks: true`). Each run, on a thread off the
   /// main one as the screen's reader runs: the index with ancestry built whole, then reusing that one (every state
   /// after the first), then `Open` and `Upcoming` read from it; per run and their medians, and the sums a state costs
-  /// (the index reusing plus one list). Not budgeted: the bar (150 ms a sum) is read from the printed medians.
+  /// (the index reusing plus one list). Not budgeted: the bar (150 ms a sum) is read from the printed medians. Then the
+  /// same on the variant whose due dates are spread over the 60 days (`spreadingDueDates`), printed as `spread`: the
+  /// brief's fixture puts 2,910 rows on tomorrow, which no real year would.
   func test_the_tasks_reading_on_a_large_workspace() async throws {
     let workspace = try Self.largeWorkspace(tasks: true)
     try Self.expectTheTasksLists(of: workspace)
+    let spread = try Self.spreadingDueDates(of: workspace)
+    let index = TodoIndex(spread, ancestry: true)
+    let open = TaskLists.of(.open, in: spread, index: index, today: Self.today, holding: [])
+    let upcoming = TaskLists.of(.upcoming, in: spread, index: index, today: Self.today, holding: [])
+    let upcomingRows = upcoming.sections.map(\.rows.count)
+    print(
+      "TypingFeel: tasks fixture spread, Open \(open.sections.reduce(0) { $0 + $1.rows.count }) rows; Upcoming",
+      "\(upcoming.sections.count) dates, \(upcomingRows.reduce(0, +)) rows, by date \(upcomingRows)")
+    XCTAssertEqual(open.sections.reduce(0) { $0 + $1.rows.count }, 2_760, "Open is the same")
+    XCTAssertEqual(upcoming.sections.count, 60, "Upcoming's dates are the same 60")
+    XCTAssertLessThan(upcomingRows.max() ?? 0, 100, "no date holds most of the to-dos")
     let today = Self.today
     let count = Self.runs
-    let runs = await Task.detached { Self.timeTheTasksReading(of: workspace, today: today, runs: count) }.value
-    for run in runs {
+    for (name, fixture) in [("", workspace), (" spread", spread)] {
+      let runs = await Task.detached { Self.timeTheTasksReading(of: fixture, today: today, runs: count) }.value
+      for run in runs {
+        print(
+          "TypingFeel: tasks reading\(name), index whole \(Self.shown([run.whole])) ms, index reusing",
+          "\(Self.shown([run.reusing])) ms, Open \(Self.shown([run.open])) ms, Upcoming \(Self.shown([run.upcoming])) ms")
+      }
+      let openSums = runs.map { $0.reusing + $0.open }
+      let upcomingSums = runs.map { $0.reusing + $0.upcoming }
       print(
-        "TypingFeel: tasks reading, index whole \(Self.shown([run.whole])) ms, index reusing",
-        "\(Self.shown([run.reusing])) ms, Open \(Self.shown([run.open])) ms, Upcoming \(Self.shown([run.upcoming])) ms")
+        "TypingFeel: tasks reading\(name) medians, index whole \(Self.shown([Self.median(runs.map(\.whole))])) ms,",
+        "index reusing \(Self.shown([Self.median(runs.map(\.reusing))])) ms, Open",
+        "\(Self.shown([Self.median(runs.map(\.open))])) ms, Upcoming \(Self.shown([Self.median(runs.map(\.upcoming))]))",
+        "ms; a state (index reusing plus the list): Open runs \(Self.shown(openSums)), median",
+        "\(Self.shown([Self.median(openSums)])) ms; Upcoming runs \(Self.shown(upcomingSums)), median",
+        "\(Self.shown([Self.median(upcomingSums)])) ms")
     }
-    let openSums = runs.map { $0.reusing + $0.open }
-    let upcomingSums = runs.map { $0.reusing + $0.upcoming }
-    print(
-      "TypingFeel: tasks reading medians, index whole \(Self.shown([Self.median(runs.map(\.whole))])) ms, index",
-      "reusing \(Self.shown([Self.median(runs.map(\.reusing))])) ms, Open \(Self.shown([Self.median(runs.map(\.open))]))",
-      "ms, Upcoming \(Self.shown([Self.median(runs.map(\.upcoming))])) ms; a state (index reusing plus the list):",
-      "Open runs \(Self.shown(openSums)), median \(Self.shown([Self.median(openSums)])) ms; Upcoming runs",
-      "\(Self.shown(upcomingSums)), median \(Self.shown([Self.median(upcomingSums)])) ms")
   }
 
   /// The Tasks list on the main actor with the same workspace (`TasksList` in a phone-wide window): the first `apply`
@@ -555,6 +571,20 @@ final class TypingFeelTests: XCTestCase {
     XCTAssertEqual(upcomingRows.first, 2_910, "Upcoming's rows tomorrow")
     XCTAssertEqual(upcomingRows.dropFirst().prefix(29), Array(repeating: 10, count: 29)[...], "a start and a plan")
     XCTAssertEqual(upcomingRows.dropFirst(30), Array(repeating: 5, count: 30)[...], "a start alone")
+  }
+
+  /// The variant of the Tasks fixture with its due dates spread as a real year's would be: every to-do due tomorrow
+  /// (all but the 100 due yesterday) is due instead on one of the 60 days from tomorrow, by its place in the list.
+  private static func spreadingDueDates(of workspace: Workspace) throws -> Workspace {
+    let tomorrow = try XCTUnwrap(today.adding(days: 1))
+    var copy = workspace
+    copy.tasks = try workspace.tasks.enumerated().map { place, task in
+      guard task.deadlineOn == tomorrow else { return task }
+      var raw = task.raw
+      raw["deadlineOn"] = .string(try XCTUnwrap(tomorrow.adding(days: place % 60)).value)
+      return try XCTUnwrap(TodoTask(.object(raw)))
+    }
+    return copy
   }
 
   /// `workspace` with the to-do `id`'s due date changed to `day`.
