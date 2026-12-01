@@ -129,15 +129,19 @@ test('a row carries its tag, passed, blocked-by, repeat and parent', () => {
   assert.equal(child.parent, 'Pack the bag')
 })
 
-test('a cancelled to-do is in none of the lists, though it is planned today, due and set aside', () => {
+test('each cancelled to-do is listed while open and in none of the lists once cancelled', () => {
   const h = small()
-  h.run({ type: 'add-task', pageId: dayId(today), title: 'Cancel the gym', plannedOn: today, deadlineOn: '2026-11-30' })
+  for (const title of ['Cancel the gym', 'Cancel the class']) h.run({ type: 'add-task', pageId: dayId(today), title, plannedOn: today, deadlineOn: '2026-11-30' })
   const gym = h.task('Cancel the gym').id
   h.run({ type: 'not-today', taskId: gym, date: today })
   h.save(dayId(today), d => [...d, { id: 'g', type: 'task', props: { taskId: gym, role: 'plan', planDate: today }, content: [{ type: 'text', text: 'Cancel the gym', styles: {} }], children: [] }], { today, at })
-  assert.ok(titles(h, 'paused').includes('Cancel the gym'))
-  h.run({ type: 'task-status', taskId: gym, status: 'cancelled', today })
-  for (const view of ['today', 'upcoming', 'open', 'paused'] as const) assert.ok(!titles(h, view).includes('Cancel the gym'), view)
+  const views = ['today', 'upcoming', 'open', 'paused'] as const
+  const where = (title: string) => views.filter(v => titles(h, v).includes(title))
+  assert.deepEqual(where('Cancel the gym'), ['today', 'upcoming', 'paused'])
+  assert.deepEqual(where('Cancel the class'), ['today', 'upcoming', 'open'])
+  for (const title of ['Cancel the gym', 'Cancel the class']) h.run({ type: 'task-status', taskId: h.task(title).id, status: 'cancelled', today })
+  assert.deepEqual(where('Cancel the gym'), [])
+  assert.deepEqual(where('Cancel the class'), [])
 })
 
 test('a repeating to-do held after it is done shows no repeat mark; held and open it does', () => {
