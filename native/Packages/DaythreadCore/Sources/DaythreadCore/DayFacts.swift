@@ -86,22 +86,12 @@ public struct DayFacts: Hashable, Sendable {
         let tag = DateTag.text(for: task, today: today, pageDate: today, planned: index.plannedOn(task.id))
         return Row(taskId: task.id, words: task.title, tag: tag.isEmpty ? nil : tag)
       },
-      menu: anotherDayMenu(today: today))
+      menu: RowMenu.anotherDayGroup(today: today))
     return DayFacts(events: events, eventsHeadingId: headingId, dueSoon: dueSoon, notToday: notToday)
   }
 
   /// `planOnNotice`: `On today`, or `Moved to Sat 11/28` (the short label: not a row's `Moved to Sat, Nov 28`).
   public static func planNotice(date: LocalDate, today: LocalDate) -> String {
     date == today ? "On today" : "Moved to \(DayWords.shortLabel(date))"
-  }
-
-  /// `anotherDayItems`: every option of the weekday, none left out, then `Pick date…`.
-  private static func anotherDayMenu(today: LocalDate) -> RowMenu.Group {
-    let options = RowMenu.anotherDayOptions(today: today).map {
-      RowMenu.Item(title: "\($0.label) · \(DayWords.shortLabel($0.date))", action: .move($0.date), destructive: false)
-    }
-    return RowMenu.Group(
-      title: "Another day",
-      items: options + [RowMenu.Item(title: "Pick date…", action: .pickDate, destructive: false)])
   }
 }
