@@ -129,6 +129,11 @@ final class StateRelay {
     continuation?.finish()
   }
 
+  /// Changes every state kept back, so the model gets states the engine never made (one with no copy, say).
+  func changeKept(_ change: (inout SyncState) -> Void) {
+    for index in kept.indices { change(&kept[index]) }
+  }
+
   func release() {
     held = false
     for state in kept { continuation?.yield(state) }

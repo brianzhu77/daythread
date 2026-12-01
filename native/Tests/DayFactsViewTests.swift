@@ -985,11 +985,15 @@ private func settled(_ day: RowScreen) async throws {
     let facts = DayFacts.of(
       day: today, in: try copy(pages: AllThree.pages(), tasks: AllThree.tasks()),
       index: TodoIndex(try copy(pages: AllThree.pages(), tasks: AllThree.tasks())), today: today)
-    let items = try #require(facts.notToday?.menu.items)
-    let move = try #require(items.first)
-    let pick = try #require(items.last)
-    #expect(move.title == "Tomorrow · Fri 11/27")
-    #expect(pick.title == "Pick date…")
+    // The strip's menu as it reads `Not today`'s group (`DayMenu.notToday`): what its items choose.
+    let group = try #require(facts.notToday?.menu)
+    let items = DayMenu.notToday(group).items
+    let tomorrowItem = try #require(items.first)
+    let pickItem = try #require(items.last)
+    #expect(tomorrowItem.title == "Tomorrow · Fri 11/27")
+    #expect(pickItem.title == "Pick date…")
+    let move = tomorrowItem.choice
+    let pick = pickItem.choice
 
     let model = DayFactsModel()
     model.show(facts)

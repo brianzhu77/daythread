@@ -291,6 +291,19 @@ struct DraftActionCase {
   var after: Workspace
   /// The skip's ticket as the web wrote it; nil for every other command.
   var ticket: JSONObject?
+  /// A move's day, and for a done `snooze-draft` the ids the answer shows moved and how many were left; nil elsewhere.
+  var date: LocalDate?
+  var moved: [String]?
+  var left: Int?
+  /// The words a move or a refused move says; nil for the cases that predate 1d.3b.
+  var notice: String?
+  /// The second command `undo-a-snooze-then-reopen` sends, and the workspace after it.
+  var then: Then?
+
+  struct Then {
+    var action: JSONValue
+    var after: Workspace
+  }
 
   var type: String { Command.type(of: action) ?? "" }
 }
@@ -315,7 +328,25 @@ extension Fixtures {
       receipt: object["receipt"].flatMap { $0 == .null ? nil : $0 },
       refusal: object["refusal"]?.stringValue,
       after: try #require(object["after"].flatMap(Workspace.init), "after: \(name)"),
-      ticket: object["ticket"]?.objectValue)
+      ticket: object["ticket"]?.objectValue,
+      date: object["date"]?.stringValue.flatMap(LocalDate.init),
+      moved: object["moved"]?.arrayValue?.compactMap(\.stringValue),
+      left: object["left"]?.intValue,
+      notice: object["notice"]?.stringValue,
+      then: try object["then"]?.objectValue.map { then in
+        DraftActionCase.Then(
+          action: try #require(then["action"], "then.action: \(name)"),
+          after: try #require(then["after"].flatMap(Workspace.init), "then.after: \(name)"))
+      })
+  }
+
+  /// The eleven cases 1d.3b added: Move to (`snooze-draft`), Another day (`move-draft`) and their undos.
+  static func draftMoveNames() throws -> [String] {
+    let wanted: Set = [
+      "move-not-later", "move-not-offered", "move-one", "snooze-a-mix", "snooze-not-later", "snooze-nothing-to-move",
+      "snooze-one", "snooze-planned-elsewhere-since", "snooze-some-changed", "undo-a-move", "undo-a-snooze-then-reopen",
+    ]
+    return try draftActionNames().filter(wanted.contains)
   }
 }
 

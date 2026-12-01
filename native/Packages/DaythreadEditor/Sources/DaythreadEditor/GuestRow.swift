@@ -54,7 +54,7 @@ public struct GuestRow: Hashable, Sendable {
   }
 
   /// A trailing button: a system symbol, its label (`Apply Buy milk`, for Voice Control and Full Keyboard Access),
-  /// and the name of the row's custom action for VoiceOver (`Apply`). 1d.3 adds a menu.
+  /// and the name of the row's custom action for VoiceOver (`Apply`). A menu is the small text's (`Menu`).
   public struct Action: Hashable, Sendable {
     public let id: String
     public let symbol: String
@@ -84,6 +84,36 @@ public struct GuestRow: Hashable, Sendable {
 
   public enum Disclosure: Hashable, Sendable { case folded, open }
 
+  /// A menu button at the end of the small text: its title (`Another day`) after ` · `, in the small text's ink at its
+  /// size, with the system's pop-up indicator; its label for Voice Control and Full Keyboard Access; the menu's title and
+  /// items. The list reports `(guest id, item id)` through `onGuestAction`, as a button's.
+  public struct Menu: Hashable, Sendable {
+    public struct Item: Hashable, Sendable {
+      public let id: String
+      public let title: String
+      /// The row's custom action for VoiceOver (`Move to Sat, Nov 28`).
+      public let spokenName: String
+
+      public init(id: String, title: String, spokenName: String) {
+        self.id = id
+        self.title = title
+        self.spokenName = spokenName
+      }
+    }
+
+    public let title: String
+    public let label: String
+    public let menuTitle: String
+    public let items: [Item]
+
+    public init(title: String, label: String, menuTitle: String, items: [Item]) {
+      self.title = title
+      self.label = label
+      self.menuTitle = menuTitle
+      self.items = items
+    }
+  }
+
   public let id: String
   public let place: Place
   public let kind: Kind
@@ -106,12 +136,16 @@ public struct GuestRow: Hashable, Sendable {
   public let detailInk: Ink
   /// A system symbol before the small text, in its ink, at its size; nil: none.
   public let detailSymbol: String?
+  /// A menu button at the end of the small text; nil: none. A guest tapped whole (`tap`) has no menu: the button's
+  /// touch area would take part of the row's tap.
+  public let menu: Menu?
 
   public init(
     id: String, place: Place, kind: Kind, depth: Int = 0, words: String, detail: String,
     spokenDetail: String? = nil, spokenKind: String, actions: [Action], tap: Tap? = nil, wordsInk: Ink = .secondary,
-    detailInk: Ink = .secondary, detailSymbol: String? = nil
+    detailInk: Ink = .secondary, detailSymbol: String? = nil, menu: Menu? = nil
   ) {
+    self.menu = menu
     self.id = id
     self.place = place
     self.kind = kind

@@ -50,6 +50,45 @@ import UIKit
     #expect(picker.calendarView.visibleDateComponents.month == 11)
   }
 
+  private func madeCalendar(onPick: @escaping (LocalDate) -> Void = { _ in }, onCancel: (() -> Void)? = nil)
+    -> DayPickerViewController
+  {
+    let anchor = UIView()
+    let picker = DayCalendar.picker(
+      selected: nil, notBefore: LocalDate("2026-11-26")!, in: nil, contentSize: .large,
+      anchor: .view(anchor, .zero), onPick: onPick, onCancel: onCancel)
+    picker.loadViewIfNeeded()
+    return picker
+  }
+
+  /// A swipe or a tap outside closes a popover or its sheet through the delegate of whichever UIKit is showing.
+  @Test func the_calendars_maker_sets_its_dismissal_delegate_on_the_popover_and_its_sheet() throws {
+    let picker = madeCalendar()
+    let popover = try #require(picker.popoverPresentationController)
+    #expect(popover.delegate === picker)
+    #expect(popover.adaptiveSheetPresentationController.delegate === picker)
+  }
+
+  @Test func a_dismissal_with_nothing_picked_is_a_cancel() throws {
+    var cancels = 0
+    let picker = madeCalendar(onCancel: { cancels += 1 })
+    let shown = try #require(picker.presentationController)
+    picker.presentationControllerDidDismiss(shown)
+    picker.presentationControllerDidDismiss(shown)
+    #expect(cancels == 1)
+  }
+
+  @Test func a_pick_is_never_a_cancel() throws {
+    var picked: [LocalDate] = []
+    var cancels = 0
+    let picker = madeCalendar(onPick: { picked.append($0) }, onCancel: { cancels += 1 })
+    let selection = UICalendarSelectionSingleDate(delegate: picker)
+    picker.dateSelection(selection, didSelectDate: DateComponents(year: 2026, month: 11, day: 28))
+    picker.presentationControllerDidDismiss(try #require(picker.presentationController))
+    #expect(picked == [LocalDate("2026-11-28")!])
+    #expect(cancels == 0)
+  }
+
   /// At the accessibility text sizes a month does not fit half the screen: the sheet opens at its full height.
   @Test func the_sheet_opens_at_full_height_at_the_accessibility_text_sizes() {
     #expect(DayPickerViewController.firstDetent(for: .large) == .medium)

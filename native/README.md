@@ -105,9 +105,18 @@ recipe 5) of five items: `i1` "Book the flights" filling the template's empty to
 the empty to-do; and "Fix the bike", made eight days back and planned on no day, in the draft's `moreOpen`. The web's
 placing puts `i3` right after `TODO` (an empty row is not a to-do of the run under the heading), `i1` in the empty
 to-do's place (slice 1d.2b) and the three others after it, in that order: `5 suggestions`, then the fold `1 more open`
-(`Fix the bike` under it). Each test that acts either ends with its `Undo` or has the server put the draft back when it
-ends (the server's `undo` of the operation that applied an item, named on the item as `by`; `reopen-draft` for a skip;
-the server's `undo` of `plus`'s plan of `Fix the bike`), so every test meets `5 suggestions` and `1 more open`. The
+(`Fix the bike` under it). `Water the ferns`, skipped on two earlier days, ends its small text in `Another day` (slice
+1d.3b), and a skip of `Call the dentist` (`i2`) or `Book the flights` (`i1`) offers `Move to` in its notice: the tests of
+moving tap both by a real touch. Each test that acts either ends with its `Undo` or has the server put the draft back
+when it ends (first a move left in it, an item with `until`, undone by the server's `undo` of its `by` while the
+workspace's one undo slot still holds it, then waited for until its to-do is planned eight days back again: no other
+command clears an `until`, and `reopen-draft` passes over such an item; then the server's `undo` of the operation that
+applied an item, named on the item as `by`; `reopen-draft` for a skip; the server's `undo` of `plus`'s plan of `Fix the
+bike`), so every test meets `5 suggestions` and `1 more open`. One `Move to` moves several items under one
+operation; the restore undoes each operation once. A move whose undo the slot no longer holds cannot be taken back by
+any command: it fails the test that left it and stays on the server, and since the run is one `xcodebuild` over a server
+seeded once, every later `DraftUITests` test of that run would meet the changed draft, so each fails at once in its
+setup, naming the test that left the move, instead of running. Run `native/scripts/ui-test.sh` again: it seeds afresh. The
 tests of the hold (`Suggestions ready · Show`) skip the five on the server before the launch, type a key every half
 second in the line under `Events`, and reopen the five on the server meanwhile: the app learns of it when it loads the
 workspace after the next save, whose answer does not start from its copy. Each takes its characters out again with
@@ -117,7 +126,7 @@ on 3745 passes everything on to 3744 and holds each `POST /api/v1/commands` 3 se
 it is out (its row dimmed, the others held); the app's store for it is its own, the world the same. Both proxies answer
 `GET /proxy/idle` themselves, with `idle` once no command they hold is open and none came in the last second (503
 after a minute): the held test's teardown waits for it before it puts the draft back. Their screenshots are in
-`tests/evidence/native-phase-1d2a/` and `tests/evidence/native-phase-1d2b/`. `Preparing…` is not seen on the simulator: a server with no model answers at
+`tests/evidence/native-phase-1d2a/`, `tests/evidence/native-phase-1d2b/` and, for moving, `tests/evidence/native-phase-1d3b/`. `Preparing…` is not seen on the simulator: a server with no model answers at
 once; the app's unit tests hold the ask out to see it. The proxy on 3746 passes everything on to the morning's server
 and counts the app's asks for a day draft (`POST /api/v1/day-draft`), answering the count at
 `GET /proxy/count?path=/api/v1/day-draft` (not passed on): `test_a_failed_draft_says_couldnt_draft_with_retry` runs
@@ -175,7 +184,14 @@ draft's cost from the difference. Every variant has the same page, the empty slo
 `TEST_RUNNER_DAYTHREAD_FEEL_EVENTS` takes `few` (the default: two chips dated today, so the events label and two rows
 above the typed line) or `twenty` (twenty chips dated today, ten on past day pages and ten on document pages: twenty
 rows under the label), to read what the events rows add to a keystroke and to a state drawn; the screen asserts the
-rows, above the typed line, before the typing and after it. The typed page's to-dos are the last of the workspace's
+rows, above the typed line, before the typing and after it.
+`TEST_RUNNER_DAYTHREAD_FEEL_MOVES` takes `none` (the default: the fixture as it was) or `four` (the four placed
+suggestions are carried to-dos, each skipped in the drafts of the two days before today, so each ends in the menu
+button `Another day`; each of the two latest stored drafts holds four more skipped items), to read what the button adds to a
+keystroke and to a state drawn; the screen asserts, before the typing and after it, that the guests with a menu are the
+suggestions the draft says were skipped, and that `four` has all four (all four in view on the 300-line page, two on
+the 10-line page, where the strip and events rows push the others off the screen). An unknown value of any of the three variables
+fails the test. The typed page's to-dos are the last of the workspace's
 list, as a real workspace gives them no place at the front; a keystroke finds each row's
 to-do through the `TodoIndex` (`task(_:)`), not by a search of the list from its first. The runs print beside each
 median the time to the engine's state drawn, which is not budgeted: that is where the strip's facts show, since the day

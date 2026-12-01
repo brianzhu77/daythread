@@ -29,6 +29,28 @@ struct DayGuests {
     static let add = "add"
     /// An events row's tap.
     static let open = "open"
+
+    /// A menu of days' items (`DayMenu`): `day:2026-11-28@2026-11-26`, or `day:2026-11-28` with no `madeFor`; `pick@2026-11-26`
+    /// or `pick`. The `@` day is the app's today when the menu was made (§14.4).
+    static func day(_ date: LocalDate, madeFor: LocalDate? = nil) -> String {
+      "day:\(date.value)" + (madeFor.map { "@\($0.value)" } ?? "")
+    }
+
+    static func pickDay(madeFor: LocalDate? = nil) -> String { "pick" + (madeFor.map { "@\($0.value)" } ?? "") }
+
+    /// Reads either back; nil for any other id.
+    static func choice(of id: String) -> (choice: DayMenu.Choice, madeFor: LocalDate?)? {
+      let parts = id.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
+      var madeFor: LocalDate?
+      if parts.count == 2 {
+        guard let made = LocalDate(String(parts[1])) else { return nil }
+        madeFor = made
+      }
+      let head = String(parts[0])
+      if head == "pick" { return (.pick, madeFor) }
+      guard head.hasPrefix("day:"), let date = LocalDate(String(head.dropFirst(4))) else { return nil }
+      return (.day(date), madeFor)
+    }
   }
 
   /// The time column's width samples handed to the editor: with tabular figures every time of one half of the day is
@@ -82,6 +104,9 @@ struct DayGuests {
 
   enum Meaning: Equatable {
     case apply(itemId: String), skip(itemId: String), toggleFold, add(taskId: String), openEvent(eventId: String)
+    /// A day of a suggestion's `Another day`, or its `Pick date…`; `madeFor` is the today the menu was made for.
+    case moveTo(itemId: String, date: LocalDate, madeFor: LocalDate?)
+    case pickDay(itemId: String, madeFor: LocalDate?)
     case nothing
   }
 
@@ -91,8 +116,9 @@ struct DayGuests {
   private(set) var placings = 0
   /// How many times `place` read the events rows (`EventRows.of`; tests read it).
   private(set) var eventRowsReads = 0
-  /// What was placed last, and what it was placed from: its key (the words, the view, the events' source) and value.
-  private var placedOn: (document: String, view: DraftView?, events: EventSource?, placed: Placed)?
+  /// What was placed last, and what it was placed from: its key (the words, the view, the events' source, the today
+  /// the suggestions' menus were made for) and value.
+  private var placedOn: (document: String, view: DraftView?, events: EventSource?, today: LocalDate, placed: Placed)?
   /// The to-dos the fold was last worked out with, and where: its tap hands the guests again from these, with no read
   /// of the draft.
   private var drawnMoreOpen: (tasks: [DraftView.OpenTask], place: GuestRow.Place)?
@@ -103,24 +129,36 @@ struct DayGuests {
   /// nil place nothing of theirs, and `events` of a day with no event (none in its index) counts as nil: a page with
   /// no draft and no event of its day is not parsed. The key stays the source, so a chip added to the day in a later
   /// state places again. A suggestion or the rows whose anchor his typing removed are not among them until the next
-  /// state, nor is `N more open` when the line it follows is gone.
-  mutating func place(on document: String, view: DraftView?, events: EventSource?) -> Placed {
+  /// state, nor is `N more open` when the line it follows is gone. `today` joins the key: the suggestions' menus
+  /// (`anotherDay`) are made for it, so a new today places again.
+  mutating func place(on document: String, view: DraftView?, events: EventSource?, today: LocalDate) -> Placed {
     let drafted = view.map { !$0.suggestions.isEmpty || !$0.moreOpen.isEmpty } ?? false
     let events = events.flatMap { $0.index.events(on: $0.day).isEmpty ? nil : $0 }
     guard drafted || events != nil else { return .nothing }
     if let drawn = placedOn, drawn.document.utf8.elementsEqual(document.utf8), drawn.view == view,
-      drawn.events == events
+      drawn.events == events, drawn.today == today
     {
       return drawn.placed
     }
     placings += 1
     let blocks = Document.blocks(document)
     let placed = Placed(
-      suggestions: view?.suggestions.compactMap { $0.guest(on: blocks) } ?? [],
+      suggestions: view?.suggestions.compactMap { $0.guest(on: blocks, menu: Self.anotherDay(for: $0, today: today)) }
+        ?? [],
       moreOpenAt: view.flatMap { $0.moreOpen.isEmpty ? nil : $0.moreOpenPlace(on: blocks) },
       events: events.map { eventGuests(of: $0, on: blocks) } ?? [])
-    placedOn = (document, view, events, placed)
+    placedOn = (document, view, events, today, placed)
     return placed
+  }
+
+  /// §14.6: a skipped carried suggestion's `Another day` (a to-do he skipped on earlier days, the web's `skips`), its
+  /// menu `Move to` with the days of `DayMenu.draftMove` made for `today`, on today's draft; nil for any other.
+  static func anotherDay(for suggestion: DraftView.Suggestion, today: LocalDate) -> GuestRow.Menu? {
+    guard suggestion.taskId?.isEmpty == false, !suggestion.skipped.isEmpty else { return nil }
+    let menu = DayMenu.draftMove(label: DraftMove.moveTo, today: today, on: today)
+    return GuestRow.Menu(
+      title: DraftMove.anotherDay, label: DraftMove.anotherDay, menuTitle: menu.title,
+      items: menu.items.map { GuestRow.Menu.Item(id: $0.id, title: $0.title, spokenName: $0.spokenName) })
   }
 
   /// A new draft view was read, or the screen let its view go: what was placed is forgotten. The key holds the view, so
@@ -166,10 +204,20 @@ struct DayGuests {
   }
 
   /// A guest's report as what it means, against what was handed (a suggestion's only while it is among
-  /// `handed.suggestionIDs`).
+  /// `handed.suggestionIDs`; a day or `Pick date…` only from one handed with a menu; any other id means nothing).
   func meaning(of guestID: String, _ actionID: String, in handed: Handed) -> Meaning {
     if handed.suggestionIDs.contains(where: { $0.utf8.elementsEqual(guestID.utf8) }) {
-      return actionID == ActionID.apply ? .apply(itemId: guestID) : .skip(itemId: guestID)
+      if actionID == ActionID.apply { return .apply(itemId: guestID) }
+      if actionID == ActionID.skip { return .skip(itemId: guestID) }
+      // A menu's choice only from a suggestion handed with a menu.
+      guard handed.guests.contains(where: { $0.menu != nil && $0.id.utf8.elementsEqual(guestID.utf8) }) else {
+        return .nothing
+      }
+      switch ActionID.choice(of: actionID) {
+      case (.day(let date), let madeFor)?: return .moveTo(itemId: guestID, date: date, madeFor: madeFor)
+      case (.pick, let madeFor)?: return .pickDay(itemId: guestID, madeFor: madeFor)
+      case nil: return .nothing
+      }
     } else if guestID.utf8.elementsEqual(Self.moreOpenID.utf8) {
       return actionID == ActionID.toggle ? .toggleFold : .nothing
     } else if guestID.utf8.starts(with: Self.moreOpenRowPrefix.utf8), actionID == ActionID.add {
@@ -283,6 +331,11 @@ extension DraftView.Suggestion {
   /// it holds words. Nil, not drawn, when `blocks` do not hold its anchor (his typing took it away since the state it
   /// was placed on: drawn again at the next).
   func guest(on blocks: [Block]) -> GuestRow? {
+    guest(on: blocks, menu: nil)
+  }
+
+  /// `guest(on:)`, its small text ending in `menu` (`DayGuests.anotherDay`), when given.
+  func guest(on blocks: [Block], menu: GuestRow.Menu?) -> GuestRow? {
     let place: GuestRow.Place
     if let anchorId {
       guard let last = BlockRows.lastRowID(ofBlock: anchorId, in: blocks) else { return nil }
@@ -302,6 +355,6 @@ extension DraftView.Suggestion {
       actions: [
         GuestRow.Action(id: DayGuests.ActionID.apply, symbol: "checkmark", label: applyLabel, spokenName: "Apply"),
         GuestRow.Action(id: DayGuests.ActionID.skip, symbol: "xmark", label: skipLabel, spokenName: "Skip"),
-      ])
+      ], menu: menu)
   }
 }
