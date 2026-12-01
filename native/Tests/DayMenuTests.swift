@@ -25,7 +25,6 @@ private let today = LocalDate("2026-11-26")!
         .day(LocalDate("2026-11-27")!), .day(LocalDate("2026-11-28")!), .day(LocalDate("2026-11-30")!), .pick,
       ])
     #expect(menu.items.map(\.id) == ["day:2026-11-27", "day:2026-11-28", "day:2026-11-30", "pick"])
-    #expect(menu.madeFor == nil && menu.firstPickable == nil)
     #expect(menu.item("pick")?.choice == .pick)
     #expect(menu.item("apply") == nil)
   }
@@ -45,7 +44,6 @@ private let today = LocalDate("2026-11-26")!
     #expect(titles(on: "2026-11-29") == ["Pick date…"])
     let menu = DayMenu.draftMove(label: "Move to", today: today, on: today)
     #expect(menu.title == "Move to")
-    #expect(menu.firstPickable == LocalDate("2026-11-27"))
   }
 
   @Test func its_names_and_title_follow_the_label() {
@@ -61,7 +59,6 @@ private let today = LocalDate("2026-11-26")!
     let menu = DayMenu.draftMove(label: "Move to", today: today, on: today)
     let ids = ["day:2026-11-28@2026-11-26", "day:2026-11-30@2026-11-26", "pick@2026-11-26"]
     #expect(menu.items.map(\.id) == ids)
-    #expect(menu.madeFor == today)
     let choices: [DayMenu.Choice] = [.day(LocalDate("2026-11-28")!), .day(LocalDate("2026-11-30")!), .pick]
     for (id, choice) in zip(ids, choices) {
       let read = DayGuests.ActionID.choice(of: id)
@@ -80,13 +77,12 @@ private let today = LocalDate("2026-11-26")!
     #expect(bare?.choice == .pick && bare?.madeFor == nil)
   }
 
-  @Test func the_calendars_first_day_follows_the_draft_and_today() {
-    let friday = LocalDate("2026-11-27")!
-    #expect(DayMenu.draftMove(label: "Move to", today: friday, on: friday).firstPickable == LocalDate("2026-11-28"))
-    let sunday = LocalDate("2026-11-29")!
-    #expect(DayMenu.draftMove(label: "Move to", today: sunday, on: sunday).firstPickable == LocalDate("2026-11-30"))
-    // A draft on a day after today: the day after the draft's day.
-    let later = LocalDate("2026-11-30")!
-    #expect(DayMenu.draftMove(label: "Move to", today: today, on: later).firstPickable == LocalDate("2026-12-01"))
+  /// The first day both presenters of the draft's calendar pass (the day after the day the menu was made for); a draft
+  /// on a later day than today is `DraftMove.pickerFirstDay`'s own case, in the Core's tests.
+  @Test func the_calendars_first_day_is_the_day_after_the_menus_day() {
+    #expect(DayMenu.firstPickable(madeFor: today) == LocalDate("2026-11-27"))
+    #expect(DayMenu.firstPickable(madeFor: LocalDate("2026-11-27")!) == LocalDate("2026-11-28"))
+    #expect(DayMenu.firstPickable(madeFor: LocalDate("2026-11-29")!) == LocalDate("2026-11-30"))
+    #expect(DayMenu.firstPickable(madeFor: LocalDate("2026-11-30")!) == LocalDate("2026-12-01"))
   }
 }

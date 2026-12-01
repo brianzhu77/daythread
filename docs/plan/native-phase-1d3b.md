@@ -1671,3 +1671,18 @@ Written while building, each with its reason and what it costs if it is wrong.
   guide's leading), not the guide (which is the label's shrink-wrapped width and cannot tell whether a title fits); the
   touch area is moved, not cut, at the cell's edge and cut back at the trailing buttons; the title's lines start where
   the small text starts (`titleAlignment = .leading`).
+- **Final wave, item 1: a draft's calendar keeps the account shown when it opens**; a pick or the notice's cancel
+  made after the engine moved to another owner's copy does nothing (no notice, no dismissal, no action held), as the
+  answers' own guards already behave. The send was safe (it names its owner); the screen's reaction was not. Cost if
+  wrong: a pick made just as the account changed is silently dropped, which the account change already implies.
+- **Final wave, item 4: a guest's open menu closes when its menu changes or goes** (`GuestRowCell.configureMenu`
+  calls `dismissMenu()` when `MenuMadeFor` changes from one menu to another, or the guest's menu is removed), never on a
+  configure that leaves it as it was, so an open menu stays up through a redraw. A unit test counts the closes asked
+  for (`menuCloses`); an open menu closing is the simulator's to see. Cost if wrong: a menu left open over a rebuilt one
+  whose choice reports nothing, as before.
+- **Final wave, item 2: the draft's calendar has one first day and one presenter.** `DayMenu`'s `madeFor` and
+  `firstPickable` were read nowhere (no menu is in reach at the notice's `Pick date…` once its notice has gone), so they
+  went; `DayMenu.firstPickable(madeFor:)` is what the one presenter (`presentMoveCalendar(madeFor:anchor:pick:cancel:)`)
+  passes, and its test pins that. Cost if wrong: none seen; a later menu needing its own first day passes it there.
+- **Final wave, item 6:** the notice menu's dismissal with its notice is not covered by a unit test (a menu that is not
+  open ignores the call); the UI test of Task 9 sees it.

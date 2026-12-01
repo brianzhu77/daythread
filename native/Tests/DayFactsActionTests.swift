@@ -105,8 +105,10 @@ private func planTask(_ taskId: String, on date: LocalDate) -> JSONValue {
     day.facts.notToday?.rows.map(\.taskId) ?? []
   }
 
-  private func item(_ day: RowScreen, _ title: String) throws -> RowMenu.Item {
-    try #require(day.facts.notToday?.menu.items.first { $0.title == title }, "no \(title)")
+  /// The choice of `Not today`'s menu titled `title`, as the strip's menu reads it (`DayMenu.notToday`).
+  private func menuChoice(_ day: RowScreen, _ title: String) throws -> DayMenu.Choice {
+    let group = try #require(day.facts.notToday?.menu, "no Not today")
+    return try #require(DayMenu.notToday(group).items.first { $0.title == title }?.choice, "no \(title)")
   }
 
   /// `Bring back` of `t-aside`; the server's answer leaves the slot this operation's. Returns the operation once the
@@ -187,7 +189,7 @@ private func planTask(_ taskId: String, on date: LocalDate) -> JSONValue {
     try await settled(day)
 
     await h.server.hold()
-    day.factsModel.choose(try item(day, "This weekend · Sat 11/28"), for: "t-aside")
+    day.factsModel.choose(try menuChoice(day, "This weekend · Sat 11/28"), for: "t-aside")
     let operationId = try await answerHeld(h) { applied(try moved(to: saturday, undo: $0)) }
     try await soon { day.notice != nil }
 
@@ -203,7 +205,7 @@ private func planTask(_ taskId: String, on date: LocalDate) -> JSONValue {
     try await settled(day)
     let menuFrame = try #require(day.factsModel.menuFrames["t-aside"], "the row's menu button is laid out")
 
-    day.factsModel.choose(try item(day, "Pick date…"), for: "t-aside")
+    day.factsModel.choose(try menuChoice(day, "Pick date…"), for: "t-aside")
     try await soon { day.screen.presentedViewController != nil }
     let picker = try #require(day.screen.presentedViewController as? DayPickerViewController)
     picker.loadViewIfNeeded()
@@ -223,7 +225,7 @@ private func planTask(_ taskId: String, on date: LocalDate) -> JSONValue {
       let h = try await harness()
       let day = try RowScreen(h.model)
       try await settled(day)
-      day.factsModel.choose(try item(day, "Pick date…"), for: "t-aside")
+      day.factsModel.choose(try menuChoice(day, "Pick date…"), for: "t-aside")
       try await soon { day.screen.presentedViewController != nil }
       let picker = try #require(day.screen.presentedViewController as? DayPickerViewController)
       picker.loadViewIfNeeded()
@@ -257,7 +259,7 @@ private func planTask(_ taskId: String, on date: LocalDate) -> JSONValue {
       let h = try await harness()
       let day = try RowScreen(h.model)
       try await settled(day)
-      let weekend = try item(day, "This weekend · Sat 11/28")
+      let weekend = try menuChoice(day, "This weekend · Sat 11/28")
 
       // The menu was opened on the list as it was; a load changes it before the choice is made.
       await h.server.add([.workspace(.full(try copy(revision: 2, pages: pages, tasks: tasks), owner: "one"))])
@@ -279,7 +281,7 @@ private func planTask(_ taskId: String, on date: LocalDate) -> JSONValue {
     let h = try await harness(pages: [todayPage, page(yesterday, [line("y", "Before")])])
     let day = try RowScreen(h.model)
     try await settled(day)
-    let weekend = try item(day, "This weekend · Sat 11/28")
+    let weekend = try menuChoice(day, "This weekend · Sat 11/28")
     day.screen.open(yesterday)
     try await settled(day)
     day.factsModel.choose(weekend, for: "t-aside")
@@ -336,7 +338,7 @@ private func planTask(_ taskId: String, on date: LocalDate) -> JSONValue {
     let h = try await harness()
     let day = try RowScreen(h.model)
     try await settled(day)
-    day.factsModel.choose(try item(day, "Pick date…"), for: "t-aside")
+    day.factsModel.choose(try menuChoice(day, "Pick date…"), for: "t-aside")
     try await soon { day.screen.presentedViewController != nil }
     let picker = try #require(day.screen.presentedViewController as? DayPickerViewController)
     picker.loadViewIfNeeded()
@@ -366,7 +368,7 @@ private func planTask(_ taskId: String, on date: LocalDate) -> JSONValue {
     let h = try await harness(clock: clock)
     let day = try RowScreen(h.model)
     try await settled(day)
-    day.factsModel.choose(try item(day, "Pick date…"), for: "t-aside")
+    day.factsModel.choose(try menuChoice(day, "Pick date…"), for: "t-aside")
     try await soon { day.screen.presentedViewController != nil }
     let picker = try #require(day.screen.presentedViewController as? DayPickerViewController)
     picker.loadViewIfNeeded()

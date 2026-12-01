@@ -101,15 +101,7 @@
       onBringBack?(taskId)
     }
 
-    /// `onAnotherDay` for `.move(date)`, `onPickDate` for `.pickDate`; the menu offers nothing else.
-    func choose(_ item: RowMenu.Item, for taskId: String) {
-      switch item.action {
-      case .move(let date): choose(.day(date), for: taskId)
-      case .pickDate: choose(.pick, for: taskId)
-      default: break
-      }
-    }
-
+    /// `onAnotherDay` for a day, `onPickDate` for `Pick date…`.
     func choose(_ choice: DayMenu.Choice, for taskId: String) {
       guard enabled else { return }
       switch choice {
