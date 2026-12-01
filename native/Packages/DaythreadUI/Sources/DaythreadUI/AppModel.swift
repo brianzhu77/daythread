@@ -211,6 +211,10 @@ public final class AppModel {
     records.reduce(state.workspace) { $0?.predicting($1.action) }
   }
 
+  /// The actions `workspace` replays over the state's, by record: with `state.published`, a cheap value that changes
+  /// whenever `workspace` can, so a screen decides whether to read again without comparing workspaces.
+  var replayedRecords: [Int] { records.map(\.id) }
+
   /// The account's day: today in the workspace's zone, or the device's before there is a workspace. It moves only in
   /// `checkToday`, which runs whenever a state arrives, so a tick and the screen it is made on read the same day.
   public private(set) var today: LocalDate

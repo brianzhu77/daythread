@@ -1902,4 +1902,28 @@ Each with its reason and what it costs if it is wrong.
     `viewDidDisappear`. Both test files changed after the red commit for this, before the feat commit.
   - The whole app unit suite: 580 tests in 46 suites on the base (`ac69e00f`), 597 in 47 after (15 `TasksScreenTests`,
     two `AppTabBarTests`). The packages unchanged: Core 479, Sync 277, Editor 32.
+  - **Ruled after review (the controller, 2026-12-01): the main actor never compares workspaces.** The plan's key "the
+    workspace, `==`" (Question 28) was its mistake: Task 8 read that compare at about 126 ms at a year's size while a
+    draft or a pending entry makes every state's workspace equal but built apart. Now:
+    - **The ask** is decided on the main actor from `AskKey`: `SyncState.published` (every state), the model's
+      replayed records by id (`AppModel.replayedRecords`, new: every prediction), today, the view, the held ids and
+      the owner. The type holds no `Workspace`, so no compare of one can happen on the main actor; it changes on
+      every state, which is the "ask on every state" fallback made cheap (no complete token finer than the published
+      number exists: any state may change the drawn workspace). If wrong: readings started that apply nothing, off the
+      main actor.
+    - **One reading at a time**: an ask while one is out waits in one slot; when the reading returns, a waiting ask
+      starts (handed the index just built) and the returned lists are not applied.
+    - **Off the main actor** (`work`, the screen's `@concurrent` step around `read`; `Read` and `readOffMain`
+      unchanged): what is to be read (`ReadFrom`: workspace, view, today, held) is compared with what the lists shown
+      were read from; equal, nothing is read or applied. Reset by an account change.
+    - **A reading back under an account the state no longer shows** forgets what was asked and asks again
+      (`setNeedsUpdateProperties()`), so an account gone and back before an update asks cannot leave the list hidden.
+    - **Off its window** `updateProperties` returns at once, reading nothing of the model (it does run there:
+      `updatesOffWindow` counts it); `viewIsAppearing` asks.
+    - **An account change empties the list** (it applies the lists of an empty workspace) as well as hiding it, so no
+      row of the last account's is held while the new one's are worked out; the title alone shows meanwhile.
+    - `shown` (what the lists shown were read from, and their index) replaces `kept`; Task 10's `still` reads it.
+    - A row whose `Blocked by` line a reading takes away is still reconfigured twice in that turn (by `apply`, its
+      row changed, and by the state, its kept line): one reconfigure needs `TasksList` to take both at once (Task 7's
+      file), not done.
 
