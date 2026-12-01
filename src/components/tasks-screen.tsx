@@ -1,10 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import type { LocalDate, Task } from '../domain/types'
-import { getUpcomingByDate, type UpcomingKind, type UpcomingTaskDate } from '../domain/upcoming'
+import { getUpcomingByDate, type UpcomingTaskDate } from '../domain/upcoming'
 import { DateTag } from './date-tag'
-import { addDays, daysBetween, longLabel } from './dates'
+import { addDays, longLabel } from './dates'
 import { RowMenu } from './row-menu'
-import { anotherDayItems, useTaskActions } from './task-row'
+import { pickDate } from './row-actions'
+import { useTaskActions } from './task-row'
+import { actionsLabel, emptySentences, listRowMenu, loadingWords, markDoneLabel, taskViews, upcomingLabel, viewLabels, type TaskMenuIntent, type TaskView } from './task-lists'
 import { useHeldWorkspace, useTaskTick, useWorkspace } from './use-day'
 import { getDayView, plannedOn } from '../domain/workspace'
 import { useMemo, useRef } from 'react'
@@ -14,19 +16,7 @@ import { BlockedMark, blockedByLabel, openBlockerPicker } from './blockers'
 import { RepeatMark, openRepeatEditor } from './todo-repeat'
 import { repeatMenuLabel, repeatsIn } from './todo-repeat-view'
 
-export const taskViews = ['today', 'upcoming', 'open', 'paused'] as const
-export type TaskView = (typeof taskViews)[number]
-
-const viewLabels: Record<TaskView, string> = { today: 'Today', upcoming: 'Upcoming', open: 'Open', paused: 'Not today' }
-
-const kindLabels: Record<UpcomingKind, string> = { do: 'Do', start: 'Start', due: 'Due' }
-
-/** 01 §76 order: Do, then Start · Due, except Due leads once the deadline is within 2 days. */
-function upcomingLabel(task: Readonly<Task>, kinds: readonly UpcomingKind[], today: LocalDate): string {
-  const dueFirst = task.deadlineOn !== null && daysBetween(today, task.deadlineOn) <= 2
-  const order: UpcomingKind[] = dueFirst ? ['do', 'due', 'start'] : ['do', 'start', 'due']
-  return order.filter(k => kinds.includes(k)).map(k => kindLabels[k]).join(' · ')
-}
+export { taskViews, type TaskView }
 
 /**
  * Tasks tab (craft-v1 §5.2, feature map C2). Lists only; every list is read from the
@@ -37,7 +27,7 @@ export function TasksScreen({ view, today }: { view: TaskView; today: LocalDate 
   // the row that slides up into its place.
   const workspace = useHeldWorkspace()
   const day = useMemo(() => (workspace ? getDayView(workspace, today) : null), [workspace, today])
-  if (!workspace || !day) return <p className="loading">Loading tasks…</p>
+  if (!workspace || !day) return <p className="loading">{loadingWords}</p>
 
   return (
     <div className="list-screen">
@@ -50,10 +40,10 @@ export function TasksScreen({ view, today }: { view: TaskView; today: LocalDate 
         ))}
       </nav>
 
-      {view === 'today' && <TaskList tasks={day.planned} today={today} empty="Nothing planned for today." />}
+      {view === 'today' && <TaskList tasks={day.planned} today={today} empty={emptySentences.today} />}
       {/* Open per 02 §94: open, not paused, not planned after today (later days belong to Upcoming). */}
-      {view === 'open' && <TaskList tasks={day.openPool} today={today} empty="No open tasks." />}
-      {view === 'paused' && <TaskList tasks={day.paused} today={today} paused empty="Nothing set aside." />}
+      {view === 'open' && <TaskList tasks={day.openPool} today={today} empty={emptySentences.open} />}
+      {view === 'paused' && <TaskList tasks={day.paused} today={today} paused empty={emptySentences.paused} />}
       {view === 'upcoming' && <UpcomingList today={today} />}
     </div>
   )
@@ -64,7 +54,7 @@ function UpcomingList({ today }: { today: LocalDate }) {
   const workspace = useHeldWorkspace()
   if (!workspace) return null
   const days = getUpcomingByDate(workspace, addDays(today, 1))
-  if (!days.length) return <Empty text="Nothing planned, starting or due after today." />
+  if (!days.length) return <Empty text={emptySentences.upcoming} />
   return days.map(d => <UpcomingDay key={d.date} date={d.date} tasks={d.tasks} today={today} />)
 }
 
@@ -110,24 +100,26 @@ function ListTaskRow({ task, today, paused, label, parentId = null }: { task: Ta
   const done = useTaskTick(task.id).status === 'done'
   const row = useRef<HTMLDivElement>(null)
   const repeat = workspace ? repeatsIn(workspace).get(task.id) : undefined
+  const choose = (intent: TaskMenuIntent) => {
+    if (intent.kind === 'plan') planOn(task, intent.date)
+    else if (intent.kind === 'not-today') notToday(task, today)
+    else pickDate(today, date => planOn(task, date))
+  }
   return (
     <div ref={row} className={`task-row list ${paused ? 'is-paused' : ''} ${done ? 'is-done' : ''}`} data-task-id={task.id}>
-      <input type="checkbox" className="check" checked={done} aria-label={`Mark ${task.title} done`} onChange={() => markDone(task)} />
+      <input type="checkbox" className="check" checked={done} aria-label={markDoneLabel(task.title)} onChange={() => markDone(task)} />
       <span className="task-title"><ParentLine parentId={parentId} /><TagText text={task.title} /><BlockedMark taskId={task.id} /></span>
       <DateTag task={task} today={today} label={label} />
       {/* Upcoming keeps set-aside rows' dates (02 Not today) but they must not read as commitments; the Not today tab needs no marker. */}
       {paused && label !== undefined && <span className="app-tag paused">Not today</span>}
       {!done && repeat && <RepeatMark taskId={task.id} rule={repeat} />}
       <RowMenu
-        label={`Actions for ${task.title}`}
+        label={actionsLabel(task.title)}
         groups={[
-          {
-            items: [
-              ...(plannedToday ? [] : [{ label: paused ? 'Bring back to today' : 'Plan today', onSelect: () => planOn(task, today) }]),
-              ...(plannedToday ? [{ label: 'Not today', onSelect: () => notToday(task, today) }] : []),
-            ],
-          },
-          { title: 'Another day', items: anotherDayItems(task, today, (t, d) => planOn(t, d)) },
+          ...listRowMenu({ paused, plannedToday, today }).map(group => ({
+            ...group,
+            items: group.items.map(item => ({ label: item.label, onSelect: () => choose(item.intent) })),
+          })),
           ...(workspace ? [{ items: [
             { label: blockedByLabel(workspace, task.id), onSelect: () => openBlockerPicker(task.id, row.current) },
             // A to-do with no words can't repeat.
