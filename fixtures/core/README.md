@@ -40,6 +40,15 @@ The morning: the strip above a day's page. Today is Thu 2026-11-26 here too.
 - `notices/strip.json`: `{ date, today, text }`, the notice `planOnNotice` gives Bring back and Another day.
 - `facts-actions/`: one file per strip command. `{ before, taskId, date, today, action, receipt, after, notice }`: `action` is the web's `planOnAction`, `after` holds the Undo marker `{ operationId: "cmd-<name>", revision }`, `notice` is `planOnNotice`'s.
 
+The Tasks screen (`task-lists.ts`). Today is Thu 2026-11-26 here too.
+
+- `tasks/lists.json`: `{ name, workspace, today, view, held, sections, empty }`, `taskListSections`: one list as the screen draws it, `held` the to-dos whose tick is held. A section is `{ date, title, rows }` (`date` and `title` `null` for a list that is not Upcoming); a row is `{ taskId, words, depth, parent, tag, passed, setAside, repeat, blockedBy }` (`parent` the title of the parent outside the list, `tag` `null` for none). `empty` is the view's sentence whether or not the list is empty.
+- `tasks/tree.json`: `{ name, workspace, ids, rows: [{ id, depth, outsideParent }], chosen? }`, `asTaskTree` over `taskAncestry` for the listed ids; `chosen` (`two-day-pages-of-one-date`) is the id of the page `taskAncestry` read the to-do's place from.
+- `tasks/menus.json`: `{ paused, plannedToday, today, groups }`, `listRowMenu`'s two groups for each `today` of a week (an item's `intent` is `{ kind: "plan", date }`, `{ kind: "not-today" }` or `{ kind: "pick" }`).
+- `tasks/words.json`: `{ views, empty, loading, upcoming, markDone, actions, parentLine }`: `[view, label]`, `[view, sentence]`, the loading words, `[kinds, deadlineOn, today, text]` (`upcomingLabel`), `[title, text]` for `markDoneLabel` and `actionsLabel`, and `[title, text]` for `parentLine` (`null` for a blank title).
+- `tasks/collation.json`: `{ order, pairs }`, the 95 printable ASCII characters sorted by `localeCompare(…, 'en-US')`, and `[a, b, sign]` for each ordered pair of some id and date forms, which is how `getUpcomingByDate` orders them.
+- `tasks/actions/`: one file per Tasks command. `{ before, taskId, today, action, receipt, after, notice }` as `facts-actions/`'s, `action` the web's `planOnAction` with no `from`: a to-do planned today and moved to another day keeps its row on today's page, so the web's Today still lists it.
+
 The day draft. A case that mirrors a web test names it as `test` and is built on that test's days (its today is Thu 2026-10-22); the others are on Thu 2026-11-26. Every input is made by the server's commands except these, written by hand because no command makes them: in `documents.json`, "an item with no state is not open, so the draft is settled", "ready with no items", "not json" and "the written-days draft: ready, no items, moreOpen empty"; in `views.json`, "a draft whose document does not parse", "rows applied before rows were kept" (its items' `row` removed), "the draft in Trash" and "a carried to-do with no createdOn has no since".
 
 - `draft/recipe.json`: `{ recipe }`, the web's `DRAFT_RECIPE`: how drafts are made now.

@@ -12,7 +12,9 @@ import { flatNodes, inlineText, pageContentKey, pageNodes, rowRole, rowTaskId, t
 import { applyChanges, changesBetween } from '../src/domain/workspace-changes.ts'
 import { forBrowser } from '../src/server/browser-workspace.ts'
 import { strippedWorkspace } from '../src/domain/synced.ts'
-import { applyCommand, DomainError, getDayView, localDayIn, plannedOn } from '../src/domain/workspace.ts'
+import { applyCommand, createEmptyWorkspace, DomainError, getDayView, localDayIn, plannedOn } from '../src/domain/workspace.ts'
+import { asTaskTree, taskAncestry } from '../src/domain/task-tree.ts'
+import { rowTemplateTarget } from '../src/domain/day-template.ts'
 import { dayEvents } from '../src/domain/chip-events.ts'
 import { writtenDays } from '../src/domain/page-tree.ts'
 import { DRAFT_RECIPE, draftOf, draftPageId, draftSettled, draftStale, draftView, moreOpenAfterIndex, planningEndIndex, planningRange, sameWords, skippedDays, type DraftItem, type DraftItemView } from '../src/domain/day-draft.ts'
@@ -32,6 +34,7 @@ import { backLabel, eventsAnchor, eventsHeading, eventsLine, rowsFor, rowTime, s
 import { resolveLine } from '../src/domain/page-refs.ts'
 import { dayFacts } from '../src/components/day-facts.ts'
 import { planOnAction, planOnNotice } from '../src/components/plan-on.ts'
+import { actionsLabel, emptySentences, listRowMenu, loadingWords, markDoneLabel, parentLine, taskListSections, taskViews, upcomingLabel, viewLabels, type TaskView } from '../src/components/task-lists.ts'
 import type { Action, Command, Page, Task, Workspace } from '../src/domain/types.ts'
 
 // dates.ts words a date in the device's zone; the cases are the same wherever the script runs only if it is fixed.
@@ -39,6 +42,13 @@ if (Intl.DateTimeFormat().resolvedOptions().timeZone !== 'UTC') throw new Error(
 // sameWords lowercases in the host's locale (toLocaleLowerCase); the app lowercases as JavaScript does in English, so the
 // cases are made only in an English one.
 if (!Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en')) throw new Error(`the locale is ${Intl.DateTimeFormat().resolvedOptions().locale}: the draft's cases are made in an English one. Run with LANG=en_US.UTF-8, and unset LC_ALL if it is set (set but empty, it resolves to "und")`)
+
+// getUpcomingByDate sorts with localeCompare and no locale (src/domain/upcoming.ts); the app's table is written from en-US's answer
+// (tasks/collation.json), which is the web's only where the default collation is en-US's.
+{
+  const printable = Array.from({ length: 95 }, (_, i) => String.fromCharCode(0x20 + i))
+  if (JSON.stringify([...printable].sort((a, b) => a.localeCompare(b))) !== JSON.stringify([...printable].sort((a, b) => a.localeCompare(b, 'en-US')))) throw new Error("the default collation is not en-US's for ASCII")
+}
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const dir = join(root, 'fixtures', 'core')
@@ -1524,6 +1534,333 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
   }
 }
 
+// ---- the Tasks screen --------------------------------------------------------------------------------------------------
+// What the Tasks screen's lists say and do (docs/design/native-phase-1.md §15), made by running the web's own functions
+// (src/components/task-lists.ts) and the server's own commands. Today is Thu 2026-11-26. Every value is the web's answer,
+// held to the words its case's name gives; the few that are "whatever the web answers" are recorded as computed.
+// tasks/lists.json, tasks/tree.json, tasks/menus.json, tasks/words.json, tasks/collation.json, tasks/actions/<name>.json
+{
+  /** A to-do row of a to-do that already exists, or (a task id of `editor-task:<id>`) one the save makes. */
+  const taskRow = (id: string, taskId: string, title: string, role: 'plan' | 'reference', planDate: string, children: EditorNode[] = []): EditorNode =>
+    ({ id, type: 'task', props: { taskId, role, planDate }, content: [text(title)], children })
+  const TOMORROW = '2026-11-27'
+  const at = (n: number) => ({ today: TODAY, at: stamped(n) })
+  const idOf = (h: World, title: string) => h.task(title).id
+  const handMadeTask = (h: World, over: Partial<Task>) => { h.ws = { ...h.ws, tasks: [...h.ws.tasks, aTask({ sourcePageId: 'p', ...over })] } }
+
+  /** The world of lists.json, made in this order: yesterday, today, tomorrow, Errands, set aside, by hand, by commands. */
+  const tasksWorld = (): World => {
+    const h = harness()
+    h.day(YESTERDAY)
+    h.save(dayId(YESTERDAY), d => [...d, todo('rc', 'Read a chapter', 'plan', YESTERDAY), todo('cg', 'Clean the garage', 'plan', YESTERDAY, [todo('sb', 'Sort the boxes', 'plan', YESTERDAY)])], at(1))
+    h.run({ type: 'task-status', taskId: taskOf('cg'), status: 'done', today: TODAY })
+    h.day(TODAY)
+    h.save(dayId(TODAY), d => [...d,
+      todo('pb', 'Pack the bag', 'plan', TODAY, [todo('bs', 'Buy sunscreen', 'plan', TODAY)]), todo('cb', 'Call the bank', 'plan', TODAY), todo('tb', 'Take out the bins', 'plan', TODAY),
+      todo('blank1', '', 'plan', TODAY), todo('blank2', '  ', 'plan', TODAY)], at(2))
+    datesOf(h, 'cb', { deadlineOn: TODAY })
+    h.run({ type: 'set-todo-repeat', taskId: taskOf('tb'), repeat: { every: 'week', interval: 1, from: 'schedule' }, today: TODAY, at: stamped(3) })
+    h.day(TOMORROW)
+    h.save(dayId(TOMORROW), d => [...d, todo('bf', 'Book the flights', 'plan', TOMORROW, [todo('cs', 'Choose seats', 'plan', TOMORROW)])], at(4))
+    errands(h)
+    errandRows(h, ['fb', 'Fix the bike'], ['pf', 'Paint the fence'], ['bp', 'Buy paint'])
+    h.run({ type: 'link-tasks', taskId: taskOf('pf'), add: [taskOf('bp')], remove: [], at: stamped(5) })
+    if (blockedIn(h.ws).get(taskOf('pf'))?.by[0]?.title !== 'Buy paint') throw new Error('tasks: Paint the fence must be blocked by Buy paint')
+    h.run({ type: 'add-task', pageId: dayId(TODAY), title: 'Water the ferns', plannedOn: TODAY }, 'add-ferns')
+    const ferns = idOf(h, 'Water the ferns')
+    setAside(h, ferns)
+    h.save(dayId(TODAY), d => [...d, taskRow('wf', ferns, 'Water the ferns', 'plan', TODAY)], at(6))
+    h.save(dayId(TODAY), d => [...d, taskRow('pb2', taskOf('pb'), 'Pack the bag', 'plan', TODAY)], at(7))
+    // By hand: no command makes a to-do whose only row is on a template, or one with no row anywhere.
+    handMadeTask(h, { id: taskOf('tidy'), title: 'Tidy the desk' })
+    h.run({ type: 'create-template', title: 'My day', pageId: 'tpl-day', dayPage: true }, 'make-day-template')
+    setDocument(h, 'tpl-day', d => [...d, taskRow('tidy-row', taskOf('tidy'), 'Tidy the desk', 'plan', '')])
+    handMadeTask(h, { id: taskOf('plants'), title: 'Water the plants', paused: true, deadlineOn: '2026-11-30' })
+    handMadeTask(h, { id: taskOf('passport'), title: 'Renew the passport', attentionOn: '2026-11-29', deadlineOn: '2026-12-01' })
+    for (const [title, date] of [['Pay the rent', '2026-11-28'], ['Book the hotel', '2026-11-29']] as const) {
+      h.day(date)
+      h.run({ type: 'add-task', pageId: dayId(date), title, plannedOn: date, attentionOn: date, deadlineOn: date })
+    }
+    h.run({ type: 'add-task', pageId: dayId(TOMORROW), title: 'File the taxes', plannedOn: TOMORROW, deadlineOn: '2026-11-24' })
+    return h
+  }
+  // ---- lists.json
+  {
+    type Held = string[]
+    const cases: unknown[] = []
+    const listCase = (name: string, ws: Workspace, view: TaskView, held: Held, check: (r: ReturnType<typeof taskListSections>) => void) => {
+      const result = taskListSections(ws, TODAY, view, held)
+      check(result)
+      cases.push({ name, workspace: ws, today: TODAY, view, held, sections: result.sections, empty: result.empty })
+    }
+    const rowsOf = (r: ReturnType<typeof taskListSections>) => r.sections.flatMap(s => s.rows)
+    const words = (r: ReturnType<typeof taskListSections>) => rowsOf(r).map(x => x.words)
+    const tasks = tasksWorld()
+    const world = forBrowser(tasks.ws)
+
+    listCase('today-in-document-order', world, 'today', [], r => {
+      expect('tasks/lists today-in-document-order: the rows', rowsOf(r).map(x => [x.words, x.depth]), [['Pack the bag', 0], ['Buy sunscreen', 1], ['Call the bank', 0], ['Take out the bins', 0], ['Water the ferns', 0]])
+      const row = (w: string) => rowsOf(r).find(x => x.words === w)!
+      expect('tasks/lists today-in-document-order: tags', [row('Call the bank').tag, row('Pack the bag').tag], ['Due today', null])
+      expect('tasks/lists today-in-document-order: repeat', [row('Take out the bins').repeat, row('Call the bank').repeat], ['Repeats every week', null])
+      expect('tasks/lists today-in-document-order: set aside', row('Water the ferns').setAside, false)
+      expect('tasks/lists today-in-document-order: one section, no title', r.sections.map(s => [s.date, s.title]), [[null, null]])
+    })
+    listCase('open-in-workspace-order', world, 'open', [], r => {
+      expect('tasks/lists open-in-workspace-order', rowsOf(r).map(x => [x.words, x.depth, x.parent, x.tag, x.blockedBy]), [
+        ['Read a chapter', 0, null, null, null], ['Sort the boxes', 0, 'Clean the garage', null, null], ['Pack the bag', 0, null, null, null], ['Buy sunscreen', 1, null, null, null],
+        ['Call the bank', 0, null, 'Due today', null], ['Take out the bins', 0, null, null, null], ['Fix the bike', 0, null, 'Unscheduled', null],
+        ['Paint the fence', 0, null, 'Unscheduled', 'Blocked by Buy paint'], ['Buy paint', 0, null, 'Unscheduled', null], ['Tidy the desk', 0, null, 'Unscheduled', null],
+        ['Renew the passport', 0, null, 'Start Sun · Due Tue', null],
+      ])
+    })
+    listCase('not-today', world, 'paused', [], r => {
+      expect('tasks/lists not-today', rowsOf(r).map(x => [x.words, x.tag, x.setAside]), [['Water the ferns', null, true], ['Water the plants', 'Due Mon', true]])
+    })
+    listCase('upcoming', world, 'upcoming', [], r => {
+      expect('tasks/lists upcoming: the dates', r.sections.map(s => s.title), ['Fri, Nov 27', 'Sat, Nov 28', 'Sun, Nov 29', 'Mon, Nov 30', 'Tue, Dec 1'])
+      expect('tasks/lists upcoming: the rows', r.sections.map(s => s.rows.map(x => [x.words, x.depth, x.tag, x.passed, x.setAside])), [
+        [['Book the flights', 0, 'Do', false, false], ['Choose seats', 1, 'Do', false, false], ['File the taxes', 0, 'Do', true, false]],
+        [['Pay the rent', 0, 'Do · Due · Start', false, false]],
+        // The hand-made to-do is created on 2026-11-01, before the one add-task makes today, and the web sorts by createdOn first.
+        [['Renew the passport', 0, 'Start', false, false], ['Book the hotel', 0, 'Do · Start · Due', false, false]],
+        [['Water the plants', 0, 'Due', false, true]],
+        [['Renew the passport', 0, 'Due', false, false]],
+      ])
+    })
+    {
+      // No server: the ids and `createdOn` are chosen. Every to-do is open and due on the same day, so the order is the order of the ids.
+      const ids = ['a-1', 'a.1', 'a:1', 'A-1', 'a1', 'editor-task:n1', 'editor-task:n10', 'editor-task:n2']
+      const ws = forBrowser({ ...createEmptyWorkspace(), tasks: [...ids.map(id => aTask({ id, title: id, deadlineOn: '2026-11-30' })), aTask({ id: 'b', title: 'b', deadlineOn: '2026-11-30', createdOn: 'someday' })] })
+      listCase('upcoming-order-by-created-on-then-id', ws, 'upcoming', [], r => {
+        const order = rowsOf(r).map(x => x.words)
+        if (r.sections.length !== 1) throw new Error('tasks/lists upcoming-order: one section expected')
+        const codeUnits = [...ids].sort()
+        if (JSON.stringify(order.slice(0, ids.length)) === JSON.stringify(codeUnits)) throw new Error('tasks/lists upcoming-order: the case cannot tell localeCompare from the code unit order')
+        expect('tasks/lists upcoming-order: the one created later is last', order.at(-1), 'b')
+        expect('tasks/lists upcoming-order: every id once', [...order].sort(), [...ids, 'b'].sort())
+      })
+    }
+    listCase('today-page-with-an-empty-trash-stamp', { ...world, pages: world.pages.map(p => (p.id === dayId(TODAY) ? { ...p, trashedAt: '' } : p)) }, 'today', [], r => {
+      expect('tasks/lists today-page-with-an-empty-trash-stamp', words(r), words(taskListSections(world, TODAY, 'today', [])))
+    })
+    {
+      const h = tasksWorld()
+      h.run({ type: 'delete-page', pageId: dayId(TODAY), at: stamped(8) }, 'trash-today')
+      listCase('today-page-in-trash', forBrowser(h.ws), 'today', [], r => {
+        expect('tasks/lists today-page-in-trash', [r.sections, r.empty], [[], 'Nothing planned for today.'])
+      })
+    }
+    {
+      const h = tasksWorld()
+      const id = taskOf('rc')
+      h.run({ type: 'task-status', taskId: id, status: 'done', today: TODAY })
+      listCase('a-held-done-to-do-is-still-listed', forBrowser(h.ws), 'open', [id], r => {
+        const row = rowsOf(r).find(x => x.words === 'Read a chapter')
+        expect('tasks/lists a-held-done-to-do-is-still-listed', [Boolean(row), row?.repeat], [true, null])
+        expect('tasks/lists a-held-done-to-do-is-still-listed: without the hold', words(taskListSections(forBrowser(h.ws), TODAY, 'open', [])).includes('Read a chapter'), false)
+      })
+    }
+    {
+      const alone = forBrowser(rowsWorld().ws)
+      listCase('nothing-upcoming', alone, 'upcoming', [], r => expect('tasks/lists nothing-upcoming', [r.sections, r.empty], [[], 'Nothing planned, starting or due after today.']))
+      listCase('nothing-set-aside', alone, 'paused', [], r => expect('tasks/lists nothing-set-aside', [r.sections, r.empty], [[], 'Nothing set aside.']))
+    }
+    expect('tasks/lists: the cases', cases.length, 10)
+    put('tasks/lists.json', cases)
+  }
+
+  // ---- tree.json
+  {
+    const cases: unknown[] = []
+    const treeCase = (name: string, h: World, ids: string[], wanted?: [id: string, depth: number, outsideParent: string | null][], extra: Record<string, unknown> = {}) => {
+      const ws = forBrowser(h.ws)
+      const rows = asTaskTree(ids, id => id, taskAncestry(ws)).map(r => ({ id: r.item, depth: r.depth, outsideParent: r.outsideParent }))
+      if (wanted) expect(`tasks/tree ${name}`, rows.map(r => [r.id, r.depth, r.outsideParent]), wanted)
+      cases.push({ name, workspace: ws, ids, rows, ...extra })
+    }
+    const P = taskOf('p'), Q = taskOf('q'), C = taskOf('c'), G = taskOf('g')
+    const onToday = (...rows: EditorNode[]) => { const h = rowsWorld(); h.save(dayId(TODAY), d => [...d, ...rows], at(1)); return h }
+    {
+      const h = onToday(todo('p', 'Clean the garage', 'plan', TODAY, [todo('c', 'Sort the boxes', 'plan', TODAY)]))
+      treeCase('parent-and-child-listed', h, [P, C], [[P, 0, null], [C, 1, null]])
+    }
+    {
+      const h = onToday(todo('g', 'Plan the move', 'plan', TODAY, [todo('p', 'Clean the garage', 'plan', TODAY, [todo('c', 'Sort the boxes', 'plan', TODAY)])]))
+      treeCase('grandparent-listed-parent-not', h, [G, C], [[G, 0, null], [C, 1, null]])
+      treeCase('no-listed-ancestor', h, [C], [[C, 0, P]])
+    }
+    {
+      // The shape of tests/evidence/ratchet-b28/cycle.ts: A over B yesterday, B over A today, A planned today, B planned yesterday.
+      const h = harness()
+      const A = taskOf('a'), B = taskOf('b')
+      h.day(YESTERDAY)
+      h.save(dayId(YESTERDAY), d => [...d, todo('a', 'Clean the garage', 'plan', YESTERDAY, [todo('b', 'Sort the boxes', 'plan', YESTERDAY)])], at(1))
+      h.day(TODAY)
+      h.save(dayId(TODAY), d => [...d, taskRow('tb', B, 'Sort the boxes', 'reference', '', [taskRow('ta', A, 'Clean the garage', 'plan', TODAY)])], at(2))
+      expect('tasks/tree a-loop-across-two-pages: planned', [plannedOn(h.ws, A), plannedOn(h.ws, B)], [TODAY, YESTERDAY])
+      treeCase('a-loop-across-two-pages', h, [A, B])
+    }
+    {
+      // C is nested under P where it is planned, and under Q on a newer day page that holds only a reference row.
+      const h = harness()
+      h.day('2026-11-24'); h.day(YESTERDAY)
+      h.save(dayId('2026-11-24'), d => [...d, todo('p', 'Clean the garage', 'plan', '2026-11-24', [todo('c', 'Sort the boxes', 'plan', '2026-11-24')])], at(1))
+      h.save(dayId(YESTERDAY), d => [...d, todo('q', 'Plan the move', 'plan', YESTERDAY, [taskRow('cr', C, 'Sort the boxes', 'reference', '')])], at(2))
+      treeCase('rows-on-two-pages-the-planned-days-page-wins', h, [C], [[C, 0, P]])
+    }
+    {
+      // C has no plan row on a day page: its newest day page, here yesterday's, wins over the older one.
+      const h = harness()
+      errands(h); errandRows(h, ['c', 'Sort the boxes'])
+      h.day('2026-11-24'); h.day(YESTERDAY)
+      h.save(dayId('2026-11-24'), d => [...d, todo('p', 'Clean the garage', 'plan', '2026-11-24', [taskRow('c1', C, 'Sort the boxes', 'reference', '')])], at(1))
+      h.save(dayId(YESTERDAY), d => [...d, todo('q', 'Plan the move', 'plan', YESTERDAY, [taskRow('c2', C, 'Sort the boxes', 'reference', '')])], at(2))
+      expect('tasks/tree rows-on-two-pages-the-newest-day-page-wins: planned', plannedOn(h.ws, C), null)
+      treeCase('rows-on-two-pages-the-newest-day-page-wins', h, [C], [[C, 0, Q]])
+    }
+    {
+      // C is planned on no day page and held by no day page: the first page that holds it wins.
+      const h = harness()
+      h.run({ type: 'create-document', title: 'Errands', body: '', pageId: 'errands' }, 'make-errands')
+      h.save('errands', d => [...d, todo('p', 'Clean the garage', 'plan', '', [todo('c', 'Sort the boxes', 'plan', '')])], at(1))
+      h.run({ type: 'create-document', title: 'Notes', body: '', pageId: 'notes' }, 'make-notes')
+      h.save('notes', d => [...d, todo('q', 'Plan the move', 'plan', '', [taskRow('c2', C, 'Sort the boxes', 'reference', '')])], at(2))
+      treeCase('rows-on-two-pages-the-first-page-wins', h, [C], [[C, 0, P]])
+    }
+    {
+      // A template holds a row: no command makes a to-do whose only rows are there, so the two to-dos are made by hand.
+      const h = harness()
+      handMadeTask(h, { id: P, title: 'Clean the garage' }); handMadeTask(h, { id: C, title: 'Sort the boxes' })
+      h.run({ type: 'create-template', title: 'My day', pageId: 'tpl-day', dayPage: true }, 'make-day-template')
+      setDocument(h, 'tpl-day', d => [...d, taskRow('tp', P, 'Clean the garage', 'plan', '', [taskRow('tc', C, 'Sort the boxes', 'plan', '')])])
+      treeCase('under-a-row-on-the-day-template', h, [C], [[C, 0, P]])
+    }
+    {
+      // A database's row template is a page of type `template` whose parentId names the database (day-template.ts); no command here makes one.
+      const h = harness()
+      handMadeTask(h, { id: P, title: 'Clean the garage' }); handMadeTask(h, { id: C, title: 'Sort the boxes' })
+      const document = JSON.stringify([taskRow('tp', P, 'Clean the garage', 'plan', '', [taskRow('tc', C, 'Sort the boxes', 'plan', '')])])
+      h.ws.pages.push({ id: 'row-template', type: 'template', date: null, title: 'A row', parentId: rowTemplateTarget('db-1'), document })
+      treeCase('under-a-row-on-a-rows-template', h, [C], [[C, 0, P]])
+    }
+    {
+      const h = onToday(todo('p', 'Clean the garage', 'plan', TODAY, [{ ...para('line', text('A note')), children: [todo('c', 'Sort the boxes', 'plan', TODAY)] }]))
+      treeCase('under-a-line-that-is-no-to-do', h, [P, C], [[P, 0, null], [C, 1, null]])
+    }
+    {
+      // Not reachable from the server, which makes one page a day: the second page is pushed in by hand.
+      const h = harness()
+      const date = '2026-11-24'
+      errands(h); errandRows(h, ['c', 'Sort the boxes'])
+      handMadeTask(h, { id: Q, title: 'Plan the move' })
+      h.day(date)
+      h.save(dayId(date), d => [...d, todo('p', 'Clean the garage', 'plan', date, [taskRow('c1', C, 'Sort the boxes', 'reference', '')])], at(1))
+      const first = h.page(dayId(date))
+      const secondId = `${dayId(date)}:second`
+      h.ws.pages.push({ ...first, id: secondId, document: JSON.stringify([taskRow('q', Q, 'Plan the move', 'plan', date, [taskRow('c2', C, 'Sort the boxes', 'reference', '')])]) })
+      const ws = forBrowser(h.ws)
+      if (ws.pages.filter(p => p.type === 'daily' && p.date === date && !p.trashedAt).length !== 2) throw new Error('tasks/tree two-day-pages-of-one-date: two live pages of the date expected')
+      expect('tasks/tree two-day-pages-of-one-date: planned', plannedOn(ws, C), null)
+      const parent = taskAncestry(ws).get(C)?.parents[0]
+      const chosen = parent === P ? first.id : parent === Q ? secondId : null
+      if (!chosen) throw new Error('tasks/tree two-day-pages-of-one-date: C has no parent')
+      treeCase('two-day-pages-of-one-date', h, [P, Q, C], undefined, { chosen })
+    }
+    expect('tasks/tree: the cases', cases.length, 11)
+    put('tasks/tree.json', cases)
+  }
+
+  // ---- menus.json
+  {
+    const cases: unknown[] = []
+    for (const paused of [false, true]) for (const plannedToday of [false, true]) for (let n = 0; n < 7; n++) {
+      const today = addDays('2026-11-23', n)
+      const groups = listRowMenu({ paused, plannedToday, today })
+      // The web's own Another day items (task-row.tsx's anotherDayItems), which the screen drew before listRowMenu.
+      expect(`tasks/menus ${today}: the days`, groups[1]!.items.map(i => i.label), [...anotherDayOptions(today).map(o => `${o.label} · ${shortLabel(o.date)}`), 'Pick date…'])
+      cases.push({ paused, plannedToday, today, groups })
+    }
+    const thursday = (paused: boolean, plannedToday: boolean) => cases.find((c: any) => c.paused === paused && c.plannedToday === plannedToday && c.today === TODAY) as any
+    const another = { title: 'Another day', items: [
+      { label: 'Tomorrow · Fri 11/27', intent: { kind: 'plan', date: '2026-11-27' } }, { label: 'This weekend · Sat 11/28', intent: { kind: 'plan', date: '2026-11-28' } },
+      { label: 'Next week · Mon 11/30', intent: { kind: 'plan', date: '2026-11-30' } }, { label: 'Pick date…', intent: { kind: 'pick' } }] }
+    expect('tasks/menus: not paused, not planned today', thursday(false, false).groups, [{ items: [{ label: 'Plan today', intent: { kind: 'plan', date: TODAY } }] }, another])
+    expect('tasks/menus: paused', thursday(true, false).groups, [{ items: [{ label: 'Bring back to today', intent: { kind: 'plan', date: TODAY } }] }, another])
+    expect('tasks/menus: planned today', [thursday(false, true).groups[0], thursday(true, true).groups[0]], [{ items: [{ label: 'Not today', intent: { kind: 'not-today' } }] }, { items: [{ label: 'Not today', intent: { kind: 'not-today' } }] }])
+    expect('tasks/menus: the cases', cases.length, 28)
+    put('tasks/menus.json', cases)
+  }
+
+  // ---- words.json
+  {
+    const T = TODAY
+    const upcoming = ([[['do'], null], [['do', 'start', 'due'], '2026-11-28'], [['do', 'start', 'due'], '2026-11-29'], [['start', 'due'], '2026-11-24'], [['start'], null]] as const)
+      .map(([kinds, deadlineOn]) => [kinds, deadlineOn, T, upcomingLabel({ deadlineOn }, kinds, T)])
+    expect('tasks/words: upcoming', upcoming.map(u => u[3]), ['Do', 'Do · Due · Start', 'Do · Start · Due', 'Due · Start', 'Start'])
+    const titles = ['Buy paint', 'Clean the garage', '']
+    const words = {
+      views: taskViews.map(v => [v, viewLabels[v]]),
+      empty: taskViews.map(v => [v, emptySentences[v]]),
+      loading: loadingWords,
+      upcoming,
+      markDone: titles.map(t => [t, markDoneLabel(t)]),
+      actions: titles.map(t => [t, actionsLabel(t)]),
+      parentLine: ['Clean the garage', '  ', ''].map(t => [t, parentLine(t)]),
+    }
+    expect('tasks/words: the views', words.views, [['today', 'Today'], ['upcoming', 'Upcoming'], ['open', 'Open'], ['paused', 'Not today']])
+    expect('tasks/words: the empty sentences', words.empty.map(e => e[1]), ['Nothing planned for today.', 'Nothing planned, starting or due after today.', 'No open tasks.', 'Nothing set aside.'])
+    expect('tasks/words: loading', words.loading, 'Loading tasks…')
+    expect('tasks/words: mark done and actions', [words.markDone[0], words.actions[0]], [['Buy paint', 'Mark Buy paint done'], ['Buy paint', 'Actions for Buy paint']])
+    expect('tasks/words: parent line', words.parentLine, [['Clean the garage', '↳ Clean the garage'], ['  ', null], ['', null]])
+    put('tasks/words.json', words)
+  }
+
+  // ---- collation.json
+  {
+    const printable = Array.from({ length: 95 }, (_, i) => String.fromCharCode(0x20 + i))
+    const order = [...printable].sort((a, b) => a.localeCompare(b, 'en-US'))
+    const forms = ['a-1', 'a.1', 'a:1', 'A-1', 'a1', 'A1', 'aa', 'Ab', 'b', 'editor-task:n1', 'editor-task:n10', 'editor-task:n2', '2026-11-01', 'someday', '']
+    const pairs = forms.flatMap(a => forms.map(b => [a, b, Math.sign(a.localeCompare(b, 'en-US'))]))
+    expect('tasks/collation: the characters', order.length, 95)
+    put('tasks/collation.json', { order, pairs })
+  }
+
+  // ---- actions/<name>.json: the Tasks screen's Plan today and Another day as the server takes them, planOnAction's with no `from`.
+  {
+    const tasksAction = (name: string, id: string, date: string) => {
+      const h = tasksWorld()
+      const before = forBrowser(h.ws)
+      const action = planOnAction(id, date, TODAY)
+      const result = applyCommand(h.ws, { operationId: `cmd-${name}`, expectedRevision: h.ws.revision, action })
+      const after = forBrowser(result.workspace)
+      if (after.undo?.operationId !== `cmd-${name}`) throw new Error(`tasks/actions ${name}: the Undo marker is not what the command leaves`)
+      expect(`tasks/actions ${name}: planned`, plannedOn(after, id), date)
+      put(`tasks/actions/${name}.json`, { before, taskId: id, today: TODAY, action, receipt: result.receipt, after, notice: planOnNotice(date, TODAY) })
+      return { before, after }
+    }
+    {
+      const id = taskOf('rc')
+      const { before, after } = tasksAction('plan-today-from-tasks', id, TODAY)
+      expect('tasks/actions plan-today-from-tasks: planned before', plannedOn(before, id), YESTERDAY)
+      expect('tasks/actions plan-today-from-tasks: the notice', planOnNotice(TODAY, TODAY), 'On today')
+      expect('tasks/actions plan-today-from-tasks: listed in Today', taskListSections(after, TODAY, 'today', []).sections.flatMap(s => s.rows.map(r => r.words)).includes('Read a chapter'), true)
+    }
+    {
+      // History: no `from` is sent, so the server leaves the row on today's page (workspace.ts planOn) and the web's Today keeps listing it.
+      const id = taskOf('pb'), later = '2026-11-30'
+      const { before, after } = tasksAction('another-day-for-a-to-do-planned-today', id, later)
+      const titles = (ws: Workspace, view: TaskView) => taskListSections(ws, TODAY, view, []).sections.flatMap(s => s.rows.map(r => r.words))
+      expect('tasks/actions another-day: planned before', plannedOn(before, id), TODAY)
+      expect('tasks/actions another-day: still in Today', titles(after, 'today').includes('Pack the bag'), true)
+      expect('tasks/actions another-day: out of Open', titles(after, 'open').includes('Pack the bag'), false)
+      const upcoming = taskListSections(after, TODAY, 'upcoming', []).sections.find(s => s.date === later)
+      expect('tasks/actions another-day: in Upcoming under the day', upcoming?.rows.filter(r => r.words === 'Pack the bag').map(r => r.tag), ['Do'])
+      expect('tasks/actions another-day: the notice', planOnNotice(later, TODAY), 'Moved to Mon 11/30')
+    }
+  }
+}
+
 // ---- the day draft -----------------------------------------------------------------------------------------------------
 // The day's draft (docs/design/native-phase-1.md §13): its document, the planning part of a page, what a page shows of it,
 // the line above the page, its notices and its commands, made by running the web's own functions (src/domain,
@@ -2508,6 +2845,15 @@ The morning: the strip above a day's page. Today is Thu 2026-11-26 here too.
 - \`facts/cases.json\`: \`{ name, workspace, date, today, facts }\`, what \`dayFacts\` says of a day (\`null\`: no strip): \`{ events, dueSoon, notToday }\`, each row \`{ taskId, words, tag, setAside }\` with \`tag\` \`""\` for none.
 - \`notices/strip.json\`: \`{ date, today, text }\`, the notice \`planOnNotice\` gives Bring back and Another day.
 - \`facts-actions/\`: one file per strip command. \`{ before, taskId, date, today, action, receipt, after, notice }\`: \`action\` is the web's \`planOnAction\`, \`after\` holds the Undo marker \`{ operationId: "cmd-<name>", revision }\`, \`notice\` is \`planOnNotice\`'s.
+
+The Tasks screen (\`task-lists.ts\`). Today is Thu 2026-11-26 here too.
+
+- \`tasks/lists.json\`: \`{ name, workspace, today, view, held, sections, empty }\`, \`taskListSections\`: one list as the screen draws it, \`held\` the to-dos whose tick is held. A section is \`{ date, title, rows }\` (\`date\` and \`title\` \`null\` for a list that is not Upcoming); a row is \`{ taskId, words, depth, parent, tag, passed, setAside, repeat, blockedBy }\` (\`parent\` the title of the parent outside the list, \`tag\` \`null\` for none). \`empty\` is the view's sentence whether or not the list is empty.
+- \`tasks/tree.json\`: \`{ name, workspace, ids, rows: [{ id, depth, outsideParent }], chosen? }\`, \`asTaskTree\` over \`taskAncestry\` for the listed ids; \`chosen\` (\`two-day-pages-of-one-date\`) is the id of the page \`taskAncestry\` read the to-do's place from.
+- \`tasks/menus.json\`: \`{ paused, plannedToday, today, groups }\`, \`listRowMenu\`'s two groups for each \`today\` of a week (an item's \`intent\` is \`{ kind: "plan", date }\`, \`{ kind: "not-today" }\` or \`{ kind: "pick" }\`).
+- \`tasks/words.json\`: \`{ views, empty, loading, upcoming, markDone, actions, parentLine }\`: \`[view, label]\`, \`[view, sentence]\`, the loading words, \`[kinds, deadlineOn, today, text]\` (\`upcomingLabel\`), \`[title, text]\` for \`markDoneLabel\` and \`actionsLabel\`, and \`[title, text]\` for \`parentLine\` (\`null\` for a blank title).
+- \`tasks/collation.json\`: \`{ order, pairs }\`, the 95 printable ASCII characters sorted by \`localeCompare(…, 'en-US')\`, and \`[a, b, sign]\` for each ordered pair of some id and date forms, which is how \`getUpcomingByDate\` orders them.
+- \`tasks/actions/\`: one file per Tasks command. \`{ before, taskId, today, action, receipt, after, notice }\` as \`facts-actions/\`'s, \`action\` the web's \`planOnAction\` with no \`from\`: a to-do planned today and moved to another day keeps its row on today's page, so the web's Today still lists it.
 
 The day draft. A case that mirrors a web test names it as \`test\` and is built on that test's days (its today is Thu 2026-10-22); the others are on Thu 2026-11-26. Every input is made by the server's commands except these, written by hand because no command makes them: in \`documents.json\`, "an item with no state is not open, so the draft is settled", "ready with no items", "not json" and "the written-days draft: ready, no items, moreOpen empty"; in \`views.json\`, "a draft whose document does not parse", "rows applied before rows were kept" (its items' \`row\` removed), "the draft in Trash" and "a carried to-do with no createdOn has no since".
 

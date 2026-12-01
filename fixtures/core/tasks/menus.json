@@ -1,0 +1,1276 @@
+[
+  {
+    "paused": false,
+    "plannedToday": false,
+    "today": "2026-11-23",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Plan today",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-23"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Tue 11/24",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-24"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": false,
+    "plannedToday": false,
+    "today": "2026-11-24",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Plan today",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-24"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Wed 11/25",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-25"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": false,
+    "plannedToday": false,
+    "today": "2026-11-25",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Plan today",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-25"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Thu 11/26",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-26"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": false,
+    "plannedToday": false,
+    "today": "2026-11-26",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Plan today",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-26"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Fri 11/27",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-27"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": false,
+    "plannedToday": false,
+    "today": "2026-11-27",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Plan today",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-27"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": false,
+    "plannedToday": false,
+    "today": "2026-11-28",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Plan today",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Sun 11/29",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-29"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": false,
+    "plannedToday": false,
+    "today": "2026-11-29",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Plan today",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-29"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": false,
+    "plannedToday": true,
+    "today": "2026-11-23",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Not today",
+            "intent": {
+              "kind": "not-today"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Tue 11/24",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-24"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": false,
+    "plannedToday": true,
+    "today": "2026-11-24",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Not today",
+            "intent": {
+              "kind": "not-today"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Wed 11/25",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-25"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": false,
+    "plannedToday": true,
+    "today": "2026-11-25",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Not today",
+            "intent": {
+              "kind": "not-today"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Thu 11/26",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-26"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": false,
+    "plannedToday": true,
+    "today": "2026-11-26",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Not today",
+            "intent": {
+              "kind": "not-today"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Fri 11/27",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-27"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": false,
+    "plannedToday": true,
+    "today": "2026-11-27",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Not today",
+            "intent": {
+              "kind": "not-today"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": false,
+    "plannedToday": true,
+    "today": "2026-11-28",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Not today",
+            "intent": {
+              "kind": "not-today"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Sun 11/29",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-29"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": false,
+    "plannedToday": true,
+    "today": "2026-11-29",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Not today",
+            "intent": {
+              "kind": "not-today"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": true,
+    "plannedToday": false,
+    "today": "2026-11-23",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Bring back to today",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-23"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Tue 11/24",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-24"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": true,
+    "plannedToday": false,
+    "today": "2026-11-24",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Bring back to today",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-24"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Wed 11/25",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-25"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": true,
+    "plannedToday": false,
+    "today": "2026-11-25",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Bring back to today",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-25"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Thu 11/26",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-26"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": true,
+    "plannedToday": false,
+    "today": "2026-11-26",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Bring back to today",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-26"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Fri 11/27",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-27"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": true,
+    "plannedToday": false,
+    "today": "2026-11-27",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Bring back to today",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-27"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": true,
+    "plannedToday": false,
+    "today": "2026-11-28",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Bring back to today",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Sun 11/29",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-29"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": true,
+    "plannedToday": false,
+    "today": "2026-11-29",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Bring back to today",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-29"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": true,
+    "plannedToday": true,
+    "today": "2026-11-23",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Not today",
+            "intent": {
+              "kind": "not-today"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Tue 11/24",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-24"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": true,
+    "plannedToday": true,
+    "today": "2026-11-24",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Not today",
+            "intent": {
+              "kind": "not-today"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Wed 11/25",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-25"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": true,
+    "plannedToday": true,
+    "today": "2026-11-25",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Not today",
+            "intent": {
+              "kind": "not-today"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Thu 11/26",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-26"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": true,
+    "plannedToday": true,
+    "today": "2026-11-26",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Not today",
+            "intent": {
+              "kind": "not-today"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Fri 11/27",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-27"
+            }
+          },
+          {
+            "label": "This weekend · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": true,
+    "plannedToday": true,
+    "today": "2026-11-27",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Not today",
+            "intent": {
+              "kind": "not-today"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Sat 11/28",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-28"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": true,
+    "plannedToday": true,
+    "today": "2026-11-28",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Not today",
+            "intent": {
+              "kind": "not-today"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Sun 11/29",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-29"
+            }
+          },
+          {
+            "label": "Next week · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "paused": true,
+    "plannedToday": true,
+    "today": "2026-11-29",
+    "groups": [
+      {
+        "items": [
+          {
+            "label": "Not today",
+            "intent": {
+              "kind": "not-today"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Another day",
+        "items": [
+          {
+            "label": "Tomorrow · Mon 11/30",
+            "intent": {
+              "kind": "plan",
+              "date": "2026-11-30"
+            }
+          },
+          {
+            "label": "Pick date…",
+            "intent": {
+              "kind": "pick"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]
