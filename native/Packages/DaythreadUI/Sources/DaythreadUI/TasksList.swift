@@ -238,7 +238,8 @@
       return configuration
     }
 
-    /// The row's trailing 44-point square level with its first line, in the list's coordinates; nil when not drawn.
+    /// The row's trailing `⋯` target level with its first line, 44 points tall and `TaskRowLook.moreWidth` wide (44
+    /// below the accessibility sizes), in the list's coordinates; nil when not drawn.
     func sourceRect(of item: TaskLists.ItemID) -> CGRect? {
       guard let path = dataSource.indexPath(for: .row(item)),
         collectionView.indexPathsForVisibleItems.contains(path),
@@ -253,7 +254,12 @@
       if drawn.parentLine != nil { middle += footnote.lineHeight + 2 }
       let centre = cell.frame.minY + max(22, middle)
       let trailing = cell.frame.maxX - cell.directionalLayoutMargins.trailing
-      return CGRect(x: trailing - 44, y: centre - 22, width: 44, height: 44)
+      // `⋯`'s target, as wide as the view draws it (wider than 44 from the accessibility sizes), so a popover's
+      // arrow points at the glyph.
+      let symbol = UIImage.SymbolConfiguration(textStyle: .body).withTraitCollection(traits)
+      let glyph = UIImage(systemName: "ellipsis", withConfiguration: symbol)?.size.width ?? 0
+      let width = TaskRowLook.moreWidth(glyph: glyph)
+      return CGRect(x: trailing - width, y: centre - 22, width: width, height: 44)
     }
 
     // MARK: The list
