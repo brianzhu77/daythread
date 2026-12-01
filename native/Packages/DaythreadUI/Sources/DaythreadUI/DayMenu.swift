@@ -6,8 +6,7 @@ import Foundation
 #endif
 
 /// A menu of days (§14.4): its title, its days and `Pick date…`, each with its title, the name VoiceOver gives it and an
-/// id; the day it was made for and the calendar's first day. One value for the notice's `Move to`, a suggestion's
-/// `Another day` and `Not today`'s `Another day`.
+/// id. One value for the notice's `Move to`, a suggestion's `Another day` and `Not today`'s `Another day`.
 struct DayMenu: Equatable, Sendable {
   enum Choice: Hashable, Sendable { case day(LocalDate), pick }
 
@@ -22,10 +21,11 @@ struct DayMenu: Equatable, Sendable {
 
   let title: String
   let items: [Item]
-  /// The app's today when made; nil for `Not today`'s, whose `plan` reads today again itself.
-  let madeFor: LocalDate?
-  /// The calendar's first day; nil for `Not today`'s, whose calendar maker passes `notBefore: model.today` itself.
-  let firstPickable: LocalDate?
+  /// The first day the draft's calendar offers for a menu made for `madeFor` (the screen's today then, the draft's
+  /// own day): the day after it (`DraftMove.pickerFirstDay`). Both presenters of that calendar read it here.
+  static func firstPickable(madeFor: LocalDate) -> LocalDate {
+    DraftMove.pickerFirstDay(today: madeFor, on: madeFor)
+  }
 
   /// The draft's (§14.4): titled `label` (`DraftMove.label`, or `Move to`); `DraftMove.days(today:on:)` titled by
   /// `DayWords.shortLabel`, then `Pick date…`; ids carry `today`, the day the menu is made for.
@@ -38,9 +38,7 @@ struct DayMenu: Equatable, Sendable {
     let pick = Item(
       id: DayGuests.ActionID.pickDay(madeFor: today), title: DraftMove.pickDate,
       spokenName: DraftMove.anotherDayName(label: label), choice: .pick)
-    return DayMenu(
-      title: label, items: days + [pick], madeFor: today,
-      firstPickable: DraftMove.pickerFirstDay(today: today, on: day))
+    return DayMenu(title: label, items: days + [pick])
   }
 
   /// `Not today`'s: the Core's group as it is (`Another day`, `Tomorrow · Fri 11/27` … `Pick date…`), each named by its
@@ -55,7 +53,7 @@ struct DayMenu: Equatable, Sendable {
       default: nil
       }
     }
-    return DayMenu(title: group.title ?? "", items: items, madeFor: nil, firstPickable: nil)
+    return DayMenu(title: group.title ?? "", items: items)
   }
 
   func item(_ id: String) -> Item? { items.first { $0.id == id } }

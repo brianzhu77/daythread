@@ -27,7 +27,7 @@ public enum DraftMove {
   /// not per item, so a ticket with a line does not count it.
   public static func left(ticket: DraftTicket, moved: Int) -> Int { ticket.seen.count - moved }
 
-  /// `moveDayLabel`,`moveAnotherDayLabel`.
+  /// `moveDayLabel`, `moveAnotherDayLabel`.
   public static func dayName(label: String, date: LocalDate) -> String { "\(label) \(DayWords.longLabel(date))" }
   public static func anotherDayName(label: String) -> String { "\(label) another day" }
 

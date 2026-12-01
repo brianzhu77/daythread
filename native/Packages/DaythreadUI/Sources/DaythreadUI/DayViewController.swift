@@ -1483,33 +1483,41 @@
         snooze(skip, to: day, madeFor: chosen.madeFor)
       case .pick:
         guard let madeFor = chosen.madeFor, madeFor == model.today else { return notDone() }
-        presentMoveCalendar(for: skip, madeFor: madeFor)
+        guard actionOut == nil, presentedViewController == nil, let button = notice.choicesButton else { return }
+        // Anchored in the notice view, which never leaves the window, at the button's place now: the button's own view
+        // leaves when the notice's fade ends, and the calendar may still be open then. The notice is not paused: a day
+        // picked is sent even when the notice has gone meanwhile (nothing else can start while the calendar is up); a
+        // cancel shows it again.
+        presentMoveCalendar(
+          madeFor: madeFor, anchor: .view(notice, button.convert(button.bounds, to: notice)),
+          pick: { [weak self] day in self?.snooze(skip, to: day, madeFor: madeFor) },
+          cancel: { [weak self] in self?.showSkippedAgain(skip) })
       }
     }
 
-    /// `Pick date…` of `Move to`: the calendar, nothing selected, the day after the day the menu was made for first,
-    /// anchored on the notice's `Move to`. The notice is not paused: a day picked is sent once the calendar has closed,
-    /// even when the notice has gone meanwhile (nothing else can start while it is up); a cancel shows it again.
-    private func presentMoveCalendar(for skip: Skip, madeFor: LocalDate) {
-      guard actionOut == nil, presentedViewController == nil, let button = notice.choicesButton else { return }
-      // Anchored in the notice view, which never leaves the window, at the button's place now: the button's own view
-      // leaves when the notice's fade ends, and the calendar may still be open then.
-      let anchor = DayCalendar.Anchor.view(notice, button.convert(button.bounds, to: notice))
-      // The account shown as it opens: a pick or a cancel under another does nothing on that account's screen.
+    /// The calendar of a move from the draft (§14.4), from the notice's `Move to` or a suggestion's `Another day`:
+    /// nothing selected, `DayMenu.firstPickable(madeFor:)` the first day, at `anchor`. A day picked runs `pick` once the
+    /// calendar has closed (nothing is presented then, as a send requires); a cancel runs `cancel`. Either does nothing
+    /// once the account shown when it opened has changed: that account's screen is not this one's to act on.
+    private func presentMoveCalendar(
+      madeFor: LocalDate, anchor: DayCalendar.Anchor, pick: @escaping (LocalDate) -> Void,
+      cancel: (() -> Void)? = nil
+    ) {
       let owner = model.state.owner
       let picker = DayCalendar.picker(
-        selected: nil, notBefore: DraftMove.pickerFirstDay(today: madeFor, on: madeFor), in: model.workspace,
+        selected: nil, notBefore: DayMenu.firstPickable(madeFor: madeFor), in: model.workspace,
         contentSize: traitCollection.preferredContentSizeCategory, anchor: anchor,
         onPick: { [weak self] day in
-          // Sent from the dismissal's completion: nothing is presented then, as the send requires.
           self?.dismiss(animated: true) { [weak self] in
             guard let self, self.model.state.owner == owner else { return }
-            self.snooze(skip, to: day, madeFor: madeFor)
+            pick(day)
           }
         },
-        onCancel: { [weak self] in
-          guard let self, self.model.state.owner == owner else { return }
-          self.showSkippedAgain(skip)
+        onCancel: cancel.map { cancel in
+          { [weak self] in
+            guard let self, self.model.state.owner == owner else { return }
+            cancel()
+          }
         })
       present(picker, animated: true)
     }
@@ -1522,10 +1530,10 @@
       guard madeFor == today, date == skip.date, skip.date == today else { return notDone() }
       guard actionOut == nil, presentedViewController == nil else { return notDone() }
       document.commitComposition()
+      actionOut = .notice
       // The Skipped notice leaves at once, its Undo and `Move to` with it.
       notice.dismiss()
       noticeOf = nil
-      actionOut = .notice
       Task { [weak self, model] in
         let acted = await model.snooze(skip.ticket, to: day, pageId: skip.pageId, owner: skip.owner)
         guard let self else { return }
@@ -1539,8 +1547,7 @@
     /// The notice of a move's answer: `Moved to …` with the move's `Undo` while the server would take it, which shows
     /// `skip`'s notice again once done; a refusal's words, or `Not done`, with no button and no `Skipped` brought back.
     private func say(_ acted: MoveActed, of skip: Skip) {
-      switch acted {
-      case .moved(let text, let operationId):
+      say(acted) { text, operationId in
         let offers = model.offersUndo(operationId)
         notice.show(Notice(text: text, kind: .done, undoing: offers ? operationId : nil))
         if offers {
@@ -1549,16 +1556,27 @@
             undo: .snooze(operationId: operationId, back: skip))
           followUndo(operationId)
         }
-      case .refused(let text):
-        notice.show(Notice(text: text, kind: .failed, undoing: nil))
-      case .notDone:
-        notDone()
+      }
+    }
+
+    /// Either move's answer: `moved` says what was moved and how its Undo goes; a refusal's words, or `Not done`, show
+    /// with no button.
+    private func say(_ acted: MoveActed, moved: (_ text: String, _ operationId: String) -> Void) {
+      switch acted {
+      case .moved(let text, let operationId): moved(text, operationId)
+      case .refused(let text): sayFailed(text)
+      case .notDone: notDone()
       }
     }
 
     /// `Not done · your text is kept`, of nothing an Undo could reach.
     private func notDone() {
-      notice.show(Notice(text: RowNotice.notDone, kind: .failed, undoing: nil))
+      sayFailed(RowNotice.notDone)
+    }
+
+    /// `text` as a failed notice, with no button: of nothing an Undo could reach.
+    private func sayFailed(_ text: String) {
+      notice.show(Notice(text: text, kind: .failed, undoing: nil))
       noticeOf = nil
     }
 
@@ -1590,41 +1608,28 @@
       return drawnSuggestions.contains { $0.utf8.elementsEqual(itemId.utf8) } ? nil : .gone
     }
 
-    /// `Pick date…` of a suggestion's `Another day`: the calendar, nothing selected, the day after the day the menu was
-    /// made for first, anchored on the button's title in the list (the row's, from VoiceOver). Cancelling sends nothing.
+    /// `Pick date…` of a suggestion's `Another day`: the calendar anchored on the button's title in the list (the row's,
+    /// from VoiceOver). Cancelling sends nothing.
     private func presentSuggestionCalendar(for itemId: String, madeFor: LocalDate?) {
       guard canMoveSuggestion(itemId, madeFor: madeFor), let madeFor, let list else { return }
       let rect =
         document.sourceRect(ofGuest: itemId) ?? CGRect(x: list.bounds.midX, y: list.bounds.midY, width: 0, height: 0)
-      // The account shown as it opens: a pick under another does nothing on that account's screen.
-      let owner = model.state.owner
-      let picker = DayCalendar.picker(
-        selected: nil, notBefore: DraftMove.pickerFirstDay(today: madeFor, on: madeFor), in: model.workspace,
-        contentSize: traitCollection.preferredContentSizeCategory, anchor: .view(list, rect),
-        onPick: { [weak self] day in
-          // Sent from the dismissal's completion: nothing is presented then, as the move requires.
-          self?.dismiss(animated: true) { [weak self] in
-            guard let self, self.model.state.owner == owner else { return }
-            self.moveSuggestion(itemId, to: day, madeFor: madeFor)
-          }
-        })
-      present(picker, animated: true)
+      presentMoveCalendar(
+        madeFor: madeFor, anchor: .view(list, rect),
+        pick: { [weak self] day in self?.moveSuggestion(itemId, to: day, madeFor: madeFor) })
     }
 
     /// §14.6: `move-draft` of the suggestion to `day`, sent and waited for as its `checkmark` is (its row dimmed while it
-    /// is out); the guard asked again, as the calendar can stay up across a draw. A suggestion no longer drawn says `Not
-    /// moved · changed elsewhere`; any other move that cannot go, `Not done · your text is kept`. `Moved to …` is said as an apply's answer: the server's `undo`, `Undone`, `Can't undo · edited
-    /// since`.
+    /// is out); the guard asked again, as the calendar can stay up across a draw. A suggestion no longer drawn says
+    /// `Not moved · changed elsewhere`; any other move that cannot go, `Not done · your text is kept`. `Moved to …` is
+    /// said as an apply's answer: the server's `undo`, `Undone`, `Can't undo · edited since`.
     private func moveSuggestion(_ itemId: String, to day: LocalDate, madeFor: LocalDate?) {
       let today = model.today
       switch whyNotMove(itemId, madeFor: madeFor) {
       case nil: break
       case .staleMenu, .notNow: return notDone()
       // Gone while the calendar was open (a state drawn without it): the words of its going during the hand-over.
-      case .gone:
-        notice.show(Notice(text: DraftMove.notMovedElsewhere, kind: .failed, undoing: nil))
-        noticeOf = nil
-        return
+      case .gone: return sayFailed(DraftMove.notMovedElsewhere)
       }
       guard case .page(let page)? = content, let owner = model.state.owner else { return notDone() }
       document.commitComposition()
@@ -1640,13 +1645,9 @@
         guard let self else { return }
         self.actionOut = nil
         guard self.date == today, model.today == today, model.state.owner == owner else { return }
-        switch acted {
-        case .moved(let text, let operationId):
-          self.say(RowActed.done(text: text, operationId: operationId), of: origin, pageId: page.id, date: today, owner: owner)
-        case .refused(let text):
-          self.notice.show(Notice(text: text, kind: .failed, undoing: nil))
-        case .notDone:
-          self.notDone()
+        self.say(acted) { text, operationId in
+          self.say(
+            RowActed.done(text: text, operationId: operationId), of: origin, pageId: page.id, date: today, owner: owner)
         }
       }
     }
