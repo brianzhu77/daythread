@@ -83,7 +83,8 @@ private func type(of action: JSONValue) -> String? { action.objectValue?["type"]
 
     tabs.selectedTab = tabs.tabs[1]
 
-    #expect(text.markedTextRange == nil, "his composition is his words by the time he is gone")
+    // The tab bar tells the screen it is going in the turn after the selection, not inside it.
+    try await soon { text.markedTextRange == nil }
     try await eventually { await savedDocuments(h).contains { words(of: $0) == ["Buy milk今"] } }
     window.isHidden = true
   }
