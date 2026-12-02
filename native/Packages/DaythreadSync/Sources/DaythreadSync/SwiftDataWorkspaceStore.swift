@@ -253,10 +253,16 @@ public actor SwiftDataWorkspaceStore: WorkspaceStore {
       configuration = ModelConfiguration(
         UUID().uuidString, schema: schema, isStoredInMemoryOnly: true)
     }
-    let container = try ModelContainer(
-      for: schema, migrationPlan: StoreMigrationPlan.self, configurations: [configuration])
+    let container = try opening.withLock {
+      try ModelContainer(
+        for: schema, migrationPlan: StoreMigrationPlan.self, configurations: [configuration])
+    }
     return SwiftDataWorkspaceStore(modelContainer: container)
   }
+
+  /// Containers are made one at a time. Two made at once, as tests in parallel do, crashed the test process on CI
+  /// (EXC_BAD_ACCESS in Core Data's `_generateTriggerSQL`, under `loadPersistentStores`).
+  static let opening = NSLock()
 
   // MARK: Workspace
 
