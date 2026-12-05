@@ -50,6 +50,29 @@ actor ReadGate {
   }
 }
 
+/// Sleeps the test ends one by one (`release(_:)`, in the order asked), deaf to their cancellation: a cancelled one
+/// still returns, late, when released.
+actor DeafSleeps {
+  private(set) var requested = 0
+  private(set) var returned = 0
+  private var pending: [Int: CheckedContinuation<Void, Never>] = [:]
+  private var released: Set<Int> = []
+
+  func wait(_ duration: Duration) async throws {
+    let id = requested
+    requested += 1
+    if !released.contains(id) {
+      await withCheckedContinuation { pending[id] = $0 }
+    }
+    returned += 1
+  }
+
+  func release(_ index: Int) {
+    released.insert(index)
+    pending.removeValue(forKey: index)?.resume()
+  }
+}
+
 /// The rows the list holds now, whichever view's lists they are.
 @MainActor
 private func rowsHeld(_ tasks: TasksScreen) -> [TaskLists.ItemID] {
@@ -210,7 +233,8 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
   }
 
   /// A reading made under one account comes back while the state has gone to another and back: it is asked again,
-  /// and the list is shown.
+  /// and the list is shown. This cannot fail on the screen's owner-mismatch branch alone (the ask's key, which holds
+  /// the published number, asks again by itself); that branch is a safety net, and this pins the outcome.
   @Test func a_reading_back_after_the_account_went_and_came_back_is_asked_again() async throws {
     let gate = ReadGate()
     let relay = StateRelay()
@@ -288,10 +312,13 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
   }
 
   /// A tap, a tap that reopens, and a third tap: the first hold's sleep answered late does not end the third hold.
+  /// The first hold's sleep ignores its cancellation and returns late, after the third tap's hold began: only the
+  /// hold's token keeps it from ending the later hold.
   @Test func a_late_sleep_of_an_ended_hold_does_not_end_a_later_one() async throws {
+    let sleeps = DeafSleeps()
     let clock = TasksScreen.thursdayNoon()
     let h = try await TasksScreen.harness(clock: clock)
-    let tasks = try TasksScreen(h)
+    let tasks = try TasksScreen(h, holdSleep: { try await sleeps.wait($0) })
     tasks.screen.select(.open)
     try await soon { shows(tasks, .open, "passport") }
     tasks.screen.tick("passport")
@@ -300,14 +327,15 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     clock.date = clock.date.addingTimeInterval(0.6)
     tasks.screen.tick("passport")
     #expect(tasks.screen.held["passport"] == .done)
-    try await eventually { await tasks.holds.requested.count == 2 }
+    try await eventually { await sleeps.requested == 2 }
 
-    await tasks.holds.release(0)
+    await sleeps.release(0)
+    try await eventually { await sleeps.returned == 1 }
     try await turns()
     #expect(tasks.screen.held["passport"] == .done, "the third hold goes on")
     #expect(shows(tasks, .open, "passport"))
 
-    await tasks.holds.release(1)
+    await sleeps.release(1)
     try await soon { !shows(tasks, .open, "passport") }
     tasks.close()
   }
@@ -413,6 +441,57 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
       tasks.drawn()
       return abs(collectionView.contentOffset.y + collectionView.adjustedContentInset.top) < 0.5
     }
+    tasks.close()
+  }
+
+  /// The top read with the large title expanded in portrait is not the top in landscape, where the bar shows no large
+  /// title: a segment goes to the real top, and a tap of the tab at that top shows `Today`. (This simulator does not
+  /// rotate: the window turned and its height compact stand for it.)
+  @Test func a_top_learned_in_portrait_is_not_the_top_in_landscape() async throws {
+    let tasks = try TasksScreen(try await TasksScreen.harness())
+    try await soon { !tasks.items(.today).isEmpty }
+    let collectionView = tasks.screen.list.collectionView
+    let portraitTop = collectionView.adjustedContentInset.top
+
+    tasks.window.frame = CGRect(x: 0, y: 0, width: 874, height: 402)
+    tasks.navigation.traitOverrides.verticalSizeClass = .compact
+    try await soon {
+      tasks.drawn()
+      return collectionView.adjustedContentInset.top < portraitTop - 20
+    }
+    tasks.screen.select(.open)
+    tasks.drawn()
+
+    #expect(abs(collectionView.contentOffset.y + collectionView.adjustedContentInset.top) < 0.5, "the real top")
+    tasks.screen.reselected()
+    #expect(tasks.screen.selectedView == .today, "at the top, Today")
+    tasks.close()
+  }
+
+  /// A refresh in progress adds its own inset over the list: it is not taken for the top. (In a hosted window
+  /// `beginRefreshing()` adds no inset that a test sees, so the refresh's inset is laid in by hand while it spins, with
+  /// the list at that raised top.)
+  @Test func a_refresh_in_progress_does_not_raise_the_top() async throws {
+    let tasks = try TasksScreen(try await TasksScreen.harness())
+    try await soon { !tasks.items(.today).isEmpty }
+    let collectionView = tasks.screen.list.collectionView
+    let restingTop = collectionView.adjustedContentInset.top
+    let control = try #require(collectionView.refreshControl)
+
+    control.beginRefreshing()
+    collectionView.contentInset.top += 60
+    collectionView.contentOffset.y = -collectionView.adjustedContentInset.top
+    // The screen is laid out while it spins (a bar's movement does that).
+    tasks.screen.view.setNeedsLayout()
+    tasks.drawn()
+    #expect(collectionView.adjustedContentInset.top > restingTop + 50)
+    control.endRefreshing()
+    collectionView.contentInset.top -= 60
+    tasks.drawn()
+    tasks.screen.select(.open)
+    tasks.drawn()
+
+    #expect(abs(collectionView.contentOffset.y + restingTop) < 0.5, "the top at rest, not the refresh's")
     tasks.close()
   }
 

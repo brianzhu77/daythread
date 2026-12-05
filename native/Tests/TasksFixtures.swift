@@ -174,7 +174,8 @@ enum ListDrawing {
 /// The Tasks screen in its navigation controller (large titles), in a phone-wide window (or `width` points wide), over
 /// a harness of the Tasks world, its rows read and acted on through the list. Its notice never leaves on its own unless
 /// `noticeSleep` is the test's; a hold of a tick runs out only when the test answers its sleep (`holds.release(_:)`).
-/// `read`: how the screen works its lists out (nil: the screen's own reader).
+/// `read`: how the screen works its lists out (nil: the screen's own reader). `holdSleep`: the hold's sleep, when not
+/// `holds`'.
 @MainActor
 struct TasksScreen {
   let harness: Harness
@@ -186,14 +187,15 @@ struct TasksScreen {
   init(
     _ harness: Harness, width: CGFloat = 402, size: UIContentSizeCategory? = nil,
     noticeSleep: @escaping @Sendable (Duration) async throws -> Void = neverEnding,
-    read: TasksViewController.Read? = nil
+    read: TasksViewController.Read? = nil,
+    holdSleep: (@Sendable (Duration) async throws -> Void)? = nil
   ) throws {
     self.harness = harness
     let holds = Waits()
     self.holds = holds
     screen = TasksViewController(
       model: harness.model, noticeSleep: noticeSleep, voiceOverRunning: { false },
-      holdSleep: { try await holds.wait($0) }, read: read ?? TasksViewController.readOffMain)
+      holdSleep: holdSleep ?? { try await holds.wait($0) }, read: read ?? TasksViewController.readOffMain)
     window = try testWindow(width: width)
     navigation = UINavigationController(rootViewController: screen)
     navigation.navigationBar.prefersLargeTitles = true
