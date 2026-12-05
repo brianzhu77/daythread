@@ -8,15 +8,30 @@ import UIKit
 /// What a Tasks row hands VoiceOver (§15.4, D12), read from the real row in a list in a window: three elements, and
 /// the words' custom actions in the menu's order. SwiftUI builds a hosted view's accessibility elements only while an
 /// assistive technology has turned the app's accessibility on (without it the walk finds none, Task 7), so the test
-/// turns it on for itself, as UI automation and VoiceOver do, and off again; and it walks the cell as VoiceOver walks a
-/// container. The order pinned is what UIKit hands an assistive technology (`accessibilityCustomActions`), which
-/// SwiftUI gives in the reverse of the declaration (Task 6): `TaskRowView` declares them reversed.
+/// turns it on for itself, as UI automation and VoiceOver do, then puts back the value it read first; and it walks the
+/// cell as VoiceOver walks a container. The order pinned is what UIKit hands an assistive technology
+/// (`accessibilityCustomActions`), which SwiftUI gives in the reverse of the declaration (Task 6): `TaskRowView` declares
+/// them reversed.
+///
+/// Only when asked: the switch is a private symbol of the system, possibly device-wide on the shared simulator, and a
+/// later Xcode may change it with no change of ours, so it is not part of the default suite (nor of CI):
+/// `TEST_RUNNER_TASKS_VOICEOVER_ORDER=1 xcodebuild test … -only-testing:DaythreadTests/TasksVoiceOverTests`. The order is
+/// otherwise a hand check (VoiceOver on a row, its actions in the menu's order).
 @MainActor
 @Suite(.serialized) struct TasksVoiceOverTests {
-  @Test func voiceover_is_handed_three_elements_and_the_menus_items_in_order() async throws {
+  @Test(
+    .enabled(
+      if: ProcessInfo.processInfo.environment["TASKS_VOICEOVER_ORDER"] != nil,
+      "only when asked: TEST_RUNNER_TASKS_VOICEOVER_ORDER=1 with -only-testing:DaythreadTests/TasksVoiceOverTests"))
+  func voiceover_is_handed_three_elements_and_the_menus_items_in_order() async throws {
     let accessibility = try AppAccessibility()
+    let found = accessibility.isOn
+    print("TasksVoiceOverTests: the app's accessibility read \(found) before")
     accessibility.set(true)
-    defer { accessibility.set(false) }
+    defer {
+      accessibility.set(found)
+      print("TasksVoiceOverTests: the app's accessibility read \(accessibility.isOn) after, put back to \(found)")
+    }
     let window = try testWindow(width: 402)
     defer { window.isHidden = true }
     let root = UIViewController()
@@ -67,18 +82,25 @@ import UIKit
   }
 }
 
-/// The app's accessibility turned on or off as an assistive technology turns it on (the system's
-/// `_AXSApplicationAccessibilitySetEnabled`, read from `libAccessibility` at run time): test code only.
+/// The app's accessibility read, and turned on or off as an assistive technology turns it on (the system's
+/// `_AXSApplicationAccessibilityEnabled` and `_AXSApplicationAccessibilitySetEnabled`, read from `libAccessibility` at
+/// run time): test code only.
 @MainActor
 private struct AppAccessibility {
+  private typealias Read = @convention(c) () -> Bool
   private typealias Enable = @convention(c) (Bool) -> Void
+  private let read: Read
   private let enable: Enable
 
   init() throws {
     let library = try #require(dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW), "libAccessibility")
-    let symbol = try #require(dlsym(library, "_AXSApplicationAccessibilitySetEnabled"), "its switch")
-    enable = unsafeBitCast(symbol, to: Enable.self)
+    let reader = try #require(dlsym(library, "_AXSApplicationAccessibilityEnabled"), "its reading")
+    let switcher = try #require(dlsym(library, "_AXSApplicationAccessibilitySetEnabled"), "its switch")
+    read = unsafeBitCast(reader, to: Read.self)
+    enable = unsafeBitCast(switcher, to: Enable.self)
   }
+
+  var isOn: Bool { read() }
 
   func set(_ on: Bool) { enable(on) }
 }

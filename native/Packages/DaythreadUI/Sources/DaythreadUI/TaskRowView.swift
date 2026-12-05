@@ -78,7 +78,8 @@
       .accessibilityLabel(look.spoken)
       .accessibilityActions {
         // SwiftUI hands VoiceOver these in the reverse of their declaration (Task 6): declared last to first, they
-        // reach him in the menu's order.
+        // reach him in the menu's order. Pinned only by an on-request test (`TasksVoiceOverTests`,
+        // `TEST_RUNNER_TASKS_VOICEOVER_ORDER=1`) and his hand check with VoiceOver; the default suite does not run it.
         ForEach(Array(look.customActions(of: menu).reversed()), id: \.self) { item in
           Button(item.title) { choose(item) }
         }
