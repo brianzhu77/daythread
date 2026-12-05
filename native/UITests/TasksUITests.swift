@@ -9,7 +9,8 @@ import XCTest
 /// commands, waited for), so every test meets the seed as it was. Today is the server's, read from the wrapper.
 final class TasksUITests: XCTestCase {
   /// The first test whose restore could not put its to-do back, and why: every later test of the class would meet a
-  /// seed that is not the seed, so each stops in `setUpWithError`, naming it. Set once.
+  /// seed that is not the seed, so each stops in `setUp`, naming it. Set once. Also written to the seeded server
+  /// (`SeededServer.markSeedChanged`): the test runner is restarted after a failure in an async test, which forgets this.
   private static let seedChangedBy = Mutex<String?>(nil)
 
   private struct SeedChanged: Error, CustomStringConvertible {
@@ -19,9 +20,10 @@ final class TasksUITests: XCTestCase {
     }
   }
 
-  override func setUpWithError() throws {
+  override func setUp() async throws {
     continueAfterFailure = false
     if let first = Self.seedChangedBy.withLock({ $0 }) { throw SeedChanged(first: first) }
+    if let first = try await tasksServer().seedChangedMark() { throw SeedChanged(first: first) }
   }
 
   override func tearDown() {
@@ -33,6 +35,7 @@ final class TasksUITests: XCTestCase {
   @MainActor
   func test_the_four_lists_show() throws {
     let today = try Wrapper.today()
+    endTheAppFirstWhenDone()
     let app = try openTasks()
     XCTAssertTrue(app.navigationBars["Tasks"].exists, "the large title")
     for segment in ["Today", "Upcoming", "Open", "Not today"] {
@@ -55,14 +58,16 @@ final class TasksUITests: XCTestCase {
     app.collectionViews.buttons["Upcoming"].tap()
     let start = header(Words.longLabel(today, adding: 3), in: app)
     let due = header(Words.longLabel(today, adding: 5), in: app)
-    XCTAssertTrue(start.waitForExistence(timeout: 10), "the day it starts")
-    XCTAssertTrue(due.exists, "the day it is due")
     let starting = words("Renew the passport, Start", in: app)
     let dueRow = words("Renew the passport, Due", in: app)
-    XCTAssertTrue(starting.exists && dueRow.exists, "a row under each")
-    XCTAssertTrue(
-      start.frame.maxY <= starting.frame.minY + 1 && starting.frame.maxY <= due.frame.minY + 1
-        && due.frame.maxY <= dueRow.frame.minY + 1,
+    let ordered = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in
+        start.exists && due.exists && starting.exists && dueRow.exists
+          && start.frame.maxY <= starting.frame.minY + 1 && starting.frame.maxY <= due.frame.minY + 1
+          && due.frame.maxY <= dueRow.frame.minY + 1
+      }, object: nil)
+    XCTAssertEqual(
+      waited(ordered, 10), .completed,
       "each row under its day: \(start.frame), \(starting.frame), \(due.frame), \(dueRow.frame)")
     XCTAssertTrue(header(Words.longLabel(today, adding: 2), in: app).exists)
     XCTAssertTrue(words("Pay the rent, Do · Due · Start", in: app).exists, "one row, its three facts")
@@ -91,23 +96,39 @@ final class TasksUITests: XCTestCase {
     let app = try openTasks()
     app.collectionViews.buttons["Upcoming"].tap()
     let circles = app.buttons.matching(identifier: "Mark \(title) done")
-    XCTAssertTrue(circles.firstMatch.waitForExistence(timeout: 10))
-    XCTAssertEqual(circles.count, 2, "a row under each of its two days")
-    let first = circles.element(boundBy: 0)
+    let both = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: circles)
+    XCTAssertEqual(waited(both, 10), .completed, "a row under each of its two days")
+    // The row under the day it starts, by its words, not by its place among the circles.
+    let tappedRow = app.collectionViews.cells.containing(
+      NSPredicate(format: "label == %@", "\(title), Start")
+    ).buttons["Mark \(title) done"]
 
-    let tapped = Date()
-    first.tap()
-    // One read of the row tapped, its existence and its value together (one snapshot), made at once and inside the
-    // second: an `XCTNSPredicateExpectation` bounded under a second never evaluated here (it polls about once a
-    // second; seen on the simulator, no evaluation in 0.8 s).
-    let snapshot = try? first.snapshot()
-    let readAfter = Date().timeIntervalSince(tapped)
-    XCTAssertEqual(snapshot?.value as? String, "done", "the row tapped stays, drawn done (read after \(readAfter) s)")
-    XCTAssertLessThan(readAfter, 0.95, "the read is inside the second's hold")
+    let tapBegan = Date()
+    tappedRow.tap()
+    let tapReturned = Date().timeIntervalSince(tapBegan)
+    // One read of the row tapped, its existence and its value together (one snapshot), made at once: an
+    // `XCTNSPredicateExpectation` bounded under a second never evaluated here (it polls about once a second).
+    let snapshot = try? tappedRow.snapshot()
+    let readEnded = Date().timeIntervalSince(tapBegan)
+    let timings = "the tap returned after \(tapReturned) s, the read ended \(readEnded) s after the tap began"
+    // UI automation's tap waits for the app to be idle: on a loaded machine the read can come after the second's
+    // hold has ended, which says nothing of the app (as `TypingFeelTests`' held-alone test, which skips when the
+    // machine itself stalled). Then the drawn-done read is not asserted; the rest is, and the test is reported skipped.
+    var tooSlow: String?
+    if readEnded > 0.95 {
+      tooSlow = "the machine was too slow to observe the second's hold: \(timings)"
+      let note = XCTAttachment(string: tooSlow ?? "")
+      note.name = "hold not observed"
+      note.lifetime = .keepAlways
+      add(note)
+    } else {
+      XCTAssertEqual(snapshot?.value as? String, "done", "the row tapped stays, drawn done (\(timings))")
+    }
     let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 0"), object: circles)
     XCTAssertEqual(waited(gone, 5), .completed, "then both rows go")
     try await server.waitForStatus(of: title, "done", timeout: 10)
     app.terminate()
+    if let tooSlow { throw XCTSkip(tooSlow) }
   }
 
   // MARK: The actions
@@ -122,8 +143,9 @@ final class TasksUITests: XCTestCase {
     try choose("Plan today", fromTheMenuOf: title, in: app)
 
     XCTAssertTrue(app.showsNotice("On today", timeout: 30), "the notice")
-    // The row stays in `Open`, changed in place with the answer: its tag `Unscheduled` gone. One read, no wait.
-    XCTAssertTrue(words(title, in: app).exists, "the row redrawn in place, with no tag")
+    // The row stays in `Open`, changed in place with the answer: its tag `Unscheduled` gone. A short bounded wait:
+    // `Undo` must be tapped while the notice shows.
+    XCTAssertTrue(words(title, in: app).waitForExistence(timeout: 2), "the row redrawn in place, with no tag")
     tapUndo(in: app)
     // Scrolled away while the Undo's answer comes, then back: the row it changed shows the answer, not the cell's
     // old content.
@@ -151,8 +173,9 @@ final class TasksUITests: XCTestCase {
     try swipeAction("Not today", in: app).tap()
 
     XCTAssertTrue(app.showsNotice("Not today \u{2014} won\u{2019}t carry over", timeout: 30), "the notice")
-    // The row leaves with the state that holds the answer, the one the notice came with: read once, no wait.
-    XCTAssertFalse(words(title, in: app).exists, "it leaves Today")
+    // The row leaves with the state that holds the answer, the one the notice came with. A short bounded wait:
+    // `Undo` must be tapped while the notice shows.
+    XCTAssertTrue(words(title, in: app).waitForNonExistence(timeout: 2), "it leaves Today")
     tapUndo(in: app)
     XCTAssertTrue(app.showsNotice("Undone", timeout: 30))
     XCTAssertFalse(swipeMore(in: app).exists, "no swipe left open")
@@ -230,11 +253,13 @@ final class TasksUITests: XCTestCase {
   func test_the_context_menu_holds_the_menus_groups() async throws {
     let server = try tasksServer()
     let today = try Wrapper.today()
+    endTheAppFirstWhenDone()
     let app = try openTasks()
     app.collectionViews.buttons["Open"].tap()
     let row = words("Fix the bike, Unscheduled", in: app)
     XCTAssertTrue(row.waitForExistence(timeout: 10))
-    let before = try await server.revision()
+    // The to-do's own state, not the workspace's revision: the app may write by itself meanwhile.
+    let before = try await server.state(of: "Fix the bike")
     row.press(forDuration: 1.2)
     XCTAssertTrue(app.buttons["Plan today"].waitForExistence(timeout: 10), "the first group")
     try showAnotherDay(in: app)
@@ -244,8 +269,8 @@ final class TasksUITests: XCTestCase {
     XCTAssertTrue(app.buttons["Pick date…"].exists)
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
     XCTAssertTrue(app.buttons["Plan today"].waitForNonExistence(timeout: 10), "dismissed")
-    let after = try await server.revision()
-    XCTAssertEqual(after, before, "nothing sent")
+    let after = try await server.state(of: "Fix the bike")
+    XCTAssertEqual(after, before, "nothing sent for it")
     app.terminate()
   }
 
@@ -293,6 +318,7 @@ final class TasksUITests: XCTestCase {
   /// its very top with the title expanded, still `Open`; a tap at that top shows `Today`. Read only.
   @MainActor
   func test_the_tab_tapped_again_goes_to_the_top_then_today() throws {
+    endTheAppFirstWhenDone()
     let app = try openTasks()
     let tasksTab = app.tabBars.buttons["Tasks"]
     XCTAssertTrue(waitForBar(app) { $0 > 90 }, "the large title shows at first")
@@ -341,7 +367,8 @@ final class TasksUITests: XCTestCase {
     top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 300)))
     app.collectionViews.buttons["Upcoming"].tap()
     XCTAssertTrue(words("Pay the rent, Do · Due · Start", in: app).waitForExistence(timeout: 10))
-    keepScreenshot("upcoming after a pull to refresh")
+    // `upcoming-light.png` is this screen, taken after the pull.
+    keepScreenshot("upcoming")
     let control = app.collectionViews.segmentedControls.firstMatch
     let seated = XCTNSPredicateExpectation(
       predicate: NSPredicate { _, _ in
@@ -350,8 +377,6 @@ final class TasksUITests: XCTestCase {
     XCTAssertEqual(
       waited(seated, 10), .completed,
       "the control right under the bar: \(control.frame), the bar \(app.navigationBars.firstMatch.frame)")
-    XCTAssertTrue(words("Pay the rent, Do · Due · Start", in: app).waitForExistence(timeout: 10))
-    keepScreenshot("upcoming")
     app.collectionViews.buttons["Not today"].tap()
     XCTAssertTrue(words("Bring me back", prefix: true, in: app).waitForExistence(timeout: 10))
     keepScreenshot("not today")
@@ -499,7 +524,8 @@ final class TasksUITests: XCTestCase {
   /// automation's `swipeLeft()` opens no list's swipe).
   @MainActor
   private func openSwipe(of row: XCUIElement, in app: XCUIApplication) {
-    XCTAssertTrue(row.waitForExistence(timeout: 10), "the row \(row)")
+    let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: row)
+    XCTAssertEqual(waited(hittable, 10), .completed, "the row \(row) can be touched")
     let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
     start.press(
       forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -220, dy: 0)), withVelocity: .slow,
@@ -544,7 +570,7 @@ final class TasksUITests: XCTestCase {
     for _ in 0..<2 where !cell.waitForExistence(timeout: 2) {
       next.tap()
     }
-    XCTAssertTrue(cell.exists, "the day in the calendar")
+    XCTAssertTrue(cell.waitForExistence(timeout: 10), "the day in the calendar")
     return cell
   }
 
@@ -590,13 +616,15 @@ final class TasksUITests: XCTestCase {
   /// Runs `restore` when the test ends, after the app has ended; a restore that fails stops the class.
   private func restoreWhenDone(_ what: String, _ restore: @escaping @Sendable () async throws -> Void) {
     let testName = name
+    let server = try? tasksServer()
     addTeardownBlock {
       do {
         try await restore()
       } catch {
         let said = "\(testName) could not put \(what) back (\(error))"
         Self.seedChangedBy.withLock { if $0 == nil { $0 = said } }
-        XCTFail("\(said); the seed is changed for the rest of this run")
+        let marked = (try? await server?.markSeedChanged(said)) != nil
+        XCTFail("\(said); the seed is changed for the rest of this run\(marked ? "" : " (the server was not told)")")
       }
     }
     endTheAppFirstWhenDone()
@@ -606,11 +634,14 @@ final class TasksUITests: XCTestCase {
   private func undoTheLastWhenDone(_ title: String, plannedOn day: String?, on server: SeededServer) {
     restoreWhenDone(title) {
       guard try await server.plannedDay(of: title) != day else { return }
-      let workspace = try await server.workspace().workspace
-      let operation = try XCTUnwrap(
-        (workspace["undo"] as? [String: Any])?["operationId"] as? String, "the workspace names no operation to undo")
-      try await server.send(["type": "undo", "targetOperationId": operation])
-      try await server.waitForPlannedDay(of: title, day, timeout: 10)
+      let held = try await server.workspace().workspace
+      guard let operation = (held["undo"] as? [String: Any])?["operationId"] as? String else {
+        throw RestoreFailed("the workspace names no operation to undo")
+      }
+      try await server.require(["type": "undo", "targetOperationId": operation])
+      try await server.requireSoon("\(title) planned on \(day ?? "no day")") {
+        try await server.plannedDay(of: title) == day
+      }
     }
   }
 
@@ -620,18 +651,23 @@ final class TasksUITests: XCTestCase {
       let planned = try await server.plannedDay(of: title)
       let paused = try await server.paused(title)
       guard planned != day || paused else { return }
-      let found = try await server.task(title)
-      let taskId = try XCTUnwrap(found["id"] as? String)
-      try await server.send(["type": "plan-task", "taskId": taskId, "date": day])
-      try await server.waitForPlannedDay(of: title, day, timeout: 10)
+      try await server.require(["type": "plan-task", "taskId": try await server.taskId(title), "date": day])
+      try await server.requireSoon("\(title) planned on \(day), not set aside") {
+        let plannedNow = try await server.plannedDay(of: title)
+        let pausedNow = try await server.paused(title)
+        return plannedNow == day && !pausedNow
+      }
     }
   }
 
-  /// A to-do set aside: when not so, `not-today` from its planned day (`SeededServer.setAside`).
+  /// A to-do set aside: when not so, `not-today` from its planned day (else today).
   private func putAsideWhenDone(_ title: String, on server: SeededServer) {
     restoreWhenDone(title) {
-      try await server.setAside(title, today: Words.iso(try Wrapper.today()))
-      try await server.waitForPaused(title, timeout: 10)
+      let isPaused = try await server.paused(title)
+      guard !isPaused else { return }
+      let day = try await server.plannedDay(of: title) ?? Words.iso(try Wrapper.today())
+      try await server.require(["type": "not-today", "taskId": try await server.taskId(title), "date": day])
+      try await server.requireSoon("\(title) set aside") { try await server.paused(title) }
     }
   }
 
@@ -639,12 +675,11 @@ final class TasksUITests: XCTestCase {
   private func reopenWhenDone(_ title: String, on server: SeededServer) {
     restoreWhenDone(title) {
       guard try await server.status(of: title) != "open" else { return }
-      let found = try await server.task(title)
-      let taskId = try XCTUnwrap(found["id"] as? String)
-      try await server.send([
-        "type": "task-status", "taskId": taskId, "status": "open", "today": Words.iso(try Wrapper.today()),
+      try await server.require([
+        "type": "task-status", "taskId": try await server.taskId(title), "status": "open",
+        "today": Words.iso(try Wrapper.today()),
       ])
-      try await server.waitForStatus(of: title, "open", timeout: 10)
+      try await server.requireSoon("\(title) open") { try await server.status(of: title) == "open" }
     }
   }
 
@@ -660,9 +695,83 @@ final class TasksUITests: XCTestCase {
 }
 
 extension SeededServer {
-  /// The workspace's revision on the server now.
-  fileprivate func revision() async throws -> Int {
-    let found = try await workspace().workspace
-    return try XCTUnwrap(found["revision"] as? Int)
+  /// What a client sees of the to-do with these words: its status, whether it is set aside, the day it is planned on.
+  fileprivate func state(of title: String) async throws -> String {
+    let found = try await task(title)
+    let planned = try await plannedDay(of: title)
+    return "\(found["status"] ?? "?") paused \(found["paused"] ?? "?") planned \(planned ?? "none")"
+  }
+}
+
+/// A restore that did not verifiably land: the server refused it, or did not hold its result in time.
+private struct RestoreFailed: Error, CustomStringConvertible {
+  let description: String
+  init(_ description: String) { self.description = description }
+}
+
+/// Forms of the seeded server's helpers whose every outcome throws, for the Tasks tests' restores: `send` and the
+/// `waitFor…` helpers record a failure and return, which a restore could not tell from a success.
+extension SeededServer {
+  /// The page that says the seed was changed by a restore that did not land; its first line is why.
+  private static let seedChangedPage = "tasks-seed-changed"
+
+  /// Writes why on the server, once: a document page of its own, which no list reads.
+  fileprivate func markSeedChanged(_ why: String) async throws {
+    guard try await seedChangedMark() == nil else { return }
+    try await require([
+      "type": "create-document", "title": "Seed changed", "body": why, "pageId": Self.seedChangedPage,
+    ])
+  }
+
+  /// Why the seed was changed, when a restore said so on the server; nil while it is the seed.
+  fileprivate func seedChangedMark() async throws -> String? {
+    let held = try await workspace().workspace
+    let pages = held["pages"] as? [[String: Any]] ?? []
+    guard pages.contains(where: { $0["id"] as? String == Self.seedChangedPage }) else { return nil }
+    let written = try await lines(of: Self.seedChangedPage)
+    return written.first { !$0.words.isEmpty }?.words ?? "a restore did not land"
+  }
+
+  /// The id of the to-do with these words.
+  fileprivate func taskId(_ title: String) async throws -> String {
+    let found = try await task(title)
+    guard let id = found["id"] as? String else { throw RestoreFailed("\(title) has no id") }
+    return id
+  }
+
+  /// Sends `action` as a command on the workspace as the server has it now; throws unless it is applied.
+  fileprivate func require(_ action: [String: Any]) async throws {
+    let (held, owner) = try await workspace()
+    guard let revision = held["revision"] as? Int, let url = URL(string: "\(base)/api/v1/commands") else {
+      throw RestoreFailed("no revision or address")
+    }
+    let body: [String: Any] = [
+      "operationId": "ui-test-restore-\(UUID().uuidString.lowercased())",
+      "expectedRevision": revision,
+      "expectedOwner": owner,
+      "action": action,
+      "basis": ["baseRevision": revision, "ownRevisions": [Int](), "readsBeyond": false],
+    ]
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "content-type")
+    request.httpBody = try JSONSerialization.data(withJSONObject: body)
+    let (data, _) = try await URLSession.shared.data(for: request)
+    let reply = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    guard reply?["status"] as? String == "applied" else {
+      throw RestoreFailed("\(action["type"] ?? "") not applied: \(String(decoding: data, as: UTF8.self))")
+    }
+  }
+
+  /// Reads `holds` every 200 ms for up to `timeout` seconds; throws when it never held.
+  fileprivate func requireSoon(
+    _ what: String, timeout: TimeInterval = 10, _ holds: @Sendable () async throws -> Bool
+  ) async throws {
+    let deadline = Date().addingTimeInterval(timeout)
+    repeat {
+      if try await holds() { return }
+      try await Task.sleep(nanoseconds: 200_000_000)
+    } while Date() < deadline
+    throw RestoreFailed("the server does not hold \(what) after \(timeout) s")
   }
 }

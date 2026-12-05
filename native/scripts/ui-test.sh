@@ -491,7 +491,7 @@ echo "ui-test: seeded the day draft on $draft_port"
 # The Tasks screen (slice 1e.1) on its own server, through the server's own commands and saves, from the repository
 # root (it imports `pageContentKey`): a to-do or two for each list's rule, one to-do for each test that acts, and forty
 # more on `Errands` so `Open` scrolls.
-(cd "$repo" && node --no-warnings --input-type=module - "http://127.0.0.1:$tasks_port" <<'TASKS'
+(cd "$repo" && node --no-warnings --input-type=module - "http://127.0.0.1:$tasks_port" "$work/tasks-today" <<'TASKS'
 const { pageContentKey } = await import('./src/domain/editor-document.ts')
 const base = process.argv[2]
 const read = async () => {
@@ -611,8 +611,17 @@ await send('tasks-link', { type: 'link-tasks', taskId: fence, add: [paint], remo
 for (let index = 1; index <= 40; index++) {
   await add(`errand-${index}`, 'tasks-errands', `Errand ${String(index).padStart(2, '0')}`)
 }
+const { writeFileSync } = await import('node:fs')
+writeFileSync(process.argv[3], today)
 TASKS
 )
+# The tests read one today, 3741's (`TEST_RUNNER_DAYTHREAD_TODAY`), for this seed's dates too: a run across the
+# workspace's midnight would seed two days apart. (Written to a file: this shell cannot hold the seed in `$(…)`.)
+tasks_today=$(cat "$work/tasks-today")
+if [ "$tasks_today" != "$today" ]; then
+  echo "ui-test: the tasks were seeded on $tasks_today, the other servers on $today; run again" >&2
+  exit 1
+fi
 echo "ui-test: seeded the tasks on $tasks_port"
 
 if [ "${1:-}" = --serve ]; then
