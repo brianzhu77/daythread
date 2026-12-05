@@ -322,6 +322,9 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     tasks.screen.select(.open)
     try await soon { shows(tasks, .open, "passport") }
     tasks.screen.tick("passport")
+    // Sleeps are numbered as they reach `sleeps`, and each hold's task gets there in no set order: the first hold's
+    // sleep is number 0 only once it has arrived before the third's starts.
+    try await eventually { await sleeps.requested == 1 }
     clock.date = clock.date.addingTimeInterval(0.6)
     tasks.screen.tick("passport")
     clock.date = clock.date.addingTimeInterval(0.6)
