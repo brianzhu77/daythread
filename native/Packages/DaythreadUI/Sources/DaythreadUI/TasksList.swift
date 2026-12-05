@@ -271,11 +271,14 @@
     }
 
     /// The row's trailing `⋯` target level with its first line, 44 points tall and `TaskRowLook.moreWidth` wide (44
-    /// below the accessibility sizes), in the list's coordinates; nil when not drawn.
+    /// below the accessibility sizes), in the list's coordinates, where the row rests; nil when not drawn. Read from the
+    /// layout, not the cell's frame: the swipe's `More` asks while the open swipe still slides the cell left, and its
+    /// sheet shows once the row is back.
     func sourceRect(of item: TaskLists.ItemID) -> CGRect? {
       guard let path = dataSource.indexPath(for: .row(item)),
         collectionView.indexPathsForVisibleItems.contains(path),
-        let cell = collectionView.cellForItem(at: path), let drawn = look(of: item)
+        let cell = collectionView.cellForItem(at: path), let drawn = look(of: item),
+        let frame = collectionView.layoutAttributesForItem(at: path)?.frame
       else { return nil }
       let traits = collectionView.traitCollection
       let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
@@ -284,8 +287,8 @@
       // the cap height above the baseline. The 44-point controls are centred there, never above the row's top.
       var middle = 9 + body.ascender - body.capHeight / 2
       if drawn.parentLine != nil { middle += footnote.lineHeight + 2 }
-      let centre = cell.frame.minY + max(22, middle)
-      let trailing = cell.frame.maxX - cell.directionalLayoutMargins.trailing
+      let centre = frame.minY + max(22, middle)
+      let trailing = frame.maxX - cell.directionalLayoutMargins.trailing
       // `⋯`'s target, as wide as the view draws it (wider than 44 from the accessibility sizes), so a popover's
       // arrow points at the glyph.
       let symbol = UIImage.SymbolConfiguration(textStyle: .body).withTraitCollection(traits)

@@ -5,12 +5,13 @@
   /// A Tasks row's actions (§15.6): each sent and waited for as the strip's are, the notice and its `Undo`.
   ///
   /// Every guard between a choice and a send says `Not done · your text is kept`, but one: a choice the app-wide gate
-  /// refuses while another action is out, which is silent, as on the day page (its row's actions are drawn held
-  /// meanwhile). An account changed under an action or a calendar says nothing either: what was chosen was another
-  /// account's.
+  /// refuses while another action is out, which is silent, as on the day page (where a row's actions are drawn held
+  /// only while the day screen's own action is out). An account changed under an action or a calendar says nothing
+  /// either: what was chosen was another account's.
   extension TasksViewController {
     /// What the notice shown is of: the to-do and the list it was chosen in, the page its command did not overtake
-    /// (the to-do's own; nil: none), the account it was made under, and the operation its `Undo` undoes.
+    /// (`pageNamed`'s: today's or the target day's live page, the to-do's own only when that day has none; nil: none),
+    /// the account it was made under, and the operation its `Undo` undoes.
     struct Acted: Equatable {
       let taskId: String
       let view: TaskLists.View
@@ -191,11 +192,18 @@
       _ taskId: String, in view: TaskLists.View, today: LocalDate, owner: String, plannedToday: Bool?
     ) -> Bool {
       guard model.today == today, model.state.owner == owner, let workspace = model.workspace else { return false }
-      // The shown lists' index when they were read from the workspace drawn now under this account (`shown` has no
-      // owner of its own: it is of `appliedOwner`'s lists, and goes with an account change); else one built now, with
-      // no outline: membership needs none.
-      let index =
-        shown.flatMap { appliedOwner == owner && $0.from.workspace == workspace ? $0.index : nil } ?? TodoIndex(workspace)
+      // The shown lists' index when they were read at the state drawn now (its published number and replayed records:
+      // no workspace is compared on the main actor) under this account (`shown` has no owner of its own: it is of
+      // `appliedOwner`'s lists, and goes with an account change); else one built now, with no outline: membership
+      // needs none.
+      let index: TodoIndex
+      if let shown, appliedOwner == owner, shown.readAt == readAtNow {
+        index = shown.index
+        stillIndexesReused += 1
+      } else {
+        index = TodoIndex(workspace)
+        stillIndexesBuilt += 1
+      }
       guard
         TaskLists.holds(
           taskId, in: view, workspace: workspace, index: index, today: today, holding: Set(held.keys))

@@ -322,6 +322,9 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     tasks.screen.select(.open)
     try await soon { shows(tasks, .open, "passport") }
     tasks.screen.tick("passport")
+    // Sleeps are numbered as they reach `sleeps`, and each hold's task gets there in no set order: the first hold's
+    // sleep is number 0 only once it has arrived before the third's starts.
+    try await eventually { await sleeps.requested == 1 }
     clock.date = clock.date.addingTimeInterval(0.6)
     tasks.screen.tick("passport")
     clock.date = clock.date.addingTimeInterval(0.6)
@@ -411,9 +414,14 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     }
     let collectionView = tasks.screen.list.collectionView
     collectionView.setContentOffset(CGPoint(x: 0, y: 200), animated: false)
+    // The server answers calls in the order they come, whatever they are: the tick's command, sent by a pass of its
+    // own, is answered (and the pass over) before the account change is scripted, or it could take the load's answer.
+    await h.server.add([applied(try changes(from: 1, to: 2))])
     tasks.screen.tick("passport")
     tasks.screen.screenNotice.show(Notice(text: "On today", kind: .done, undoing: nil), offering: nil)
     #expect(tasks.notice != nil)
+    try await eventually { await h.server.sent.count == 1 }
+    await h.engine.settled()
     await gate.releaseAll()
 
     await h.server.add([.workspace(.full(try later(revision: 7), owner: "two"))])
@@ -468,10 +476,11 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     tasks.close()
   }
 
-  /// A refresh in progress adds its own inset over the list: it is not taken for the top. (In a hosted window
+  /// Nothing of a refresh's inset is remembered: once the refresh has ended, the top a segment goes to is the list's at
+  /// rest, not the inset the refresh added while it spun. (In a hosted window
   /// `beginRefreshing()` adds no inset that a test sees, so the refresh's inset is laid in by hand while it spins, with
   /// the list at that raised top.)
-  @Test func a_refresh_in_progress_does_not_raise_the_top() async throws {
+  @Test func nothing_of_a_refreshs_inset_is_remembered() async throws {
     let tasks = try TasksScreen(try await TasksScreen.harness())
     try await soon { !tasks.items(.today).isEmpty }
     let collectionView = tasks.screen.list.collectionView

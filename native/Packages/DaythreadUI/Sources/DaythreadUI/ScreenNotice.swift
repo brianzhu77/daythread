@@ -82,6 +82,16 @@
       }
     }
 
+    /// Its screen stopped being shown: an `Undo` with no time limit (VoiceOver keeps it open) is given up as a
+    /// withdrawal gives it up, so no slot is held for a button he cannot see; the words stay, on a timer now. A notice
+    /// with its timer is left as it is: its time bounds the hold.
+    func screenLeft() {
+      guard notice.undoHasNoTimeLimit, let operationId = notice.shown?.undoing else { return }
+      forget()
+      onWithdrawn(operationId)
+      notice.withdrawUndo()
+    }
+
     /// Tells the model whether the server's Undo slot is held here (§13.3): while the screen's action is out, or while
     /// the notice shown offers an `Undo` that uses the slot. A notice whose `Undo` does not use it (a skip's) holds
     /// nothing by itself; but once that Undo is tapped, its `reopen-draft` is an action out, and like any action out it

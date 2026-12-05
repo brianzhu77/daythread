@@ -29,12 +29,19 @@
     /// published number changes with every state and the replayed records with every prediction, so whatever can
     /// change the workspace drawn changes the key; asking too often costs a reading off the main actor, never a frame.
     private struct AskKey: Equatable {
-      let published: Int
-      let replayed: [Int]
+      let readAt: ReadAt
       let today: LocalDate
       let view: TaskLists.View
       let held: Set<String>
       let owner: String?
+    }
+
+    /// The state a workspace drawn is of, by two cheap values: `SyncState.published` (every state) and the model's
+    /// replayed records (every prediction). Equal values mean the same `model.workspace`, so the main actor compares
+    /// these, never a workspace.
+    struct ReadAt: Equatable {
+      let published: Int
+      let replayed: [Int]
     }
 
     /// What a reading reads. Compared only off the main actor (`work`): equal to what the lists shown were read from,
@@ -119,8 +126,13 @@
     /// The last index built and the account it was built under: the next reading of that account reuses it (its
     /// parsed drafts).
     private var lastIndex: (index: TodoIndex, owner: String?)?
-    /// What the lists shown were read from, and their index (`still` reads them, Task 10); nil after an account change.
-    private(set) var shown: (from: ReadFrom, index: TodoIndex)?
+    /// What the lists shown were read from, the state that was (moved on by a reading found unchanged), and their
+    /// index (`still` reuses it at that state); nil after an account change.
+    private(set) var shown: (from: ReadFrom, readAt: ReadAt, index: TodoIndex)?
+    /// What `still` did for an index: reused the shown lists', or built its own (tests; counted by the extension in
+    /// `TasksViewController+Actions.swift`, so not `private(set)`).
+    var stillIndexesReused = 0
+    var stillIndexesBuilt = 0
     /// The account whose lists the list holds (and `shown` is of); nil before the first.
     private(set) var appliedOwner: String?
     /// The account last drawn: another, or none, is an account change.
@@ -180,6 +192,7 @@
     override func viewDidDisappear(_ animated: Bool) {
       super.viewDidDisappear(animated)
       inWindow = false
+      screenNotice.screenLeft()
     }
 
     /// UIKit calls this again whenever what it reads from `model` changes: every published state.
@@ -211,14 +224,16 @@
       list.collectionView.isHidden = appliedOwner == nil || appliedOwner != owner
 
       let key = AskKey(
-        published: state.published, replayed: model.replayedRecords, today: model.today, view: selectedView,
-        held: Set(held.keys), owner: owner)
+        readAt: readAtNow, today: model.today, view: selectedView, held: Set(held.keys), owner: owner)
       guard key != lastAsked else { return }
       lastAsked = key
       ask()
     }
 
     // MARK: Readings
+
+    /// The state `model.workspace` is of now.
+    var readAtNow: ReadAt { ReadAt(published: model.state.published, replayed: model.replayedRecords) }
 
     /// Starts a reading of what is drawn now, or, while one is out, leaves the ask waiting for it.
     private func ask() {
@@ -234,18 +249,20 @@
       readingOut = true
       readingsStarted += 1
       let from = ReadFrom(workspace: workspace, view: key.view, today: key.today, held: key.held)
+      // Read in the same turn as the workspace: the state it is of.
+      let readAt = readAtNow
       let previous = lastIndex.flatMap { $0.owner == key.owner ? $0.index : nil }
       let shownFrom = shown?.from
       let read = read
       Task { [weak self] in
         let reading = await Self.work(from, previous: previous, shown: shownFrom, read: read)
-        self?.returned(reading, of: from, owner: key.owner)
+        self?.returned(reading, of: from, at: readAt, owner: key.owner)
       }
     }
 
     /// A reading back: overtaken by a newer ask, that one starts (with the index just built) and this is not applied;
     /// made under an account the state no longer shows, what was asked is forgotten and asked again; else applied.
-    private func returned(_ reading: Reading, of from: ReadFrom, owner: String?) {
+    private func returned(_ reading: Reading, of from: ReadFrom, at readAt: ReadAt, owner: String?) {
       readingOut = false
       if case .read(let index, _) = reading { lastIndex = (index, owner) }
       if askWaiting {
@@ -261,8 +278,9 @@
         return
       }
       guard case .read(let index, let lists) = reading else {
-        // Equal to the shown lists' source: the new copy is kept, so the old workspace is not held beside it.
-        if let index = shown?.index { shown = (from, index) }
+        // Equal to the shown lists' source: the new copy is kept, so the old workspace is not held beside it, with the
+        // state it is of, so `still` reuses the index at that state.
+        if let index = shown?.index { shown = (from, readAt, index) }
         return
       }
       // A line a reading takes away from a row drawn with one is kept, drawn empty, so the rows under it stay put.
@@ -276,7 +294,7 @@
         keptBlocked = keeping
         drawState()
       }
-      shown = (from, index)
+      shown = (from, readAt, index)
       appliedOwner = owner
       readingsApplied += 1
       list.collectionView.isHidden = false
