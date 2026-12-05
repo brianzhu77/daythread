@@ -493,6 +493,79 @@ private enum Answer {
     tasks.close()
   }
 
+  // MARK: Whether the list chosen in still lists the to-do (`still`)
+
+  /// The fix wave's S1: `still` reuses the shown lists' index when the state's published number and replayed records
+  /// are those the lists were read at; nothing of a workspace is compared on the main actor (what it compares,
+  /// `ReadAt`, holds none). A burst of states whose workspaces are equal but built apart (the same copy loaded again)
+  /// is read off the main actor as unchanged, which moves what the shown lists were read at on with them.
+  @Test func an_action_reuses_the_shown_index_when_nothing_arrived_since_its_reading() async throws {
+    let world = try TasksFixtures.workspace()
+    let h = try await TasksScreen.harness()
+    let tasks = try TasksScreen(h)
+    tasks.screen.select(.open)
+    try await soon { isListed(tasks, .open, "read") }
+    let appliedBefore = tasks.screen.readingsApplied
+    for _ in 0..<3 {
+      let published = h.model.state.published
+      await h.server.add([.workspace(.full(world, owner: "one"))])
+      await h.model.refresh()
+      try await soon { h.model.state.published > published }
+    }
+    try await soon {
+      tasks.drawn()
+      return tasks.screen.shown?.readAt.published == h.model.state.published
+    }
+    #expect(tasks.screen.readingsApplied == appliedBefore, "each was read as unchanged")
+
+    await h.server.add([applied(try changes(from: 1, to: 2))])
+    try tasks.choose("Plan today", on: "read")
+    try await soon { tasks.notice != nil }
+
+    #expect(tasks.notice?.text == "On today")
+    #expect(tasks.screen.stillIndexesReused == 1)
+    #expect(tasks.screen.stillIndexesBuilt == 0)
+    tasks.close()
+  }
+
+  /// S1: a state arrived since the shown lists were read (its reading still out) makes `still` build an index of the
+  /// workspace drawn now rather than reuse the shown lists' stale one: a to-do ticked elsewhere is not acted on.
+  @Test func an_action_after_a_state_not_yet_read_builds_its_own_index() async throws {
+    let gate = ReadGate()
+    let h = try await TasksScreen.harness()
+    let tasks = try TasksScreen(h, read: gate.read)
+    tasks.screen.select(.open)
+    try await eventually {
+      await gate.releaseAll()
+      return isListed(tasks, .open, "read")
+    }
+    let readAt = try #require(tasks.screen.shown?.readAt)
+    let readsAsked = await gate.waits.requested.count
+
+    await h.server.add([
+      .workspace(
+        .full(
+          try Answer.world(revision: 2, changing: ["read": ["status": .string("done"), "version": .number("2")]]),
+          owner: "one"))
+    ])
+    await h.model.refresh()
+    try await soon { h.model.state.workspace?.revision == 2 }
+    tasks.drawn()
+    try await eventually { await gate.waits.requested.count > readsAsked }
+    #expect(tasks.screen.shown?.readAt == readAt, "the lists shown are still the earlier reading's")
+    #expect(isListed(tasks, .open, "read"), "drawn as listed")
+
+    try tasks.choose("Plan today", on: "read")
+    try await soon { tasks.notice != nil }
+
+    #expect(tasks.notice == notDone)
+    #expect(tasks.screen.stillIndexesBuilt == 1)
+    #expect(tasks.screen.stillIndexesReused == 0)
+    #expect(!(await h.server.sent.contains { type(of: $0) == "plan-task" }))
+    await gate.releaseAll()
+    tasks.close()
+  }
+
   // MARK: Refused before anything is sent
 
   @Test func a_choice_after_the_to_do_left_the_list_sends_nothing() async throws {
