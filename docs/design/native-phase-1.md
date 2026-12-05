@@ -1991,8 +1991,8 @@ the whole screen scrolling as one. After the control's section, the selected lis
 
 - No list has a count: the web shows none.
 - **The empty state** is the one item of a second section, the system's `UIContentUnavailableConfiguration.empty()` as
-  that cell's content configuration, with the web's sentence as its text and nothing else (the web's `.empty-box`,
-  `tasks-screen.tsx:142-144`): a screen-wide content-unavailable view would cover the control.
+  that cell's content configuration, with the web's sentence as its secondary text and nothing else (the web's
+  `.empty-box`, `tasks-screen.tsx:142-144`): a screen-wide content-unavailable view would cover the control.
 - **An Upcoming date's header** is the section's supplementary header (`UICollectionView.elementKindSectionHeader`, the
   system's `UIListContentConfiguration.header()`), a header to VoiceOver. **It does not pin**
   (`pinToVisibleBounds = false`, the list configuration's `headerTopPadding` left as the system's): the web's
@@ -2044,10 +2044,11 @@ never cut). In order:
   44-point target around it, opening the row's menu (§15.6). The web's phone row shows it always (the hover rule hides
   it only with a fine pointer, `styles.css:655-660`); the app shows it at every width.
 - **The outline**: a sub-task whose parent (or nearer listed ancestor) is in the same list comes right after it
-  (`asTaskTree`, §15.5), indented one step per level. **One step is the distance from the row's leading edge to where
-  its words start** (the circle's width plus the space after it, at the current text size), so a sub-task's circle
-  stands under its parent's words at every text size: the web's 30 px a level is that very rule (box 20 + gap 10,
-  `styles.css:496-499`). The row's own view pads its leading edge by depth times that step; the list cell's
+  (`asTaskTree`, §15.5), indented one level per step of depth. **Below the accessibility sizes a level is the distance
+  from the row's leading edge to where its words start** (the circle's width, at the current text size), so a
+  sub-task's circle stands under its parent's words: the web's 30 px a level is that very rule (box 20 + gap 10,
+  `styles.css:496-499`). **At the accessibility sizes a level is a fixed 20 points**, so a sub-task's words keep room
+  to wrap. The row's own view pads its leading edge by depth times a level; the list cell's
   `indentationLevel` is not used (its default step, 10 points, is not the rule). Depth is not capped, as on the web; the
   words keep wrapping in what is left.
 - **What a tap on a row does: nothing.** The web's row is no link (`tasks-screen.tsx:114`); its controls are the box and
@@ -2321,10 +2322,11 @@ state that holds the answer has arrived.
 - **His words first.** Before any action or `Undo` from Tasks, what he composes on the day page is committed and his
   words handed over: leaving the Today tab already did both (§15.7), and `handOverHisWords` hands over whatever is
   queued.
-- **`still`**, asked once his words are handed over (as the strip's `isListedAside`): `TaskLists.lists(taskId)` in the
-  list he acted from (in `Upcoming`, under any date), worked out on the main actor from `model.workspace` and an index of
-  it (the kept one when it is of that workspace, else built then, `ancestry: false`, since membership needs no outline),
-  with the held set; and, for the first group's item, the same item still offered (planned today or not unchanged).
+- **`still`**, asked once his words are handed over (as the strip's `isListedAside`): `TaskLists.holds`, whether the
+  list he acted from lists the to-do (in `Upcoming`, under any date) by the rule `TaskLists.of` lists it, read on the
+  main actor from `model.workspace` and an index of it (the shown lists' one when they were read at the state drawn
+  now, by its published number and replayed records, with no workspace compared; else built then, `ancestry: false`,
+  since membership needs no outline), with the held set; and, for the first group's item, the same item still offered (planned today or not unchanged).
   False: nothing is sent and the notice says `Not done · your text is kept`.
 - **Refusals and failures**, each with no `Undo`, nothing changed, 6 s: offline, a failure, a refusal of the server, a
   page not overtaken that still has a draft after the pass, `still` false: `Not done · your text is kept` (the app's one
@@ -2339,17 +2341,18 @@ state that holds the answer has arrived.
 **The notice** is `NoticeView`, one per screen: the Tasks screen holds its own above its navigation controller's view
 exactly as the day screen does (`DayViewController.swift:402-406`; on a phone under the status bar, at regular width
 under the bar). A notice stays with its screen when he changes tab (its time runs on); while it offers `Undo` it holds
-the server's slot through `holdUndoSlot`, so an answer's `set-draft` waits up to its 8 seconds even after he left the tab
-(accepted: the day screen's notices do the same).
+the server's slot through `holdUndoSlot`, so an answer's `set-draft` waits, bounded by the notice's time, even after he
+left the tab (accepted: the day screen's notices do the same). Under VoiceOver a notice offering `Undo` has no time
+limit; it gives that `Undo` up when its screen stops being shown, which ends the wait (the fix wave's ruling).
 
 **One action at a time, for the whole app.** Today the day screen holds its own (`actionOut`,
 `DayViewController.swift:252`). From 1e.1 the model holds it: `AppModel.beginAction(for holder: AnyObject) -> Bool`
 (false when another holder has one out) and `endAction(for:)`, with an observable `actionIsOut: Bool`, beside
 `holdUndoSlot(_:for:)`. Each screen starts an action (or an `Undo`) only when `beginAction` answers true and ends it
 when its answer is said; a screen gone ends its own (its `deinit`, as the slot's hold). The Tasks screen disables its
-`⋯`, swipes and context menus while `actionIsOut`; the day screen's controls are drawn as they are while Tasks has one
-out (he cannot reach them on a phone), and an action started there then does nothing, as a second action on one screen
-does today (D8).
+`⋯`, swipes and context menus while `actionIsOut`; the day screen's controls are not drawn held for another screen's
+action: they are drawn as they are while Tasks has one out (one tab tap reaches them meanwhile), and a choice there is
+refused in silence by the app-wide gate for that one round trip, as a second action on one screen is today (D8).
 
 **The lift out of `DayViewController`, exactly** (Task one of the plan, behaviour unchanged, the code moved before any
 new test, as 1d.3a's `SuggestionHold` and `DayGuests` were):
@@ -2399,7 +2402,9 @@ new test, as 1d.3a's `SuggestionHold` and `DayGuests` were):
   disappears (`viewWillDisappear`, as the tab changes), what he composes is committed (`document.commitComposition()`)
   and his page's words are saved at once (`model.saveNow()`, as when he leaves a day, `DayViewController.swift:532`), the
   web's flush on leaving (`leaveSavesPending`, `use-screen-today.ts:15`). So a to-do typed and then Tasks opened is
-  sent within that moment, and shows in Tasks once the save is answered (D9).
+  sent within that moment. A to-do typed is listed in Tasks at once, from the drawn workspace (stored drafts drawn
+  over it), before its save is answered: ruled while building, and the plan's "Decisions made while building" (Task
+  3's note (i)) say why.
 - **Tasks**: tapped from another tab, the Tasks screen as he left it: the same list, where he scrolled, the hold going
   on. Tapped again while shown: to the top of the list; tapped again at the top, the `Today` list. The web's tab is a
   link to `/tasks`, which always opens `Today` (`navigation.tsx:20`, `tasks.tsx:7-9`) (D2).
@@ -2428,7 +2433,8 @@ new test, as 1d.3a's `SuggestionHold` and `DayGuests` were):
   reads its sentence; `Loading tasks…` likewise.
 - **The largest text sizes**: the words wrap; from the accessibility sizes the tag and its marks go under the words
   (§15.3); the parent line and `Blocked by` stay one line, cut; the circle and `⋯` keep 44 points and sit level with the
-  words' first line; the outline's step grows with the circle's width; the segmented control becomes the list button.
+  words' first line; a level of the outline is a fixed 20 points (below them, the circle's width); the segmented
+  control becomes the list button.
 - **Light and dark** are the system's colours; nothing of the row has a colour of its own but the red of a passed tag.
 - **iPad and the Mac**: the phone's arrangement, the list at the window's full width inside the list's margins, as the
   day page is drawn there (D11); on a wide window the tag stands far from short words, accepted, as the web's own row at

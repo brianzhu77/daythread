@@ -1889,8 +1889,10 @@ The index reusing reads 76 to 82 ms throughout and `Open` 45 to 48 ms; index reu
 127.3 after the last change (met, as before). The order is unchanged: the tie rule is explicit (createdOn's key, then
 the id's, then the place met), so the order is total and the sort's stability never mattered; the shared cases
 (`the_lists_are_the_webs`, `the_order_is_the_webs`) and every `TaskLists` and collation test pass unchanged, and two new
-tests pin that a key's one walk answers as its `<` and `==` do (209 mixed strings, every pair, non-ASCII and prefixes
-included) and that a run of two keys orders pairs by the first then the second. Core `swift test`: 479 tests in 56
+tests pin that a string's run of bytes (`JavaScriptCollation.bytes(of:)`), compared by `JavaScriptCollation.order` (one
+`memcmp`), answers as its key's `<` and `==` do (225 strings: mixed, the encoding's 16 edge strings, non-ASCII, prefixes
+and case differences; every pair) and that a run of two keys orders pairs by the first then the second (a sample, and
+since the fix wave every ordered pair of the edge strings against every other). Core `swift test`: 479 tests in 56
 suites before, 481 after.
 
 *Stages of `Upcoming` after the last change* (medians of five, one invocation each of four, ms): to-dos and facts 2.4 to
@@ -2269,4 +2271,52 @@ Each with its reason and what it costs if it is wrong.
     only when `shown.from.workspace` is the workspace it checks and `appliedOwner` (made readable for this) is the
     owner the action was made under, since `shown` carries no owner of its own (it is of `appliedOwner`'s lists and
     goes with an account change); else it builds an index without an outline.
+- **Fix wave (after the whole-branch review, 2026-12-05).**
+  - **M1, an `Undo` with no time limit is given up when its screen stops being shown (the controller's ruling).** With
+    VoiceOver on, a notice that offers `Undo` starts no timer (`NoticeView.show`), and while it offers that `Undo` its
+    screen holds the server's slot (`ScreenNotice.noteSlot`): `Plan today` on Tasks, then Today, and the day page's
+    `set-draft` waited on the slot with no limit (`undoSlotLetGo`), its line `Preparing…`. Now `NoticeView` says what
+    it decided (`undoHasNoTimeLimit`: an `Undo` shown with its timer held back, read from the timer it did not start,
+    VoiceOver not asked again), and `ScreenNotice.screenLeft()` gives such an `Undo` up as a withdrawal does (the offer
+    forgotten, the screen told, the `Undo` withdrawn: the words stay, on the timer a notice without an offer gets, and
+    the slot is let go). `TasksViewController.viewDidDisappear` calls it. A notice with its timer (VoiceOver off) is left
+    exactly as it was: the 8 seconds the design accepts. Why: an `Undo` he cannot see must not hold a send he is
+    waiting for; with a timer the wait is bounded already. If wrong: one call per screen.
+  - **S3, the same on the day screen**: its `viewWillDisappear` (which commits his composition and saves since Task 3)
+    calls `screenLeft()` after the save; nothing else of it changed. A skip's `Undo` (which uses no slot) under
+    VoiceOver is given up the same way: the ruling names every `Undo` without a time limit. If wrong: one call per
+    screen.
+  - **S1, `still` compares no workspace on the main actor (the controller's ruling).** It compared `shown.from.workspace
+    == workspace` once per action (about 126 ms at a year's size when equal but built apart). Now `shown` keeps beside
+    its index the state its lists were read at (`ReadAt`: `SyncState.published` and `model.replayedRecords`, read in
+    the same turn as `model.workspace` for the reading, and moved on by an `.unchanged` reading too; `AskKey` holds the
+    same value), and `still` reuses `shown.index` only when the state's published number and replayed records now equal
+    it and the owner is the applied one; otherwise it builds an index as before. `model.workspace` is the state's
+    workspace with the replayed records' actions over it, so equal keys mean the workspace the index was built from. No
+    `Workspace ==` runs on that path by construction: `ReadAt` holds two `Int` values and an `[Int]`, and `stillLists`
+    reads nothing of `shown.from`. Counted by `stillIndexesReused` / `stillIndexesBuilt`. A state published by his
+    words' hand-over before `still` (a save sent) makes it build one, correctly. If wrong: an index rebuilt once per
+    action.
+  - **Test hygiene (S2, S4).** `LeavingTodayTests.leaving_with_nothing_written_sends_nothing` first waits for the day
+    screen to be on its window; `ActWithoutAPageTests` closes its day screen in a `defer`; the in-place pixel test
+    requires its changed row on the first screen; `a_row_changed_just_off_the_screen_draws_its_new_content_when_scrolled_on`
+    is now `a_row_changed_off_the_screen_is_drawn_new_when_scrolled_on` (it does not prove the reconfigure, Task 8's
+    record); `TasksScreenTests.a_refresh_in_progress_does_not_raise_the_top` (named above under Task 9) is now
+    `nothing_of_a_refreshs_inset_is_remembered`; `CollationTests` checks every ordered pair of the 16 edge strings
+    against every other (65,536 comparisons); `TaskLists`' local `order` is `compared`, and `DrawnRow.moreWidth` is
+    `actionsTargetWidth`, neither named after the function its initialiser calls.
+  - **Two test races, fixed in the tests.** `an_account_change_goes_back_to_today_and_drops_the_holds` (failed on CI):
+    `TestServer` answers calls in arrival order whatever their kind, and the tick's command, sent by a pass of its
+    own, could arrive after the account change's load was scripted and take it (`Pass failed: unreadable`), leaving the
+    refresh nothing (`offline`). Forced locally by holding the command until after the add: it failed the same way.
+    The test now scripts the tick's answer and waits for it to be sent and the engine settled before scripting the
+    load; no other ticking test in `TasksScreenTests` or `TasksActionTests` scripts an answer after an unwaited tick.
+    `a_late_sleep_of_an_ended_hold_does_not_end_a_later_one` (failed once locally): `DeafSleeps` numbers sleeps by
+    arrival, and the first and third holds' tasks arrive in no set order; the test now waits for the first sleep
+    before the second tap.
+  - **`More`'s anchor from the swipe.** `TasksList.sourceRect` read the cell's frame, which the open swipe still slides
+    left when the swipe's `More` asks (the arrow stood about 200 points left of `⋯`); it reads the item's layout
+    attributes now, so the sheet and its `Pick date…` calendar point at `⋯` at rest. A hosted test stands for the open
+    swipe by moving the cell left by hand; that a real swipe moves the cell's frame is read from the screenshot, not a
+    probe. If wrong: one property read.
 
