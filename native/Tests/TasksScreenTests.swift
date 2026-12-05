@@ -411,9 +411,14 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     }
     let collectionView = tasks.screen.list.collectionView
     collectionView.setContentOffset(CGPoint(x: 0, y: 200), animated: false)
+    // The server answers calls in the order they come, whatever they are: the tick's command, sent by a pass of its
+    // own, is answered (and the pass over) before the account change is scripted, or it could take the load's answer.
+    await h.server.add([applied(try changes(from: 1, to: 2))])
     tasks.screen.tick("passport")
     tasks.screen.screenNotice.show(Notice(text: "On today", kind: .done, undoing: nil), offering: nil)
     #expect(tasks.notice != nil)
+    try await eventually { await h.server.sent.count == 1 }
+    await h.engine.settled()
     await gate.releaseAll()
 
     await h.server.add([.workspace(.full(try later(revision: 7), owner: "two"))])
