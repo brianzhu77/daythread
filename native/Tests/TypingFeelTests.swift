@@ -349,19 +349,7 @@ final class TypingFeelTests: XCTestCase {
   /// run), the time of the draft view read from it, and the time of an index that reuses the one before it (every
   /// later state), per run and their medians; not budgeted.
   func test_the_draft_view_on_a_large_workspace() throws {
-    let todayRows = (1...10).map { Self.todoRow("line-\($0)", "todo-\($0)", on: Self.today, words: Self.words(of: $0)) }
-    let fixture = DraftFixture(pastDays: Self.yearOfDrafts) { offered in
-      var items = (0..<10).map { Self.carriedItem("c\($0)", offered[$0], anchor: "line-\($0 % 5 + 1)", state: "open") }
-      items += (0..<5).map { Self.lineItem("n\($0)", words: "New to-do \($0)", type: "task", anchor: "line-5", state: "open") }
-      items += (0..<4).map {
-        Self.lineItem("l\($0)", words: "Carried line \($0)", anchor: "line-7", state: "open", from: "line-gone-\($0)", recipe: 5)
-      }
-      items.append(Self.lineItem("l4", words: "Gym", anchor: "line-7", state: "open", recipe: 3))
-      return items
-    }
-    let workspace = try Self.workspace(
-      todayLines: todayRows, todayTasks: (1...10).map { Self.todo("todo-\($0)") }, pastRows: 10, chips: 200,
-      chipsToday: 3, drafts: fixture)
+    let workspace = try Self.largeWorkspace()
     XCTAssertEqual(workspace.tasks.count, 3_000)
     XCTAssertEqual(workspace.pages.filter { $0.type == "daily" }.count, 300)
     XCTAssertEqual(workspace.pages.filter { $0.type == "draft" }.count, Self.yearOfDrafts + 1)
@@ -390,6 +378,258 @@ final class TypingFeelTests: XCTestCase {
       "\(Self.shown([Self.median(viewRuns)])) ms, index reusing median \(Self.shown([Self.median(reusingRuns)])) ms,",
       "of 3,000 to-dos on 300 pages and \(Self.yearOfDrafts) stored drafts")
     XCTAssertEqual(view?.suggestions.count, 20, "the suggestions of today's draft")
+  }
+
+  /// The large workspace of the draft view's test: 3,000 to-dos on 300 day pages of 10 rows, 200 chips, 100 set aside,
+  /// 100 due, today's draft of 20 open suggestions and a stored draft on each of the 365 days before today; with
+  /// `tasks`, the Tasks fixture added (`workspace(…, tasks:)`).
+  private static func largeWorkspace(tasks: Bool = false) throws -> Workspace {
+    let todayRows = (1...10).map { todoRow("line-\($0)", "todo-\($0)", on: today, words: words(of: $0)) }
+    let fixture = DraftFixture(pastDays: yearOfDrafts) { offered in
+      var items = (0..<10).map { carriedItem("c\($0)", offered[$0], anchor: "line-\($0 % 5 + 1)", state: "open") }
+      items += (0..<5).map { lineItem("n\($0)", words: "New to-do \($0)", type: "task", anchor: "line-5", state: "open") }
+      items += (0..<4).map {
+        lineItem("l\($0)", words: "Carried line \($0)", anchor: "line-7", state: "open", from: "line-gone-\($0)", recipe: 5)
+      }
+      items.append(lineItem("l4", words: "Gym", anchor: "line-7", state: "open", recipe: 3))
+      return items
+    }
+    return try workspace(
+      todayLines: todayRows, todayTasks: (1...10).map { todo("todo-\($0)") }, pastRows: 10, chips: 200,
+      chipsToday: 3, drafts: fixture, tasks: tasks)
+  }
+
+  // MARK: Tasks
+
+  /// The Tasks screen's reading on a year's workspace (`native-phase-1e1.md`, Task 8): the large workspace of
+  /// `test_the_draft_view_on_a_large_workspace` with the Tasks fixture (`tasks: true`). Each run, on a thread off the
+  /// main one as the screen's reader runs: the index with ancestry built whole, then reusing that one (every state
+  /// after the first), then `Open` and `Upcoming` read from it; per run and their medians, and the sums a state costs
+  /// (the index reusing plus one list). Not budgeted: the bar (150 ms a sum) is read from the printed medians. Then the
+  /// same on the variant whose due dates are spread over the 60 days (`spreadingDueDates`), printed as `spread`: the
+  /// brief's fixture puts 2,910 rows on tomorrow, which no real year would.
+  func test_the_tasks_reading_on_a_large_workspace() async throws {
+    let workspace = try Self.largeWorkspace(tasks: true)
+    try Self.expectTheTasksLists(of: workspace)
+    let spread = try Self.spreadingDueDates(of: workspace)
+    let index = TodoIndex(spread, ancestry: true)
+    let open = TaskLists.of(.open, in: spread, index: index, today: Self.today, holding: [])
+    let upcoming = TaskLists.of(.upcoming, in: spread, index: index, today: Self.today, holding: [])
+    let upcomingRows = upcoming.sections.map(\.rows.count)
+    print(
+      "TypingFeel: tasks fixture spread, Open \(open.sections.reduce(0) { $0 + $1.rows.count }) rows; Upcoming",
+      "\(upcoming.sections.count) dates, \(upcomingRows.reduce(0, +)) rows, by date \(upcomingRows)")
+    XCTAssertEqual(open.sections.reduce(0) { $0 + $1.rows.count }, 2_760, "Open is the same")
+    XCTAssertEqual(upcoming.sections.count, 60, "Upcoming's dates are the same 60")
+    XCTAssertLessThan(upcomingRows.max() ?? 0, 100, "no date holds most of the to-dos")
+    XCTAssertEqual(upcomingRows.reduce(0, +), 3_358, "Upcoming's rows, spread")
+    let today = Self.today
+    let count = Self.runs
+    for (name, fixture) in [("", workspace), (" spread", spread)] {
+      let runs = await Task.detached { Self.timeTheTasksReading(of: fixture, today: today, runs: count) }.value
+      for run in runs {
+        print(
+          "TypingFeel: tasks reading\(name), index whole \(Self.shown([run.whole])) ms, index reusing",
+          "\(Self.shown([run.reusing])) ms, Open \(Self.shown([run.open])) ms, Upcoming \(Self.shown([run.upcoming])) ms")
+      }
+      let openSums = runs.map { $0.reusing + $0.open }
+      let upcomingSums = runs.map { $0.reusing + $0.upcoming }
+      print(
+        "TypingFeel: tasks reading\(name) medians, index whole \(Self.shown([Self.median(runs.map(\.whole))])) ms,",
+        "index reusing \(Self.shown([Self.median(runs.map(\.reusing))])) ms, Open",
+        "\(Self.shown([Self.median(runs.map(\.open))])) ms, Upcoming \(Self.shown([Self.median(runs.map(\.upcoming))]))",
+        "ms; a state (index reusing plus the list): Open runs \(Self.shown(openSums)), median",
+        "\(Self.shown([Self.median(openSums)])) ms; Upcoming runs \(Self.shown(upcomingSums)), median",
+        "\(Self.shown([Self.median(upcomingSums)])) ms")
+    }
+  }
+
+  /// The Tasks list on the main actor with the same workspace (`TasksList` in a phone-wide window): the first `apply`
+  /// of `Open` with every row of it and the layout after it, each run on a new list; then a state with one to-do's due
+  /// date changed: the reading's key compare, the `apply`, the layout, and their sum. The key compare is of two
+  /// workspaces equal in content as `model.workspace` gives them with a tick pending (each call predicts the tick
+  /// again, so the to-dos' list is of storage of its own and the pages' is shared); a stricter variant, two workspaces
+  /// built apart (no storage shared at all), is printed beside it and not summed. The same for `Upcoming`. Per run and
+  /// medians; not budgeted (the bars, 100 ms the first and 16 ms the sum, are read from the printed medians). The
+  /// change reconfigures `Open`'s one row of that to-do and no other.
+  func test_the_tasks_list_on_a_large_workspace() throws {
+    let workspace = try Self.largeWorkspace(tasks: true)
+    let twin = try Self.largeWorkspace(tasks: true)
+    try Self.expectTheTasksLists(of: workspace)
+    let tick: JSONValue = .object([
+      "type": .string("task-status"), "taskId": .string("todo-2"), "status": .string("done"),
+      "today": .string(Self.today.value),
+    ])
+    let pending = (workspace.predicting(tick), workspace.predicting(tick))
+    XCTAssertNotEqual(pending.0, workspace, "the tick is predicted")
+    let index = TodoIndex(workspace, ancestry: true)
+    let laterDue = try XCTUnwrap(LocalDate("2026-11-30"))
+    let changed = try Self.changingDueDate(of: "todo-1", to: laterDue, in: workspace)
+    XCTAssertNotEqual(changed, workspace)
+    let changedIndex = TodoIndex(changed, reusing: index, ancestry: true)
+    // Then a to-do set aside: it leaves `Open` (the list's rows change), and in `Upcoming` its row changes in place
+    // (` · Not today`). In `Upcoming` the due date's change above moves its to-do to another date.
+    let left = try Self.settingAside("todo-3", in: changed)
+    let leftIndex = TodoIndex(left, reusing: changedIndex, ancestry: true)
+    let clock = ContinuousClock()
+    for view in [TaskLists.View.open, .upcoming] {
+      let before = TaskLists.of(view, in: workspace, index: index, today: Self.today, holding: [])
+      let after = TaskLists.of(view, in: changed, index: changedIndex, today: Self.today, holding: [])
+      let afterLeaving = TaskLists.of(view, in: left, index: leftIndex, today: Self.today, holding: [])
+      let rowCount = before.sections.reduce(0) { $0 + $1.rows.count }
+      var firstRuns: [Double] = []
+      var compareRuns: [Double] = []
+      var apartRuns: [Double] = []
+      var applyRuns: [Double] = []
+      var layoutRuns: [Double] = []
+      var leavingRuns: [Double] = []
+      for _ in 0..<Self.runs {
+        let window = try testWindow(width: 402)
+        let root = UIViewController()
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let list = TasksList()
+        list.selectedView = view
+        list.collectionView.frame = root.view.bounds
+        root.view.addSubview(list.collectionView)
+        window.layoutIfNeeded()
+        let first = clock.measure {
+          list.apply(before)
+          window.layoutIfNeeded()
+        }
+        XCTAssertGreaterThan(list.collectionView.visibleCells.count, 10, "a screen of rows is drawn")
+        var same = false
+        let compare = clock.measure { same = pending.0 == pending.1 }
+        XCTAssertTrue(same, "the two workspaces with the tick pending are equal in content")
+        let apart = clock.measure { same = workspace == twin }
+        XCTAssertTrue(same, "the two workspaces built apart are equal in content")
+        // Which path each change takes, by the snapshots built: in place none, a change of the listed rows one.
+        let builtBefore = list.snapshotsApplied
+        let applied = clock.measure { list.apply(after) }
+        let laidOut = clock.measure { window.layoutIfNeeded() }
+        XCTAssertEqual(
+          list.snapshotsApplied - builtBefore, view == .open ? 0 : 1,
+          "the due date's change: in place in Open, a move to another date in Upcoming")
+        if view == .open {
+          XCTAssertEqual(list.reconfigured, after.rows(of: "todo-1"), "the changed to-do's row alone is redrawn")
+        }
+        let builtBeforeLeaving = list.snapshotsApplied
+        let leaving = clock.measure {
+          list.apply(afterLeaving)
+          window.layoutIfNeeded()
+        }
+        XCTAssertEqual(afterLeaving.lists("todo-3"), view == .upcoming, "set aside, it leaves Open alone")
+        XCTAssertEqual(
+          list.snapshotsApplied - builtBeforeLeaving, view == .open ? 1 : 0,
+          "set aside: it leaves Open, and its row changes in place in Upcoming")
+        leavingRuns.append(leaving / .milliseconds(1))
+        firstRuns.append(first / .milliseconds(1))
+        compareRuns.append(compare / .milliseconds(1))
+        apartRuns.append(apart / .milliseconds(1))
+        applyRuns.append(applied / .milliseconds(1))
+        layoutRuns.append(laidOut / .milliseconds(1))
+      }
+      let sums = (0..<Self.runs).map { compareRuns[$0] + applyRuns[$0] + layoutRuns[$0] }
+      print(
+        "TypingFeel: tasks list \(TaskLists.label(view)), \(rowCount) rows in \(before.sections.count) sections; first",
+        "apply and layout runs \(Self.shown(firstRuns)), median \(Self.shown([Self.median(firstRuns)])) ms")
+      print(
+        "TypingFeel: tasks list \(TaskLists.label(view)), a due date changed: key compare with a tick pending runs",
+        "\(Self.shown(compareRuns)), median \(Self.shown([Self.median(compareRuns)])) ms; apply runs",
+        "\(Self.shown(applyRuns)), median \(Self.shown([Self.median(applyRuns)])) ms; layout runs",
+        "\(Self.shown(layoutRuns)), median \(Self.shown([Self.median(layoutRuns)])) ms; their sum runs",
+        "\(Self.shown(sums)), median \(Self.shown([Self.median(sums)])) ms; not summed, key compare built apart runs",
+        "\(Self.shown(apartRuns)), median \(Self.shown([Self.median(apartRuns)])) ms")
+      print(
+        "TypingFeel: tasks list \(TaskLists.label(view)), a to-do set aside: apply and layout runs",
+        "\(Self.shown(leavingRuns)), median \(Self.shown([Self.median(leavingRuns)])) ms")
+    }
+  }
+
+  /// Each run of the reading, in milliseconds: the index whole, the index reusing it, then `Open` and `Upcoming` read
+  /// from the second. Off the main actor, as the screen's reader is.
+  nonisolated private static func timeTheTasksReading(of workspace: Workspace, today: LocalDate, runs: Int)
+    -> [(whole: Double, reusing: Double, open: Double, upcoming: Double)]
+  {
+    let clock = ContinuousClock()
+    func timed<Value>(_ work: () -> Value) -> (Value, Double) {
+      var value: Value?
+      let duration = clock.measure { value = work() }
+      return (value!, duration / .milliseconds(1))
+    }
+    return (0..<runs).map { _ in
+      let (whole, wholeTime) = timed { TodoIndex(workspace, ancestry: true) }
+      let (reusing, reusingTime) = timed { TodoIndex(workspace, reusing: whole, ancestry: true) }
+      let (_, openTime) = timed { TaskLists.of(.open, in: workspace, index: reusing, today: today, holding: []) }
+      let (_, upcomingTime) = timed {
+        TaskLists.of(.upcoming, in: workspace, index: reusing, today: today, holding: [])
+      }
+      return (wholeTime, reusingTime, openTime, upcomingTime)
+    }
+  }
+
+  /// The Tasks fixture reads as it is built (`workspace(…, tasks: true)`), printed: `Open` holds every open to-do
+  /// not set aside and not planned later, the nested ones under their parents; `Upcoming` a date for each of the 60
+  /// days after today, the first holding every to-do due tomorrow.
+  private static func expectTheTasksLists(of workspace: Workspace) throws {
+    let index = TodoIndex(workspace, ancestry: true)
+    let open = TaskLists.of(.open, in: workspace, index: index, today: today, holding: [])
+    let upcoming = TaskLists.of(.upcoming, in: workspace, index: index, today: today, holding: [])
+    let openRows = open.sections.flatMap(\.rows)
+    let upcomingRows = upcoming.sections.map(\.rows.count)
+    let tomorrow = try XCTUnwrap(today.adding(days: 1))
+    print(
+      "TypingFeel: tasks fixture, \(workspace.tasks.count) to-dos; Open \(openRows.count) rows,",
+      "\(openRows.filter { $0.depth == 1 }.count) at depth 1, \(openRows.filter { $0.depth == 2 }.count) at depth 2;",
+      "Upcoming \(upcoming.sections.count) dates from \(upcoming.sections.first?.date?.value ?? "none") to",
+      "\(upcoming.sections.last?.date?.value ?? "none"), \(upcomingRows.reduce(0, +)) rows, by date \(upcomingRows)")
+    XCTAssertEqual(workspace.tasks.count, 3_010)
+    // 3,010 to-dos, less the 100 set aside and the 150 planned after today.
+    XCTAssertEqual(openRows.count, 2_760, "Open's rows")
+    // 45 of the 50 nested pairs (two are set aside, three planned later) and the template's 4 children.
+    XCTAssertEqual(openRows.filter { $0.depth == 1 }.count, 49, "Open's rows at depth 1")
+    XCTAssertEqual(openRows.filter { $0.depth == 2 }.count, 4, "Open's rows at depth 2: the template's grandchildren")
+    XCTAssertEqual(upcoming.sections.count, 60, "Upcoming's dates: the 60 days after today")
+    XCTAssertEqual(upcoming.sections.first?.date, tomorrow)
+    // Every to-do but the 100 due yesterday is due tomorrow; then 5 starting a day, and 5 planned a day for 29 more.
+    XCTAssertEqual(upcomingRows.first, 2_910, "Upcoming's rows tomorrow")
+    XCTAssertEqual(upcomingRows.dropFirst().prefix(29), Array(repeating: 10, count: 29)[...], "a start and a plan")
+    XCTAssertEqual(upcomingRows.dropFirst(30), Array(repeating: 5, count: 30)[...], "a start alone")
+  }
+
+  /// The variant of the Tasks fixture with its due dates spread as a real year's would be: every to-do due tomorrow
+  /// (all but the 100 due yesterday) is due instead on one of the 60 days from tomorrow, by its place in the list.
+  private static func spreadingDueDates(of workspace: Workspace) throws -> Workspace {
+    let tomorrow = try XCTUnwrap(today.adding(days: 1))
+    var copy = workspace
+    copy.tasks = try workspace.tasks.enumerated().map { place, task in
+      guard task.deadlineOn == tomorrow else { return task }
+      var raw = task.raw
+      raw["deadlineOn"] = .string(try XCTUnwrap(tomorrow.adding(days: place % 60)).value)
+      return try XCTUnwrap(TodoTask(.object(raw)))
+    }
+    return copy
+  }
+
+  /// `workspace` with the to-do `id` set aside.
+  private static func settingAside(_ id: String, in workspace: Workspace) throws -> Workspace {
+    var copy = workspace
+    let place = try XCTUnwrap(copy.tasks.firstIndex { $0.id == id })
+    var raw = copy.tasks[place].raw
+    raw["paused"] = .bool(true)
+    copy.tasks[place] = try XCTUnwrap(TodoTask(.object(raw)))
+    return copy
+  }
+
+  /// `workspace` with the to-do `id`'s due date changed to `day`.
+  private static func changingDueDate(of id: String, to day: LocalDate, in workspace: Workspace) throws -> Workspace {
+    var copy = workspace
+    let place = try XCTUnwrap(copy.tasks.firstIndex { $0.id == id })
+    var raw = copy.tasks[place].raw
+    raw["deadlineOn"] = .string(day.value)
+    copy.tasks[place] = try XCTUnwrap(TodoTask(.object(raw)))
+    return copy
   }
 
   /// What the draft adds to a state on the typing tests' two pages, with a year of stored drafts: the index built
@@ -1069,27 +1309,44 @@ final class TypingFeelTests: XCTestCase {
   /// `pastRows` rows a day of the days before it, with the strip's facts on today: of the past to-dos the first 100 are
   /// set aside and the next 100 are due the day before today, so none has a row today; and `chips` lines each holding
   /// a date chip, spread over the past pages, the first `chipsToday` dated today.
+  ///
+  /// With `tasks` (Task 8 of `native-phase-1e1.md`; without it the workspace is exactly as it was), the Tasks fixture
+  /// on top, counting the past to-dos from 0 in the order they are made: to-dos 500 to 799 start on the 60 days after
+  /// today, five a day; to-dos 1,000 to 1,149 are planned on the 30 days after today, five a day, on day pages of their
+  /// own (so they are out of `Open` and in `Upcoming`); on every sixth past page, 50 in all, the second row is nested
+  /// under the first; and a day template holds 10 rows of 10 to-dos of its own, nested two deep.
   private static func workspace(
     todayLines: [String], todayTasks: [JSONValue], pastRows: Int, chips: Int, chipsToday: Int,
-    drafts: DraftFixture? = nil, todayTasksLast: Bool = false, chipsOnDocuments: Int = 0
+    drafts: DraftFixture? = nil, todayTasksLast: Bool = false, chipsOnDocuments: Int = 0, tasks withTasks: Bool = false
   ) throws -> Workspace {
     var tasks = todayTasks
     var past: [(day: LocalDate, lines: [String])] = []
     var pastCount = 0
+    var plannedLater: [String] = []
     var day = today
     while tasks.count < 3_000 {
       day = try XCTUnwrap(day.adding(days: -1))
-      let rows = (0..<min(pastRows, 3_000 - tasks.count)).map { index in
+      var rows = try (0..<min(pastRows, 3_000 - tasks.count)).map { index in
         let id = "past-\(day.value)-\(index)"
-        let task: JSONValue
+        var task: JSONValue
         switch pastCount {
         case 0..<100: task = todo(id, paused: true)
         case 100..<200: task = todo(id, deadline: dayBefore)
         default: task = todo(id)
         }
+        if withTasks {
+          if (500..<800).contains(pastCount) {
+            let start = try XCTUnwrap(today.adding(days: 1 + (pastCount - 500) % 60))
+            task = try setting("attentionOn", to: .string(start.value), in: task)
+          }
+          if (1_000..<1_150).contains(pastCount) { plannedLater.append(id) }
+        }
         pastCount += 1
         tasks.append(task)
         return todoRow(id, id, on: day, words: "Something to do")
+      }
+      if withTasks, past.count % 6 == 0, rows.count >= 2 {
+        rows = [nesting([rows[1]], under: rows[0])] + rows.dropFirst(2)
       }
       past.append((day, rows))
     }
@@ -1115,11 +1372,47 @@ final class TypingFeelTests: XCTestCase {
       let offered = pastTasks.dropFirst(200).compactMap { $0.objectValue?["id"]?.stringValue }
       pages += draftPages(drafts, offered: Array(offered))
     }
+    if withTasks {
+      for later in 0..<30 {
+        let laterDay = try XCTUnwrap(today.adding(days: 1 + later))
+        let ids = plannedLater[(later * 5)..<(later * 5 + 5)]
+        pages.append(dayPage(laterDay, ids.map { todoRow("later-\($0)", $0, on: laterDay, words: "Something to do") }))
+      }
+      // Two to-dos at the top, each with two children, each child with one child of its own.
+      func templateRow(_ number: Int, _ children: [String] = []) -> String {
+        let row =
+          #"{"id":"template-row-\#(number)","type":"task","props":{"taskId":"template-\#(number)","role":"plan"},"content":[{"type":"text","text":"Template to-do \#(number)","styles":{}}],"children":[]}"#
+        return children.isEmpty ? row : nesting(children, under: row)
+      }
+      let outline = [0, 5].map { top in
+        templateRow(top, [templateRow(top + 1, [templateRow(top + 2)]), templateRow(top + 3, [templateRow(top + 4)])])
+      }
+      pages.append(
+        .object([
+          "id": .string("template:day"), "type": .string("template"), "date": .null, "title": .string("Day"),
+          "document": .string("[\(outline.joined(separator: ","))]"),
+        ]))
+      tasks += (0..<10).map { todo("template-\($0)") }
+    }
     return try XCTUnwrap(
       Workspace(
         .object([
           "revision": .number("1"), "timezone": .string("UTC"), "pages": .array(pages), "tasks": .array(tasks),
         ])))
+  }
+
+  /// `parent`, a row with no children, holding `children`.
+  private static func nesting(_ children: [String], under parent: String) -> String {
+    let empty = #""children":[]}"#
+    precondition(parent.hasSuffix(empty), "a row with no children")
+    return parent.dropLast(3) + "[" + children.joined(separator: ",") + "]}"
+  }
+
+  /// `task` with `field` set to `value`.
+  private static func setting(_ field: String, to value: JSONValue, in task: JSONValue) throws -> JSONValue {
+    var object = try XCTUnwrap(task.objectValue)
+    object[field] = value
+    return .object(object)
   }
 
   // MARK: The day draft
