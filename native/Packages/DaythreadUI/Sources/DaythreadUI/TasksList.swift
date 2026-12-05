@@ -34,6 +34,9 @@
     private(set) var lists: TaskLists?
     /// The items the last `apply` or state change reconfigured (tests read it).
     private(set) var reconfigured: [TaskLists.ItemID] = []
+    /// How many times `apply` built a new snapshot of every item and applied it (tests read it): lists with the same
+    /// rows in the same places build none.
+    private(set) var snapshotsApplied = 0
     var onSelectView: ((TaskLists.View) -> Void)?
     var onTick: ((String) -> Void)?
     /// A menu's, a swipe's, a context menu's or a custom action's item, with the today of the lists it was drawn from.
@@ -76,6 +79,18 @@
     func apply(_ lists: TaskLists) {
       let previous = self.lists
       self.lists = lists
+      // The same rows in the same places: no new snapshot of every item is built (31 ms on a list of 2,760 rows, Debug);
+      // the shown one reconfigures the changed rows alone, and nothing when none changed. UIKit refuses the
+      // collection view's own `reconfigureItems(at:)` under a diffable data source.
+      if let previous, let changed = Self.rowsChangedInPlace(from: previous, to: lists) {
+        reconfigured = changed
+        guard !changed.isEmpty else { return }
+        var snapshot = dataSource.snapshot()
+        snapshot.reconfigureItems(changed.map(Item.row))
+        dataSource.apply(snapshot, animatingDifferences: false)
+        return
+      }
+      snapshotsApplied += 1
       var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
       snapshot.appendSections([.control])
       snapshot.appendItems([.control], toSection: .control)
@@ -103,6 +118,23 @@
       snapshot.reconfigureItems(redrawn)
       reconfigured = changed
       dataSource.apply(snapshot, animatingDifferences: false)
+    }
+
+    /// When `new` holds the rows of `old`, in the same sections in the same places, the rows to redraw: each whose
+    /// `Row` changed, or every row when the lists are of another today (its menu's days are). Nil when any section or
+    /// row differs, and for lists with no rows (the empty row). Read pairwise, with no lookup by id.
+    private static func rowsChangedInPlace(from old: TaskLists, to new: TaskLists) -> [TaskLists.ItemID]? {
+      guard !old.sections.isEmpty, old.sections.count == new.sections.count else { return nil }
+      let anotherToday = old.today != new.today
+      var changed: [TaskLists.ItemID] = []
+      for (was, now) in zip(old.sections, new.sections) {
+        guard was.date == now.date, was.rows.count == now.rows.count else { return nil }
+        for (before, after) in zip(was.rows, now.rows) {
+          guard before.id == after.id else { return nil }
+          if anotherToday || before != after { changed.append(after.id) }
+        }
+      }
+      return changed
     }
 
     /// Every item of a to-do, reconfigured (a tick).

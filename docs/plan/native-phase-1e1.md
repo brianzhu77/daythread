@@ -1772,6 +1772,222 @@ That nothing of the change is on a keystroke's path (it runs when the screen dis
 measured. Task 2's one unbudgeted run of 8.65 / 3.95 inside a whole-suite run is not reproduced by a budgeted run
 alone, on the base or the head (the cause is not measured). Task 8 writes the rest.
 
+**Task 8, the Tasks screen at a year's size (2026-12-01, Apple M4, 10 cores, 24 GB; Xcode 27.2; the iPhone 17 simulator
+on iOS 26.5; Debug builds; every run in the lock with no other `xcodebuild` running: the only other processes seen
+named `xcodebuild` were another builder's shells waiting for the lock; VS Code's plugin helper held one core at 100%
+throughout; load average 6 to 11).** **Two of the three bars are missed: the off-main reading of `Upcoming` (about 275
+ms against 150) and the main actor's state with a due date changed (about 32 ms for `Open`, 40 for `Upcoming`, against
+16).** That was the first hand-back, now superseded: the controller ruled that the remedies be built, and they are
+below (the reading's sort, then the list's `apply`), with the bars as they stand at the end.
+
+*Step 1, the day screen, old fixture, budgeted* (`TypingFeelTests`, events `few`, moves `none`; base `e064bf09`, the
+main this slice branched from; head `de95918a`, Tasks 1 to 5 with Task 7 merged; one hold of the lock, 13:49 to 14:02,
+base then head, each built once and then run four times back to back; ms per keystroke, the median of five runs, then
+the first state drawn and the strip's index, not budgeted):
+
+| Run | 300 lines | 10 lines | first state drawn, 300 / 10 lines | strip's index median |
+|---|---|---|---|---|
+| base 1 placed | 8.516 | 3.875 | 869.0 / 336.9 | 58.570 |
+| base 2 off | 8.551 | 3.754 | 347.1 / 185.9 | 58.461 |
+| base 3 placed | 8.896 | 3.865 | 543.0 / 340.7 | 62.160 |
+| base 4 off | 8.626 | 3.798 | 342.4 / 188.3 | 60.204 |
+| head 1 placed | 8.652 | 3.927 | 806.0 / 346.0 | 59.942 |
+| head 2 off | 8.613 | 3.837 | 354.1 / 188.7 | 58.781 |
+| head 3 placed | 8.480 | 3.909 | 532.4 / 341.7 | 59.228 |
+| head 4 off | 8.623 | 3.780 | 356.6 / 182.3 | 59.216 |
+
+All eight passed the budget (limits 10.56 / 4.01). Head against base, by variant: placed 8.652 and 8.480 against 8.516
+and 8.896 (300 lines), 3.927 and 3.909 against 3.875 and 3.865 (10 lines); off 8.613 and 8.623 against 8.551 and 8.626,
+3.837 and 3.780 against 3.754 and 3.798: no difference beyond the runs' own spread (0.4 ms at 300 lines, 0.06 at 10).
+The first state drawn on the 300-line page with the draft placed reads 806 to 869 ms on the first run after a build
+and 532 to 543 on the third, on both trees alike; the strip's index 58.5 to 62.2 ms on both. These runs read higher
+than Task 3's (7.8 / 3.4) on both trees; the cause is not measured (the machine's load differed). That the day screen
+builds no ancestry is read from the code (`TodoIndex(…)` with `ancestry` false at its every call there).
+
+*The Tasks fixture* (`workspace(…, tasks: true)` on the draft view's workspace; with `false` the fixture is unchanged,
+and `test_the_draft_view_on_a_large_workspace` reads it as before): 3,010 to-dos (the 3,000, and 10 of the day
+template's own); `Open` 2,760 rows (49 at depth 1, 4 at depth 2); `Upcoming` 60 dates, 2026-11-26 to 2027-01-24, 3,350
+rows: **2,910 on the first date**, then 10 a day for 29 days and 5 a day for 30. The 2,910 are there because the old
+fixture gives every to-do but the 100 due yesterday a due date of tomorrow (`todo(…)`'s default): a real year would not
+put nearly every to-do on one date, but the bar is read on the fixture as the brief set it, and no variant fixture was
+measured.
+
+*Step 2, the off-main reading* (`test_the_tasks_reading_on_a_large_workspace`, on a detached task; four invocations,
+the first at 14:11 alone, then three back to back at 14:13; medians of five runs, ms):
+
+| Invocation | index whole | index reusing | `Open` | `Upcoming` | state with `Open` (runs) | state with `Upcoming` (runs) |
+|---|---|---|---|---|---|---|
+| 1 | 195.9 | 78.5 | 46.8 | 194.7 | **124.7** (124.6 126.3 122.4 125.5 124.7) | **272.7** (272.9 269.8 272.5 273.3 272.7) |
+| 2 | 200.3 | 79.6 | 47.8 | 196.8 | **127.9** (129.8 122.8 127.9 123.9 143.1) | **277.3** (304.2 273.2 277.3 271.1 289.7) |
+| 3 | 202.5 | 80.3 | 47.6 | 198.5 | **128.4** (130.9 153.6 128.4 127.9 125.8) | **278.3** (278.3 302.7 299.0 274.2 277.8) |
+| 4 | 198.5 | 77.4 | 46.5 | 193.6 | **123.9** (127.3 123.8 123.9 124.1 122.3) | **272.5** (272.5 267.6 273.1 275.2 269.0) |
+
+**Bar 150 ms: `Open` met** (123.9 to 128.4, 14 to 17 percent under; within 30 percent of it, so four invocations);
+**`Upcoming` missed** (272.5 to 278.3, 82 to 86 percent over). For comparison, on the old fixture the index without
+ancestry reads 180 ms whole and 66 reusing (Step 1's `draft index` lines); with ancestry and the Tasks fixture 196 to 203
+and 77 to 80.
+
+*Step 3, the main actor* (`test_the_tasks_list_on_a_large_workspace`, `TasksList` in `testWindow(width: 402)`, each run a
+new list; same four invocations; medians of five runs, ms). The key compare is of two workspaces as `model.workspace`
+gives them with a tick pending (each predicting the same tick: the to-dos' list of storage of its own, the pages'
+shared); invocation 1 measured instead two workspaces built apart, no storage shared, and invocations 2 to 4 print that
+stricter variant beside, not summed.
+
+| Invocation | `Open` first apply and layout | `Open` compare + apply + layout | `Upcoming` first | `Upcoming` compare + apply + layout |
+|---|---|---|---|---|
+| 1 | **44.5** (93.2 46.3 44.3 44.5 44.1) | (built apart: 128.8 + 30.9 = 159.7) | 50.3 | (built apart: 131.8 + 38.8 = 170.6) |
+| 2 | **48.5** (221.0 50.4 43.1 48.5 47.1) | **32.7** = 0.97 + 31.7 + 0.04 | 49.6 | **40.0** = 0.96 + 39.0 + 0.04 |
+| 3 | **48.6** (83.0 53.0 45.6 48.6 44.8) | **32.4** = 0.96 + 31.4 + 0.04 | 51.7 | **40.4** = 0.94 + 39.4 + 0.04 |
+| 4 | **46.9** (81.9 52.1 46.9 46.8 43.2) | **31.3** = 0.98 + 30.3 + 0.04 | 49.5 | **40.0** = 0.93 + 38.9 + 0.04 |
+
+(The sum's median is of the per-run sums, so it is not exactly the medians added.) The `Open` sums' runs: 32.7 31.9 32.7
+32.8 30.4; 32.6 32.4 31.8 32.8 31.2; 32.6 32.0 30.9 31.3 30.7. The compare built apart: 125.9 to 127.6 (`Open`), 125.2 to
+126.8 (`Upcoming`). **Bar 100 ms, the first layout of `Open`: met** (44.5 to 48.6, about half). Task 6's (f) read 57.2 ms
+for 1,000 rows on its scratch screen (a median of five launches, the whole screen's first layout), and 204 to 244 ms on
+the first launch after a build; here 2,760 rows read lower because only the list's `apply` and layout are timed in a
+window already up, and its first run in each process (81 to 221 ms) is the first SwiftUI-hosted cell of the process,
+the counterpart of (f)'s first launch; that reading of the difference is not measured. **Bar 16 ms, a state: missed**
+for `Open` (31.3 to 32.7, about twice) and for `Upcoming` (40.0 to 40.4). The compare with a tick pending is about 1 ms
+(built apart about 126 ms, which the model never gives); the layout 0.04 ms; the change redraws `Open`'s one row (the
+test asserts it). The cost is `apply` itself.
+
+*The causes, measured by a throwaway test (not committed: pieces of the code copied or called alone, same fixture,
+medians of five, ms).* `Upcoming`'s reading of 194 ms: the to-dos and their facts 2.4, bucketing them by date 11.0,
+**the collation keys and the sort per date 131.6**, the kinds, the outline and the labels 28.5, the rows' facts 9.0. The
+keys alone take 4.3 for all 3,010 ids and createdOn. The sort's cost is its comparisons: the fixture's rows arrive in
+the workspace's order and need about 33,000, each of which walked the two ids' long shared prefix (`past-2026-1…`) up to
+four times (`!=`, then `<`, which asks `!=` again), generically, in a Debug build. (A first reading blamed the sort's
+moving of whole entries: the diagnostic had sorted rows already in order, which Swift's sort does in linear time, and read
+5.9 ms.) `TasksList.apply`'s 31 ms on
+`Open`: a new snapshot of all 2,761 items 7.3, the rows kept looked up in the last lists and compared 6.8, the items
+hashed into a set 2.6 (`apply` does this once over the snapshot's items), and the rest, about 14, the data source's
+apply diffing every item, read as the remainder, not timed alone. Each is proportional to the list's whole length, not to
+what changed. The remedies (built below): for the reading, compare a pair of keys once and cheaply (a Core change
+outside §15.5's list); for the state, §15.5's second remedy (apply only the sections that changed, reconfigure rather
+than replace), which a one-section `Open` of 2,760 rows does not reach as worded, so the list's apply skips the
+snapshot when the items are unchanged and reconfigures the changed rows alone.
+
+*Not proven:* Release builds; a real device; a real year's `Upcoming` (the fixture's one date of 2,910); the reading on
+the screen's own `@concurrent` reader (a detached task here); the day screen's figures against Task 3's on another day.
+
+**Task 8, the remedy for the off-main reading (the controller ruled the stop: the causes are local; 2026-12-01, same
+machine and conditions, every run in the lock, load average 7 to 14).** Three changes to the Core, each measured alone
+(four invocations of `test_the_tasks_reading_on_a_large_workspace`, medians of five runs) with the stages timed by the
+same throwaway test (pieces copied from `TaskLists.of`, not committed):
+
+The first change was made on the first, wrong reading of the cause (moving entries) and gained about 15 ms; the second
+and third answer the comparisons.
+
+| Change (commit) | `Upcoming` medians (four invocations) | index reusing + `Upcoming` medians | stage c, keys and sort |
+|---|---|---|---|
+| before (`69a1bc8b`) | 194.7 196.8 198.5 193.6 | 272.7 277.3 278.3 272.5 | 131.6 |
+| 1. sort the places, gather once (`8136c449`) | 179.6 180.5 181.3 180.1 | 256.8 256.9 259.2 256.1 | 114.7 to 120.1 |
+| 2. one three-way walk per pair, by `memcmp` of each key's bytes (`ae9a550a` red, `b3cede7c`) | 95.0 95.5 94.4 97.0 | 176.8 172.2 171.4 177.7 | 34.2 to 35.1 (change measured first as a plain loop: 96 ms, 160 ms `Upcoming`; not kept) |
+| 3. one run of bytes per row, createdOn then id (`fbd18512` red, `c4741bb2`) | 87.6 87.9 86.1 93.6 | 165.9 166.2 163.1 173.0 | 13.5 to 13.8 keys + 11.2 to 11.8 sort |
+
+The index reusing reads 76 to 82 ms throughout and `Open` 45 to 48 ms; index reusing plus `Open`: 124.2 125.9 123.1
+127.3 after the last change (met, as before). The order is unchanged: the tie rule is explicit (createdOn's key, then
+the id's, then the place met), so the order is total and the sort's stability never mattered; the shared cases
+(`the_lists_are_the_webs`, `the_order_is_the_webs`) and every `TaskLists` and collation test pass unchanged, and two new
+tests pin that a key's one walk answers as its `<` and `==` do (209 mixed strings, every pair, non-ASCII and prefixes
+included) and that a run of two keys orders pairs by the first then the second. Core `swift test`: 479 tests in 56
+suites before, 481 after.
+
+*Stages of `Upcoming` after the last change* (medians of five, one invocation each of four, ms): to-dos and facts 2.4 to
+2.6; bucketing by date 10.8 to 11.5; keys 13.5 to 13.8; sort and gather 11.2 to 11.8; kinds 1.8 to 1.9; outline
+(`TaskTree`) 14.2 to 14.8; labels 10.9 to 11.1; date titles 0.08; the rows' facts 8.7 to 9.1. The list's own
+construction is the remainder (about 2).
+
+*The variant, measured after the code on the brief's fixture* (`spreadingDueDates`: every to-do due tomorrow is due
+instead on one of the 60 days, by its place; `Open` 2,760 rows as before; `Upcoming` 60 dates, 3,358 rows, 53 to 59 a
+date), same four invocations: `Upcoming` 85.6 86.9 87.6 87.9; index reusing plus `Upcoming` 163.8 164.0 166.7 166.6;
+index reusing plus `Open` 128.6 128.1 129.5 129.9. On the brief's fixture in the same invocations: `Upcoming` 87.0 88.6
+88.4 88.9, plus the index 165.8 169.4 168.7 169.1.
+
+**Which bars are met now.** Off-main reading, 150 ms: `Open` met (123 to 130); **`Upcoming` still missed** (163 to 173,
+9 to 15 percent over), on both fixtures. The rest of `Upcoming` is spread over six stages of 9 to 15 ms each;
+the largest single piece of the state is the index reusing the one before (76 to 82 ms, the whole workspace walked again
+with ancestry), whose remedy is §15.5's first (keep each page's part of the index between states), not a local change.
+Not taken further here; the controller rules. Main actor: the first layout met; the 16 ms state missed (part B).
+
+**The ruling on `Upcoming`'s reading (the controller, 2026-12-01).** The bar for `Upcoming`'s off-main reading is
+**MISSED in Debug by 9 to 15 percent** (163 to 173 ms against 150), on the brief's fixture and on the spread variant
+alike. Accepted: the reading is off the main actor, so the miss is about 20 ms more before the list catches up, not a
+hitch. What is left is mostly the index reusing the one before (76 to 82 ms, the whole workspace walked again with
+ancestry); its remedy, §15.5's first (keep each page's part of the index between states), is deferred to a later slice.
+No further Core change is made for it (an ASCII weight table and a memo of the labels, about 15 ms together by
+estimate, were not built).
+
+**Task 8, part B: the remedy for `TasksList.apply` (2026-12-01; Task 7's final `TasksList.swift` merged first, at
+`a07e538b` then `f3b8aa1f`).** When the new lists hold the same rows in the same sections and places, `apply` builds no
+new snapshot of every item: it compares the two lists pairwise (no lookup by id) and reconfigures only the rows whose
+`Row` changed (every row on another today) on the data source's own snapshot; otherwise the snapshot path as before.
+UIKit refuses the collection view's own `reconfigureItems(at:)` under a diffable data source (`UICollectionView must be
+updated via the UICollectionViewDiffableDataSource APIs`; tried first, not kept). Red: `4d94eec0`
+(`lists_with_the_same_rows_apply_no_snapshot_and_lists_with_others_apply_one`: does not compile without the seam; with
+the counter `snapshotsApplied` alone added it failed at runtime, `snapshotsApplied == 1` and `== 2` read 2 and 3); green
+`ec7418c5`. `TasksListTests` and `TasksListTestHostTests`: 26 tests in 2 suites pass, every earlier one unchanged.
+
+Four invocations of `test_the_tasks_list_on_a_large_workspace` (`34a5f711`, 16:12 to 16:13, in the lock, load average
+5.6 to 5.8), medians of five runs, ms. Two cases each list: the same rows (one row changed in place) and the rows
+changed (membership). In `Open` a due date's change is a row changed in place and a to-do set aside leaves the list; in
+`Upcoming` the due date's change moves its to-do to another date (membership) and a to-do set aside stays with its row
+changed (` · Not today`). "State" is the key compare with a tick pending plus `apply` plus layout; the set-aside figures
+are `apply` plus layout alone (the compare is about 1 ms more).
+
+| Invocation | `Open` first | `Open` one row (state) | `Open` a to-do leaves | `Upcoming` first | `Upcoming` one row (apply + layout) | `Upcoming` a to-do moves date (state) |
+|---|---|---|---|---|---|---|
+| 1 | 45.7 | **8.5** (9.1 8.5 8.3 8.2 8.7) | 35.0 | 49.7 | **10.0** | 39.5 |
+| 2 | 43.6 | **8.4** (9.3 8.4 8.4 8.4 8.7) | 34.2 | 48.1 | **10.0** | 39.1 |
+| 3 | 47.0 | **8.5** (9.2 8.7 8.4 8.5 8.2) | 34.4 | 48.8 | **10.2** | 39.5 |
+| 4 | 46.6 | **8.6** (9.5 9.0 8.4 8.3 8.6) | 34.7 | 48.6 | **10.0** | 39.1 |
+
+Of `Open`'s one-row state, `apply` is 7.4 to 7.6 ms (the pairwise compare of 2,760 rows, the shown snapshot taken, one
+row reconfigured and applied), the key compare 0.94 to 0.95, the layout 0.04. **Bar 16 ms, a state that changes rows in
+place: met** for `Open` (8.4 to 8.6, about half the bar) and `Upcoming` (10.0 to 10.2 plus about 1 ms of compare).
+**A state that changes which rows are listed: still missed** (`Open` 34.2 to 35.0; `Upcoming` 39.1 to 39.5): it takes
+the snapshot path, unchanged by this remedy. The first layout: met (43.6 to 47.0 `Open`; 48.1 to 49.7 `Upcoming`).
+Task 9's screen does not call `apply` at all when the workspace is equal (detected off the main actor), so these are
+the costs of a state in which something did change.
+
+Pinned after review (2026-12-05): the measurement asserts which path each case takes (`snapshotsApplied`: 0 in place,
+1 when the listed rows change); a list of another today with the same rows redraws every row in place, a row the same
+on both days included; and a row changed in place draws, pixel for pixel, what a list given the new lists from the
+start draws. Each was seen to fail with its rule turned off (a change not committed): the today rule off, the first; the
+reconfigure off, the second (its drawing unchanged). A row just below the screen when it changes, scrolled on after,
+draws its new content too, but that test passed with the reconfigure off as well: the hosted list had no cell prepared
+for it, so whether a cell UIKit prefetched would be redrawn is not proven by a test and stays on the hand-check list.
+
+**The ruling on the listed rows' change (the controller, 2026-12-05).** A state that changes which rows are listed (34
+to 40 ms on the main actor in Debug, against 16) is accepted. It happens when a to-do enters or leaves a list (after his
+own action's hold, or a change from elsewhere), not while he scrolls or types; the cost is the data source's diff of a
+snapshot of about 2,760 items. The one Release-like reading puts it at 8 to 14 ms. If wrong: two or three dropped frames
+at that moment at a year's size; the remedy would be a snapshot per section or a cheaper item identity, not built.
+
+**One Release reading (one invocation, not a median of four; 2026-12-01 16:41, in the lock, its own derived data).**
+`-configuration Release ENABLE_TESTABILITY=YES` alone does not build the test target (`ServerOriginTests` reads
+`AppDelegate.debugServer`, which exists only under `DEBUG`); built again with `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG`
+added, so optimised code with the Debug-only members compiled in. Medians of five runs, ms:
+
+| | Debug (above) | Release, one invocation |
+|---|---|---|
+| index whole | 196 to 203 | 39.3 |
+| index reusing | 76 to 82 | 12.6 |
+| `Open` / `Upcoming` | 45 to 48 / 86 to 94 | 9.3 / 15.4 |
+| reading for a state, `Open` / `Upcoming` | 123 to 130 / 163 to 173 | **21.9 / 28.0** (spread: 22.5 / 28.2) |
+| first apply and layout, `Open` / `Upcoming` | 43.6 to 47.0 / 48.1 to 49.7 | 36.5 / 40.6 |
+| one row in place, `Open` state / `Upcoming` apply and layout | 8.4 to 8.6 / 10.0 to 10.2 | **2.2 / 3.8** |
+| rows changed, `Open` leaves / `Upcoming` moves (state) | 34.2 to 35.0 / 39.1 to 39.5 | **8.3 / 13.8** |
+| key compare with a tick pending | 0.94 to 0.98 | 0.08 |
+
+In that one invocation every bar reads met, the membership case included (8.3 and 13.8 against 16): one invocation, of
+an optimised build with testability and the `DEBUG` condition on, not a shipped build. The bars are stated on Debug
+and are judged there. **The bars as they stand (Debug, simulator):** reading 150 ms: `Open` met, `Upcoming` missed by 9
+to 15 percent (ruled accepted, above); first layout 100 ms: met; a state 16 ms: met when rows change in place, **missed
+when the listed rows change** (34 to 40 ms; ruled accepted, above). Not proven: a device; the release reading's spread
+(one invocation). For the record: commit `8136c449` carries `perf(native):`, a prefix the Global Constraints do not
+list; the history is kept.
+
 ## Decisions made while building
 
 Each with its reason and what it costs if it is wrong.

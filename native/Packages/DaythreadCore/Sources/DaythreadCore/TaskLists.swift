@@ -228,17 +228,16 @@ public struct TaskLists: Hashable, Sendable {
         }
       }
       let sections = byDate.keys.sorted().map { date -> Section in
-        // Each row's keys are worked out once, not inside the comparator; the place met breaks a tie.
-        let keyed = byDate[date]!.enumerated().map { place, entry in
-          (
-            created: JavaScriptCollation.key(Self.createdOn(entry.task)), id: JavaScriptCollation.key(entry.task.id),
-            place: place, entry: entry
-          )
-        }
-        let ordered = keyed.sorted { a, b in
-          if a.created != b.created { return a.created < b.created }
-          return a.id != b.id ? a.id < b.id : a.place < b.place
-        }.map(\.entry)
+        // Each row's keys are worked out once, not inside the comparator; the place met breaks a tie, so the order
+        // is total and needs no stable sort. The places are sorted and the entries gathered once, and a pair of rows is
+        // compared by one `memcmp` of their keys' bytes: a date of 2,910 rows took 131 ms of a 194 ms reading
+        // otherwise (Debug).
+        let entries = byDate[date]!
+        let keys = entries.map { JavaScriptCollation.bytes(of: [Self.createdOn($0.task), $0.task.id]) }
+        let ordered = entries.indices.sorted { a, b in
+          let order = JavaScriptCollation.order(keys[a], keys[b])
+          return order != 0 ? order < 0 : a < b
+        }.map { entries[$0] }
         let kinds = Dictionary(ordered.map { (CodeUnitKey($0.task.id), $0.kinds) }, uniquingKeysWith: { first, _ in first })
         let rows = TaskTree.rows(of: ordered.map(\.task.id), index: index).compactMap { placed -> Row? in
           guard let task = index.task(placed.id) else { return nil }
