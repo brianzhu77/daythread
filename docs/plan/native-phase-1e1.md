@@ -2361,9 +2361,10 @@ Each with its reason and what it costs if it is wrong.
     reported skipped, saying the machine was too slow to observe the hold (`TypingFeelTests`' held-alone wait skips the
     same way when the machine itself stalled).
   - **`More`'s order (Task 10) holds on the simulator**: a day of `More`'s sheet is sent and said (`Moved to Mon 12/7`)
-    and undone. iOS 26 draws the phone's action sheet as a menu over the list with its arrow on the swiped row's `⋯`, and
-    draws no `Cancel` (a tap outside cancels); `native-system.md` says so. (Review: the screenshot shows the arrow is
-    not on `⋯`; the fix wave changes the anchor, after which `more-sheet.png` is retaken and this sentence made true.)
+    and undone. iOS 26 draws the phone's action sheet as a menu over the list, and draws no `Cancel` (a tap outside
+    cancels); `native-system.md` says so. Its arrow points above the row, left of the middle, not at the row's `⋯`:
+    retaken after the fix wave (`bf5e4a9b`, the anchor read from the row's resting layout attributes), `more-sheet.png`
+    is unchanged, the arrow in the same place (x about 157 points on a 402-point screen; `⋯` is at about 364).
   - **A restore that does not land stops the class** (review round): each restore uses forms whose every outcome
     throws (`SeededServer.require`, `requireSoon`, in `TasksUITests.swift`, beside `Launch.swift`'s `send` and
     `waitFor…`, which record a failure and return and stay as Morning and Draft use them), so a refused or late restore
