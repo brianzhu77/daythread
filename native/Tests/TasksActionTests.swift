@@ -781,6 +781,11 @@ private enum Answer {
     #expect(tasks.screen.held["bank"] == .done)
     try await soon { h.model.state.pending == 1 }
 
+    // The plan's call is the one held when the reply is scripted, so it takes it: the engine sends one call at a
+    // time, and the tick's command goes only after the plan's answer (unscripted, offline).
+    await h.server.callHeld()
+    #expect(await h.server.waitingCalls == 1)
+    #expect(await h.server.sent.count == 1, "the tick's command is not sent while the plan's is out")
     await h.server.add([applied(try changes(from: 1, to: 2))])
     await h.server.release()
     try await soon { !h.model.actionIsOut }
