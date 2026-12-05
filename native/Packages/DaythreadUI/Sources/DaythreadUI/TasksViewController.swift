@@ -153,8 +153,6 @@
       list.onTick = { [weak self] taskId in self?.tick(taskId) }
       list.onDragBegan = { [weak self] in self?.endKeptBlocked() }
       screenNotice.attach(to: view)
-      // The expanded title's height follows the text size: its top is read again.
-      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in self.expandedTop = 0 }
     }
 
     override func viewIsAppearing(_ animated: Bool) {
@@ -242,12 +240,17 @@
         return
       }
       guard owner == (model.state.workspace == nil ? nil : model.state.owner) else {
-        // The account may be back before an update would ask: ask now for what is drawn.
+        // A safety net: the ask's key holds the published number, so a state since asks again by itself; should a
+        // state ever not, the account may be back before an update would ask: ask now for what is drawn.
         lastAsked = nil
         setNeedsUpdateProperties()
         return
       }
-      guard case .read(let index, let lists) = reading else { return }
+      guard case .read(let index, let lists) = reading else {
+        // Equal to the shown lists' source: the new copy is kept, so the old workspace is not held beside it.
+        if let index = shown?.index { shown = (from, index) }
+        return
+      }
       // A line a reading takes away from a row drawn with one is kept, drawn empty, so the rows under it stay put.
       let previous = list.lists
       var keeping: Set<TaskLists.ItemID> = []
@@ -288,15 +291,16 @@
       }
     }
 
-    /// The list's top inset with the large title expanded. While the title is collapsed the inset is the collapsed
-    /// bar's, and its offset leaves the title collapsed (seen on the simulator): the top is read with the title
-    /// expanded, the most the inset has been at this text size.
-    private var expandedTop: CGFloat = 0
-    private var topInset: CGFloat { max(expandedTop, list.collectionView.adjustedContentInset.top) }
-
-    override func viewDidLayoutSubviews() {
-      super.viewDidLayoutSubviews()
-      expandedTop = max(expandedTop, list.collectionView.adjustedContentInset.top)
+    /// The list's top inset with the large title expanded, read now and remembered nowhere. While the title is
+    /// collapsed the inset is the collapsed bar's, and going to it leaves the title collapsed (seen on the simulator);
+    /// the bar sizes itself to its expanded height whatever it shows (106 points collapsed at 54, in a hosted test),
+    /// and to its plain height where the traits show no large title (54 in a compact height). A refresh's inset,
+    /// while it spins, is part of the inset as it is.
+    private var topInset: CGFloat {
+      let inset = list.collectionView.adjustedContentInset.top
+      guard let bar = navigationController?.navigationBar, !bar.isHidden else { return inset }
+      let expanded = bar.sizeThatFits(CGSize(width: bar.bounds.width, height: .greatestFiniteMagnitude)).height
+      return inset + max(0, expanded - bar.frame.height)
     }
 
     private func toTop(animated: Bool) {
