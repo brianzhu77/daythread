@@ -451,6 +451,21 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     largest.close()
   }
 
+  /// The swipe's `More` reads the anchor while the row is still slid left (its cell moved by the open swipe), and the
+  /// sheet or `Pick date…`'s calendar shows after the swipe has closed: the anchor is `⋯` at its resting place. The
+  /// open swipe is stood for by the cell moved left by hand, as far as two actions slide it.
+  @Test func the_source_rect_is_the_rows_resting_place_while_its_swipe_is_open() throws {
+    let shownLists = try TasksFixtures.lists(.today)
+    let shown = try ShownList(shownLists)
+    let pack = try TasksFixtures.item("pack", in: shownLists)
+    let resting = try #require(shown.list.sourceRect(of: pack))
+    let packCell = try shown.cell(.row(pack))
+    packCell.frame.origin.x -= 200
+
+    #expect(shown.list.sourceRect(of: pack) == resting, "slid left, the anchor stays at the row's rest")
+    shown.close()
+  }
+
   /// A text size or Bold Text redraws every row (the step, where the tag goes); a width class only the control.
   @Test func a_width_class_change_reconfigures_only_the_control() throws {
     let shownLists = try TasksFixtures.lists(.today)
