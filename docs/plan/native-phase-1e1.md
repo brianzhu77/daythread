@@ -38,7 +38,9 @@ Where any of these disagrees with the code, the code wins, and this plan says so
 **Branch:** this plan was written on `claude/native-1e1-plan`, cut from `b0e19285` (main after slice 1d.3b, `e064bf09`,
 plus the design of slice 1e). The slice is built on a branch cut from main once this plan is merged.
 
-**Status (2026-12-01):** planned; nothing built.
+**Status (2026-12-05):** Tasks 1 to 11 built; Task 11 saw the slice on the simulator by real touches against a seeded
+server (`native/UITests/TasksUITests.swift`, screenshots in `tests/evidence/native-phase-1e1/`). Task 12, his check on his
+own data, is to come.
 
 ## Global Constraints
 
@@ -2270,3 +2272,65 @@ Each with its reason and what it costs if it is wrong.
     owner the action was made under, since `shown` carries no owner of its own (it is of `appliedOwner`'s lists and
     goes with an account change); else it builds an index without an outline.
 
+- **Task 11 (on the simulator, and the record, 2026-12-05).**
+  - **The seed** (3747, `ui-test.sh`'s heredoc `TASKS`) is the brief's world, with forty "Errand 01" to "Errand 40" on
+    `Errands` for scrolling; the server's `workspace.links` is read back after `link-tasks` and the seed stops unless it
+    reads `blockedId` the fence, `blockerId` the paint. The workspace's zone is the server's (`America/Vancouver` here).
+  - **`TasksReselectUITests` moved into `TasksUITests` on 3747** (`test_the_tab_tapped_again_goes_to_the_top_then_today`,
+    at the default size: `Open` scrolls there), and the file is deleted; 3743 is no longer read by a Tasks test. The
+    second tap's `Today` is read from the segment's selected state: `Open` lists today's to-dos too, so a `Today` row
+    proves nothing (the first form passed with the rule off).
+  - **Task 7's test host is gone** (`TasksListTestHost.swift`, `AppDelegate.Launch` and `launch(arguments:)`, the switch
+    in `SceneDelegate`, `TasksListTestHostTests`, `TasksListUITests`; `AppDelegate` and `SceneDelegate` are as before
+    Task 7, byte for byte). What replaced each pin: (1) the swipe closed by another row's circle:
+    `test_a_tap_on_another_rows_circle_closes_the_open_swipe_and_ticks` (`Call the bank`'s swipe, `Pack the bag`'s
+    circle); **it passes with `closeOpenSwipe` turned off**: on the real screen the tick's reading and apply close the
+    swipe by themselves, so it pins the behaviour, not the call (the host had no reading). (2) `⋯`'s menu with a swipe
+    open: `test_another_day_from_today_keeps_the_row_in_today` opens `Call the bank`'s swipe first, chooses from `Move me
+    from today`'s `⋯`, and reads the swipe closed (the system's own close, as Task 7 found). (3) The swipe's own action:
+    `test_not_today_from_today_then_undo` sends `Not today` by the swipe's first action (found inside the list, level
+    with its `More`, at the trailing edge), then reads no swipe open and the app alive. (4) The order of VoiceOver's
+    custom actions: `TasksVoiceOverTests` (a hosted unit test). XCUITest's snapshot of the words exposes no custom
+    actions (its properties and `additionalAttributes` were read: nothing), iOS 26.5 has no `XCUIVoiceOverService`
+    (iOS 27), and the real screen gains no test control; but SwiftUI builds a hosted row's accessibility elements as soon
+    as the app's accessibility is turned on, which the test does as an assistive technology does
+    (`_AXSApplicationAccessibilitySetEnabled` from `libAccessibility`, looked up at run time in the test bundle only, off
+    again at the end), then walks the real `TasksList` cell as VoiceOver walks a container: three elements, the words'
+    actions `Not today;Tomorrow · Fri 11/27;This weekend · Sat 11/28;Next week · Mon 11/30;Pick date…`. Seen to fail
+    with the reversed declaration removed. What it does not prove: what VoiceOver itself speaks (a hand check).
+  - **The tick's read is one snapshot, not a predicate expectation**: an `XCTNSPredicateExpectation` bounded to 0.8 s
+    never evaluated in that time on this simulator (it polls about once a second), so the test reads the tapped row once
+    right after the tap and asserts its value `done` and that the read came under 0.95 s from the tap (about 0.4 s seen).
+  - **`More`'s order (Task 10) holds on the simulator**: a day of `More`'s sheet is sent and said (`Moved to Mon 12/7`)
+    and undone. iOS 26 draws the phone's action sheet as a menu over the list with its arrow on the swiped row's `⋯`, and
+    draws no `Cancel` (a tap outside cancels); `native-system.md` says so.
+  - **A row changed in place (Task 8's reconfigure)**: `test_plan_today_from_open_then_undo` reads `Plan me today`
+    redrawn in `Open` without its tag with the answer, then scrolls the list away while the `Undo`'s answer comes, and
+    back: the row reads `Plan me today, Unscheduled` and no row of it is left without its tag. Whether the answer landed
+    while its cell was off screen is likely, not controlled.
+  - **Seen to fail once each, a change not committed** (two runs): the reading given no held to-dos (the tick test: the
+    row tapped already gone); `More`'s sheet emptied (the `More` test and the looks test); the reselect rule off (the tab
+    test); the custom actions declared in order (`TasksVoiceOverTests`); and with their expectations changed, the four
+    lists (`Due tomorrow`), `Plan today` and `Bring back to today` (another notice), `Not today` (`Removed from today`),
+    `Pick date…` (another day), the context menu (a revision sent), D25 (the row expected gone). **Not seen to fail:**
+    `Not today` sent without `onlyThisDay` (from Tasks `Not today` is offered only for a to-do planned today, where the
+    server treats both forms alike; the bytes are `TasksActionTests`'), and `closeOpenSwipe` off (above).
+  - **A failed UI test in an async test method restarts the test runner** ("Restarting after unexpected exit"), and a
+    SpringBoard crash was logged once on the simulator during the first run; neither is the app's. Runs with a restart
+    were only the failing ones; every counted green run had none.
+  - **Not on the screenshots:** landscape (the simulator did not turn the app; the test records a note), iPad and the
+    Mac, VoiceOver speaking.
+  - **The screenshots** (`tests/evidence/native-phase-1e1/`, from the green run after Tasks 8 and 9's last merges):
+    `today-light`, `upcoming-light`, `open-light`, `not-today-light` (the four lists: the segmented control in the web's
+    pills' place, D1; tags as words at the line's end, D15; the sub-task a step in; `↳ Clean the garage`; `Do · Due ·
+    Start`; `Due · Not today` in the secondary colour, D7), `upcoming-after-pull-to-refresh` (pulled, then a segment:
+    the control right under the expanded title, no blank, as Task 9's second round asks), `menu-open` (`⋯`'s menu,
+    `Another day` a titled section), `swipe`, `more-sheet`, `context-menu` (`Another day` a submenu), `notice-with-undo`
+    (`On today`, `Plan me today` redrawn in place without its tag), `today-dark`, `upcoming-dark`, and at the largest
+    size `today-largest-text` (the list button, the tag under the words), `list-button-menu-largest-text`,
+    `upcoming-largest-text`. **What looks wrong, for his eye:** `More`'s menu points its arrow at where `⋯` was while
+    the row was swiped (left of the middle), but the swipe has closed under it, so the arrow points at empty space above
+    `Fix the bike` (the anchor is the row's trailing square, read before the swipe closed; not investigated further);
+    the swipe's two buttons are pale grey with white words (the system's `.normal` style, or the capture caught their
+    fade-in); at the largest size `Buy sunscreen` breaks as `Buy` / `sun-` / `screen` (the system's hyphenation in a
+    narrow column) and the list button's menu draws its checkmark touching `Today`.

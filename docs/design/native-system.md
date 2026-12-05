@@ -164,7 +164,7 @@
 | under Clean the garage | Before a Tasks row's words for VoiceOver, when the row has a parent line |
 | Plan today, Bring back to today, Not today | The first item of a Tasks row's menu, context menu and custom actions: `Not today` when the to-do is planned today, `Bring back to today` in `Not today`, else `Plan today`; then `Another day` with its days and `Pick date…` |
 | Plan today, Bring back, Not today; More | A Tasks row's trailing swipe: the first item with its short title, then `More` |
-| Tomorrow · Fri 11/27, This weekend · Sat 11/28, Next week · Mon 11/30, Pick date…, Cancel | `More` in a Tasks row's swipe (slice 1e.1): the system's action sheet (`UIAlertController`, `.actionSheet`, default look) with the row's `Another day` items in the web's order and the system's `Cancel`; a popover from the row's trailing square (where `⋯` is drawn), from the middle of the list when the row is not drawn. Nothing destructive: a Tasks row has no `Cancel task` |
+| Tomorrow · Fri 11/27, This weekend · Sat 11/28, Next week · Mon 11/30, Pick date…, Cancel | `More` in a Tasks row's swipe (slice 1e.1): the system's action sheet (`UIAlertController`, `.actionSheet`, default look) with the row's `Another day` items in the web's order and the system's `Cancel`; a popover from the row's trailing square (where `⋯` is drawn), from the middle of the list when the row is not drawn. Nothing destructive: a Tasks row has no `Cancel task`. Seen on the simulator (slice 1e.1, Task 11): iOS 26 draws this sheet on a phone as a menu of three rounded buttons over the list, its arrow on the swiped row's `⋯`, with no `Cancel` button drawn (a tap outside cancels) |
 | On today | The Tasks screen's notice (slice 1e.1) after `Plan today`, `Bring back to today`, or today picked in a Tasks row's calendar: `plan-task` with today and no `from`. 8 seconds, with `Undo` while the server's slot holds it |
 | Moved to Sat 11/28 | The Tasks screen's notice after a day of a Tasks row's `Another day`, or a later day picked in its calendar: the short form, as the strip's. The to-do leaves the lists it is no longer in with the state holding the answer; one planned today stays in `Today`, its first item `Plan today` again (D25: no `from` is sent, so today's row stays as history) |
 | Not today — won’t carry over (· due Thu still tracked), Removed from Thu · still planned for Fri | The Tasks screen's notice after a Tasks row's `Not today`, the day row's words: it sends the day row's `not-today` with today and `onlyThisDay`; `Removed from …` when another device had planned it elsewhere meanwhile. 8 seconds, with `Undo` while the server's slot holds it |
@@ -394,6 +394,16 @@ calendar a row's `Pick date…` opens (nothing selected, today the first day tha
 trailing square on a wide screen (from the middle of the list when the row is not drawn), a sheet on the phone; a day
 picked is sent once the calendar has gone, and a cancelled calendar sends nothing. A calendar or sheet made under one
 account sends nothing under another.
+
+Seen on the simulator by real touches (slice 1e.1, Task 11: `native/UITests/TasksUITests.swift` on the seeded server
+3747, screenshots in `tests/evidence/native-phase-1e1/`): the four lists as the web's phone layout arranges them (the
+pills as a segmented control, D1; tags as words at the line's end, D15); `⋯`'s menu with `Another day` as a titled
+section; the list's context menu, the row lifted as its preview, with `Another day` as a submenu (a chevron, its items
+after a tap), where `⋯`'s menu shows them inline; the swipe's two actions (`More` beside the first, in the system's grey
+`.normal` style); `More`'s sheet drawn as a menu on the phone (above); the notice `On today` with `Undo` over the large
+title; dark mode; and from the accessibility sizes the pop-up list button (`Today` with the up-and-down chevrons, its
+menu checking the list shown) and the tag under the words. At the largest size a sub-task's words may break inside a
+word with a hyphen (`Buy sun-` / `screen` at depth one), the system's hyphenation of a long word in a narrow column.
 
 ## Not decided yet
 
