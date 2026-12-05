@@ -180,6 +180,7 @@
     override func viewDidDisappear(_ animated: Bool) {
       super.viewDidDisappear(animated)
       inWindow = false
+      screenNotice.screenLeft()
     }
 
     /// UIKit calls this again whenever what it reads from `model` changes: every published state.

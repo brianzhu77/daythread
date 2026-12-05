@@ -415,6 +415,8 @@
       super.viewWillDisappear(animated)
       document.commitComposition()
       model.saveNow()
+      // An Undo VoiceOver keeps open would hold the server's slot while he is elsewhere.
+      screenNotice.screenLeft()
     }
 
     /// The header's deferred layout is not run for a screen that is gone; it waits until the screen appears again.
