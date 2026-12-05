@@ -96,21 +96,38 @@ import Testing
     }
   }
 
-  /// A sort compares keys with one walk (`Key.order`), which answers as the keys' `<` and `==` do, for every pair of
-  /// mixed strings, prefixes and case differences included.
-  @Test func one_walk_of_two_keys_orders_them_as_their_less_than_and_equal_do() {
+  /// -1, 0 or 1 as two keys' `<` and `==` answer: the order the bytes must keep.
+  private static func keyOrder(_ first: String, _ second: String) -> Int {
+    let (a, b) = (JavaScriptCollation.key(first), JavaScriptCollation.key(second))
+    return a < b ? -1 : a == b ? 0 : 1
+  }
+
+  private static func signum(_ value: Int) -> Int { value < 0 ? -1 : value > 0 ? 1 : 0 }
+
+  /// Strings at the encoding's edges: the last scalar whose weight is one byte (U+009E, weight 253) and the first
+  /// written as four (U+009F, weight 254), a C1 control (U+0085), scalars above U+FFFF, and prefixes of each.
+  private static let edges = [
+    "\u{9E}", "\u{9F}", "a\u{9E}", "a\u{9F}", "\u{9E}\u{9F}", "\u{9F}\u{9E}", "\u{85}", "a\u{85}b", "\u{1F600}",
+    "\u{1F600}a", "~", "Z", "z\u{9F}", "\u{FFFF}", "\u{10000}", "\u{10FFFF}",
+  ]
+
+  /// A string's bytes, compared by one `memcmp` (`order(_:_:)`), answer as its key's `<` and `==` do, for every pair of
+  /// mixed strings, the encoding's edges, prefixes and case differences included.
+  @Test func one_run_of_bytes_orders_strings_as_their_keys_do() {
     var generator = Seeded(state: 20_261_202)
-    let alphabet = Array("aAbBzZ09 -_.:\u{E9}\u{C9}\u{FC}\u{65E5}\u{1F600}").map(String.init) + ["e\u{301}"]
+    let alphabet =
+      Array("aAbBzZ09 -_.:\u{E9}\u{C9}\u{FC}\u{65E5}\u{1F600}\u{9E}\u{9F}").map(String.init) + ["e\u{301}"]
     let strings =
-      ["", "a", "A", "ab", "aB", "Ab", "past-2026-11-24-1", "past-2026-11-24-10", "past-2026-11-3-1"]
+      ["", "a", "A", "ab", "aB", "Ab", "past-2026-11-24-1", "past-2026-11-24-10", "past-2026-11-3-1"] + Self.edges
       + (0..<200).map { _ in
         (0..<Int.random(in: 0...5, using: &generator)).map { _ in alphabet.randomElement(using: &generator)! }.joined()
       }
-    let keys = strings.map(JavaScriptCollation.key)
-    for (i, first) in keys.enumerated() {
-      for (j, second) in keys.enumerated() {
-        let wanted = first < second ? -1 : first == second ? 0 : 1
-        #expect(JavaScriptCollation.Key.order(first, second) == wanted, "\(strings[i]) against \(strings[j])")
+    for first in strings {
+      for second in strings {
+        let got = JavaScriptCollation.order(
+          JavaScriptCollation.bytes(of: [first]), JavaScriptCollation.bytes(of: [second]))
+        #expect(
+          Self.signum(got) == Self.keyOrder(first, second), "\(first.debugDescription) against \(second.debugDescription)")
       }
     }
   }
@@ -119,18 +136,20 @@ import Testing
   /// `createdOn` then id compares one run per row.
   @Test func one_run_of_two_keys_orders_pairs_by_the_first_key_then_the_second() {
     var generator = Seeded(state: 20_261_203)
-    let alphabet = Array("aAbZ0 -_.\u{E9}\u{65E5}").map(String.init)
-    let strings = ["", "a", "A", "ab", "aB", "2026-11-24", "2026-11-24T"] + (0..<40).map { _ in
-      (0..<Int.random(in: 0...4, using: &generator)).map { _ in alphabet.randomElement(using: &generator)! }.joined()
-    }
-    let pairs = strings.flatMap { first in strings.prefix(20).map { (first, $0) } }
-    func sign(_ value: Int) -> Int { value < 0 ? -1 : value > 0 ? 1 : 0 }
+    let alphabet = Array("aAbZ0 -_.\u{E9}\u{65E5}\u{9E}\u{9F}").map(String.init)
+    let strings =
+      ["", "a", "A", "ab", "aB", "2026-11-24", "2026-11-24T"] + Self.edges
+      + (0..<40).map { _ in
+        (0..<Int.random(in: 0...4, using: &generator)).map { _ in alphabet.randomElement(using: &generator)! }.joined()
+      }
+    let pairs = strings.flatMap { first in strings.prefix(24).map { (first, $0) } }
     for (a1, a2) in pairs {
-      for (b1, b2) in pairs.prefix(200) {
-        let byFirst = JavaScriptCollation.Key.order(JavaScriptCollation.key(a1), JavaScriptCollation.key(b1))
-        let wanted = byFirst != 0 ? byFirst : JavaScriptCollation.Key.order(JavaScriptCollation.key(a2), JavaScriptCollation.key(b2))
-        let got = JavaScriptCollation.order(JavaScriptCollation.bytes(of: [a1, a2]), JavaScriptCollation.bytes(of: [b1, b2]))
-        #expect(sign(got) == wanted, "(\(a1), \(a2)) against (\(b1), \(b2))")
+      for (b1, b2) in pairs.prefix(240) {
+        let byFirst = Self.keyOrder(a1, b1)
+        let wanted = byFirst != 0 ? byFirst : Self.keyOrder(a2, b2)
+        let got = JavaScriptCollation.order(
+          JavaScriptCollation.bytes(of: [a1, a2]), JavaScriptCollation.bytes(of: [b1, b2]))
+        #expect(Self.signum(got) == wanted, "(\(a1.debugDescription), \(a2)) against (\(b1.debugDescription), \(b2))")
       }
     }
   }
