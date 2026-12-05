@@ -21,7 +21,7 @@ import UIKit
 @Suite(.serialized) struct TasksVoiceOverTests {
   @Test(
     .enabled(
-      if: ProcessInfo.processInfo.environment["TASKS_VOICEOVER_ORDER"] != nil,
+      if: ProcessInfo.processInfo.environment["TASKS_VOICEOVER_ORDER"] == "1",
       "only when asked: TEST_RUNNER_TASKS_VOICEOVER_ORDER=1 with -only-testing:DaythreadTests/TasksVoiceOverTests"))
   func voiceover_is_handed_three_elements_and_the_menus_items_in_order() async throws {
     let accessibility = try AppAccessibility()

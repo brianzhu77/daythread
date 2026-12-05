@@ -512,7 +512,7 @@ final class TasksUITests: XCTestCase {
     choice.tap()
   }
 
-  /// The notice's `Undo`, tapped as soon as it is there: the notice lives 6 seconds.
+  /// The notice's `Undo`, tapped as soon as it is there: an action's notice lives 8 seconds (`Notice.Kind.done`).
   @MainActor
   private func tapUndo(in app: XCUIApplication) {
     let undo = app.buttons["Undo"]
@@ -623,7 +623,9 @@ final class TasksUITests: XCTestCase {
       } catch {
         let said = "\(testName) could not put \(what) back (\(error))"
         Self.seedChangedBy.withLock { if $0 == nil { $0 = said } }
-        let marked = (try? await server?.markSeedChanged(said)) != nil
+        // Once more if the first try fails: a server blip would let the class run on a changed seed after a restart.
+        var marked = (try? await server?.markSeedChanged(said)) != nil
+        if !marked { marked = (try? await server?.markSeedChanged(said)) != nil }
         XCTFail("\(said); the seed is changed for the rest of this run\(marked ? "" : " (the server was not told)")")
       }
     }
