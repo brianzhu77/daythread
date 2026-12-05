@@ -1777,7 +1777,8 @@ on iOS 26.5; Debug builds; every run in the lock with no other `xcodebuild` runn
 named `xcodebuild` were another builder's shells waiting for the lock; VS Code's plugin helper held one core at 100%
 throughout; load average 6 to 11).** **Two of the three bars are missed: the off-main reading of `Upcoming` (about 275
 ms against 150) and the main actor's state with a due date changed (about 32 ms for `Open`, 40 for `Upcoming`, against
-16).** The plan stops here: Task 9 is not to be started. Nothing was fixed.
+16).** That was the first hand-back, now superseded: the controller ruled that the remedies be built, and they are
+below (the reading's sort, then the list's `apply`), with the bars as they stand at the end.
 
 *Step 1, the day screen, old fixture, budgeted* (`TypingFeelTests`, events `few`, moves `none`; base `e064bf09`, the
 main this slice branched from; head `de95918a`, Tasks 1 to 5 with Task 7 merged; one hold of the lock, 13:49 to 14:02,
@@ -1853,16 +1854,18 @@ test asserts it). The cost is `apply` itself.
 *The causes, measured by a throwaway test (not committed: pieces of the code copied or called alone, same fixture,
 medians of five, ms).* `Upcoming`'s reading of 194 ms: the to-dos and their facts 2.4, bucketing them by date 11.0,
 **the collation keys and the sort per date 131.6**, the kinds, the outline and the labels 28.5, the rows' facts 9.0. The
-keys alone take 4.3 for all 3,010 ids and createdOn, and sorting tomorrow's 2,910 rows by keys carrying only their place
-5.9: the sort's cost is moving each element, which carries the whole `TodoTask` and its kinds (`TaskLists.swift`'s
-`keyed.sorted { … }.map(\.entry)`), in a Debug build; a Release build was not measured. `TasksList.apply`'s 31 ms on
+keys alone take 4.3 for all 3,010 ids and createdOn. The sort's cost is its comparisons: the fixture's rows arrive in
+the workspace's order and need about 33,000, each of which walked the two ids' long shared prefix (`past-2026-1…`) up to
+four times (`!=`, then `<`, which asks `!=` again), generically, in a Debug build. (A first reading blamed the sort's
+moving of whole entries: the diagnostic had sorted rows already in order, which Swift's sort does in linear time, and read
+5.9 ms.) `TasksList.apply`'s 31 ms on
 `Open`: a new snapshot of all 2,761 items 7.3, the rows kept looked up in the last lists and compared 6.8, the items
 hashed into a set 2.6 (`apply` does this once over the snapshot's items), and the rest, about 14, the data source's
 apply diffing every item, read as the remainder, not timed alone. Each is proportional to the list's whole length, not to
-what changed. Remedies, not built: for the reading, sort the places, not the entries (a Core change outside §15.5's
-list); for the state, §15.5's second remedy (apply only the sections that changed, reconfigure rather than replace),
-which a one-section `Open` of 2,760 rows does not reach as worded, so the list's apply would have to skip the snapshot
-when the items are unchanged and reconfigure the changed rows alone.
+what changed. The remedies (built below): for the reading, compare a pair of keys once and cheaply (a Core change
+outside §15.5's list); for the state, §15.5's second remedy (apply only the sections that changed, reconfigure rather
+than replace), which a one-section `Open` of 2,760 rows does not reach as worded, so the list's apply skips the
+snapshot when the items are unchanged and reconfigures the changed rows alone.
 
 *Not proven:* Release builds; a real device; a real year's `Upcoming` (the fixture's one date of 2,910); the reading on
 the screen's own `@concurrent` reader (a detached task here); the day screen's figures against Task 3's on another day.
@@ -1872,11 +1875,8 @@ machine and conditions, every run in the lock, load average 7 to 14).** Three ch
 (four invocations of `test_the_tasks_reading_on_a_large_workspace`, medians of five runs) with the stages timed by the
 same throwaway test (pieces copied from `TaskLists.of`, not committed):
 
-*A correction of the cause written above.* The sort's cost was not moving each element: the throwaway test had sorted
-rows already in order (Swift's sort is linear on sorted input), so its 5.9 ms was a sort that made almost no
-comparisons. The fixture's rows arrive in the workspace's order and need about 33,000 comparisons, each of which walked
-the two ids' long shared prefix (`past-2026-1…`) up to four times (`!=`, then `<`, which asks `!=` again), generically,
-in a Debug build.
+The first change was made on the first, wrong reading of the cause (moving entries) and gained about 15 ms; the second
+and third answer the comparisons.
 
 | Change (commit) | `Upcoming` medians (four invocations) | index reusing + `Upcoming` medians | stage c, keys and sort |
 |---|---|---|---|
@@ -1950,6 +1950,20 @@ the snapshot path, unchanged by this remedy. The first layout: met (43.6 to 47.0
 Task 9's screen does not call `apply` at all when the workspace is equal (detected off the main actor), so these are
 the costs of a state in which something did change.
 
+Pinned after review (2026-12-05): the measurement asserts which path each case takes (`snapshotsApplied`: 0 in place,
+1 when the listed rows change); a list of another today with the same rows redraws every row in place, a row the same
+on both days included; and a row changed in place draws, pixel for pixel, what a list given the new lists from the
+start draws. Each was seen to fail with its rule turned off (a change not committed): the today rule off, the first; the
+reconfigure off, the second (its drawing unchanged). A row just below the screen when it changes, scrolled on after,
+draws its new content too, but that test passed with the reconfigure off as well: the hosted list had no cell prepared
+for it, so whether a cell UIKit prefetched would be redrawn is not proven by a test and stays on the hand-check list.
+
+**The ruling on the listed rows' change (the controller, 2026-12-05).** A state that changes which rows are listed (34
+to 40 ms on the main actor in Debug, against 16) is accepted. It happens when a to-do enters or leaves a list (after his
+own action's hold, or a change from elsewhere), not while he scrolls or types; the cost is the data source's diff of a
+snapshot of about 2,760 items. The one Release-like reading puts it at 8 to 14 ms. If wrong: two or three dropped frames
+at that moment at a year's size; the remedy would be a snapshot per section or a cheaper item identity, not built.
+
 **One Release reading (one invocation, not a median of four; 2026-12-01 16:41, in the lock, its own derived data).**
 `-configuration Release ENABLE_TESTABILITY=YES` alone does not build the test target (`ServerOriginTests` reads
 `AppDelegate.debugServer`, which exists only under `DEBUG`); built again with `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG`
@@ -1966,10 +1980,13 @@ added, so optimised code with the Debug-only members compiled in. Medians of fiv
 | rows changed, `Open` leaves / `Upcoming` moves (state) | 34.2 to 35.0 / 39.1 to 39.5 | **8.3 / 13.8** |
 | key compare with a tick pending | 0.94 to 0.98 | 0.08 |
 
-In Release every bar is met, the membership case included (8.3 and 13.8 against 16); the bars are stated on Debug and
-are judged there. **The bars as they stand (Debug, simulator):** reading 150 ms: `Open` met, `Upcoming` missed by 9 to
-15 percent (ruled accepted, above); first layout 100 ms: met; a state 16 ms: met when rows change in place, **missed
-when the listed rows change** (34 to 40 ms). Not proven: a device; the release reading's spread (one invocation).
+In that one invocation every bar reads met, the membership case included (8.3 and 13.8 against 16): one invocation, of
+an optimised build with testability and the `DEBUG` condition on, not a shipped build. The bars are stated on Debug
+and are judged there. **The bars as they stand (Debug, simulator):** reading 150 ms: `Open` met, `Upcoming` missed by 9
+to 15 percent (ruled accepted, above); first layout 100 ms: met; a state 16 ms: met when rows change in place, **missed
+when the listed rows change** (34 to 40 ms; ruled accepted, above). Not proven: a device; the release reading's spread
+(one invocation). For the record: commit `8136c449` carries `perf(native):`, a prefix the Global Constraints do not
+list; the history is kept.
 
 ## Decisions made while building
 
