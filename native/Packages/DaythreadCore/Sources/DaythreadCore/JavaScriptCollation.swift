@@ -19,13 +19,8 @@ enum JavaScriptCollation {
       return lhs.capitals.lexicographicallyPrecedes(rhs.capitals)
     }
 
-    /// Both levels as bytes that order as `<` does (see `bytes(primary:capitals:)`), compared by `memcmp`.
+    /// Both levels as bytes that order as `<` does (see `bytes(primary:capitals:)`), for `bytes(of:)`.
     fileprivate let bytes: [UInt8]
-
-    /// -1, 0 or 1, as `<` and `==` answer, by one `memcmp` of the bytes: a sort's comparator that asks `!=` then `<`
-    /// walks a long shared prefix, such as an id's `past-2026-11-`, up to four times, element by element, which a
-    /// Debug build does slowly (96 ms of a 160 ms `Upcoming` with 2,910 rows on one date, even walked once).
-    static func order(_ lhs: Key, _ rhs: Key) -> Int { JavaScriptCollation.order(lhs.bytes, rhs.bytes) }
   }
 
   /// The keys of `texts`, one after another, as one run of bytes: two runs order as comparing their keys in turn
@@ -36,7 +31,9 @@ enum JavaScriptCollation {
     return bytes
   }
 
-  /// -1, 0 or 1 by one `memcmp`, a shorter run first when it is a prefix of the other.
+  /// -1, 0 or 1 by one `memcmp`, a shorter run first when it is a prefix of the other: a sort's comparator that asks
+  /// `!=` then `<` of two keys walks a long shared prefix, such as an id's `past-2026-11-`, up to four times, element by
+  /// element, which a Debug build does slowly.
   static func order(_ lhs: [UInt8], _ rhs: [UInt8]) -> Int {
     lhs.withUnsafeBufferPointer { left in
       rhs.withUnsafeBufferPointer { right in
