@@ -2285,25 +2285,44 @@ Each with its reason and what it costs if it is wrong.
     Task 7, byte for byte). What replaced each pin: (1) the swipe closed by another row's circle:
     `test_a_tap_on_another_rows_circle_closes_the_open_swipe_and_ticks` (`Call the bank`'s swipe, `Pack the bag`'s
     circle); **it passes with `closeOpenSwipe` turned off**: on the real screen the tick's reading and apply close the
-    swipe by themselves, so it pins the behaviour, not the call (the host had no reading). (2) `⋯`'s menu with a swipe
+    swipe by themselves, so it pins the behaviour, not the call (the host had no reading). **`closeOpenSwipe` is pinned
+    by no test**: no hosted test calls it, and on the simulator nothing it closes stayed open without it. (2) `⋯`'s menu with a swipe
     open: `test_another_day_from_today_keeps_the_row_in_today` opens `Call the bank`'s swipe first, chooses from `Move me
     from today`'s `⋯`, and reads the swipe closed (the system's own close, as Task 7 found). (3) The swipe's own action:
     `test_not_today_from_today_then_undo` sends `Not today` by the swipe's first action (found inside the list, level
     with its `More`, at the trailing edge), then reads no swipe open and the app alive. (4) The order of VoiceOver's
-    custom actions: `TasksVoiceOverTests` (a hosted unit test). XCUITest's snapshot of the words exposes no custom
+    custom actions: `TasksVoiceOverTests`, a hosted unit test that **runs only when asked**
+    (`TEST_RUNNER_TASKS_VOICEOVER_ORDER=1`, review ruling: it calls a private switch, possibly device-wide on the shared
+    simulator, beside every other suite, and a later Xcode could break it), and his hand check with VoiceOver; the
+    default suite and CI do not pin the order. XCUITest's snapshot of the words exposes no custom
     actions (its properties and `additionalAttributes` were read: nothing), iOS 26.5 has no `XCUIVoiceOverService`
     (iOS 27), and the real screen gains no test control; but SwiftUI builds a hosted row's accessibility elements as soon
     as the app's accessibility is turned on, which the test does as an assistive technology does
-    (`_AXSApplicationAccessibilitySetEnabled` from `libAccessibility`, looked up at run time in the test bundle only, off
-    again at the end), then walks the real `TasksList` cell as VoiceOver walks a container: three elements, the words'
+    (`_AXSApplicationAccessibilitySetEnabled` from `libAccessibility`, looked up at run time in the test bundle only,
+    after reading `_AXSApplicationAccessibilityEnabled`, and puts that value back on every path), then walks the real `TasksList` cell as VoiceOver walks a container: three elements, the words'
     actions `Not today;Tomorrow · Fri 11/27;This weekend · Sat 11/28;Next week · Mon 11/30;Pick date…`. Seen to fail
     with the reversed declaration removed. What it does not prove: what VoiceOver itself speaks (a hand check).
   - **The tick's read is one snapshot, not a predicate expectation**: an `XCTNSPredicateExpectation` bounded to 0.8 s
-    never evaluated in that time on this simulator (it polls about once a second), so the test reads the tapped row once
-    right after the tap and asserts its value `done` and that the read came under 0.95 s from the tap (about 0.4 s seen).
+    never evaluated in that time on this simulator (it polls about once a second), so the test reads the tapped row (found
+    by its words, `Renew the passport, Start`) once right after the tap and asserts its value `done` (about 0.4 s after
+    the tap began here). UI automation's tap waits for the app to be idle, so on a loaded machine the read can come after
+    the hold has ended (review ruling): when the read ended more than 0.95 s after the tap began, the timings are
+    attached, the drawn-done read is not asserted, both rows leaving and the server's `done` still are, and the test is
+    reported skipped, saying the machine was too slow to observe the hold (`TypingFeelTests`' held-alone wait skips the
+    same way when the machine itself stalled).
   - **`More`'s order (Task 10) holds on the simulator**: a day of `More`'s sheet is sent and said (`Moved to Mon 12/7`)
     and undone. iOS 26 draws the phone's action sheet as a menu over the list with its arrow on the swiped row's `⋯`, and
-    draws no `Cancel` (a tap outside cancels); `native-system.md` says so.
+    draws no `Cancel` (a tap outside cancels); `native-system.md` says so. (Review: the screenshot shows the arrow is
+    not on `⋯`; the fix wave changes the anchor, after which `more-sheet.png` is retaken and this sentence made true.)
+  - **A restore that does not land stops the class** (review round): each restore uses forms whose every outcome
+    throws (`SeededServer.require`, `requireSoon`, in `TasksUITests.swift`, beside `Launch.swift`'s `send` and
+    `waitFor…`, which record a failure and return and stay as Morning and Draft use them), so a refused or late restore
+    marks the seed changed and every later test of the class stops in its setup, naming the first. The mark is also
+    written on the seeded server (a document page `tasks-seed-changed` holding why), since a failure in an async test
+    restarts the test runner, which forgets a static. Proved once, not committed: the reopen of `Pack the bag` pointed
+    at a to-do id that does not exist; the server refused it, the test failed saying so, the runner restarted, and the
+    tick test stopped in `setUp` with "not run against a changed seed: … test_a_tap_on_another_rows_circle… could not
+    put Pack the bag back (task-status not applied: … Task not found …)".
   - **A row changed in place (Task 8's reconfigure)**: `test_plan_today_from_open_then_undo` reads `Plan me today`
     redrawn in `Open` without its tag with the answer, then scrolls the list away while the `Undo`'s answer comes, and
     back: the row reads `Plan me today, Unscheduled` and no row of it is left without its tag. Whether the answer landed
@@ -2312,7 +2331,7 @@ Each with its reason and what it costs if it is wrong.
     row tapped already gone); `More`'s sheet emptied (the `More` test and the looks test); the reselect rule off (the tab
     test); the custom actions declared in order (`TasksVoiceOverTests`); and with their expectations changed, the four
     lists (`Due tomorrow`), `Plan today` and `Bring back to today` (another notice), `Not today` (`Removed from today`),
-    `Pick date…` (another day), the context menu (a revision sent), D25 (the row expected gone). **Not seen to fail:**
+    `Pick date…` (another day), the context menu (then a revision; now the to-do's own state), D25 (the row expected gone). **Not seen to fail:**
     `Not today` sent without `onlyThisDay` (from Tasks `Not today` is offered only for a to-do planned today, where the
     server treats both forms alike; the bytes are `TasksActionTests`'), and `closeOpenSwipe` off (above).
   - **A failed UI test in an async test method restarts the test runner** ("Restarting after unexpected exit"), and a
@@ -2323,8 +2342,9 @@ Each with its reason and what it costs if it is wrong.
   - **The screenshots** (`tests/evidence/native-phase-1e1/`, from the green run after Tasks 8 and 9's last merges):
     `today-light`, `upcoming-light`, `open-light`, `not-today-light` (the four lists: the segmented control in the web's
     pills' place, D1; tags as words at the line's end, D15; the sub-task a step in; `↳ Clean the garage`; `Do · Due ·
-    Start`; `Due · Not today` in the secondary colour, D7), `upcoming-after-pull-to-refresh` (pulled, then a segment:
-    the control right under the expanded title, no blank, as Task 9's second round asks), `menu-open` (`⋯`'s menu,
+    Start`; `Due · Not today` in the secondary colour, D7; `upcoming-light` is taken after a pull to refresh and a
+    segment: the control right under the expanded title, no blank, as Task 9's second round asks; a second file of the
+    same screen, taken separately and byte-identical, is dropped), `menu-open` (`⋯`'s menu,
     `Another day` a titled section), `swipe`, `more-sheet`, `context-menu` (`Another day` a submenu), `notice-with-undo`
     (`On today`, `Plan me today` redrawn in place without its tag), `today-dark`, `upcoming-dark`, and at the largest
     size `today-largest-text` (the list button, the tag under the words), `list-button-menu-largest-text`,

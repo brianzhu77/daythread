@@ -148,9 +148,16 @@ has a to-do of its own, ends with its `Undo` where it has one, and has the serve
 (`plan-task`, `not-today`, `task-status` open, or the server's `undo` of the last operation for one planned on no
 day), waited for; a restore that fails stops the rest of the class, naming the test. A swipe is opened by a drag (UI
 automation's `swipeLeft()` opens none), and its buttons are found inside the list beside its `More`, never by name
-alone (the navigation bar's overflow button and a segment share names with them). The order of VoiceOver's custom
-actions on a row is pinned by a hosted unit test (`Tests/TasksVoiceOverTests.swift`) that turns the app's
-accessibility on as an assistive technology does, since SwiftUI builds a hosted row's elements only then. Its
+alone (the navigation bar's overflow button and a segment share names with them). A restore that the server
+refuses, or does not hold in time, throws (`require`, `requireSoon` in `TasksUITests.swift`) and stops the class: the
+rest of its tests stop in their setup, naming the first, by a page `tasks-seed-changed` the restore writes on 3747 (the
+test runner restarts after a failure and forgets anything held in memory). The
+order of VoiceOver's custom actions on a row is checked only when asked, by a hosted unit test
+(`Tests/TasksVoiceOverTests.swift`) that turns the app's accessibility on as an assistive technology does (SwiftUI
+builds a hosted row's elements only then) and puts back the value it read:
+`TEST_RUNNER_TASKS_VOICEOVER_ORDER=1 xcodebuild test … -only-testing:DaythreadTests/TasksVoiceOverTests`. It calls a
+private switch of the system, so it is off in the default suite and in CI; otherwise the order is a hand check with
+VoiceOver. Its
 screenshots are in `tests/evidence/native-phase-1e1/`. What the Tasks lists cost (the reading off the main actor, the
 first layout of `Open`, a tick's turn) is measured in `docs/plan/native-phase-1e1.md`, "Cost, measured".
 

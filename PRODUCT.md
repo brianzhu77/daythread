@@ -35,8 +35,8 @@ events line above the page lands on the first of them. A row pressed shows the s
 skipped from the draft can be moved to a later day from the `Skipped` notice (`Move to`), and a suggestion he skipped on
 earlier days from its own row (`Another day`), each with the web's days, a calendar, `Moved to …` and Undo. Since 1e.1 the Tasks tab shows the web's four lists of his
 to-dos (`Today`, `Upcoming`, `Open`, `Not today`) with their outline, tags and words; a tick holds every row of its
-to-do, drawn done, for a second, and a row's `⋯`, its swipe, its context menu and VoiceOver plan it for today, set it
-aside, bring it back or plan it for another day, waited for, with a notice and Undo. Pages
+to-do, drawn done, for a second, and a row's `⋯`, its swipe and its context menu plan it for today, set it aside,
+bring it back or plan it for another day, waited for, with a notice and Undo. Pages
 that are not days, chips, links and the formatting bar are not editable yet. The web app and the Home Screen app
 remain what he uses daily until phase 1 is done.
 
