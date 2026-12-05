@@ -169,6 +169,79 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     shown.close()
   }
 
+  /// Lists of another today with the same rows take the in-place path and redraw every row, a row whose `Row` is the
+  /// same on both days included: its menu's days are not.
+  @Test func lists_of_another_today_with_the_same_rows_redraw_every_row_in_place() throws {
+    let world = try TasksFixtures.workspace()
+    let shownLists = try TasksFixtures.lists(.notToday, in: world)
+    let shown = try ShownList(shownLists)
+    let tomorrow = try #require(TasksFixtures.today.adding(days: 1))
+    let nextDay = TaskLists.of(
+      .notToday, in: world, index: TodoIndex(world, ancestry: true), today: tomorrow, holding: [])
+    let shownRows = shownLists.sections.flatMap(\.rows)
+    let nextRows = nextDay.sections.flatMap(\.rows)
+    #expect(shownRows.map(\.id) == nextRows.map(\.id), "the same rows in the same places")
+    #expect(zip(shownRows, nextRows).contains { $0 == $1 }, "a row the same on both days: only the day redraws it")
+    shown.list.apply(nextDay)
+    #expect(shown.list.snapshotsApplied == 1, "in place")
+    #expect(shown.list.reconfigured == nextRows.map(\.id))
+    shown.close()
+  }
+
+  /// What the reconfigured cell draws, not only the look worked out from the lists: after an in-place change the list
+  /// draws, pixel for pixel, what a list given the new lists from the start draws.
+  @Test func a_row_changed_in_place_draws_its_new_content() throws {
+    let shown = try ShownList(try TasksFixtures.lists(.open))
+    let before = try #require(ListDrawing.image(of: shown.list.collectionView, clippingCells: true).pngData())
+    let moved = try TasksFixtures.lists(
+      .open, in: try TasksFixtures.workspace(changing: ["bank": ["deadlineOn": .string("2026-11-27")]]))
+    shown.list.apply(moved)
+    #expect(shown.list.snapshotsApplied == 1, "in place")
+    shown.window.layoutIfNeeded()
+    let after = try #require(ListDrawing.image(of: shown.list.collectionView, clippingCells: true).pngData())
+    let fresh = try ShownList(moved)
+    let wanted = try #require(ListDrawing.image(of: fresh.list.collectionView, clippingCells: true).pngData())
+    #expect(after != before, "the change is drawn")
+    #expect(after == wanted, "as a list given the new lists from the start draws it")
+    fresh.close()
+    shown.close()
+  }
+
+  /// A row just below the screen when it changes in place (a cell the list may have prepared ahead) draws its new
+  /// content once scrolled on.
+  @Test func a_row_changed_just_off_the_screen_draws_its_new_content_when_scrolled_on() throws {
+    let moved = try TasksFixtures.lists(
+      .open, in: try TasksFixtures.workspace(changing: ["passport": ["deadlineOn": .string("2026-11-30")]]))
+    let shown = try ShownList(try TasksFixtures.lists(.open), height: 300)
+    let fresh = try ShownList(moved, height: 300)
+    // Measured first, so the two lists lay out alike.
+    for list in [shown.list, fresh.list] { _ = ListDrawing.image(of: list.collectionView, clippingCells: true) }
+    let passport = try TasksFixtures.item("passport", in: moved)
+    let path = try #require(shown.list.dataSource.indexPath(for: .row(passport)))
+    let frame = try #require(shown.list.collectionView.layoutAttributesForItem(at: path)?.frame)
+    let list = shown.list.collectionView
+    let below = frame.minY - list.bounds.height - 8
+    list.contentOffset = CGPoint(x: 0, y: below)
+    shown.window.layoutIfNeeded()
+    #expect(!list.indexPathsForVisibleItems.contains(path), "just off the screen")
+    shown.list.apply(moved)
+    #expect(shown.list.snapshotsApplied == 1, "in place")
+    let on = below + frame.height + 32
+    for scrolled in [shown, fresh] {
+      scrolled.list.collectionView.contentOffset = CGPoint(x: 0, y: on)
+      scrolled.window.layoutIfNeeded()
+    }
+    #expect(list.indexPathsForVisibleItems.contains(path), "scrolled on")
+    func screen(_ view: UICollectionView) -> Data? {
+      UIGraphicsImageRenderer(size: view.bounds.size).image { _ in
+        _ = view.drawHierarchy(in: CGRect(origin: .zero, size: view.bounds.size), afterScreenUpdates: true)
+      }.pngData()
+    }
+    #expect(screen(list) == screen(fresh.list.collectionView), "drawn as a list given the new lists from the start")
+    fresh.close()
+    shown.close()
+  }
+
   @Test func a_state_change_reconfigures_only_the_rows_it_changes() throws {
     let shownLists = try TasksFixtures.lists(.upcoming)
     let shown = try ShownList(shownLists)
