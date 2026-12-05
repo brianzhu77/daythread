@@ -2326,8 +2326,8 @@ state that holds the answer has arrived.
   list he acted from lists the to-do (in `Upcoming`, under any date) by the rule `TaskLists.of` lists it, read on the
   main actor from `model.workspace` and an index of it (the shown lists' one when they were read at the state drawn
   now, by its published number and replayed records, with no workspace compared; else built then, `ancestry: false`,
-  since membership needs no outline), with the held set; and, for the first group's item, the same item still offered (planned today or not unchanged).
-  False: nothing is sent and the notice says `Not done · your text is kept`.
+  since membership needs no outline), with the held set; and, for the first group's item, the same item still offered
+  (planned today or not unchanged). False: nothing is sent and the notice says `Not done · your text is kept`.
 - **Refusals and failures**, each with no `Undo`, nothing changed, 6 s: offline, a failure, a refusal of the server, a
   page not overtaken that still has a draft after the pass, `still` false: `Not done · your text is kept` (the app's one
   words for an action not done, as the strip's; the web's Tasks says its save bar's error instead, D10). The account
@@ -2343,7 +2343,9 @@ exactly as the day screen does (`DayViewController.swift:402-406`; on a phone un
 under the bar). A notice stays with its screen when he changes tab (its time runs on); while it offers `Undo` it holds
 the server's slot through `holdUndoSlot`, so an answer's `set-draft` waits, bounded by the notice's time, even after he
 left the tab (accepted: the day screen's notices do the same). Under VoiceOver a notice offering `Undo` has no time
-limit; it gives that `Undo` up when its screen stops being shown, which ends the wait (the fix wave's ruling).
+limit; an `Undo` of that kind that uses the server's slot is given up when its screen stops being shown, or at once
+when it is said while its screen is not shown (an answer that came back after he left), which ends the wait; its words
+are still said. A skip's `Undo` and its `Move to` hold no slot and stay (the fix wave's ruling, narrowed in review).
 
 **One action at a time, for the whole app.** Today the day screen holds its own (`actionOut`,
 `DayViewController.swift:252`). From 1e.1 the model holds it: `AppModel.beginAction(for holder: AnyObject) -> Bool`

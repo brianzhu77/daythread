@@ -2285,9 +2285,8 @@ Each with its reason and what it costs if it is wrong.
     exactly as it was: the 8 seconds the design accepts. Why: an `Undo` he cannot see must not hold a send he is
     waiting for; with a timer the wait is bounded already. If wrong: one call per screen.
   - **S3, the same on the day screen**: its `viewWillDisappear` (which commits his composition and saves since Task 3)
-    calls `screenLeft()` after the save; nothing else of it changed. A skip's `Undo` (which uses no slot) under
-    VoiceOver is given up the same way: the ruling names every `Undo` without a time limit. If wrong: one call per
-    screen.
+    calls `screenLeft()` after the save; nothing else of it changed. (A skip's `Undo` was first given up the same
+    way; the review round narrowed that, below.) If wrong: one call per screen.
   - **S1, `still` compares no workspace on the main actor (the controller's ruling).** It compared `shown.from.workspace
     == workspace` once per action (about 126 ms at a year's size when equal but built apart). Now `shown` keeps beside
     its index the state its lists were read at (`ReadAt`: `SyncState.published` and `model.replayedRecords`, read in
@@ -2312,15 +2311,29 @@ Each with its reason and what it costs if it is wrong.
     own, could arrive after the account change's load was scripted and take it (`Pass failed: unreadable`), leaving the
     refresh nothing (`offline`). Forced locally by holding the command until after the add: it failed the same way.
     The test now scripts the tick's answer and waits for it to be sent and the engine settled before scripting the
-    load; no other ticking test in `TasksScreenTests` or `TasksActionTests` scripts an answer after an unwaited tick.
+    load. One other test ticks and then scripts a reply, `the_acting_to_dos_rows_are_dimmed_and_every_rows_actions_held`:
+    harmless (the engine sends one call at a time, so the plan's call, held before the tick, takes the reply), and it
+    now waits for that held call and checks one call is out before scripting; no other does.
     `a_late_sleep_of_an_ended_hold_does_not_end_a_later_one` (failed once locally): `DeafSleeps` numbers sleeps by
     arrival, and the first and third holds' tasks arrive in no set order; the test now waits for the first sleep
     before the second tap.
-  - **`More`'s anchor from the swipe.** `TasksList.sourceRect` read the cell's frame, which the open swipe still slides
-    left when the swipe's `More` asks (the arrow stood about 200 points left of `⋯`); it reads the item's layout
-    attributes now, so the sheet and its `Pick date…` calendar point at `⋯` at rest. A hosted test stands for the open
-    swipe by moving the cell left by hand; that a real swipe moves the cell's frame is read from the screenshot, not a
-    probe. If wrong: one property read.
+  - **`More`'s anchor from the swipe (one account).** First inferred from the screenshot: `sourceRect` read the cell's
+    frame, slid by the open swipe, so the layout attributes were read instead (`7513d8f2`, its hosted test moving the
+    cell by hand). Wrong: the retaken screenshot was unchanged. Then measured on the simulator (a temporary probe at
+    `presentMore`, `More` tapped from `Fix the bike`'s open swipe): the cell's frame and the item's layout attributes
+    both at x -205.3 (the swipe slides the row through the layout), the content view at (0, 0) untransformed, the
+    `sourceRect` passed (136.7, 311, 44, 44) against a resting x of 342; after presentation the row was back at x 0.
+    Fixed (`8f45eef6`): a row rests across the list's full width, so `sourceRect` takes x from the collection view's
+    bounds and only y and height from the item. The retaken `more-sheet.png` shows the menu beside `Fix the bike`,
+    its arrow at that row's `⋯`; the sheet's `Pick date…` reads the same anchor. No hosted test can set a slid
+    layout attribute: the screenshot is the proof. If wrong: one rect.
+  - **The review's round (2026-12-05).** An answer said after the day screen left (its command out as he left)
+    offered under VoiceOver an `Undo` with no time limit that held the slot while he was elsewhere: `ScreenNotice`
+    now knows whether its screen is shown (`screenLeft()` records it left; `place(in:)`, which each screen already
+    calls in `viewIsAppearing`, that it is back) and gives such an `Undo` up as it is said, by the path `screenLeft()`
+    uses; the words are still said. **The ruling narrowed:** the first form gave up every `Undo` with no time limit,
+    a skip's (reopen) and its `Move to` included; they hold no slot and block nothing, so leaving must not take them
+    away. Now only an `Undo` that uses the server's slot (`offer.usesSlot`) is given up. If wrong: one guard.
 
 - **Task 11 (on the simulator, and the record, 2026-12-05).**
   - **The seed** (3747, `ui-test.sh`'s heredoc `TASKS`) is the brief's world, with forty "Errand 01" to "Errand 40" on
@@ -2362,9 +2375,9 @@ Each with its reason and what it costs if it is wrong.
     same way when the machine itself stalled).
   - **`More`'s order (Task 10) holds on the simulator**: a day of `More`'s sheet is sent and said (`Moved to Mon 12/7`)
     and undone. iOS 26 draws the phone's action sheet as a menu over the list, and draws no `Cancel` (a tap outside
-    cancels); `native-system.md` says so. Its arrow points above the row, left of the middle, not at the row's `⋯`:
-    retaken after the fix wave (`bf5e4a9b`, the anchor read from the row's resting layout attributes), `more-sheet.png`
-    is unchanged, the arrow in the same place (x about 157 points on a 402-point screen; `⋯` is at about 364).
+    cancels); `native-system.md` says so. Its arrow first pointed above the row, left of the middle (x about 157 on a
+    402-point screen; `⋯` at about 364), also after `bf5e4a9b`; after the fix wave's measured fix (`8f45eef6`, the
+    anchor's x from the list) `more-sheet.png` was retaken and the menu stands beside the row, its arrow at `⋯`.
   - **A restore that does not land stops the class** (review round): each restore uses forms whose every outcome
     throws (`SeededServer.require`, `requireSoon`, in `TasksUITests.swift`, beside `Launch.swift`'s `send` and
     `waitFor…`, which record a failure and return and stay as Morning and Draft use them), so a refused or late restore
@@ -2399,9 +2412,8 @@ Each with its reason and what it costs if it is wrong.
     `Another day` a titled section), `swipe`, `more-sheet`, `context-menu` (`Another day` a submenu), `notice-with-undo`
     (`On today`, `Plan me today` redrawn in place without its tag), `today-dark`, `upcoming-dark`, and at the largest
     size `today-largest-text` (the list button, the tag under the words), `list-button-menu-largest-text`,
-    `upcoming-largest-text`. **What looks wrong, for his eye:** `More`'s menu points its arrow at where `⋯` was while
-    the row was swiped (left of the middle), but the swipe has closed under it, so the arrow points at empty space above
-    `Fix the bike` (the anchor is the row's trailing square, read before the swipe closed; not investigated further);
-    the swipe's two buttons are pale grey with white words (the system's `.normal` style, or the capture caught their
+    `upcoming-largest-text`. **What looks wrong, for his eye:** `More`'s menu first pointed its arrow at empty space
+    left of `Fix the bike`'s `⋯` (the swipe slides the row's layout attributes, from which the anchor's x was read;
+    measured and fixed in the fix wave, `more-sheet.png` retaken with the arrow at `⋯`); the swipe's two buttons are pale grey with white words (the system's `.normal` style, or the capture caught their
     fade-in); at the largest size `Buy sunscreen` breaks as `Buy` / `sun-` / `screen` (the system's hyphenation in a
     narrow column) and the list button's menu draws its checkmark touching `Today`.
