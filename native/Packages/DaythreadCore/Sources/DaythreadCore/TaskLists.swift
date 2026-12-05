@@ -235,8 +235,8 @@ public struct TaskLists: Hashable, Sendable {
         let entries = byDate[date]!
         let keys = entries.map { JavaScriptCollation.bytes(of: [Self.createdOn($0.task), $0.task.id]) }
         let ordered = entries.indices.sorted { a, b in
-          let order = JavaScriptCollation.order(keys[a], keys[b])
-          return order != 0 ? order < 0 : a < b
+          let compared = JavaScriptCollation.order(keys[a], keys[b])
+          return compared != 0 ? compared < 0 : a < b
         }.map { entries[$0] }
         let kinds = Dictionary(ordered.map { (CodeUnitKey($0.task.id), $0.kinds) }, uniquingKeysWith: { first, _ in first })
         let rows = TaskTree.rows(of: ordered.map(\.task.id), index: index).compactMap { placed -> Row? in
