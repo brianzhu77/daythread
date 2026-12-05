@@ -476,10 +476,11 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     tasks.close()
   }
 
-  /// A refresh in progress adds its own inset over the list: it is not taken for the top. (In a hosted window
+  /// Nothing of a refresh's inset is remembered: once the refresh has ended, the top a segment goes to is the list's at
+  /// rest, not the inset the refresh added while it spun. (In a hosted window
   /// `beginRefreshing()` adds no inset that a test sees, so the refresh's inset is laid in by hand while it spins, with
   /// the list at that raised top.)
-  @Test func a_refresh_in_progress_does_not_raise_the_top() async throws {
+  @Test func nothing_of_a_refreshs_inset_is_remembered() async throws {
     let tasks = try TasksScreen(try await TasksScreen.harness())
     try await soon { !tasks.items(.today).isEmpty }
     let collectionView = tasks.screen.list.collectionView

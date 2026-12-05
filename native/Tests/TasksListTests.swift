@@ -191,7 +191,12 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
   /// What the reconfigured cell draws, not only the look worked out from the lists: after an in-place change the list
   /// draws, pixel for pixel, what a list given the new lists from the start draws.
   @Test func a_row_changed_in_place_draws_its_new_content() throws {
-    let shown = try ShownList(try TasksFixtures.lists(.open))
+    let shownLists = try TasksFixtures.lists(.open)
+    let shown = try ShownList(shownLists)
+    // On the first screen, so the cell redrawn is one already drawn, not one dequeued when scrolled to.
+    let bankPath = try #require(
+      shown.list.dataSource.indexPath(for: .row(try TasksFixtures.item("bank", in: shownLists))))
+    try #require(shown.list.collectionView.indexPathsForVisibleItems.contains(bankPath), "bank is on the first screen")
     let before = try #require(ListDrawing.image(of: shown.list.collectionView, clippingCells: true).pngData())
     let moved = try TasksFixtures.lists(
       .open, in: try TasksFixtures.workspace(changing: ["bank": ["deadlineOn": .string("2026-11-27")]]))
@@ -207,9 +212,10 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     shown.close()
   }
 
-  /// A row just below the screen when it changes in place (a cell the list may have prepared ahead) draws its new
-  /// content once scrolled on.
-  @Test func a_row_changed_just_off_the_screen_draws_its_new_content_when_scrolled_on() throws {
+  /// A row changed in place while off the screen, just below it, is drawn new once scrolled on. It does not prove the
+  /// reconfigure (it passes with the reconfigure removed: the list had no cell prepared for the row, so the one it
+  /// dequeues is configured from the new lists anyway); whether a cell UIKit prefetched is redrawn stays a hand check.
+  @Test func a_row_changed_off_the_screen_is_drawn_new_when_scrolled_on() throws {
     let moved = try TasksFixtures.lists(
       .open, in: try TasksFixtures.workspace(changing: ["passport": ["deadlineOn": .string("2026-11-30")]]))
     let shown = try ShownList(try TasksFixtures.lists(.open), height: 300)
@@ -445,8 +451,9 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     let largest = try ShownList(shownLists, size: .accessibilityExtraExtraExtraLarge)
     let packRow = try DrawnRow(pack, in: largest)
     let largeRect = try #require(largest.list.sourceRect(of: pack))
-    #expect(packRow.moreWidth > 44)
-    #expect(abs(largeRect.width - packRow.moreWidth) <= 0.5, "\(largeRect) against \(packRow.moreWidth)")
+    #expect(packRow.actionsTargetWidth > 44)
+    #expect(
+      abs(largeRect.width - packRow.actionsTargetWidth) <= 0.5, "\(largeRect) against \(packRow.actionsTargetWidth)")
     #expect(abs(largeRect.maxX - packRow.content.maxX) <= 1, "\(largeRect) against \(packRow.content.maxX)")
     largest.close()
   }
@@ -612,7 +619,7 @@ private struct DrawnRow {
   let content: CGRect
   let step: CGFloat
   /// `⋯`'s target: the `ellipsis` symbol's width at the body style with 8 points each side, never under 44 points.
-  let moreWidth: CGFloat
+  let actionsTargetWidth: CGFloat
   let body: UIFont
 
   init(_ item: TaskLists.ItemID, in shown: ShownList) throws {
@@ -627,7 +634,7 @@ private struct DrawnRow {
     let traits = collection.traitCollection
     let symbol = UIImage.SymbolConfiguration(textStyle: .body).withTraitCollection(traits)
     let ellipsis = try #require(UIImage(systemName: "ellipsis", withConfiguration: symbol))
-    moreWidth = TaskRowLook.moreWidth(glyph: ellipsis.size.width)
+    actionsTargetWidth = TaskRowLook.moreWidth(glyph: ellipsis.size.width)
     body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
   }
 
@@ -636,12 +643,12 @@ private struct DrawnRow {
 
   /// The words' column of a row at depth zero, less `marks` points of marks beside them.
   func wordsColumns(besides marks: CGFloat) -> Range<Int> {
-    Int(content.minX + step)..<Int(content.maxX - moreWidth - marks)
+    Int(content.minX + step)..<Int(content.maxX - actionsTargetWidth - marks)
   }
 
   /// The words' column's width, padded `padding` points in, less `marks` points of marks beside them.
   func column(besides marks: CGFloat, padding: CGFloat = 0) -> CGFloat {
-    content.width - padding - step - moreWidth - marks
+    content.width - padding - step - actionsTargetWidth - marks
   }
 
   /// No ink in the 8 points left of `⋯`'s ink (its three dots, the first line's last three runs) on any of the row's

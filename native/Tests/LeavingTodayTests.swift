@@ -117,6 +117,8 @@ private func type(of action: JSONValue) -> String? { action.objectValue?["type"]
   @Test func leaving_with_nothing_written_sends_nothing() async throws {
     let h = try await harness()
     let (tabs, window) = try hosted(h)
+    // On the window first: otherwise the wait for it to be off would hold before any leaving.
+    try await soon { tabs.dayScreen.viewIfLoaded?.window != nil }
     await h.engine.settled()
     let before = await h.server.sent.count
 

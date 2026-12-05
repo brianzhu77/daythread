@@ -152,5 +152,20 @@ import Testing
         #expect(Self.signum(got) == wanted, "(\(a1.debugDescription), \(a2)) against (\(b1.debugDescription), \(b2))")
       }
     }
+    // The sample above meets only a few of the edges on its second side: every ordered pair of the edge strings
+    // against every other, each run of bytes made once.
+    let edgePairs = Self.edges.flatMap { first in Self.edges.map { (first, $0) } }
+    let runs = edgePairs.map { JavaScriptCollation.bytes(of: [$0.0, $0.1]) }
+    for (a, (a1, a2)) in edgePairs.enumerated() {
+      for (b, (b1, b2)) in edgePairs.enumerated() {
+        let byFirst = Self.keyOrder(a1, b1)
+        let wanted = byFirst != 0 ? byFirst : Self.keyOrder(a2, b2)
+        let got = Self.signum(JavaScriptCollation.order(runs[a], runs[b]))
+        if got != wanted {
+          Issue.record(
+            "(\(a1.debugDescription), \(a2.debugDescription)) against (\(b1.debugDescription), \(b2.debugDescription))")
+        }
+      }
+    }
   }
 }
