@@ -53,7 +53,8 @@ private func copy() throws -> Workspace {
     let h = try await Harness(copy: try copy())
     let tabs = try tabs(h)
 
-    for (tab, place) in zip(tabs.tabs.dropFirst(), AppTabs.places(today: today).dropFirst()) {
+    // Calendar and Pages: Today and Tasks are built.
+    for (tab, place) in zip(tabs.tabs.dropFirst(2), AppTabs.places(today: today).dropFirst(2)) {
       let screen = try #require(tab.viewController, "\(place.title) has a screen")
       screen.loadViewIfNeeded()
       let configuration = try #require(screen.contentUnavailableConfiguration as? UIContentUnavailableConfiguration)
@@ -66,6 +67,45 @@ private func copy() throws -> Workspace {
     search.loadViewIfNeeded()
     let configuration = try #require(search.contentUnavailableConfiguration as? UIContentUnavailableConfiguration)
     #expect(configuration.secondaryText == "Not in the app yet")
+  }
+
+  @Test func the_tasks_tab_holds_the_tasks_screen() async throws {
+    let h = try await Harness(copy: try copy())
+    let tabBar = try tabs(h)
+    let navigation = try #require(tabBar.tabs[1].viewController as? UINavigationController)
+
+    #expect(navigation.viewControllers.first === tabBar.tasksScreen)
+    #expect(navigation.navigationBar.prefersLargeTitles)
+  }
+
+  @Test func the_tasks_tab_tapped_again_goes_to_the_top_then_today() async throws {
+    let h = try await TasksScreen.harness()
+    let root = RootViewController(model: h.model)
+    let window = try testWindow(width: 402)
+    window.rootViewController = root
+    window.makeKeyAndVisible()
+    root.updatePropertiesIfNeeded()
+    window.layoutIfNeeded()
+    let tabBar = try #require(root.children.first as? AppTabBarController)
+    let tasksTab = tabBar.tabs[1]
+    tabBar.selectedTab = tasksTab
+    window.layoutIfNeeded()
+    let screen = tabBar.tasksScreen
+    screen.select(.open)
+    try await soon {
+      window.layoutIfNeeded()
+      return screen.list.lists?.view == .open
+    }
+    let list = screen.list.collectionView
+    list.setContentOffset(CGPoint(x: 0, y: 300), animated: false)
+
+    #expect(tabBar.delegate?.tabBarController?(tabBar, shouldSelectTab: tasksTab) == true)
+    try await soon { abs(list.contentOffset.y + list.adjustedContentInset.top) < 0.5 }
+    #expect(screen.selectedView == .open, "first the top")
+
+    #expect(tabBar.delegate?.tabBarController?(tabBar, shouldSelectTab: tasksTab) == true)
+    try await soon { screen.selectedView == .today }
+    window.isHidden = true
   }
 
   @Test func the_today_tab_goes_back_to_today_from_another_day() async throws {

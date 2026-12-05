@@ -1930,4 +1930,111 @@ Each with its reason and what it costs if it is wrong.
   - **Not proven here:** the real `⋯` menu's look and the context menu's preview (Task 11); the swipe and the menu at
     the accessibility sizes; iPad and the Mac; `sourceRect`'s height on a row with a parent line (computed from font
     metrics, not read back from SwiftUI).
+- **Task 9 (the Tasks screen and its tab, 2026-12-01).**
+  - **The list follows every published state, as ruled** (Task 3's note (i)): `updateProperties` reads `model.workspace`
+    (stored drafts drawn over it) and asks a reading whenever the key differs, never once on appearing.
+    `a_to_do_typed_shows_at_once_whether_shown_or_back_from_another_tab` pins both halves through the real tab bar: a
+    draft stored by `model.wrote` reaches `Open` while Tasks is shown, and one stored while Calendar is shown reaches
+    it when Tasks is shown again, with nothing sent to the server. If wrong: one filter on the reading's input.
+  - **The list is hidden until lists of the account shown are applied** (the brief: shown once there is a workspace).
+    Before the first reading `TasksList` has no item, not even its control, and after an account change it still
+    holds the last account's rows; hiding it covers both for the frame or two a reading takes. The title shows
+    meanwhile. If wrong: one line; the other shows an empty list, or another account's rows, for that moment.
+  - **A tick's haptic fires for every tick the model takes**, reopening a held to-do included (as the day page's).
+    The held status is read once per tap with `model.workspace?.task(_:)` (one search of the workspace per tap, never
+    per row). A second tap ends the hold and cancels its sleep; the token still guards a sleep answered late.
+  - **`keptBlocked`** is worked out when a reading is applied: a row of the new lists with no `Blocked by` line is kept
+    when the lists drawn had one for it, or it was kept already; a row that leaves the lists, or whose line comes back,
+    is no longer kept. Cleared by a drag (`onDragBegan`), a segment, an account change and `reselected()`.
+  - **`acting` and the notice's record are seams only** (Task 10 sets them): `screenNotice`'s `actionIsOut` reads
+    `acting != nil`, `onWithdrawn` clears the record; the screen ends its own action in `deinit`.
+  - **The top is read with the large title expanded** (corrected after review). Seen on the simulator at AX5 on the
+    seeded morning server: with the title collapsed (bar 54 points, expanded 127), the day screen's rule
+    `-adjustedContentInset.top` is the collapsed bar's top, so a reselect left the title collapsed and a second tap
+    then went to `Today` with it still collapsed. The screen now keeps the most the top inset has been at the current
+    text size (`expandedTop`, read in `viewDidLayoutSubviews`, forgotten on a text size change) and scrolls to that;
+    "at the top" is measured against it. `TasksReselectUITests` pins it (bar back to its expanded height, still
+    `Open`; a second tap, `Today`), seen to fail before the change. iOS 26's tab bar does nothing visible by itself on
+    a reselect of this tab with our delegate answering true (the screen's root is shown, so there is nothing to pop).
+    If wrong: a text size change while collapsed reads a smaller top until the next layout at the top.
+  - **Two of the brief's test steps were done otherwise, each because the brief's way does not happen:** a state that
+    changes only `offline` is the engine's own (a refresh the server does not answer), since a refresh answered
+    `unchanged` publishes no state for `StateRelay.changeKept` to change; and "the screen off screen" is a controller
+    pushed over it in its navigation (`TasksScreen.away()`/`back()`), since hiding the test window reaches no
+    `viewDidDisappear`. Both test files changed after the red commit for this, before the feat commit.
+  - The whole app unit suite: 580 tests in 46 suites on the base (`ac69e00f`), 597 in 47 after (15 `TasksScreenTests`,
+    two `AppTabBarTests`). The packages unchanged: Core 479, Sync 277, Editor 32.
+  - **Ruled after review (the controller, 2026-12-01): the main actor never compares workspaces.** The plan's key "the
+    workspace, `==`" (Question 28) was its mistake: Task 8 read that compare at about 126 ms at a year's size while a
+    draft or a pending entry makes every state's workspace equal but built apart. Now:
+    - **The ask** is decided on the main actor from `AskKey`: `SyncState.published` (every state), the model's
+      replayed records by id (`AppModel.replayedRecords`, new: every prediction), today, the view, the held ids and
+      the owner. The type holds no `Workspace`, so no compare of one can happen on the main actor; it changes on
+      every state, which is the "ask on every state" fallback made cheap (no complete token finer than the published
+      number exists: any state may change the drawn workspace). If wrong: readings started that apply nothing, off the
+      main actor.
+    - **One reading at a time**: an ask while one is out waits in one slot; when the reading returns, a waiting ask
+      starts (handed the index just built) and the returned lists are not applied.
+    - **Off the main actor** (`work`, the screen's `@concurrent` step around `read`; `Read` and `readOffMain`
+      unchanged): what is to be read (`ReadFrom`: workspace, view, today, held) is compared with what the lists shown
+      were read from; equal, nothing is read or applied. Reset by an account change.
+    - **A reading back under an account the state no longer shows** forgets what was asked and asks again
+      (`setNeedsUpdateProperties()`), so an account gone and back before an update asks cannot leave the list hidden.
+    - **Off its window** `updateProperties` returns at once, reading nothing of the model (it does run there:
+      `updatesOffWindow` counts it); `viewIsAppearing` asks.
+    - **An account change empties the list** (it applies the lists of an empty workspace) as well as hiding it, so no
+      row of the last account's is held while the new one's are worked out; the title alone shows meanwhile.
+    - `shown` (what the lists shown were read from, and their index) replaces `kept`; Task 10's `still` reads it.
+    - A row whose `Blocked by` line a reading takes away is still reconfigured twice in that turn (by `apply`, its
+      row changed, and by the state, its kept line): one reconfigure needs `TasksList` to take both at once (Task 7's
+      file), not done.
+- **Task 10 (a Tasks row's actions, its notice and its Undo, 2026-12-01).**
+  - **The page an action names (the controller's ruling after review, replacing the first).** The first build applied
+    the ruling on Task 3's note to every action: each named the to-do's own page (`sourcePageId`), never the target
+    day's. The controller corrected it (the ruling was worded wider than meant): `Plan today`, `Bring back to today`
+    and `Not today` name today's live page, a move to another day (`Tomorrow`, `This weekend`, `Next week`, a day
+    picked) that day's live page, both read with `DayContent.content` as the brief had it; only where that gives no
+    page (`.askingForToday`, `.inTrash`, a day with none) the to-do's own `sourcePageId`; nil when it has neither.
+    `Undo` names the page its action named. `TasksViewController.pageNamed(onDay:taskId:)` is the one reading, used by
+    the send and read by the tests. Why: `plan-task` and `not-today` write on the target day's page, and a command that
+    overtakes that page's unsaved words can leave two rows of one to-do or bring a removed row back; a to-do whose own
+    page is unsaved and not named is merely refused by the server (`Not done`), which loses nothing. Only one page can
+    be named (`notOvertaking: String?`). If wrong: one expression; guarding both pages is an engine change, deferred.
+    `native-phase-1.md` §15.6's table is corrected where it now differs (the fallback). A to-do typed on today's page
+    is planned today by its row there (the index reads a day page's plan rows as planned that day), so its first item
+    is `Not today`, not `Plan today`: the test of "saved first, then the command" uses `Not today`.
+  - **Every guard on the way says `Not done · your text is kept`**, but the app-wide gate (silent, as on the day page,
+    whose row swipe also says nothing then; the rows' actions are drawn held meanwhile), and an account changed under an
+    action, a calendar or `More`'s sheet (silent: what was chosen was the other account's, as the day page's M1).
+    After review: `TasksList.perform` stays silent only when `state.actionsEnabled` is false (the gate, read from the
+    state, not the look, which also folds in the hold); every other choice reaches `choose`, which says `Not done` when
+    the row is gone, held, or its menu no longer holds the item (a menu left open across midnight: the lists' today
+    moved on, and Friday's menu does not hold Thursday's `Tomorrow · Fri 11/27`). `More`'s sheet no longer keeps its
+    own copy of that check. Task 7's `perform_is_the_one_entry_point` changed with it: a held row and an item not in
+    the menu are now reported (the screen refuses them, with words), the gate still is not.
+  - **Nothing is said once he has left the Tasks screen** (`inWindow` false when the answer or the Undo's answer
+    arrives), as the day screen says an answer only on the page it was made on (`DayViewController.run`, the
+    `openPage` check before `say`; `sendPlan`, the `date == today` check): a notice off screen offering `Undo` would
+    hold the server's slot, so a draft on Today would wait for an Undo he cannot see.
+  - **`More`'s sheet item is taken to run once the sheet has gone** (UIKit calls an alert action's handler from the
+    dismissal's completion), so it meets the "nothing presented" guard as any choice does; the test helper waits for
+    the sheet to go before running the handler. Changed in the test file after the red commit: a non-animated
+    dismissal in a test window has not finished in the same turn. If wrong (the handler ran with the sheet still up):
+    every `More` item would say `Not done`; Task 11's UI pass taps one on the simulator.
+  - **`Pick date…` with its row not drawn** (`sourceRect` nil) anchors on a zero-size rect in the middle of the list's
+    visible bounds, as the day page's `Pick date…` does. A day picked is checked against today when picked, not against
+    the today the menu was made for: a calendar left open across midnight still sends a day that is not before the new
+    today. If wrong: one comparison.
+  - **`Undo` always sets `acting`** (the to-do's rows dim where listed): `acting` is what the notice reads to hold the
+    server's slot while an action is out, so it is set even when no row of the to-do is listed, as the day page holds
+    its slot for an Undo whose row has gone.
+  - **The record of the notice (`noticeOf`) reads nil once the notice has gone** or its offer was taken or withdrawn:
+    a getter over a stored record, checked against `ScreenNotice.offer` and the notice shown, so no site has to clear it
+    when the notice times out.
+  - **What the brief said and the code changed:** `TasksViewController.swift` beyond its three seams: `model` and
+    `acting` became internal (the extension in its own file reads them), and `noticeOf` became the `Acted?` record.
+    After Task 9's fix round was merged, `still` reads `shown` (Task 9's, in place of `kept`): it reuses `shown.index`
+    only when `shown.from.workspace` is the workspace it checks and `appliedOwner` (made readable for this) is the
+    owner the action was made under, since `shown` carries no owner of its own (it is of `appliedOwner`'s lists and
+    goes with an account change); else it builds an index without an outline.
 

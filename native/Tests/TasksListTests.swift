@@ -277,20 +277,27 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     #expect(reports.choices.last?.1.action == .move(LocalDate("2026-11-30")!))
     #expect(reports.choices.last?.2 == TasksFixtures.today)
 
-    shown.list.state.held = ["read": .done]
-    shown.list.perform(tomorrow, on: read)
+    // While an action is out anywhere (the gate) nothing is reported: the rows are drawn held, as on the day page.
     shown.list.state = TasksList.State(actionsEnabled: false)
     shown.list.perform(tomorrow, on: read)
+    #expect(reports.choices.count == 2)
+    shown.list.state = TasksList.State()
+
+    // Every other choice is reported, for the screen to check against the row's menu now and to say `Not done` when
+    // it no longer holds it (Task 10's review: a refusal here was silent). A held row, an item the row's menu does not
+    // hold, and the same action under another title all reach the screen.
+    shown.list.state.held = ["read": .done]
+    shown.list.perform(tomorrow, on: read)
+    #expect(reports.choices.count == 3)
     shown.list.state = TasksList.State()
     let notInTheMenu = try #require(
       shownLists.menus[try TasksFixtures.listed("pack", in: shownLists).menuKey]?.groups.first?.items.first)
     // `pack` is planned today: its first item is `Not today`, which `read`'s menu does not hold.
     #expect(notInTheMenu.title == "Not today")
     shown.list.perform(notInTheMenu, on: read)
-    // The same action under another title is another item.
     let bringBack = try #require(try TasksFixtures.lists(.notToday).menus.values.first?.groups.first?.items.first)
     shown.list.perform(bringBack, on: read)
-    #expect(reports.choices.count == 2)
+    #expect(reports.choices.count == 5)
     shown.close()
   }
 
