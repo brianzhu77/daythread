@@ -497,8 +497,8 @@ private enum Answer {
 
   /// The fix wave's S1: `still` reuses the shown lists' index when the state's published number and replayed records
   /// are those the lists were read at; nothing of a workspace is compared on the main actor (what it compares,
-  /// `ReadAt`, holds none). A burst of states whose workspaces are equal but built apart (the same copy loaded again)
-  /// is read off the main actor as unchanged, which moves what the shown lists were read at on with them.
+  /// `ReadAt`, holds none). States whose workspaces equal the shown one are read off the main actor as unchanged,
+  /// which moves what the shown lists were read at on with them.
   @Test func an_action_reuses_the_shown_index_when_nothing_arrived_since_its_reading() async throws {
     let world = try TasksFixtures.workspace()
     let h = try await TasksScreen.harness()
@@ -506,15 +506,16 @@ private enum Answer {
     tasks.screen.select(.open)
     try await soon { isListed(tasks, .open, "read") }
     let appliedBefore = tasks.screen.readingsApplied
-    for _ in 0..<3 {
-      let published = h.model.state.published
-      await h.server.add([.workspace(.full(world, owner: "one"))])
-      await h.model.refresh()
-      try await soon { h.model.state.published > published }
-    }
+    // Two states whose workspaces equal the one shown: offline (the server does not answer), then back with the same
+    // copy loaded again (built apart).
+    await h.model.refresh()
+    try await soon { h.model.state.offline }
+    await h.server.add([.workspace(.full(world, owner: "one"))])
+    await h.model.refresh()
+    try await soon { !h.model.state.offline }
     try await soon {
       tasks.drawn()
-      return tasks.screen.shown?.readAt.published == h.model.state.published
+      return tasks.screen.shown?.readAt == tasks.screen.readAtNow
     }
     #expect(tasks.screen.readingsApplied == appliedBefore, "each was read as unchanged")
 
