@@ -102,8 +102,8 @@ final class TasksUITests: XCTestCase {
     // second; seen on the simulator, no evaluation in 0.8 s).
     let snapshot = try? first.snapshot()
     let readAfter = Date().timeIntervalSince(tapped)
-    XCTAssertLessThan(readAfter, 0.95, "the read is inside the second's hold")
     XCTAssertEqual(snapshot?.value as? String, "done", "the row tapped stays, drawn done (read after \(readAfter) s)")
+    XCTAssertLessThan(readAfter, 0.95, "the read is inside the second's hold")
     let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 0"), object: circles)
     XCTAssertEqual(waited(gone, 5), .completed, "then both rows go")
     try await server.waitForStatus(of: title, "done", timeout: 10)
@@ -122,9 +122,19 @@ final class TasksUITests: XCTestCase {
     try choose("Plan today", fromTheMenuOf: title, in: app)
 
     XCTAssertTrue(app.showsNotice("On today", timeout: 30), "the notice")
+    // The row stays in `Open`, changed in place with the answer: its tag `Unscheduled` gone. One read, no wait.
+    XCTAssertTrue(words(title, in: app).exists, "the row redrawn in place, with no tag")
     tapUndo(in: app)
+    // Scrolled away while the Undo's answer comes, then back: the row it changed shows the answer, not the cell's
+    // old content.
+    let list = app.collectionViews.firstMatch
+    list.swipeUp()
     XCTAssertTrue(app.showsNotice("Undone", timeout: 30))
     try await server.waitForPlannedDay(of: title, nil, timeout: 30)
+    list.swipeDown()
+    list.swipeDown()
+    XCTAssertTrue(words("\(title), Unscheduled", in: app).waitForExistence(timeout: 10), "its tag back")
+    XCTAssertFalse(words(title, in: app).exists, "no row of it left without its tag")
     app.terminate()
   }
 
@@ -298,7 +308,11 @@ final class TasksUITests: XCTestCase {
     XCTAssertTrue(words("Fix the bike, Unscheduled", in: app).exists, "still Open")
 
     tasksTab.tap()
-    XCTAssertTrue(words("Pack the bag", in: app).waitForExistence(timeout: 10), "at the top, Today")
+    // `Open` lists today's to-dos too: the segment says which list is shown.
+    let today = app.collectionViews.buttons["Today"]
+    let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: today)
+    XCTAssertEqual(waited(shown, 10), .completed, "at the top, Today")
+    XCTAssertFalse(words("Fix the bike, Unscheduled", in: app).exists, "Open's rows gone")
     app.terminate()
   }
 
@@ -446,11 +460,13 @@ final class TasksUITests: XCTestCase {
     return app
   }
 
-  /// A row's words as VoiceOver reads them: one element, `label` (or starting with it), inside the list.
+  /// A row's words as VoiceOver reads them: one element, `label` (or starting with it), inside the list. UI
+  /// automation also lists the text drawn inside it (`Plan me today` inside `Plan me today, Unscheduled`), a static
+  /// text VoiceOver never meets: only the element of the words is matched.
   @MainActor
   private func words(_ label: String, prefix: Bool = false, in app: XCUIApplication) -> XCUIElement {
     let predicate = NSPredicate(format: prefix ? "label BEGINSWITH %@" : "label == %@", label)
-    return app.collectionViews.firstMatch.descendants(matching: .any).matching(predicate).firstMatch
+    return app.collectionViews.firstMatch.otherElements.matching(predicate).firstMatch
   }
 
   /// An Upcoming day's header.
