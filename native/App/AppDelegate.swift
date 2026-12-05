@@ -21,25 +21,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     return AppModel(engine: engine, keepsChanges: kept)
   }()
 
-  /// What this process shows: the app, or (a Debug build, for `TasksListUITests` until slice 1e.1's Task 11) the Tasks
-  /// list's test host, which never makes the model: no store opened, no engine made, no server asked.
-  enum Launch: Equatable { case app, tasksListTestHost }
-
-  private(set) lazy var launch: Launch = Self.launch(
-    arguments: UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain))
-
-  /// The launch the launch arguments ask for; never a stored default.
-  nonisolated static func launch(arguments: [String: Any]) -> Launch {
-    #if DEBUG
-      if TasksListTestHost.isOn(arguments: arguments) { return .tasksListTestHost }
-    #endif
-    return .app
-  }
-
   func application(
     _ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    guard launch == .app else { return true }
     model.start()
     return true
   }
