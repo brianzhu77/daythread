@@ -422,6 +422,7 @@ final class TypingFeelTests: XCTestCase {
     XCTAssertEqual(open.sections.reduce(0) { $0 + $1.rows.count }, 2_760, "Open is the same")
     XCTAssertEqual(upcoming.sections.count, 60, "Upcoming's dates are the same 60")
     XCTAssertLessThan(upcomingRows.max() ?? 0, 100, "no date holds most of the to-dos")
+    XCTAssertEqual(upcomingRows.reduce(0, +), 3_358, "Upcoming's rows, spread")
     let today = Self.today
     let count = Self.runs
     for (name, fixture) in [("", workspace), (" spread", spread)] {
@@ -503,16 +504,25 @@ final class TypingFeelTests: XCTestCase {
         XCTAssertTrue(same, "the two workspaces with the tick pending are equal in content")
         let apart = clock.measure { same = workspace == twin }
         XCTAssertTrue(same, "the two workspaces built apart are equal in content")
+        // Which path each change takes, by the snapshots built: in place none, a change of the listed rows one.
+        let builtBefore = list.snapshotsApplied
         let applied = clock.measure { list.apply(after) }
         let laidOut = clock.measure { window.layoutIfNeeded() }
+        XCTAssertEqual(
+          list.snapshotsApplied - builtBefore, view == .open ? 0 : 1,
+          "the due date's change: in place in Open, a move to another date in Upcoming")
         if view == .open {
           XCTAssertEqual(list.reconfigured, after.rows(of: "todo-1"), "the changed to-do's row alone is redrawn")
         }
+        let builtBeforeLeaving = list.snapshotsApplied
         let leaving = clock.measure {
           list.apply(afterLeaving)
           window.layoutIfNeeded()
         }
         XCTAssertEqual(afterLeaving.lists("todo-3"), view == .upcoming, "set aside, it leaves Open alone")
+        XCTAssertEqual(
+          list.snapshotsApplied - builtBeforeLeaving, view == .open ? 1 : 0,
+          "set aside: it leaves Open, and its row changes in place in Upcoming")
         leavingRuns.append(leaving / .milliseconds(1))
         firstRuns.append(first / .milliseconds(1))
         compareRuns.append(compare / .milliseconds(1))
