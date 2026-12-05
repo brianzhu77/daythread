@@ -1910,6 +1910,67 @@ the largest single piece of the state is the index reusing the one before (76 to
 with ancestry), whose remedy is §15.5's first (keep each page's part of the index between states), not a local change.
 Not taken further here; the controller rules. Main actor: the first layout met; the 16 ms state missed (part B).
 
+**The ruling on `Upcoming`'s reading (the controller, 2026-12-01).** The bar for `Upcoming`'s off-main reading is
+**MISSED in Debug by 9 to 15 percent** (163 to 173 ms against 150), on the brief's fixture and on the spread variant
+alike. Accepted: the reading is off the main actor, so the miss is about 20 ms more before the list catches up, not a
+hitch. What is left is mostly the index reusing the one before (76 to 82 ms, the whole workspace walked again with
+ancestry); its remedy, §15.5's first (keep each page's part of the index between states), is deferred to a later slice.
+No further Core change is made for it (an ASCII weight table and a memo of the labels, about 15 ms together by
+estimate, were not built).
+
+**Task 8, part B: the remedy for `TasksList.apply` (2026-12-01; Task 7's final `TasksList.swift` merged first, at
+`a07e538b` then `f3b8aa1f`).** When the new lists hold the same rows in the same sections and places, `apply` builds no
+new snapshot of every item: it compares the two lists pairwise (no lookup by id) and reconfigures only the rows whose
+`Row` changed (every row on another today) on the data source's own snapshot; otherwise the snapshot path as before.
+UIKit refuses the collection view's own `reconfigureItems(at:)` under a diffable data source (`UICollectionView must be
+updated via the UICollectionViewDiffableDataSource APIs`; tried first, not kept). Red: `4d94eec0`
+(`lists_with_the_same_rows_apply_no_snapshot_and_lists_with_others_apply_one`: does not compile without the seam; with
+the counter `snapshotsApplied` alone added it failed at runtime, `snapshotsApplied == 1` and `== 2` read 2 and 3); green
+`ec7418c5`. `TasksListTests` and `TasksListTestHostTests`: 26 tests in 2 suites pass, every earlier one unchanged.
+
+Four invocations of `test_the_tasks_list_on_a_large_workspace` (`34a5f711`, 16:12 to 16:13, in the lock, load average
+5.6 to 5.8), medians of five runs, ms. Two cases each list: the same rows (one row changed in place) and the rows
+changed (membership). In `Open` a due date's change is a row changed in place and a to-do set aside leaves the list; in
+`Upcoming` the due date's change moves its to-do to another date (membership) and a to-do set aside stays with its row
+changed (` · Not today`). "State" is the key compare with a tick pending plus `apply` plus layout; the set-aside figures
+are `apply` plus layout alone (the compare is about 1 ms more).
+
+| Invocation | `Open` first | `Open` one row (state) | `Open` a to-do leaves | `Upcoming` first | `Upcoming` one row (apply + layout) | `Upcoming` a to-do moves date (state) |
+|---|---|---|---|---|---|---|
+| 1 | 45.7 | **8.5** (9.1 8.5 8.3 8.2 8.7) | 35.0 | 49.7 | **10.0** | 39.5 |
+| 2 | 43.6 | **8.4** (9.3 8.4 8.4 8.4 8.7) | 34.2 | 48.1 | **10.0** | 39.1 |
+| 3 | 47.0 | **8.5** (9.2 8.7 8.4 8.5 8.2) | 34.4 | 48.8 | **10.2** | 39.5 |
+| 4 | 46.6 | **8.6** (9.5 9.0 8.4 8.3 8.6) | 34.7 | 48.6 | **10.0** | 39.1 |
+
+Of `Open`'s one-row state, `apply` is 7.4 to 7.6 ms (the pairwise compare of 2,760 rows, the shown snapshot taken, one
+row reconfigured and applied), the key compare 0.94 to 0.95, the layout 0.04. **Bar 16 ms, a state that changes rows in
+place: met** for `Open` (8.4 to 8.6, about half the bar) and `Upcoming` (10.0 to 10.2 plus about 1 ms of compare).
+**A state that changes which rows are listed: still missed** (`Open` 34.2 to 35.0; `Upcoming` 39.1 to 39.5): it takes
+the snapshot path, unchanged by this remedy. The first layout: met (43.6 to 47.0 `Open`; 48.1 to 49.7 `Upcoming`).
+Task 9's screen does not call `apply` at all when the workspace is equal (detected off the main actor), so these are
+the costs of a state in which something did change.
+
+**One Release reading (one invocation, not a median of four; 2026-12-01 16:41, in the lock, its own derived data).**
+`-configuration Release ENABLE_TESTABILITY=YES` alone does not build the test target (`ServerOriginTests` reads
+`AppDelegate.debugServer`, which exists only under `DEBUG`); built again with `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG`
+added, so optimised code with the Debug-only members compiled in. Medians of five runs, ms:
+
+| | Debug (above) | Release, one invocation |
+|---|---|---|
+| index whole | 196 to 203 | 39.3 |
+| index reusing | 76 to 82 | 12.6 |
+| `Open` / `Upcoming` | 45 to 48 / 86 to 94 | 9.3 / 15.4 |
+| reading for a state, `Open` / `Upcoming` | 123 to 130 / 163 to 173 | **21.9 / 28.0** (spread: 22.5 / 28.2) |
+| first apply and layout, `Open` / `Upcoming` | 43.6 to 47.0 / 48.1 to 49.7 | 36.5 / 40.6 |
+| one row in place, `Open` state / `Upcoming` apply and layout | 8.4 to 8.6 / 10.0 to 10.2 | **2.2 / 3.8** |
+| rows changed, `Open` leaves / `Upcoming` moves (state) | 34.2 to 35.0 / 39.1 to 39.5 | **8.3 / 13.8** |
+| key compare with a tick pending | 0.94 to 0.98 | 0.08 |
+
+In Release every bar is met, the membership case included (8.3 and 13.8 against 16); the bars are stated on Debug and
+are judged there. **The bars as they stand (Debug, simulator):** reading 150 ms: `Open` met, `Upcoming` missed by 9 to
+15 percent (ruled accepted, above); first layout 100 ms: met; a state 16 ms: met when rows change in place, **missed
+when the listed rows change** (34 to 40 ms). Not proven: a device; the release reading's spread (one invocation).
+
 ## Decisions made while building
 
 Each with its reason and what it costs if it is wrong.
