@@ -58,6 +58,8 @@
       self.offer = offer
       self.notice.show(notice)
       if let offer, offer.usesSlot { follow(offer.operationId) }
+      // Said after its screen left (an answer that came back meanwhile).
+      giveUpUnseenSlotUndo()
     }
 
     func forget() {
@@ -82,13 +84,26 @@
       }
     }
 
-    /// Its screen stopped being shown: an `Undo` with no time limit (VoiceOver keeps it open) is given up as a
-    /// withdrawal gives it up, so no slot is held for a button he cannot see; the words stay, on a timer now. A notice
-    /// with its timer is left as it is: its time bounds the hold.
+    /// Its screen stopped being shown: an `Undo` with no time limit that uses the server's slot is given up (see
+    /// `giveUpUnseenSlotUndo`), and one said until the screen is placed again is given up as it is said.
     func screenLeft() {
-      guard notice.undoHasNoTimeLimit, let operationId = notice.shown?.undoing else { return }
+      screenShown = false
+      giveUpUnseenSlotUndo()
+    }
+
+    /// False from `screenLeft()` until `place(in:)`, which each screen calls as it appears.
+    private var screenShown = true
+
+    /// An `Undo` that uses the server's slot and has no time limit (VoiceOver keeps it open), while its screen is not
+    /// shown, is given up as a withdrawal gives it up, so no slot is held for a button he cannot see; the words stay,
+    /// on a timer now. A notice with its timer is left as it is (its time bounds the hold), and an `Undo` that uses no
+    /// slot (a skip's, and its `Move to`) blocks nothing and stays.
+    private func giveUpUnseenSlotUndo() {
+      guard !screenShown, notice.undoHasNoTimeLimit, let offer, offer.usesSlot,
+        notice.shown?.undoing == offer.operationId
+      else { return }
       forget()
-      onWithdrawn(operationId)
+      onWithdrawn(offer.operationId)
       notice.withdrawUndo()
     }
 
@@ -151,6 +166,7 @@
     /// by the navigation controller's view, above its bar; its place under the bar at regular width is still the
     /// controller's safe area. Called as the controller's view is appearing.
     func place(in controller: UIViewController) {
+      screenShown = true
       let host = controller.navigationController?.view ?? controller.view!
       if notice.superview !== host {
         notice.removeFromSuperview()
