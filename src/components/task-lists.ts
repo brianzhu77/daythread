@@ -2,12 +2,13 @@
 // scripts/export-core-fixtures.ts reach it (the native app is held to the cases made from it).
 import { asTaskTree, taskAncestry } from '../domain/task-tree.ts'
 import { getUpcomingByDate, type UpcomingKind } from '../domain/upcoming.ts'
+import { todoLine } from '../domain/todos-source.ts'
 import { getDayView, plannedOn } from '../domain/workspace.ts'
 import type { LocalDate, Task, Workspace } from '../domain/types.ts'
-import { blockedByWords, blockedIn } from './blockers-view.ts'
+import { blockedByLabel, blockedByWords, blockedIn } from './blockers-view.ts'
 import { addDays, anotherDayOptions, daysBetween, deadlinePassed, longLabel, shortLabel, taskDateTag } from './dates.ts'
 import { heldWorkspace, type Ticks } from './task-ticks.ts'
-import { repeatMarkName, repeatsIn } from './todo-repeat-view.ts'
+import { repeatMarkName, repeatMenuLabel, repeatsIn } from './todo-repeat-view.ts'
 
 export const taskViews = ['today', 'upcoming', 'open', 'paused'] as const
 export type TaskView = (typeof taskViews)[number]
@@ -64,9 +65,25 @@ export function listRowMenu(o: { paused: boolean; plannedToday: boolean; today: 
   ]
 }
 
+/**
+ * A list row's ⋯, its third group: `Blocked by…` (with its count), then `Repeat…` when `repeatLabel` is not null (a to-do
+ * with no words and no repeat can't repeat).
+ */
+export function listRowThirdGroup(o: { blockedByLabel: string; repeatLabel: string | null }): { items: { label: string; intent: 'blockers' | 'repeat' }[] } {
+  return {
+    items: [
+      { label: o.blockedByLabel, intent: 'blockers' },
+      ...(o.repeatLabel === null ? [] : [{ label: o.repeatLabel, intent: 'repeat' as const }]),
+    ],
+  }
+}
+
+/** One of a row's blockers in force, with the line opening it goes to (`todoLine`; null when none is left). */
+export interface TaskListBlocker { taskId: string; words: string; line: { pageId: string; lineId: string } | null }
 export interface TaskListRow {
   taskId: string; words: string; depth: number; parent: string | null; tag: string | null; passed: boolean
   setAside: boolean; repeat: string | null; blockedBy: string | null
+  repeatLabel: string | null; blockedByLabel: string; blockers: TaskListBlocker[]
 }
 export interface TaskListSection { date: LocalDate | null; title: string | null; rows: TaskListRow[] }
 
@@ -74,8 +91,9 @@ export interface TaskListSection { date: LocalDate | null; title: string | null;
  * One list as the screen draws it, `held` the to-dos whose tick is held: `getDayView` / `getUpcomingByDate` over
  * `heldWorkspace`, the outline by `asTaskTree` over `taskAncestry(workspace)`, each row's tag (`taskDateTag` with the
  * planned day, or the Upcoming label), `deadlinePassed`, the list's `paused` prop, `repeatMarkName` of `repeatsIn` when
- * not drawn done, `blockedByWords` of `blockedIn`; `parent` the outside parent's title, null when `parentLine` is.
- * `empty` is the view's sentence always.
+ * not drawn done, `blockedByWords` of `blockedIn`; `parent` the outside parent's title, null when `parentLine` is; the
+ * third group's labels (`repeatMenuLabel` when it repeats or has words, `blockedByLabel`) and the blockers in force in
+ * link order. `empty` is the view's sentence always.
  */
 export function taskListSections(workspace: Workspace, today: LocalDate, view: TaskView, held: readonly string[]): { sections: TaskListSection[]; empty: string } {
   const ticks: Ticks = new Map(held.map(id => [id, { to: 'done', phase: 'holding', token: 0 }]))
@@ -99,6 +117,12 @@ export function taskListSections(workspace: Workspace, today: LocalDate, view: T
       setAside: paused,
       repeat: !drawnDone && repeat ? repeatMarkName(repeat) : null,
       blockedBy: blockedBy ? blockedByWords(blockedBy) : null,
+      repeatLabel: repeat || task.title.trim() ? repeatMenuLabel(repeat) : null,
+      blockedByLabel: blockedByLabel(workspace, task.id),
+      blockers: (blockedBy?.by ?? []).map(t => {
+        const line = todoLine(workspace, t.id)
+        return { taskId: t.id, words: t.title, line: line ? { pageId: line.pageId, lineId: line.lineId } : null }
+      }),
     }
   }
   const list = (tasks: Task[], paused: boolean): TaskListSection[] =>

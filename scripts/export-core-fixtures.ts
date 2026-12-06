@@ -23,21 +23,23 @@ import { addOpenLabel, appliedNotice, draftLineState, draftLineWords, draftWords
 import { applyDraftAction, draftTicket, moveDraftAction, reopenDraftAction, skipDraftAction, snoozeDraftAction, type DraftTicket } from '../src/components/draft-actions.ts'
 import { labelFor } from '../src/components/outbox.ts'
 import { carriedSince } from '../src/domain/carried.ts'
-import { repeatWords, type TodoRepeatRule } from '../src/domain/todo-repeats.ts'
+import { repeatWords, type TodoRepeat, type TodoRepeatRule } from '../src/domain/todo-repeats.ts'
 import { addDays, anotherDayOptions, daysBetween, deadlinePassed, longLabel, near, shortLabel, taskDateTag, weekday } from '../src/components/dates.ts'
 import { rowAction, rowMenu, type RowIntent } from '../src/components/row-menu-model.ts'
 import { rowNotices, rowNoticeText } from '../src/components/row-notices.ts'
 import { rowMarks, sinceLabel, type RowMarks } from '../src/components/row-marks.ts'
-import { blockedByWords, blockedIn } from '../src/components/blockers-view.ts'
-import { nextDayLabel, repeatMarkName } from '../src/components/todo-repeat-view.ts'
+import { blockedByWords, blockedIn, blockerChange, blockerPicker, linkedBlockers } from '../src/components/blockers-view.ts'
+import { nextDayLabel, nextLine, repeatFields, repeatMarkName, repeatMenuLabel, repeatsIn, ruleAfter, type RepeatEdit } from '../src/components/todo-repeat-view.ts'
+import { inWeekOrder } from '../src/components/repeat-words.ts'
+import { matchOptions } from '../src/components/property-values.ts'
 import { backLabel, eventsAnchor, eventsHeading, eventsLine, rowsFor, rowTime, shortTime } from '../src/components/event-words.ts'
 import { resolveLine } from '../src/domain/page-refs.ts'
 import { dayFacts } from '../src/components/day-facts.ts'
 import { planOnAction, planOnNotice } from '../src/components/plan-on.ts'
-import { actionsLabel, emptySentences, listRowMenu, loadingWords, markDoneLabel, parentLine, taskListSections, taskViews, upcomingLabel, viewLabels, type TaskView } from '../src/components/task-lists.ts'
+import { actionsLabel, emptySentences, listRowMenu, listRowThirdGroup, loadingWords, markDoneLabel, parentLine, taskListSections, taskViews, upcomingLabel, viewLabels, type TaskView } from '../src/components/task-lists.ts'
 import { calendarDays, cardTitle, DAYS_SHOWN, fullWeekday, historyWords, loadingWords as calendarLoadingWords, monthDay } from '../src/components/calendar-days.ts'
 import { dayScreenState } from '../src/components/day-state.ts'
-import type { Action, Command, Page, Task, Workspace } from '../src/domain/types.ts'
+import type { Action, Command, Page, Task, WeekStart, Workspace } from '../src/domain/types.ts'
 
 // dates.ts words a date in the device's zone; the cases are the same wherever the script runs only if it is fixed.
 if (Intl.DateTimeFormat().resolvedOptions().timeZone !== 'UTC') throw new Error('the time zone is not fixed: scripts/fixed-time-zone.ts must be the first import')
@@ -819,9 +821,10 @@ const carryIn = (h: World, date: string, taskId: string) => {
     { every: 'week', interval: 2, weekdays: [1, 4], from: 'schedule' }, { every: 'month', interval: 1, from: 'schedule' }, { every: 'year', interval: 1, from: 'schedule' },
     { every: 'day', interval: 5, from: 'done' }, { every: 'week', interval: 1, from: 'schedule', until: '2026-12-31' },
   ]
-  const cases = rules.map(rule => ({ rule, words: repeatWords(rule), markName: repeatMarkName(rule) }))
+  const cases = rules.map(rule => ({ rule, words: repeatWords(rule), markName: repeatMarkName(rule), menuLabel: repeatMenuLabel(rule) }))
   expect('repeats/words', cases.map(c => c.words), ['every day', 'every 3 days', 'every week', 'every 2 weeks on Mon, Thu', 'every month', 'every year', "every 5 days, from when it's done", 'every week'])
   expect('repeats/words: the mark names the rule', cases[2]!.markName, 'Repeats every week')
+  expect('repeats/words: the menu item names the rule', cases[6]!.menuLabel, "Repeat · Every 5 days, from when it's done…")
   put('repeats/words.json', cases)
 }
 
@@ -1773,11 +1776,36 @@ const idOf = (h: World, title: string) => h.task(title).id
       listCase('nothing-upcoming', alone, 'upcoming', [], r => expect('tasks/lists nothing-upcoming', [r.sections, r.empty], [[], 'Nothing planned, starting or due after today.']))
       listCase('nothing-set-aside', alone, 'paused', [], r => expect('tasks/lists nothing-set-aside', [r.sections, r.empty], [[], 'Nothing set aside.']))
     }
+    {
+      // A row's third group (slice 1e.3a): a to-do that repeats, one that does not, one with no words that repeats (given
+      // its repeat while it had words, then saved blank, as the editor does), and a blocker on a day page and one on a document.
+      const h = rowsWorld()
+      saveRows(h, TODAY, plan('wd', 'Water daily'), plan('pl', 'Plain'), plan('bk', 'Soon blank'), plan('hs', 'Hang the shelf'), plan('ot', 'Order tiles'))
+      errands(h); errandRows(h, ['bp', 'Buy paint'])
+      const daily = { every: 'day', interval: 1, from: 'schedule' } as const
+      for (const id of ['wd', 'bk']) h.run({ type: 'set-todo-repeat', taskId: taskOf(id), repeat: daily, today: TODAY, at: stamped(3) })
+      h.save(dayId(TODAY), d => d.map(n => (n.id === 'bk' ? { ...n, content: [text('  ')] } : n)), at(4))
+      h.run({ type: 'link-tasks', taskId: taskOf('hs'), add: [taskOf('ot'), taskOf('bp')], remove: [], at: stamped(5) })
+      const ws = forBrowser(h.ws)
+      expect('tasks/lists the-third-group: the blank to-do repeats', [ws.tasks.find(t => t.id === taskOf('bk'))?.title, repeatsIn(ws).has(taskOf('bk'))], ['  ', true])
+      listCase('the-third-group', ws, 'today', [], r => {
+        const row = (w: string) => rowsOf(r).find(x => x.words === w)!
+        expect('tasks/lists the-third-group: the rows, the blank one absent', words(r), ['Water daily', 'Plain', 'Hang the shelf', 'Order tiles'])
+        expect('tasks/lists the-third-group: Repeat…', [row('Water daily').repeatLabel, row('Plain').repeatLabel], ['Repeat · Every day…', 'Repeat…'])
+        expect('tasks/lists the-third-group: Blocked by…', [row('Hang the shelf').blockedByLabel, row('Plain').blockedByLabel], ['Blocked by 2…', 'Blocked by…'])
+        expect('tasks/lists the-third-group: the blockers in link order, each with its line', row('Hang the shelf').blockers, [
+          { taskId: taskOf('ot'), words: 'Order tiles', line: { pageId: dayId(TODAY), lineId: 'ot' } },
+          { taskId: taskOf('bp'), words: 'Buy paint', line: { pageId: 'errands', lineId: 'bp' } },
+        ])
+        expect('tasks/lists the-third-group: the menu group', listRowThirdGroup({ blockedByLabel: row('Hang the shelf').blockedByLabel, repeatLabel: row('Hang the shelf').repeatLabel }),
+          { items: [{ label: 'Blocked by 2…', intent: 'blockers' }, { label: 'Repeat…', intent: 'repeat' }] })
+      })
+    }
     for (const view of taskViews) {
       const listed = taskListSections(world, TODAY, view, []).sections.flatMap(x => x.rows.map(y => y.words))
       for (const title of ['Cancel the gym', 'Cancel the class']) if (listed.includes(title)) throw new Error(`tasks/lists: ${title} is cancelled and listed in ${view}`)
     }
-    expect('tasks/lists: the cases', cases.length, 12)
+    expect('tasks/lists: the cases', cases.length, 13)
     put('tasks/lists.json', cases)
   }
 
@@ -1975,6 +2003,364 @@ const idOf = (h: World, title: string) => h.task(title).id
       expect('tasks/actions another-day: in Upcoming under the day', upcoming?.rows.filter(r => r.words === 'Pack the bag').map(r => r.tag), ['Do'])
       expect('tasks/actions another-day: the notice', planOnNotice(later, TODAY), 'Moved to Mon 11/30')
     }
+  }
+}
+
+// ---- the repeat editor and the blocker picker --------------------------------------------------------------------------
+// What a to-do's repeat editor and its blocker picker decide (docs/design/native-phase-1.md §17.5, §17.6), made by running
+// the web's own functions (src/components/todo-repeat-view.ts, repeat-words.ts, blockers-view.ts, property-values.ts) and
+// the server's own commands. Today is Thu 2026-11-26 unless a case says otherwise. Every value is the web's answer, held to
+// a literal. repeats/editor.json, repeats/fields.json, repeats/next.json, repeats/actions/<name>.json, blockers/picker.json,
+// blockers/search.json, blockers/change.json, blockers/actions/<name>.json
+{
+  /** A repeat written by hand: weekly from its own day, today. */
+  const handRepeat = (over: Partial<TodoRepeat> = {}): TodoRepeat =>
+    ({ id: 'r1', taskId: 't1', slot: TODAY, start: TODAY, every: 'week', interval: 1, from: 'schedule', createdAt: '2026-11-20T09:00:00.000Z', ...over })
+  const from = (day: string) => ({ slot: day, start: day })
+  const weekly = handRepeat()
+  const monThu = handRepeat({ weekdays: [1, 4] })
+  const rule = (every: TodoRepeat['every'], interval = 1, rest: Partial<TodoRepeatRule> = {}): TodoRepeatRule => ({ every, interval, from: 'schedule', ...rest })
+  const at = '2026-11-26T18:04:05.123Z'
+
+  // ---- repeats/editor.json: ruleAfter, `rule` absent for nothing, null for off.
+  {
+    const cases: unknown[] = []
+    const editorCase = (name: string, repeat: TodoRepeat | null, edit: RepeatEdit, wanted: TodoRepeatRule | null | undefined) => {
+      const sent = ruleAfter(repeat ?? undefined, edit, TODAY)
+      expect(`repeats/editor ${name}`, sent === undefined ? 'nothing' : sent, wanted === undefined ? 'nothing' : wanted)
+      cases.push({ name, repeat, edit, today: TODAY, ...(sent === undefined ? {} : { rule: sent }) })
+    }
+    const stored = handRepeat({ until: '2027-02-01' })
+    editorCase('off-to-daily', null, { field: 'every', value: 'day' }, rule('day'))
+    editorCase('off-and-an-interval', null, { field: 'interval', value: 2 }, undefined)
+    editorCase('to-off', weekly, { field: 'every', value: 'off' }, null)
+    editorCase('to-monthly-drops-weekdays', monThu, { field: 'every', value: 'month' }, rule('month'))
+    editorCase('the-same-every', weekly, { field: 'every', value: 'week' }, undefined)
+    editorCase('interval-2', weekly, { field: 'interval', value: 2 }, rule('week', 2))
+    editorCase('interval-999', weekly, { field: 'interval', value: 999 }, rule('week', 999))
+    editorCase('interval-0', weekly, { field: 'interval', value: 0 }, undefined)
+    editorCase('interval-1000', weekly, { field: 'interval', value: 1000 }, undefined)
+    editorCase('interval-2.5', weekly, { field: 'interval', value: 2.5 }, undefined)
+    editorCase('weekdays-mon-thu', weekly, { field: 'weekdays', value: [4, 1, 1] }, rule('week', 1, { weekdays: [1, 4] }))
+    editorCase('weekdays-the-slots-own-alone', monThu, { field: 'weekdays', value: [4] }, rule('week'))
+    editorCase('weekdays-none', weekly, { field: 'weekdays', value: [] }, undefined)
+    editorCase('weekdays-on-a-daily', handRepeat({ every: 'day' }), { field: 'weekdays', value: [1, 4] }, undefined)
+    editorCase('weekdays-from-when-done', handRepeat({ from: 'done' }), { field: 'weekdays', value: [1, 4] }, undefined)
+    editorCase('from-done-drops-weekdays', monThu, { field: 'from', value: 'done' }, rule('week', 1, { from: 'done' }))
+    editorCase('ends-on-a-date', weekly, { field: 'ends', value: 'date' }, rule('week', 1, { until: '2026-12-24' }))
+    editorCase('ends-on-a-date-slot-after-today', handRepeat(from('2026-12-10')), { field: 'ends', value: 'date' }, rule('week', 1, { until: '2027-01-07' }))
+    editorCase('ends-on-a-date-keeps-a-stored-end', stored, { field: 'ends', value: 'date' }, undefined)
+    editorCase('ends-never', stored, { field: 'ends', value: 'never' }, rule('week'))
+    editorCase('until-a-day', weekly, { field: 'until', value: '2027-01-15' }, rule('week', 1, { until: '2027-01-15' }))
+    editorCase('until-before-a-later-slot', handRepeat(from('2026-12-10')), { field: 'until', value: '2026-12-01' }, undefined)
+    editorCase('until-before-today', handRepeat(from('2026-11-20')), { field: 'until', value: '2026-11-25' }, undefined)
+    editorCase('until-today', handRepeat(from('2026-11-20')), { field: 'until', value: '2026-11-26' }, rule('week', 1, { until: '2026-11-26' }))
+    expect('repeats/editor: the cases', cases.length, 24)
+    put('repeats/editor.json', cases)
+  }
+
+  // ---- repeats/fields.json: repeatFields, and the week's days in the order the editor draws them.
+  {
+    const cases: { repeat: TodoRepeat | null; weekStart: WeekStart; fields: ReturnType<typeof repeatFields>; weekOrder: number[] }[] = []
+    for (const repeat of [null, weekly, handRepeat({ from: 'done' }), handRepeat({ every: 'month', until: '2027-01-31' })]) {
+      for (const weekStart of [0, 1] as const) cases.push({ repeat, weekStart, fields: repeatFields(repeat ?? undefined), weekOrder: inWeekOrder([0, 1, 2, 3, 4, 5, 6], weekStart) })
+    }
+    expect('repeats/fields: none', cases[0]!.fields, { every: 'off', interval: 1, showWeekdays: false, from: 'schedule', ends: 'never', until: '' })
+    expect('repeats/fields: weekly from its day shows the weekdays', cases[2]!.fields.showWeekdays, true)
+    expect("repeats/fields: weekly from when it's done shows none", cases[4]!.fields.showWeekdays, false)
+    expect('repeats/fields: monthly with an end', cases[6]!.fields, { every: 'month', interval: 1, showWeekdays: false, from: 'schedule', ends: 'date', until: '2027-01-31' })
+    expect('repeats/fields: the week orders', [cases[0]!.weekOrder, cases[1]!.weekOrder], [[0, 1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6, 0]])
+    expect('repeats/fields: the cases', cases.length, 8)
+    put('repeats/fields.json', cases)
+  }
+
+  // ---- repeats/next.json: nextLine, the editor's last line.
+  {
+    const cases: { name: string; line: string }[] = []
+    const nextCase = (name: string, repeat: TodoRepeat, today: string, weekStart: WeekStart, wanted: string) => {
+      const line = nextLine(repeat, today, weekStart)
+      expect(`repeats/next ${name}`, line, wanted)
+      cases.push({ name, repeat, today, weekStart, line } as never)
+    }
+    const twoWeeks = handRepeat({ slot: '2026-11-23', start: '2026-11-22', interval: 2, weekdays: [0, 1] })
+    nextCase('daily', handRepeat({ every: 'day' }), TODAY, 0, 'Next Fri, Nov 27')
+    nextCase('weekly-mon-thu-week-start-sunday', monThu, TODAY, 0, 'Next Mon, Nov 30')
+    nextCase('weekly-mon-thu-week-start-monday', monThu, TODAY, 1, 'Next Mon, Nov 30')
+    nextCase('every-2-weeks-sun-mon-week-start-sunday', twoWeeks, '2026-11-23', 0, 'Next Sun, Dec 6')
+    nextCase('every-2-weeks-sun-mon-week-start-monday', twoWeeks, '2026-11-23', 1, 'Next Mon, Nov 30')
+    nextCase('every-2-weeks-across-a-week-boundary', handRepeat({ interval: 2, weekdays: [1, 4] }), TODAY, 0, 'Next Mon, Dec 7')
+    nextCase('monthly-from-the-31st-across-february', handRepeat({ ...from('2027-01-31'), every: 'month' }), '2027-01-31', 0, 'Next Sun, Feb 28')
+    nextCase('yearly-from-feb-29', handRepeat({ ...from('2028-02-29'), every: 'year' }), '2028-02-29', 0, 'Next Wed, Feb 28, 2029')
+    nextCase('from-when-its-done', handRepeat({ every: 'day', interval: 3, from: 'done' }), TODAY, 0, 'Next Sun, Nov 29 if done today')
+    nextCase('finished-early', handRepeat({ ...from('2026-12-03'), every: 'day', interval: 3, from: 'done' }), TODAY, 0, 'Next Sun, Dec 6 if done today')
+    nextCase('until-reached', handRepeat({ until: '2026-11-30' }), TODAY, 0, 'Ends after this one')
+    nextCase('the-next-in-another-year', handRepeat(from('2026-12-30')), '2026-12-30', 0, 'Next Wed, Jan 6, 2027')
+    const line = (name: string) => cases.find(c => c.name === name)!.line
+    if (line('every-2-weeks-sun-mon-week-start-sunday') === line('every-2-weeks-sun-mon-week-start-monday')) throw new Error('repeats/next: the two week starts must give different lines')
+    expect('repeats/next: the cases', cases.length, 12)
+    put('repeats/next.json', cases)
+  }
+
+  // ---- <area>/actions/<name>.json: a command as the server takes or refuses it, with operation id `cmd-<name>`.
+  // `{ before, taskId, today, at, action, receipt, refusal, after }`: `receipt` null, `refusal` the server's message and
+  // `after` equal to `before` when refused; otherwise `after` holds the Undo marker.
+  const actionCase = (area: string, name: string, h: World, taskId: string, action: Action, wanted: { message: string } | { refusal: string }) => {
+    const before = forBrowser(h.ws)
+    let receipt: { message: string } | null = null, refusal: string | null = null, after = before
+    try {
+      const result = applyCommand(h.ws, { operationId: `cmd-${name}`, expectedRevision: h.ws.revision, action })
+      h.ws = result.workspace
+      after = forBrowser(result.workspace)
+      receipt = result.receipt
+      if (after.undo?.operationId !== `cmd-${name}`) throw new Error(`${area}/actions ${name}: the Undo marker is not what the command leaves`)
+    } catch (e) {
+      if (!(e instanceof DomainError)) throw e
+      refusal = e.message
+    }
+    expect(`${area}/actions ${name}`, receipt ? { message: receipt.message } : { refusal }, wanted)
+    put(`${area}/actions/${name}.json`, { before, taskId, today: TODAY, at, action, receipt, refusal, after })
+    return after
+  }
+  /** Set aside by Not today on today's page: its only line goes with it. */
+  const setAsideWithNoLine = (h: World, taskId: string) => {
+    setAside(h, taskId)
+    const t = h.ws.tasks.find(x => x.id === taskId)!
+    if (!t.paused || h.ws.pages.some(p => flatNodes(pageNodes(p)).some(n => rowTaskId(n) === taskId))) throw new Error(`${t.title} must be set aside with no line`)
+  }
+
+  // ---- repeats/actions/<name>.json: set-todo-repeat as the web sends it.
+  {
+    const id = taskOf('wp')
+    const repeatWorld = () => { const h = rowsWorld(); saveRows(h, TODAY, plan('wp', 'Water the plants')); return h }
+    const setRepeat = (repeat: TodoRepeatRule | null): Action => ({ type: 'set-todo-repeat', taskId: id, repeat, today: TODAY, at })
+    const weeklyRule = ruleAfter(undefined, { field: 'every', value: 'week' }, TODAY)!
+    let made = 0
+    const repeatAction = (name: string, h: World, action: Action, wanted: { message: string } | { refusal: string }) => { made++; return actionCase('repeats', name, h, id, action, wanted) }
+    repeatAction('set-weekly', repeatWorld(), setRepeat(weeklyRule), { message: 'Repeats every week' })
+    {
+      const after = repeatAction('weekdays-of-the-slots-day-alone-stored-as-none', repeatWorld(), setRepeat({ every: 'week', interval: 1, from: 'schedule', weekdays: [4] }), { message: 'Repeats every week' })
+      expect('repeats/actions weekdays-of-the-slots-day-alone-stored-as-none: stored', after.todoRepeats?.map(r => [r.slot, r.weekdays ?? null]), [[TODAY, null]])
+    }
+    {
+      const h = repeatWorld()
+      h.run({ type: 'set-todo-repeat', taskId: id, repeat: weeklyRule, today: TODAY, at: stamped(2) })
+      const off = ruleAfter(repeatsIn(h.ws).get(id), { field: 'every', value: 'off' }, TODAY)
+      expect('repeats/actions off: the editor sends null', off, null)
+      const after = repeatAction('off', h, setRepeat(null), { message: 'Repeat off' })
+      expect('repeats/actions off: no repeat left', after.todoRepeats ?? null, null)
+    }
+    {
+      const h = repeatWorld()
+      h.run({ type: 'task-status', taskId: id, status: 'done', today: TODAY })
+      repeatAction('a-done-to-do-refused', h, setRepeat(weeklyRule), { refusal: 'Reopen it first' })
+    }
+    {
+      const h = repeatWorld()
+      setAsideWithNoLine(h, id)
+      repeatAction('a-set-aside-to-do-with-no-line-accepted', h, setRepeat(weeklyRule), { message: 'Repeats every week' })
+    }
+    if (made !== 5) throw new Error(`repeats/actions: five cases expected, ${made} made`)
+  }
+
+  // ---- blockers/picker.json: blockerPicker, the picker as a client draws it for one to-do.
+  {
+    const cases: unknown[] = []
+    const S = taskOf('hs'), O = taskOf('ot'), M = taskOf('mw')
+    /** Today's page with Hang the shelf, the to-do the picker is for, and Order tiles. */
+    const base = (...more: EditorNode[]) => { const h = rowsWorld(); saveRows(h, TODAY, plan('hs', 'Hang the shelf'), plan('ot', 'Order tiles'), ...more); return h }
+    const link = (h: World, taskId: string, ...add: string[]) => h.run({ type: 'link-tasks', taskId, add, remove: [], at: stamped(5) })
+    const withoutRow = (h: World, rowId: string) => h.save(dayId(TODAY), d => d.filter(n => n.id !== rowId), { today: TODAY, at: stamped(6) })
+    const retitle = (h: World, pageId: string, rowId: string, words: string) => h.save(pageId, d => d.map(n => (n.id === rowId ? { ...n, content: [text(words)] } : n)), { today: TODAY, at: stamped(7) })
+    const oldList = (h: World, ...rows: [id: string, title: string][]) => {
+      h.run({ type: 'create-document', title: 'Old list', body: '', pageId: 'old-list' }, 'make-old-list')
+      h.save('old-list', d => [...d, ...rows.map(([id, title]) => todo(id, title, 'plan', ''))], { today: TODAY, at: stamped(2) })
+    }
+    const trashOldList = (h: World) => h.run({ type: 'delete-page', pageId: 'old-list', at: stamped(8) }, 'trash-old-list')
+    type Picker = NonNullable<ReturnType<typeof blockerPicker>>
+    const pickerCase = (name: string, h: World, check: (p: Picker, ws: Workspace) => void, app?: (p: Picker) => Picker['options']) => {
+      const ws = forBrowser(h.ws)
+      const picker = blockerPicker(ws, S)
+      if (!picker) throw new Error(`blockers/picker ${name}: the to-do must be there`)
+      check(picker, ws)
+      cases.push({ name, workspace: ws, taskId: S, ...picker, ...(app ? { app: app(picker) } : {}) })
+    }
+    const words = (p: Picker) => p.options.map(o => o.words)
+    const why = (p: Picker) => Object.fromEntries(p.options.filter(o => o.why).map(o => [o.words, o.why]))
+
+    pickerCase('itself-left-out', base(), p => {
+      expect('blockers/picker itself-left-out', [p.title, p.label, p.linked, words(p), why(p)], ['Hang the shelf', 'Blocked by…', [], ['Order tiles'], {}])
+    })
+    {
+      const h = base(plan('b1', 'Soon empty'), plan('b2', 'Soon spaces'))
+      retitle(h, dayId(TODAY), 'b1', ''); retitle(h, dayId(TODAY), 'b2', '  ')
+      pickerCase('blank-and-whitespace-titles-left-out', h, (p, ws) => {
+        expect('blockers/picker blank-and-whitespace-titles-left-out: the to-dos', ws.tasks.map(t => t.title), ['Hang the shelf', 'Order tiles', '', '  '])
+        expect('blockers/picker blank-and-whitespace-titles-left-out', words(p), ['Order tiles'])
+      })
+    }
+    {
+      const h = base()
+      oldList(h, ['sd', 'Sand the door'])
+      trashOldList(h)
+      pickerCase('a-to-do-only-in-trash-left-out', h, (p, ws) => {
+        expect('blockers/picker a-to-do-only-in-trash-left-out: still a to-do', ws.tasks.some(t => t.title === 'Sand the door'), true)
+        expect('blockers/picker a-to-do-only-in-trash-left-out', words(p), ['Order tiles'])
+      })
+    }
+    {
+      const h = base()
+      oldList(h, ['mw', 'Measure the wall'])
+      link(h, S, M)
+      trashOldList(h)
+      pickerCase('a-to-do-in-trash-but-linked-offered', h, p => {
+        expect('blockers/picker a-to-do-in-trash-but-linked-offered', [p.label, p.linked, words(p)], ['Blocked by 1…', [M], ['Order tiles', 'Measure the wall']])
+      })
+    }
+    {
+      const h = base(plan('cp', 'Call the plumber'), plan('rr', 'Return the rug'), plan('wf', 'Water the ferns'))
+      h.run({ type: 'task-status', taskId: taskOf('cp'), status: 'done', today: TODAY })
+      h.run({ type: 'task-status', taskId: taskOf('rr'), status: 'cancelled', today: TODAY })
+      // Set aside, with a line on today's page again: a set-aside to-do that is live.
+      setAside(h, taskOf('wf'))
+      h.save(dayId(TODAY), d => [...d, taskRow('wf2', taskOf('wf'), 'Water the ferns', 'plan', TODAY)], { today: TODAY, at: stamped(3) })
+      pickerCase('done-cancelled-and-set-aside-offered', h, (p, ws) => {
+        expect('blockers/picker done-cancelled-and-set-aside-offered: the to-dos', ws.tasks.slice(2).map(t => [t.title, t.status, t.paused]), [['Call the plumber', 'done', false], ['Return the rug', 'cancelled', false], ['Water the ferns', 'open', true]])
+        expect('blockers/picker done-cancelled-and-set-aside-offered', words(p), ['Order tiles', 'Call the plumber', 'Return the rug', 'Water the ferns'])
+      })
+    }
+    {
+      const h = rowsWorld()
+      saveRows(h, TODAY, todo('fh', 'Fix up the hall', 'plan', TODAY, [todo('hs', 'Hang the shelf', 'plan', TODAY, [todo('fd', 'Find the drill', 'plan', TODAY)])]), plan('ot', 'Order tiles'))
+      pickerCase('a-sub-task-and-a-parent-offered', h, p => {
+        expect('blockers/picker a-sub-task-and-a-parent-offered', words(p), ['Fix up the hall', 'Find the drill', 'Order tiles'])
+      })
+    }
+    {
+      const h = base()
+      link(h, S, O)
+      h.run({ type: 'task-status', taskId: O, status: 'done', today: TODAY })
+      pickerCase('a-blocker-done', h, p => {
+        expect('blockers/picker a-blocker-done', [p.label, p.linked, p.options], ['Blocked by 1…', [O], [{ taskId: O, words: 'Order tiles', why: null }]])
+        expect('blockers/picker a-blocker-done: holds nothing up', blockedIn(forBrowser(h.ws)).has(S), false)
+      })
+    }
+    {
+      const h = base()
+      link(h, O, S)
+      pickerCase('a-direct-loop', h, p => expect('blockers/picker a-direct-loop', why(p), { 'Order tiles': 'Waits on this one' }))
+    }
+    /** Order tiles waits on Measure the wall, which waits on Hang the shelf; then Measure the wall is deleted (its words first set to `words`). */
+    const loopThroughDeleted = (words: string) => {
+      const h = base(plan('mw', 'Measure the wall'))
+      link(h, M, S)
+      link(h, O, M)
+      if (words !== 'Measure the wall') retitle(h, dayId(TODAY), 'mw', words)
+      withoutRow(h, 'mw')
+      expect(`blockers/picker deleted as "${words}"`, [h.ws.tasks.some(t => t.id === M), h.ws.deletedTasks.find(t => t.id === M)?.title], [false, words])
+      return h
+    }
+    pickerCase('a-loop-through-a-deleted-to-do', loopThroughDeleted('Measure the wall'), p => {
+      expect('blockers/picker a-loop-through-a-deleted-to-do', why(p), { 'Order tiles': 'Would make a loop through Measure the wall (deleted)' })
+    })
+    pickerCase('a-loop-through-a-deleted-to-do-with-a-blank-title', loopThroughDeleted('  '), p => {
+      expect('blockers/picker a-loop-through-a-deleted-to-do-with-a-blank-title', why(p), { 'Order tiles': 'Would make a loop through a to-do (deleted)' })
+    })
+    {
+      const h = base(plan('mw', 'Measure the wall'))
+      link(h, S, M, O)
+      withoutRow(h, 'mw')
+      pickerCase('a-link-to-a-deleted-to-do-kept-not-counted', h, (p, ws) => {
+        expect('blockers/picker a-link-to-a-deleted-to-do-kept-not-counted: the link kept', ws.links?.map(l => l.blockerId), [M, O])
+        expect('blockers/picker a-link-to-a-deleted-to-do-kept-not-counted', [p.label, p.linked, words(p)], ['Blocked by 1…', [O], ['Order tiles']])
+      })
+    }
+    {
+      // No command makes two to-dos of one id: the second is written by hand.
+      const h = base()
+      h.ws = { ...h.ws, tasks: [...h.ws.tasks, { ...h.ws.tasks.find(t => t.id === O)!, title: 'Order more tiles' }] }
+      pickerCase('two-to-dos-of-one-id', h, p => {
+        expect('blockers/picker two-to-dos-of-one-id: the web lists both', p.options.map(o => [o.taskId, o.words]), [[O, 'Order tiles'], [O, 'Order more tiles']])
+      }, p => p.options.filter((o, i) => p.options.findIndex(x => x.taskId === o.taskId) === i))
+      const last = cases.at(-1) as { app: Picker['options'] }
+      expect('blockers/picker two-to-dos-of-one-id: the app lists the first only', last.app.map(o => o.words), ['Order tiles'])
+    }
+    {
+      const h = rowsWorld()
+      saveRows(h, TODAY, plan('hs', 'Hang the shelf'))
+      pickerCase('nothing-to-offer', h, p => expect('blockers/picker nothing-to-offer', [p.label, p.linked, p.options], ['Blocked by…', [], []]))
+    }
+    expect('blockers/picker: the cases', cases.length, 13)
+    put('blockers/picker.json', cases)
+  }
+
+  // ---- blockers/search.json: matchOptions over the options' words. The app lowercases with Swift's `lowercased()`, which
+  // Node's `toLowerCase()` stands in for here; `app` is written where it answers otherwise.
+  {
+    const cases: unknown[] = []
+    const searchCase = (names: string[], query: string, wanted: string[]) => {
+      const matches = matchOptions(names.map(name => ({ id: name, name })), query).matches.map(o => o.name)
+      expect(`blockers/search "${query}"`, matches, wanted)
+      const q = query.trim().toLowerCase()
+      const app = q ? names.filter(n => n.trim().toLowerCase().includes(q)) : [...names]
+      cases.push({ names, query, matches, ...(JSON.stringify(app) === JSON.stringify(matches) ? {} : { app }) })
+    }
+    const list = ['Buy paint', 'Paint the fence', 'Order tiles']
+    searchCase(list, '', list)
+    searchCase(list, '   ', list)
+    searchCase(list, 'PAINT', ['Buy paint', 'Paint the fence'])
+    searchCase(list, '  tiles  ', ['Order tiles'])
+    searchCase(['Café run', 'Cafe run'], 'CAFÉ', ['Café run'])
+    searchCase(['Straße', 'STRASSE'], 'ß', ['Straße'])
+    searchCase(['İzmir trip', 'Izmir trip'], 'İzmir', ['İzmir trip'])
+    const dotted = cases.at(-1) as { app?: string[] }
+    expect('blockers/search: İ lowercases alike in both', dotted.app ?? null, null)
+    expect('blockers/search: the cases', cases.length, 7)
+    put('blockers/search.json', cases)
+  }
+
+  // ---- blockers/change.json: blockerChange, what closing the picker sends.
+  {
+    const cases = ([[[], []], [['a'], ['a']], [['a', 'b'], ['b', 'a']], [[], ['c', 'b']], [['a', 'b'], []], [['a', 'b', 'c'], ['b']], [['a', 'b'], ['c', 'a', 'd']]] as [string[], string[]][])
+      .map(([linked, picked]) => ({ linked, picked, ...blockerChange(linked, picked) }))
+    expect('blockers/change: the same set reordered sends nothing', [cases[2]!.add, cases[2]!.remove], [[], []])
+    expect('blockers/change: added in picked order', cases[3]!.add, ['c', 'b'])
+    expect('blockers/change: add and take off', [cases[6]!.add, cases[6]!.remove], [['c', 'd'], ['b']])
+    put('blockers/change.json', cases)
+  }
+
+  // ---- blockers/actions/<name>.json: link-tasks as the web sends it, its add and remove blockerChange's.
+  {
+    const S = taskOf('hs'), O = taskOf('ot'), P = taskOf('bp')
+    const linkWorld = () => {
+      const h = rowsWorld()
+      saveRows(h, TODAY, plan('hs', 'Hang the shelf'), plan('ot', 'Order tiles'))
+      errands(h); errandRows(h, ['bp', 'Buy paint'])
+      return h
+    }
+    const linked = (h: World, taskId: string, ...add: string[]) => { h.run({ type: 'link-tasks', taskId, add, remove: [], at: stamped(5) }); return h }
+    let made = 0
+    const linkAction = (name: string, h: World, taskId: string, picked: string[], wanted: { message: string } | { refusal: string }) => {
+      made++
+      const was = linkedBlockers(h.ws, taskId).map(t => t.id)
+      const action: Action = { type: 'link-tasks', taskId, ...blockerChange(was, picked), at }
+      return actionCase('blockers', name, h, taskId, action, wanted)
+    }
+    linkAction('link-one', linkWorld(), S, [P], { message: 'Blocked by Buy paint' })
+    linkAction('take-one-off', linked(linkWorld(), S, P), S, [], { message: 'Unblocked' })
+    linkAction('take-two-off', linked(linkWorld(), S, O, P), S, [], { message: '2 blockers taken off' })
+    linkAction('add-and-take-off', linked(linkWorld(), S, O), S, [P], { message: 'Blockers changed' })
+    linkAction('a-loop-refused', linked(linkWorld(), O, S), S, [O], { refusal: 'Order tiles already waits on this one' })
+    {
+      const h = linkWorld()
+      setAsideWithNoLine(h, S)
+      linkAction('an-add-for-a-set-aside-to-do-with-no-line-refused', h, S, [P], { refusal: 'That to-do is in Trash' })
+    }
+    {
+      const h = linked(linkWorld(), S, P)
+      setAsideWithNoLine(h, S)
+      linkAction('a-removal-for-a-set-aside-to-do-with-no-line-accepted', h, S, [], { message: 'Unblocked' })
+    }
+    if (made !== 7) throw new Error(`blockers/actions: seven cases expected, ${made} made`)
   }
 }
 
@@ -3145,7 +3531,7 @@ The to-do row. The script runs in a fixed time zone and never reads the clock; e
 - \`rows/another-day.json\`: \`{ today, options }\`, \`anotherDayOptions\` for a week of days.
 - \`rows/marks.json\`: \`{ name, workspace, pageId, blockId, today, planned, marks }\`, what \`rowMarks\` says of one row (its role and plan day are the block's props); \`planned\` is the \`plannedOn\` of every to-do of the workspace.
 - \`carried/cases.json\`: \`{ name, workspace, taskId, today, since, label }\`, \`carriedSince\` and its \`Since\` words (\`null\` for none).
-- \`repeats/words.json\`: \`{ rule, words, markName }\`, a repeat rule in words and as the mark's name.
+- \`repeats/words.json\`: \`{ rule, words, markName, menuLabel }\`, a repeat rule in words, as the mark's name, and as the menu item's label (\`repeatMenuLabel\`).
 - \`blockers/cases.json\`: \`{ name, workspace, blocked, words }\`, each blocked to-do's blockers in link order and the words drawn.
 - \`notices/cases.json\`: \`{ name, intent, task, day, today, receipt, plannedAfter, text }\`, the notice \`rowNoticeText\` gives a row action.
 - \`notices/fixed.json\`: \`{ plannedForToday, notDone, undone, cantUndo, couldntUndo }\`, the row's five fixed notices (\`rowNotices\`).
@@ -3165,12 +3551,23 @@ The morning: the strip above a day's page. Today is Thu 2026-11-26 here too.
 
 The Tasks screen (\`task-lists.ts\`). Today is Thu 2026-11-26 here too.
 
-- \`tasks/lists.json\`: \`{ name, workspace, today, view, held, sections, empty }\`, \`taskListSections\`: one list as the screen draws it, \`held\` the to-dos whose tick is held. A section is \`{ date, title, rows }\` (\`date\` and \`title\` \`null\` for a list that is not Upcoming); a row is \`{ taskId, words, depth, parent, tag, passed, setAside, repeat, blockedBy }\` (\`parent\` the title of the parent outside the list, \`tag\` \`null\` for none). \`empty\` is the view's sentence whether or not the list is empty. \`taskListSections\` composes from the same pieces what the screen composes inline; the one known difference is a tick in its \`saving\` phase, where the screen already draws the row done and hides its repeat mark, which the composer (reading the workspace) does not. No case touches that phase. In \`a-held-done-repeating-to-do-shows-no-mark\` the repeat has already moved to its successor to-do, so the mark is absent because the repeat left this to-do, which is what the web shows; the composer's own done branch is not what that case exercises.
+- \`tasks/lists.json\`: \`{ name, workspace, today, view, held, sections, empty }\`, \`taskListSections\`: one list as the screen draws it, \`held\` the to-dos whose tick is held. A section is \`{ date, title, rows }\` (\`date\` and \`title\` \`null\` for a list that is not Upcoming); a row is \`{ taskId, words, depth, parent, tag, passed, setAside, repeat, blockedBy, repeatLabel, blockedByLabel, blockers }\` (\`parent\` the title of the parent outside the list, \`tag\` \`null\` for none). The last three are the row's third group (\`listRowThirdGroup\`): \`repeatLabel\` is \`repeatMenuLabel\` when the to-do repeats or has words, else \`null\`; \`blockedByLabel\` is \`blockedByLabel\` (\`Blocked by…\`, or with the count of its linked blockers that are still to-dos); \`blockers\` are its blockers in force in link order, each \`{ taskId, words, line }\`, \`line\` \`{ pageId, lineId }\` from \`todoLine\` or \`null\`. \`the-third-group\` holds a to-do with no words that repeats (absent from the rows: a list never holds a blank to-do), one that repeats, one that does not, and a to-do blocked by one on today's page and one on a document. \`empty\` is the view's sentence whether or not the list is empty. \`taskListSections\` composes from the same pieces what the screen composes inline; the one known difference is a tick in its \`saving\` phase, where the screen already draws the row done and hides its repeat mark, which the composer (reading the workspace) does not. No case touches that phase. In \`a-held-done-repeating-to-do-shows-no-mark\` the repeat has already moved to its successor to-do, so the mark is absent because the repeat left this to-do, which is what the web shows; the composer's own done branch is not what that case exercises.
 - \`tasks/tree.json\`: \`{ name, workspace, ids, rows: [{ id, depth, outsideParent }], chosen? }\`, \`asTaskTree\` over \`taskAncestry\` for the listed ids; \`chosen\` (\`two-day-pages-of-one-date\`) is the id of the page \`taskAncestry\` read the to-do's place from. That case is a recorded answer, not a rule the web states: the web's comparator for equal dates never answers 0, so the result depends on the engine's sort for pages in this array order (and for three or more such pages it is the last).
 - \`tasks/menus.json\`: \`{ paused, plannedToday, today, groups }\`, \`listRowMenu\`'s two groups for each \`today\` of a week (an item's \`intent\` is \`{ kind: "plan", date }\`, \`{ kind: "not-today" }\` or \`{ kind: "pick" }\`).
 - \`tasks/words.json\`: \`{ views, empty, loading, upcoming, markDone, actions, parentLine }\`: \`[view, label]\`, \`[view, sentence]\`, the loading words, \`[kinds, deadlineOn, today, text]\` (\`upcomingLabel\`), \`[title, text]\` for \`markDoneLabel\` and \`actionsLabel\`, and \`[title, text]\` for \`parentLine\` (\`null\` for a blank title).
 - \`tasks/collation.json\`: \`{ order, pairs }\`, the 95 printable ASCII characters sorted by \`localeCompare(…, 'en-US')\`, and \`[a, b, sign]\` for each ordered pair of some id and date forms, which is how \`getUpcomingByDate\` orders them.
 - \`tasks/actions/\`: one file per Tasks command. \`{ before, taskId, today, action, receipt, after, notice }\` as \`facts-actions/\`'s, \`action\` the web's \`planOnAction\` with no \`from\`: a to-do planned today and moved to another day keeps its row on today's page, so the web's Today still lists it.
+
+The repeat editor and the blocker picker (\`todo-repeat-view.ts\`, \`repeat-words.ts\`, \`blockers-view.ts\`). Today is Thu 2026-11-26 unless a case says otherwise. A repeat written by hand is \`{ id: "r1", taskId: "t1", slot, start, every, interval, from, createdAt }\` plus its \`weekdays\` or \`until\`.
+
+- \`repeats/editor.json\`: \`{ name, repeat, edit, today, rule }\`, \`ruleAfter(repeat, edit, today)\`: the rule one edit sends. \`repeat\` is \`null\` for a to-do that does not repeat; \`edit\` is \`{ field, value }\` (\`every\`, \`interval\`, \`weekdays\`, \`from\`, \`ends\`, \`until\`); \`rule\` is absent when nothing is sent and \`null\` for off, else its keys in the order \`every\`, \`interval\`, \`from\`, then \`weekdays\` and \`until\` when present.
+- \`repeats/fields.json\`: \`{ repeat, weekStart, fields, weekOrder }\`, \`repeatFields(repeat)\` (\`{ every, interval, showWeekdays, from, ends, until }\`, \`repeat\` \`null\` for none) and \`inWeekOrder([0, 1, 2, 3, 4, 5, 6], weekStart)\`, the weekdays in the order the editor draws them.
+- \`repeats/next.json\`: \`{ name, repeat, today, weekStart, line }\`, \`nextLine\`, the editor's last line.
+- \`repeats/actions/\`: one file per repeat command. \`{ before, taskId, today, at, action, receipt, refusal, after }\`: \`action\` is \`set-todo-repeat\` as the web sends it, applied as is with the operation id \`cmd-<name>\`; \`receipt\` is \`null\` and \`refusal\` the server's message when it is refused, and \`after\` is then \`before\`; otherwise \`after\` holds the Undo marker \`{ operationId: "cmd-<name>", revision }\`.
+- \`blockers/picker.json\`: \`{ name, workspace, taskId, title, label, linked, options, app? }\`, \`blockerPicker(workspace, taskId)\`: the to-do's words as stored, its menu item's label (\`blockedByLabel\`), its linked blockers that are still to-dos in link order, and every option in the workspace's order, \`{ taskId, words, why }\` (\`why\` the reason it would make a loop, from \`loopsFor\`, else \`null\`). \`app\`, in \`two-to-dos-of-one-id\` only, is the options the app lists instead: a list holds a to-do once, the first of its id; the web lists both. That case's second to-do is written by hand (no command makes one).
+- \`blockers/search.json\`: \`{ names, query, matches, app? }\`, \`matchOptions\` over options named \`names\`: the names matched, in order. \`app\`, where present, is what lowercasing with \`toLowerCase()\` (the stand-in for Swift's \`lowercased()\`) gives instead; no case has one.
+- \`blockers/change.json\`: \`{ linked, picked, add, remove }\`, \`blockerChange(linked, picked)\`: what closing the picker sends.
+- \`blockers/actions/\`: one file per link command, as \`repeats/actions/\`'s: \`action\` is \`link-tasks\` as the web sends it, its \`add\` and \`remove\` \`blockerChange\`'s.
 
 The Calendar (\`calendar-days.ts\`). Today is Thu 2026-11-26 here too.
 

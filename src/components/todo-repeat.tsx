@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from '@heroui/react'
 import { everyNames, RepeatEvery, RepeatWeekdays } from './repeat-fields'
 import { EditorShell, useWide } from './property-editors'
-import { nextLine, repeatFields, repeatMarkName, repeatsIn, ruleAfter, type RepeatEdit } from './todo-repeat-view'
+import { nextLine, repeatEditorWords as words, repeatFields, repeatMarkName, repeatsIn, ruleAfter, unitOf, type RepeatEdit } from './todo-repeat-view'
 import type { TodoRepeatRule } from '../domain/todo-repeats'
 import { noCaret } from './blockers'
 import { RepeatIcon } from './icons'
@@ -41,8 +41,6 @@ const inlineRefusal = /[\d,]+ repeating to-dos at most|Reopen it first|That to-d
 // Nothing to change: what he sees is already what's stored, so there's nothing to say.
 const onRefused = (message: string) => { if (message !== 'Nothing to change') toast(message, { timeout: 6000 }) }
 
-const unitOf = (every: keyof typeof everyNames, interval: number) => `${every}${interval === 1 ? '' : 's'}`
-
 /** Every change is sent as it's made, so closing it has nothing to save. */
 export function RepeatEditorHost() {
   const open = useSyncExternalStore(l => { listeners.add(l); return () => listeners.delete(l) }, () => current, () => null)
@@ -73,33 +71,33 @@ export function RepeatEditorHost() {
     void run({ type: 'set-todo-repeat', taskId: task.id, repeat: rule, today, at: new Date().toISOString() }, r => ({ text: r.message, undoOperationId: r.operationId }), undefined, { inlineRefusal, onRefused })
   }
 
-  return <EditorShell wide={wide} anchor={open.anchor} property={{ name: 'Repeat' }} rowTitle={task.title} onDismiss={dismiss} minWidth={312} maxWidth={312}>
+  return <EditorShell wide={wide} anchor={open.anchor} property={{ name: words.title }} rowTitle={task.title} onDismiss={dismiss} minWidth={312} maxWidth={312}>
     <div className="todo-repeat-editor">
-      <label className="database-menu-row database-repeat-field">Repeat
-        <select aria-label="Repeat" value={fields.every} onChange={e => send({ field: 'every', value: e.target.value as typeof fields.every })}>
-          <option value="off">Off</option>
+      <label className="database-menu-row database-repeat-field">{words.title}
+        <select aria-label={words.title} value={fields.every} onChange={e => send({ field: 'every', value: e.target.value as typeof fields.every })}>
+          <option value="off">{words.off}</option>
           {(Object.keys(everyNames) as Array<keyof typeof everyNames>).map(k => <option key={k} value={k}>{everyNames[k]}</option>)}
         </select>
       </label>
       {repeat && <>
-        <label className="database-menu-row database-repeat-field">Every
+        <label className="database-menu-row database-repeat-field">{words.every}
           <span className="database-repeat-every"><RepeatEvery repeat={repeat} set={({ interval }) => send({ field: 'interval', value: interval })} />{unitOf(repeat.every, repeat.interval)}</span>
         </label>
         {fields.showWeekdays && <RepeatWeekdays label="" repeat={{ weekdays: repeat.weekdays, start: repeat.slot }} weekStart={weekStart} set={days => send({ field: 'weekdays', value: days })} />}
-        <label className="database-menu-row database-repeat-field">From
-          <select aria-label="From" value={fields.from} onChange={e => send({ field: 'from', value: e.target.value as typeof fields.from })}>
-            <option value="schedule">Its day</option>
-            <option value="done">When it's done</option>
+        <label className="database-menu-row database-repeat-field">{words.from}
+          <select aria-label={words.from} value={fields.from} onChange={e => send({ field: 'from', value: e.target.value as typeof fields.from })}>
+            <option value="schedule">{words.fromNames.schedule}</option>
+            <option value="done">{words.fromNames.done}</option>
           </select>
         </label>
-        <label className="database-menu-row database-repeat-field">Ends
-          <select aria-label="Ends" value={fields.ends} onChange={e => send({ field: 'ends', value: e.target.value as typeof fields.ends })}>
-            <option value="never">Never</option>
-            <option value="date">On a date</option>
+        <label className="database-menu-row database-repeat-field">{words.ends}
+          <select aria-label={words.ends} value={fields.ends} onChange={e => send({ field: 'ends', value: e.target.value as typeof fields.ends })}>
+            <option value="never">{words.endsNames.never}</option>
+            <option value="date">{words.endsNames.date}</option>
           </select>
         </label>
         {fields.ends === 'date' && <label className="database-menu-row database-repeat-field"><span />
-          <input type="date" aria-label="Ends on" min={today} value={fields.until} onChange={e => send({ field: 'until', value: e.target.value })} />
+          <input type="date" aria-label={words.endsOn} min={today} value={fields.until} onChange={e => send({ field: 'until', value: e.target.value })} />
         </label>}
         <p className="database-menu-quiet" aria-live="polite">{nextLine(repeat, today, weekStart)}</p>
       </>}

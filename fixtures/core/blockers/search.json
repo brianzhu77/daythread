@@ -1,0 +1,81 @@
+[
+  {
+    "names": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ],
+    "query": "",
+    "matches": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ]
+  },
+  {
+    "names": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ],
+    "query": "   ",
+    "matches": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ]
+  },
+  {
+    "names": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ],
+    "query": "PAINT",
+    "matches": [
+      "Buy paint",
+      "Paint the fence"
+    ]
+  },
+  {
+    "names": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ],
+    "query": "  tiles  ",
+    "matches": [
+      "Order tiles"
+    ]
+  },
+  {
+    "names": [
+      "Café run",
+      "Cafe run"
+    ],
+    "query": "CAFÉ",
+    "matches": [
+      "Café run"
+    ]
+  },
+  {
+    "names": [
+      "Straße",
+      "STRASSE"
+    ],
+    "query": "ß",
+    "matches": [
+      "Straße"
+    ]
+  },
+  {
+    "names": [
+      "İzmir trip",
+      "Izmir trip"
+    ],
+    "query": "İzmir",
+    "matches": [
+      "İzmir trip"
+    ]
+  }
+]

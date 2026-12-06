@@ -340,7 +340,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:bs",
@@ -351,7 +354,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:cb",
@@ -362,7 +368,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:tb",
@@ -373,7 +382,10 @@
             "passed": false,
             "setAside": false,
             "repeat": "Repeats every week",
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat · Every week…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "6b409779-f7d2-4798-aeff-4b19e9f3e250",
@@ -384,7 +396,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           }
         ]
       }
@@ -732,7 +747,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:sb",
@@ -743,7 +761,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:pb",
@@ -754,7 +775,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:bs",
@@ -765,7 +789,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:cb",
@@ -776,7 +803,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:tb",
@@ -787,7 +817,10 @@
             "passed": false,
             "setAside": false,
             "repeat": "Repeats every week",
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat · Every week…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:fb",
@@ -798,7 +831,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:pf",
@@ -809,7 +845,19 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": "Blocked by Buy paint"
+            "blockedBy": "Blocked by Buy paint",
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by 1…",
+            "blockers": [
+              {
+                "taskId": "editor-task:bp",
+                "words": "Buy paint",
+                "line": {
+                  "pageId": "errands",
+                  "lineId": "bp"
+                }
+              }
+            ]
           },
           {
             "taskId": "editor-task:bp",
@@ -820,7 +868,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:tidy",
@@ -831,7 +882,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:passport",
@@ -842,7 +896,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           }
         ]
       }
@@ -1190,7 +1247,10 @@
             "passed": false,
             "setAside": true,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:plants",
@@ -1201,7 +1261,10 @@
             "passed": false,
             "setAside": true,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           }
         ]
       }
@@ -1549,7 +1612,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:cs",
@@ -1560,7 +1626,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "e30f6fd6-3662-4b1f-92fc-bd1c0340a80d",
@@ -1571,7 +1640,10 @@
             "passed": true,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           }
         ]
       },
@@ -1588,7 +1660,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           }
         ]
       },
@@ -1605,7 +1680,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "3754ee55-a373-4545-a2dc-4d1c7135bb7e",
@@ -1616,7 +1694,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           }
         ]
       },
@@ -1633,7 +1714,10 @@
             "passed": false,
             "setAside": true,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           }
         ]
       },
@@ -1650,7 +1734,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           }
         ]
       }
@@ -1785,7 +1872,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "A-1",
@@ -1796,7 +1886,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "a:1",
@@ -1807,7 +1900,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "a.1",
@@ -1818,7 +1914,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "a1",
@@ -1829,7 +1928,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:n1",
@@ -1840,7 +1942,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:n10",
@@ -1851,7 +1956,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:n2",
@@ -1862,7 +1970,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "b",
@@ -1873,7 +1984,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           }
         ]
       }
@@ -2222,7 +2336,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:bs",
@@ -2233,7 +2350,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:cb",
@@ -2244,7 +2364,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:tb",
@@ -2255,7 +2378,10 @@
             "passed": false,
             "setAside": false,
             "repeat": "Repeats every week",
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat · Every week…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "6b409779-f7d2-4798-aeff-4b19e9f3e250",
@@ -2266,7 +2392,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           }
         ]
       }
@@ -2949,7 +3078,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:sb",
@@ -2960,7 +3092,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:pb",
@@ -2971,7 +3106,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:bs",
@@ -2982,7 +3120,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:cb",
@@ -2993,7 +3134,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:tb",
@@ -3004,7 +3148,10 @@
             "passed": false,
             "setAside": false,
             "repeat": "Repeats every week",
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat · Every week…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:fb",
@@ -3015,7 +3162,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:pf",
@@ -3026,7 +3176,19 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": "Blocked by Buy paint"
+            "blockedBy": "Blocked by Buy paint",
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by 1…",
+            "blockers": [
+              {
+                "taskId": "editor-task:bp",
+                "words": "Buy paint",
+                "line": {
+                  "pageId": "errands",
+                  "lineId": "bp"
+                }
+              }
+            ]
           },
           {
             "taskId": "editor-task:bp",
@@ -3037,7 +3199,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:tidy",
@@ -3048,7 +3213,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:passport",
@@ -3059,7 +3227,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           }
         ]
       }
@@ -3409,7 +3580,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:sb",
@@ -3420,7 +3594,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:pb",
@@ -3431,7 +3608,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:bs",
@@ -3442,7 +3622,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:cb",
@@ -3453,7 +3636,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:tb",
@@ -3464,7 +3650,10 @@
             "passed": false,
             "setAside": false,
             "repeat": "Repeats every week",
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat · Every week…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:fb",
@@ -3475,7 +3664,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:pf",
@@ -3486,7 +3678,19 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": "Blocked by Buy paint"
+            "blockedBy": "Blocked by Buy paint",
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by 1…",
+            "blockers": [
+              {
+                "taskId": "editor-task:bp",
+                "words": "Buy paint",
+                "line": {
+                  "pageId": "errands",
+                  "lineId": "bp"
+                }
+              }
+            ]
           },
           {
             "taskId": "editor-task:bp",
@@ -3497,7 +3701,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:tidy",
@@ -3508,7 +3715,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:passport",
@@ -3519,7 +3729,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           }
         ]
       }
@@ -3892,7 +4105,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:sb",
@@ -3903,7 +4119,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:pb",
@@ -3914,7 +4133,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:bs",
@@ -3925,7 +4147,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:cb",
@@ -3936,7 +4161,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:tb",
@@ -3947,7 +4175,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:fb",
@@ -3958,7 +4189,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:pf",
@@ -3969,7 +4203,19 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": "Blocked by Buy paint"
+            "blockedBy": "Blocked by Buy paint",
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by 1…",
+            "blockers": [
+              {
+                "taskId": "editor-task:bp",
+                "words": "Buy paint",
+                "line": {
+                  "pageId": "errands",
+                  "lineId": "bp"
+                }
+              }
+            ]
           },
           {
             "taskId": "editor-task:bp",
@@ -3980,7 +4226,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:tidy",
@@ -3991,7 +4240,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           },
           {
             "taskId": "editor-task:passport",
@@ -4002,7 +4254,10 @@
             "passed": false,
             "setAside": false,
             "repeat": null,
-            "blockedBy": null
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
           }
         ]
       }
@@ -4058,5 +4313,224 @@
     "held": [],
     "sections": [],
     "empty": "Nothing set aside."
+  },
+  {
+    "name": "the-third-group",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 8,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"wd\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:wd\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water daily\",\"styles\":{}}],\"children\":[]},{\"id\":\"pl\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:pl\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Plain\",\"styles\":{}}],\"children\":[]},{\"id\":\"bk\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bk\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]},{\"id\":\"hs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:hs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Hang the shelf\",\"styles\":{}}],\"children\":[]},{\"id\":\"ot\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:ot\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Order tiles\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:04:00.000Z"
+        },
+        {
+          "id": "errands",
+          "type": "document",
+          "date": null,
+          "title": "Errands",
+          "document": "[{\"id\":\"ffc64c92-f7bc-4105-ae37-05e1ec5c86e5\",\"type\":\"paragraph\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"bp\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:bp\",\"role\":\"plan\",\"planDate\":\"\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy paint\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:02:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:wd",
+          "title": "Water daily",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:pl",
+          "title": "Plain",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:bk",
+          "title": "  ",
+          "status": "open",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:hs",
+          "title": "Hang the shelf",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:ot",
+          "title": "Order tiles",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:bp",
+          "title": "Buy paint",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "errands"
+        }
+      ],
+      "deletedTasks": [],
+      "todoRepeats": [
+        {
+          "id": "d9777320-4ea9-4b2b-8466-c9a0a2a18b2d",
+          "taskId": "editor-task:wd",
+          "slot": "2026-11-26",
+          "start": "2026-11-26",
+          "every": "day",
+          "interval": 1,
+          "from": "schedule",
+          "createdAt": "2026-11-26T09:03:00.000Z"
+        },
+        {
+          "id": "0fce73d4-31ef-448a-a29f-11031b9bf30e",
+          "taskId": "editor-task:bk",
+          "slot": "2026-11-26",
+          "start": "2026-11-26",
+          "every": "day",
+          "interval": 1,
+          "from": "schedule",
+          "createdAt": "2026-11-26T09:03:00.000Z"
+        }
+      ],
+      "links": [
+        {
+          "blockedId": "editor-task:hs",
+          "blockerId": "editor-task:ot",
+          "createdAt": "2026-11-26T09:05:00.000Z"
+        },
+        {
+          "blockedId": "editor-task:hs",
+          "blockerId": "editor-task:bp",
+          "createdAt": "2026-11-26T09:05:00.000Z"
+        }
+      ],
+      "receipts": {},
+      "undo": {
+        "operationId": "op-7",
+        "revision": 8
+      }
+    },
+    "today": "2026-11-26",
+    "view": "today",
+    "held": [],
+    "sections": [
+      {
+        "date": null,
+        "title": null,
+        "rows": [
+          {
+            "taskId": "editor-task:wd",
+            "words": "Water daily",
+            "depth": 0,
+            "parent": null,
+            "tag": null,
+            "passed": false,
+            "setAside": false,
+            "repeat": "Repeats every day",
+            "blockedBy": null,
+            "repeatLabel": "Repeat · Every day…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
+          },
+          {
+            "taskId": "editor-task:pl",
+            "words": "Plain",
+            "depth": 0,
+            "parent": null,
+            "tag": null,
+            "passed": false,
+            "setAside": false,
+            "repeat": null,
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
+          },
+          {
+            "taskId": "editor-task:hs",
+            "words": "Hang the shelf",
+            "depth": 0,
+            "parent": null,
+            "tag": null,
+            "passed": false,
+            "setAside": false,
+            "repeat": null,
+            "blockedBy": "Blocked by 2",
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by 2…",
+            "blockers": [
+              {
+                "taskId": "editor-task:ot",
+                "words": "Order tiles",
+                "line": {
+                  "pageId": "day:2026-11-26",
+                  "lineId": "ot"
+                }
+              },
+              {
+                "taskId": "editor-task:bp",
+                "words": "Buy paint",
+                "line": {
+                  "pageId": "errands",
+                  "lineId": "bp"
+                }
+              }
+            ]
+          },
+          {
+            "taskId": "editor-task:ot",
+            "words": "Order tiles",
+            "depth": 0,
+            "parent": null,
+            "tag": null,
+            "passed": false,
+            "setAside": false,
+            "repeat": null,
+            "blockedBy": null,
+            "repeatLabel": "Repeat…",
+            "blockedByLabel": "Blocked by…",
+            "blockers": []
+          }
+        ]
+      }
+    ],
+    "empty": "Nothing planned for today."
   }
 ]
