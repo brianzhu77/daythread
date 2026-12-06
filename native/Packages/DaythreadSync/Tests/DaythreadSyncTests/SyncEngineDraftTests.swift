@@ -1331,6 +1331,38 @@ private struct DraftHarness {
     #expect(await h.engine.merging(notes) == nil, "a stuck draft")
   }
 
+  /// The web's `isTrashed` is `Boolean(trashedAt)`: a page stamped `""` is live, and the server saves to it. No server
+  /// command writes `""` (Restore deletes the field), so only imported or hand-made data holds one.
+  @Test func a_draft_on_a_page_with_an_empty_trash_stamp_is_saved_like_any_live_page() async throws {
+    let h = try await DraftHarness(
+      opening + [try saved(from: 5, to: 6)], copy: servedWithNotes(5, notesPage(baseDocument, trashedAt: "")))
+    await h.engine.start()
+    try await h.engine.keepDraft(
+      pageId: notes, document: typed("Note"), singleDeleteIds: [], startedFrom: baseDocument, expectedOwner: "user-1")
+    #expect(await current(h.engine)?.drafts == waiting(notes), "not stuck")
+
+    await h.engine.saveNow()
+    await h.engine.settled()
+
+    #expect(await h.saves.map(\.document) == [typed("Note")])
+    #expect(await h.transport.unscripted == [])
+  }
+
+  @Test func a_draft_on_a_page_in_trash_is_kept_and_not_sent() async throws {
+    let h = try await DraftHarness(
+      opening, copy: servedWithNotes(5, notesPage(baseDocument, trashedAt: "2026-11-25T12:00:00.000Z")))
+    await h.engine.start()
+    try await h.engine.keepDraft(
+      pageId: notes, document: typed("Note"), singleDeleteIds: [], startedFrom: baseDocument, expectedOwner: "user-1")
+
+    await h.engine.saveNow()
+    await h.engine.settled()
+
+    #expect(await current(h.engine)?.drafts == stuck("This page is in Trash", notes))
+    #expect(await h.saves == [])
+    #expect(try await h.drafts.map(\.document) == [typed("Note")])
+  }
+
   @Test(arguments: [false, true])
   func signing_out_as_another_account_leaves_the_first_accounts_draft(discarding: Bool) async throws {
     let other = Session(token: "tok-2", owner: "user-2", expiresAt: Date(timeIntervalSince1970: 1_900_000_000))
