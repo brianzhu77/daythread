@@ -4,6 +4,8 @@ public enum DayWords {
   // What `toLocaleDateString('en-US', { weekday: 'short' })` and `{ month: 'short' }` give in `dates.ts`.
   private static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
   private static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+  // `{ weekday: 'long' }` (`fullWeekday` in `calendar-days.ts`).
+  private static let fullWeekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
   /// "Thu"
   public static func weekday(_ date: LocalDate) -> String { weekdays[date.weekday] }
@@ -38,5 +40,9 @@ public enum DayWords {
     date.year == today.year ? longLabel(date) : "\(longLabel(date)), \(date.year)"
   }
 
-  private static func monthDay(_ date: LocalDate) -> String { "\(months[date.month - 1]) \(date.day)" }
+  /// "Dec 5" (`monthDay` in `calendar-days.ts`).
+  public static func monthDay(_ date: LocalDate) -> String { "\(months[date.month - 1]) \(date.day)" }
+
+  /// "Saturday" (`fullWeekday` in `calendar-days.ts`).
+  public static func fullWeekday(_ date: LocalDate) -> String { fullWeekdays[date.weekday] }
 }

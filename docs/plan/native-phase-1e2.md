@@ -1595,3 +1595,37 @@ with 655 tests in 49 suites passed`. After the lift (the same command): the four
 - **`OffMainReaderTests`' harness is `TasksScreen.harness()`** (the Tasks world signed in as `one`, Thursday noon), and
   its gate and recorder are private to the file (`ReadGate` is taken by `TasksScreenTests`). If wrong: a harness of
   its own.
+
+### Task 3
+
+- **The shared cases over the brief's literals.** `DayStateTests` pins `cases.count == 10` (the brief said 8; Task 1's
+  review added `in-trash-later` and `a-later-page-in-trash-with-a-new-live-one`). Without ancestry Monday 11-30 is
+  `["Water the plants", "Mend the fence"]` (the brief said `["Water the plants"]`; `Mend the fence`, set aside and due
+  Monday, was added by the review and `paused` is not read). If wrong: two literals.
+- **`CalendarDays.Relative.init?(_:today:)` is internal**, not in the brief's interface: `of` and
+  `CalendarWordsTests` (every `cards` entry, through `@testable`) both need the relative word of a date. If wrong: it is
+  made public when a UI task needs it.
+- **`CalendarDays.of` takes the card's page by `dayPagePosition(on:)` with a bounds check**: an index built from another
+  workspace reads as no page rather than trapping (the `assert` on `hasAncestry` stays a debug check). If wrong:
+  nothing; the check is one comparison a day.
+- **`PagePreview.of` stops walking once it has `lines` lines** (same answer as the web's filter-then-slice, which reads
+  every block); the cut walks scalars, so a surrogate pair split by the web's unit `max - 1` is dropped whole
+  (`a-surrogate-pair-at-159`'s `app`). If wrong: none known; the case pins the cut.
+- **`DayState.of` reads `workspace.dayPage`, as the brief says**, whose rule is `trashedAt == nil`; the web's
+  `dayPage` reads an empty stamp `""` as live. No `states.json` case holds `""` (README), so the difference is
+  unpinned: a page of today or earlier whose stamp is `""` reads `make` here and `page` on the web (a later one
+  `future` here). The Calendar's own reading (`dayPageId(on:)`) treats `""` as live and is pinned by `days.json`. If
+  wrong: `Workspace.dayPage`'s rule changes for every caller, a separate task.
+- **`due(on:)` keeps the first to-do of each id**, as `task(_:)` does; the web's `getCalendarTasks` filters
+  `state.tasks`, so a second to-do of a duplicated id due that day would be listed there and not here. No case holds a
+  duplicated id. If wrong: a workspace no command makes.
+- **Two rules of the web's are ported but pinned by no shared case** (each rule was turned off once, uncommitted, and
+  the whole suite stayed green): the card's cut at 160 (`cardPreview`; no `days.json` page's preview passes 120, so
+  `max: 120` passes), and a page card left out of the preview (`headings-and-a-card-left-out`'s `pageLink` has no
+  words, so it would be left out as empty anyway). Both are for the web half to pin; no fixture was invented here.
+- **Costs.** `due(on:)`: one dictionary append per to-do with a Due date, in the `tasks` loop `init` already makes, for
+  every index (the day screen's and Tasks' pay it; nothing else changes for them). `dayPagePosition(on:)`: one `Int`
+  stored beside each `dayPages` entry, only with `ancestry` (Tasks pays one dictionary insert per day page; the day
+  screen, built without ancestry, nothing). `CalendarTasks.rows`: the day's plan rows and due ids, each an index lookup;
+  no search. `CalendarDays.of`: per shown day with a live page, one parse of that page's document for the preview (the
+  index does not keep blocks), so at most ten parses a reading, off the main actor.
