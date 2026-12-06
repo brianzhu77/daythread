@@ -1923,7 +1923,8 @@ building it apart would build the row and its actions twice or leave a screen wi
 Calendar shares only the tab bar with Tasks. The two editors are forms with their own rules and words, which a Tasks
 row only opens.
 
-1e.1 is designed in full below (§15.2 to §15.12); 1e.2 and 1e.3 are outlined in §15.13.
+1e.1 is designed in full below (§15.2 to §15.12); 1e.2 and 1e.3 are outlined in §15.13, then designed in §16 (1e.2)
+and §17 (1e.3, cut in two: Tasks' `Repeat…` and `Blocked by…` first, the day page's row second).
 
 ### 15.2 Goals, non-goals, anti-goals (1e.1)
 
@@ -3452,3 +3453,843 @@ costs to change later.
 | D26 | `Earlier`, `Later`, `Today` are grey outlined pills in one row that does not wrap | System bordered buttons tinted the secondary colour; from the accessibility sizes one under another | One branch and one style |
 | D34 | A row's tag is a grey pill | Words, footnote, secondary (red when passed), under the words from the accessibility sizes, as D15 and D6 rule for Tasks | A view per mark |
 | D35 | A row's square and tag are centred on a wrapped title (`align-items: center`) | Level with the words' first line, as a Tasks row's circle and tag (the coordinator's ruling) | One alignment |
+
+## 17. Slice 1e.3: `Repeat…` and `Blocked by…`
+
+Written 2026-12-06 against the web as it is (`src/components/tasks-screen.tsx`, `blockers.tsx`, `blockers-view.ts`,
+`todo-repeat.tsx`, `todo-repeat-view.ts`, `repeat-fields.tsx`, `property-editors.tsx`'s `EditorShell` and
+`OptionsEditor`, `property-values.ts`'s `matchOptions`, `page-editor.tsx`'s row menu and phone bar, `app-shell.tsx`'s
+hosts and notices, `draw-ahead.ts`, `src/domain/task-links.ts`, `todo-repeats.ts`, `repeats.ts`, `todos-source.ts`'s
+`todoLine`, `workspace.ts`'s `link-tasks` and `set-todo-repeat`, `command-schema.ts`, the phone rules of
+`src/styles.css`) and the app as built at main after slice 1e.2 (`cb9b35ba`; `docs/plan/native-phase-1e1.md` and
+`native-phase-1e2.md`, their Corrections, "Cost, measured" and every "Decisions made while building" entry, bind here).
+§15.13 is the outline this replaces. What the outline did not know, read from the code:
+
+- **Neither editor writes a page.** `set-todo-repeat` changes only `workspace.todoRepeats`, `link-tasks` only
+  `workspace.links` (`workspace.ts:1073-1149`). Neither makes a day page, moves a row or touches a document. Both are
+  refused for a to-do the server does not have (`That to-do was deleted`). For a to-do with no line on a live page
+  they differ: `set-todo-repeat` accepts a set-aside one with no line at all and refuses any other (`That to-do is in
+  Trash`, `:1122-1123`); `link-tasks` refuses any add for such a to-do, set aside or not (`:1081-1082`), and accepts a
+  removal.
+- **The repeat editor sends every change as it is made**, one command per field, each with its own notice and `Undo`;
+  closing it sends nothing (`todo-repeat.tsx:46, 70-74`). The web draws each ahead (`draw-ahead.ts:21`).
+- **The blocker picker sends once, on any way out**: Done, a tap outside, Escape (`property-editors.tsx:417`); one
+  `link-tasks` with what was added and what was taken off (`blockers.tsx:78-85`). Nothing goes while it is open.
+- **The picker is not "a searchable list of open to-dos"** (§15.13): it offers every to-do of the workspace with words,
+  whatever its status (done and cancelled included), that has a live line or is already linked, but itself
+  (`blockers.tsx:73-75`), with those that would close a loop greyed and saying why (`loopsFor`, `:19-22`).
+- **The web's day page has both entries too**: its row's `⋯` holds `Blocked by…` and `Repeat…` for an open to-do
+  (`page-editor.tsx:292`), its phone bar's `More` the same (`:2605`), and its row draws the repeat mark and the
+  `Blocked by` line as controls (`:297, 299`). The native day page has none of them. This is why the slice is cut
+  (§17.1).
+
+### 17.1 The cut
+
+Three native pull requests, each after its own planning, in this order; one web pull request goes first, before
+1e.3a.
+
+| Part | Holds | Why here |
+|---|---|---|
+| **1e.3a The account reset, and `Repeat…`** (designed in full) | First, the account reset moved to the tab bar (1e.2's leftover, §17.3). Then `Repeat…` in the third group of a Tasks row's menu, in its four ways in (`⋯`, the context menu, the swipe's `More`, VoiceOver's actions); the repeat mark as a control; the repeat editor (`set-todo-repeat`). `Blocked by…` is absent from the menu, and the `Blocked by` line stays words | The editor needs no list of to-dos and no new cost at a year's size beyond one repeat's reading; it builds what both features share: the third group, `AppModel.change`, the reading's plumbing for a sheet, the sheet's shell |
+| **1e.3b `Blocked by…`** (designed in full) | `Blocked by…` added to the third group; the blocker picker (`link-tasks`); the `Blocked by` line as a control (one blocker, a menu of several) opening a line on the Today tab (`openLine`); the anchor fix where rows are inset | The picker is the part with a cost at a year's size (3,010 options, the loops' walk, a keystroke's filter), measured on a list that exists before its screen is finished |
+| **1e.3c The day page's row** (outlined, §17.15) | The same two entries in the day row's menu (the circle's menu, ⌘/, VoiceOver, the swipe's `More`), and the repeat mark and the `Blocked by` line of a day row becoming controls; the two sheets reused unchanged | The day row is a text view in `DaythreadEditor` (`TodoBlockCell`), whose marks line is one attributed label: making two of its parts tappable without taking the caret, the keyboard or a selection is its own problem, on the keystroke's path, with the typing budget at stake |
+
+Why the cut is there: made buildable top to bottom, the two Tasks features were fourteen tasks (§17.12), above a
+slice's eight to eleven; they split cleanly at the picker, since everything `Blocked by…` needs that `Repeat…` does
+not (the blocker readings, the picker's list and its cost, `openLine`, the anchor) is its own, and everything they
+share (the third group, `AppModel.change`, the sheet's plumbing and shell) is built once, by 1e.3a. 1e.3c only opens
+the two sheets from another place. Brian may take 1f before 1e.3b or 1e.3c.
+
+**Which part builds what, where §17.4 to §17.11 do not say it in place**: §17.3 is 1e.3a's; in §17.4 the third
+group's machinery and `Repeat…` and the mark are 1e.3a's, `Blocked by…` and the line 1e.3b's; §17.5 is 1e.3a's;
+§17.6 and §17.7 are 1e.3b's; in §17.8 the repeat readings, `TodoRepeat`, the schedule, `TaskLists.Row.repeatLabel`,
+`TasksAsked.sheet`, `TasksReading` and the adapter are 1e.3a's, `linkedBlockers`, `isLive`, `BlockerPicker`,
+`blockedByLabel`, `blockers` and the cost table 1e.3b's; in §17.9 `AppModel.change`, `sheetStartable` and the
+sheet's presentation are 1e.3a's.
+
+### 17.2 Goals, non-goals, anti-goals (1e.3a and 1e.3b)
+
+**Goals.** 1e.3a: an account change resets Tasks and the Calendar at once, wherever he is; from any Tasks row he can
+set, change or turn off its repeat, with the web's choices, order and words, and the repeat mark opens the editor.
+1e.3b: from any Tasks row he can choose or take off what blocks it, and the `Blocked by` line opens the blocker's line
+on its day (several: a menu of them, each opening its own). Each change is said in the notice with `Undo` while the
+server can undo it.
+
+**Non-goals** (each in §17.13 with its reason): for 1e.3a, `Blocked by…` (1e.3b); for both, the day page's row
+(1e.3c); a custom rule beyond the web's fields (the
+web has none); a time of day for a repeat (the web's to-do repeat has none, `todo-repeat.tsx:2`); a new to-do made
+from the picker (the web's to-do picker makes none: no `onCreateOption`); the picked chips above the search (D40);
+hardware-keyboard arrows and Return in the picker; anything of 1f (chips, the `/` and `@` lists, the formatting bar,
+dragging lines) or 1g (reminders, `run-repeats`); the next to-do of a repeat drawn before the server makes it.
+
+**Anti-goals.** The standing ones bind: the server is the authority and nothing predicted is stored (both commands
+are sent and waited for; the web draws them ahead, D36); one action out at a time for the whole app
+(`AppModel.beginAction`); an action is sent, waited for and said in a notice with `Undo`; nothing on a keystroke's path
+(the picker's search filters a list made off the main actor; the day page's typing is not touched); no search of
+`workspace.tasks` or `workspace.pages` per row per state (every new reading goes through `TodoIndex`, built once per
+state, off the main actor); the main actor never compares workspaces; no TypeScript, no web view; Apple frameworks
+only; system components with their default look. For this slice also: an editor that shows a rule the server does not
+hold once an answer has come (the form is read again from every state); a picker that loses what he picked without a
+word; a sheet left open over another account's to-do; a loop he can pick and only then be refused for.
+
+### 17.3 First: the account reset from the tab bar (behaviour unchanged but for when it runs)
+
+**The leftover** (1e.2's fix wave, "Left after"): each screen resets for another account in its `updateProperties`
+(`TasksViewController.swift:190`, `CalendarViewController.swift:97`: `if let drawnOwner, owner != drawnOwner {
+accountChanged() }`), which runs only while the screen is in its window (`reader.admitsUpdate()`). So a change while
+Calendar is shown leaves Tasks holding the last account's holds, kept lines, notice, `shown` index and workspace until
+Tasks is next shown. Nothing of it is visible or actable meanwhile; it is memory and one more way for a later change
+to go wrong (1e.3a and 1e.3b add a sheet each, which must close at once on an account change).
+
+**Settled: done, as the follow-up proposed, made idempotent.**
+
+- **`AppModel.drawnOwner: String?`**, public, observed, stored in the class body (an `@Observable` class takes no
+  stored property in an extension, 1e.1's correction): the account whose copy is drawn, `state.workspace == nil ? nil
+  : state.owner`, the screens' own rule. `receive(_:)` sets it only when that value differs, so UIKit asks again only on
+  an account change. (The copy going and coming, which the screens treat as a change, barely arises inside the tab
+  bar: the root shows it only once a copy is drawn or the phase is ready, `RootViewController.swift:18-22`, and
+  replaces it with the sign-in screen on signing out, so a new tab bar holds new screens.) The model's existing
+  private `shownOwner` (`AppModel.swift:66`: the owner of the last state that showed a copy, kept through a state with
+  no copy) is another rule and stays as it is; the new name is the screens' word for theirs.
+- **Each screen's reset becomes `accountShown(_ owner: String?)`**, internal: `if let drawnOwner, owner != drawnOwner
+  { accountChanged() }; drawnOwner = owner`, the two lines its `updateProperties` holds today, moved. The screen's
+  `updateProperties` calls it where it did (its per-state window gate untouched); **the tab bar's `updateProperties`
+  calls it on both screens** with `model.drawnOwner`, which it reads (registering the observation) beside
+  `model.today`. Whichever runs first resets; the second finds `drawnOwner` already the new owner and does nothing. So
+  the reset runs once per change, at once, whatever tab is shown.
+- **A screen whose view was never loaded**: its first `accountShown` records the owner; a later change resets it
+  without loading its view (`accountChanged` touches the list's data source, the reader, the notice and, for the
+  Calendar, a prompt; Tasks' reset goes to the top only `if isViewLoaded`, and the Calendar's `toTop` guards
+  `isViewLoaded` itself, `CalendarViewController.swift:163-164`: both as today).
+- **What the sheets add to the reset** (Tasks): an open repeat editor (1e.3a) or blocker picker (1e.3b) is dismissed,
+  animated, sending nothing (§17.5's "An open sheet"). The Calendar's reset dismisses its prompt as now.
+- **The day screen is not changed**: its per-state reset already runs whenever a state arrives while it is shown, and it
+  is the one screen whose window the account's first copy lands in.
+- **Tests** (hosted, the first native task, red first): `AppTabBarTests`:
+  `an_account_change_resets_tasks_at_once_while_the_calendar_shows` (holds and timers dropped, notice dismissed,
+  `reader.shown` and `appliedOwner` nil, the list emptied, in the turn the tab bar's update runs, without Tasks shown);
+  the same for the Calendar while Tasks shows (`from` nil, the prompt dismissed);
+  `a_screen_never_shown_is_reset_without_loading_its_view`; `the_first_copy_resets_nothing`; `one_change_resets_once`
+  (a counter, `accountResets`, on each screen, read by tests only). The existing account tests of `TasksScreenTests`,
+  `CalendarScreenTests` and `AppTabBarTests.an_account_changed_while_another_tab_shows_holds_no_day_of_the_last_on_return`
+  pass unchanged. `OffMainReader`'s contract ("`accountChanged()` whenever the owner it shows changes") holds: the
+  screen calls it from its reset, as now.
+
+### 17.4 Where the two entries are, on a Tasks row (the group, `Repeat…` and the mark: 1e.3a; `Blocked by…` and the line: 1e.3b)
+
+**The menu's third group**, after `Another day`, untitled, as the web's (`tasks-screen.tsx:123-127`):
+
+| Item | Words | Shown |
+|---|---|---|
+| `Blocked by…` (1e.3b; absent in 1e.3a) | `Blocked by…`, or `Blocked by 2…` when it has blockers (`blockedByLabel`, `blockers.tsx:23`): the count is every link of it whose blocker is still a to-do, in force or not (`linkedBlockers`, `:17`), so a to-do whose only blocker is done reads `Blocked by 1…` with no `Blocked by` line | always |
+| `Repeat…` | `Repeat…`, or `Repeat · Every week…` when it repeats (`repeatMenuLabel`, `todo-repeat-view.ts:26-28`: the rule's words with a capital first letter) | when it repeats or its title is not blank after JavaScript's `trim()` ("A to-do with no words can't repeat", `tasks-screen.tsx:125-126`) |
+
+- **`⋯`** holds the three groups, as SwiftUI builds a `Menu` when opened (§15.6). **The list's context menu** the same.
+  **VoiceOver's custom actions** on the words: the three groups flattened, in order (`Plan today`, …, `Pick date…`,
+  `Blocked by…`, `Repeat…`), declared reversed (1e.1, Task 6). **The swipe's `More`** sheet: the `Another day` items,
+  `Pick date…`, then `Blocked by…` and `Repeat…` (the web's Tasks has no swipe; its day page's phone bar puts both in its
+  `More`, `page-editor.tsx:2605`; D5 extended). **Marked (D49).**
+- **Every way in reaches `TasksList.perform(_:on:)`**, the one entry point (1e.1's Question 25), with two new
+  `RowAction` cases, `.editRepeat` (1e.3a) and `.pickBlockers` (1e.3b): the screen's `choose` presents the editor or
+  the picker for the row's to-do. `Command.forRow` answers nil for both (as for `.pickDate`); the day screen never
+  offers them before 1e.3c.
+- **A held row offers neither** (its menu is off, §15.3); **while an action is out** neither is offered (the gate,
+  silent, as every item). A choice whose row has left the list, or whose menu no longer holds the item, says `Not done ·
+  your text is kept`, as every Tasks choice (the screen's `choose`). **For the two third-group items, "the menu still
+  holds it" is matched on the action alone, not the title**: their words are live (`Blocked by 2…`, `Repeat · Every
+  week…`), and a count or a rule changed while the menu was open must not turn his choice into a refusal. The other
+  items keep today's match (the whole item: a menu made for another today holds other days).
+- **The repeat mark is a button** (`RepeatMark`, `todo-repeat.tsx:27-34`): the `repeat` symbol at the footnote's size
+  in the tertiary colour, as now, its target at least 44 points tall and the glyph plus `TaskRowLook.moreInset` each
+  side wide (the web's 24-pixel button with a 44-pixel touch area, `styles.css:1102-1107`), level with the words' first
+  line; a tap opens the repeat editor for the row's to-do, the same path as `Repeat…`. Disabled (the system's dimmed
+  look) when the row's actions are (held, or an action out). Not drawn on a row drawn done, as now. **Marked (D46).**
+- **The `Blocked by` line is a control** (`BlockedMark`, `blockers.tsx:32-59`), its words and place unchanged
+  (footnote, secondary, one line cut at its end, under the words):
+  - **one blocker**: a plain button; a tap opens that blocker's line (§17.7);
+  - **several**: a SwiftUI `Menu` whose label is the line (`Blocked by 2`) and whose items are the blockers' titles in
+    link order (the web's `RowMenu` of `blocked.by`, `:56-57`), each opening its line;
+  - **a blocker whose line the app cannot open** (its line is not on a live day page, §17.7): one such blocker leaves
+    the line as words, not a button; in the menu of several its item is disabled. **Marked (D43).**
+  - a kept empty line (D23) is no control. The line is not disabled while an action is out: opening a line is not an
+    action (the Calendar's `openDay` is not gated either, 1e.2's Question 10).
+
+### 17.5 The repeat editor (1e.3a)
+
+**What opens.** The web opens `EditorShell` (`property-editors.tsx:160-191`): below 900 pixels a bottom sheet with a
+handle, a header of the property's name (`Repeat`) over the row's title (or `Untitled`) and a quiet `Done`; from 900 a
+popover from the row, 312 pixels wide (`todo-repeat.tsx:76`). The app (`native-app.md` §4: forms are SwiftUI inside
+`UIHostingController`, structure and sheets UIKit):
+
+- a `UINavigationController` whose root is a `UIHostingController` holding the form, presented by the Tasks screen with
+  `modalPresentationStyle = .popover`, anchored on the row's trailing square (`TasksList.sourceRect`, the anchor rule
+  of §17.7 settled), `preferredContentSize` 320 points wide; **at compact width UIKit adapts it to a sheet**, configured
+  through `popoverPresentationController.adaptiveSheetPresentationController`: detents `.medium()` and `.large()`,
+  starting at medium, the grabber shown (the web's handle), the area behind dimmed;
+- the navigation item: `title` `Repeat`, `subtitle` the to-do's words as stored (`Untitled` when blank after
+  `trim()`), iOS 26's own subtitle; one bar button at the trailing side, a plain `UIBarButtonItem` titled `Done` (the
+  web's quiet link; the system's `.done` item draws a prominent checkmark in iOS 26). **Marked (D38, D39).**
+
+**The form** (SwiftUI `Form`, the system's grouped look; rows in the web's order, `todo-repeat.tsx:78-104`):
+
+| Row | Control | Values, in order | Shown |
+|---|---|---|---|
+| `Repeat` | `Picker`, the menu style | `Off`, `Daily`, `Weekly`, `Monthly`, `Yearly` (`everyNames`, `repeat-fields.tsx:6`) | always |
+| `Every` | a `TextField` with the number pad (its accessibility label `Every how many`, `repeat-fields.tsx:11`), then the unit: `day`, `days`, `week`, `weeks`, `month`, `months`, `year`, `years` (`unitOf`, `todo-repeat.tsx:44`: plural unless 1) | 1 to 999 | when it repeats |
+| (no label) | seven `Toggle`s in the `.button` style, the week's first day first (`inWeekOrder` with `workspace.weekStart`), each the weekday's first letter (`S`, `M`, `T`, `W`, `T`, `F`, `S`), its accessibility label the full name (`Sunday` … `Saturday`, `weekdayNames`), the group's `On these days`; the last one on is disabled (a weekly repeat always has a day, `repeat-fields.tsx:17-31`); with no weekdays stored, the slot's weekday is on | — | weekly and from its day (`repeatFields.showWeekdays`) |
+| `From` | `Picker`, the menu style | `Its day`, `When it's done` | when it repeats |
+| `Ends` | `Picker`, the menu style | `Never`, `On a date` | when it repeats |
+| (no label) | `DatePicker`, the compact style, its label `Ends on`, days from the later of the repeat's slot and today (D47) | — | when it ends on a date |
+| footer | the section's footer, the system's footnote: `nextLine` | `Next Mon, Dec 7`, `Next Sun, Nov 29 if done today`, `Ends after this one`; the year when not today's (`Wed, Nov 24, 2027`) | when it repeats |
+
+- **From the accessibility text sizes** the seven toggles stand in two lines (four, then three), by `ViewThatFits` (the
+  row, else a grid): seven do not fit a phone's width there. The web's row does not wrap. **Marked (D48).**
+- **What the form shows** is read from the state drawn, never kept: the to-do and its repeat (`repeatsIn`, the open
+  to-do's current repeat) from the reading of §17.8, at every reading applied while the editor is up. The values are
+  `repeatFields(repeat)` (`todo-repeat-view.ts:57-63`).
+- **It is presented filled.** At the tap, on the main actor, the screen computes the form's first value with
+  `RepeatEditor.Value.of(taskId:index:today:weekStartsOnMonday:)` (§17.8) over the index of the reading already shown
+  (`reader.shown.index`, under `appliedOwner` == the owner shown): an index lookup of one to-do and one repeat record,
+  and one `nextLine` walk, no search. That reading is what the row he tapped was drawn from. If its state is not the
+  state drawn now (`shown.readAt != readAtNow`), the form is presented held (below) until a reading of the state drawn
+  now is applied to it. A nil value (the to-do gone or not open in that reading) presents nothing and says `Not done ·
+  your text is kept`, as a choice whose row has gone.
+
+**What a change sends**, each a command of its own, as the web's: `ruleAfter(repeat, edit, today)`
+(`todo-repeat-view.ts:75-105`), case for case, held to the web's by shared cases (§17.11):
+
+| Edit | Rule sent |
+|---|---|
+| `Repeat` from `Off` to a value | `{ "every": <value>, "interval": 1, "from": "schedule" }` |
+| `Repeat` to `Off` | `null` |
+| `Repeat` to another value | the rule with that `every` and no weekdays |
+| `Every` | the rule with that interval; nothing for a value not a whole number from 1 to 999 |
+| a weekday | the days on, deduplicated and sorted; none when only the slot's own weekday is on; nothing when weekly-from-its-day does not hold or no day is on |
+| `From` | the rule with that `from`; `When it's done` drops the weekdays |
+| `Ends` to `Never` | the rule without `until` |
+| `Ends` to `On a date` | `until` the later of the slot and today, plus 28 days |
+| the date | `until` that day; nothing for a day before the later of the slot and today |
+| any edit whose rule equals the stored one | nothing |
+
+The command, its keys in the web's order (`todo-repeat.tsx:73`, `command-schema.ts:93-94`), the rule's in
+`ruleAfter`'s (`every`, `interval`, `from`, then `weekdays` and `until` when present):
+
+```json
+{ "type": "set-todo-repeat", "taskId": "<id>", "repeat": { "every": "week", "interval": 2, "from": "schedule", "weekdays": [1, 4] }, "today": "2026-12-06", "at": "2026-12-06T18:04:05.123Z" }
+```
+
+`today` is `model.today` (the account's day; the web sends the device's); `at` is written as `Date.toISOString()`
+(the Core's `isoTime`, as `save-editor`'s).
+
+- **`Every` is edited, then committed once** (D37). The web sends each valid keystroke (`RepeatEvery`,
+  `repeat-fields.tsx:9-15`: `min={1} max={999}`, and `if (Number.isInteger(interval) && interval >= 1 && interval <=
+  999) set({ interval })`); a waited command per keystroke would hold the form after the first digit, and "12" would
+  send 1 first. So:
+  - **While the field is first responder** every other control of the form is held (disabled, as during a send); the
+    sheet's `Done` stays enabled. A tap on a weekday or a picker then does nothing but end the field's editing: one
+    gesture never both sends the number and fires another control.
+  - **The number pad carries the system's keyboard toolbar** with one item, `Done` (SwiftUI's
+    `ToolbarItemGroup(placement: .keyboard)`; the pad has no Return). **Marked (D50).**
+  - **Ending the editing** (the toolbar's `Done`; the sheet's `Done`; a swipe down; a tap outside at regular width)
+    commits **one** change: `ruleAfter(shown, .interval(n), today)` when the text is a whole number from 1 to 999 that
+    differs from the interval shown; nothing otherwise.
+  - **An empty or invalid value on leaving** (not a whole number, under 1, over 999): the field shows the stored value
+    again and nothing is sent, the web's own rule ("Empty or out of range on leaving goes back to what's stored",
+    `repeat-fields.tsx:8`). No notice: nothing was asked.
+  - **Closing the sheet with the field focused** commits that one change and closes; the send runs from the Tasks
+    screen once the sheet is gone, and its answer is said in the Tasks notice like any other.
+- **The form's hold, by state (the coordinator's ruling: held until the form SHOWS the answer).** The editor's model
+  (`RepeatEditorModel`, `@Observable`, main actor) holds `phase`:
+
+  | Phase | Controls | Entered | Left |
+  |---|---|---|---|
+  | `.open` | enabled, unless `model.actionIsOut` | a reading at or past `awaiting` applied; a refusal | a change chosen; the field focused |
+  | `.editingEvery` | the field and `Done` only | the field becomes first responder | its editing ends (one commit or none, above) |
+  | `.sending` | none (the changed control shows its new value; `Done` enabled) | a change sent (`beginAction` true) | the answer |
+  | `.awaitingShow(published)` | none (the changed control still shows its new value) | the answer `.done`, with the published number of the state holding it | a reading whose `ReadAt.published` is at or past it is applied to the sheet: the form shows the answer, `.open` |
+
+  **A refusal or failure** (`.notDone`) goes from `.sending` straight to `.open`, at once: the changed control goes
+  back to the value shown, which is the last reading's (the stored rule), and nothing else changes; the notice says
+  `Not done · your text is kept`. **Every change is built from the rule shown** (`ruleAfter(shown, edit, today)`, the
+  last reading applied to the sheet), never from the last rule sent: nothing is predicted. Since no control is enabled
+  between a send and the reading that shows its answer, the rule shown is the stored one whenever he can change it.
+  What it costs: on a year's workspace the form is held for one Tasks reading after the answer, about 123 to 150 ms
+  (1e.1's figures). **What it needs**: `AppModel.change` answers with the published number of the state holding the
+  answer (§17.9), and `OffMainReader`'s `applied` closure gains the reading's `ReadAt` as a third argument (the
+  reader has it; the Calendar ignores it), so the screen hands the sheet its value with the state it was read at.
+- **While any other action is out** (`model.actionIsOut`), the controls are held the same way; the row's words behind
+  are dimmed while his own change is out (`acting`, §15.3).
+- **Its answer** is said on the Tasks screen's notice, as every Tasks action: the receipt's `message`, the server's
+  words (`workspace.ts:1112, 1148`): `Repeats every week`, `Repeats every 2 weeks on Mon, Thu`, `Repeats every 5 days,
+  from when it's done`, `Repeat off`; 8 seconds, `Undo` under §11.5's rule. The notice stands at the top of the Tasks
+  screen, under the sheet's dimming at medium height and reachable once the sheet goes; the web's phone toast stands at
+  the top over its sheet. **Marked (D36).**
+- **Refused or failed**: the form is released at once with its values unchanged (above), and the notice says `Not done
+  · your text is kept` (6 s, no `Undo`), 1e.1's ruling for every refusal on a send's path. The web says the server's words for
+  `Reopen it first`, `A to-do needs words`, `That to-do was deleted`, `That to-do is in Trash`, `Invalid repeat` and
+  `1,000 repeating to-dos at most`, and nothing for `Nothing to change` (`todo-repeat.tsx:40-42`). **Marked (D42).**
+- **`Undo`** is the Tasks screen's `undo(_:)`, unchanged: `{ "type": "undo", "targetOperationId": "<op>" }`, `Undone`,
+  `Can't undo · changed since`, `Couldn't undo · your text is kept`. While the sheet is up its `Undo` cannot be reached
+  (the sheet is modal); a second change takes the server's slot and withdraws the first's `Undo`, as the web's next
+  toast replaces the last.
+- `Done`, a swipe down or a tap outside close it; each commits a pending `Every` first (above), then nothing more.
+
+**An open sheet, in one place** (both sheets; the picker's lines are 1e.3b's):
+
+| When | The repeat editor | The blocker picker |
+|---|---|---|
+| it is presented | filled, from the reading shown (above); held until a reading of the state drawn now is applied if that one is older | at once, with its title, subtitle, search field and an empty list, no "Loading" words (on a year's workspace the reading lands inside the sheet's own presentation); filled when the reading lands |
+| a reading says the to-do is gone, or (editor) no longer open: ticked, cancelled, trashed or removed elsewhere | dismissed, animated, nothing sent, nothing said (the web's `over`, `todo-repeat.tsx:52-54`) | dismissed, animated, nothing handed, nothing said (the web's `!task`, `blockers.tsx:72`) |
+| the account changes | dismissed by the screen's reset (§17.3), nothing sent; every control checks the owner the sheet was made under and does nothing for another (1e.2's prompt) | the same; `presentationControllerDidDismiss` is not called for a dismissal from code, so nothing is handed |
+| its to-do's row changes from elsewhere (its rule, its title, its links, another to-do's title or line) | the form is read again from the reading; held meanwhile only while a change of his is out (the phases above) | the list is read again; what he picked is kept by id; nothing is held (nothing of his is out while it is open) |
+| a reading lands while he types in the search field | — | the current query's filter is applied to the new options; the field, its text and its focus are untouched; the scroll offset is kept, clamped to the new content's height |
+
+### 17.6 The blocker picker (1e.3b)
+
+**What opens**: the same shell as the repeat editor (§17.5, D39): a popover from the row's trailing square at regular
+width, adapted to a sheet (`.medium()`, `.large()`, grabber, dimmed) at compact width; `title` `Blocked by` (the
+relation's name, `blockers.tsx:76`), `subtitle` the to-do's words (`Untitled` when blank), a plain `Done`. Its root is a
+UIKit view controller (the list is long and filtered as he types, which SwiftUI's `List` and `.searchable` would put
+under a SwiftUI navigation stack, which `native-app.md` §4 keeps out): a `UISearchController` in the navigation item
+(`preferredSearchBarPlacement = .stacked`, under the title where the web's field is; `hidesSearchBarWhenScrolling =
+false`; `obscuresBackgroundDuringPresentation = false`; `hidesNavigationBarDuringPresentation = false`, so the title,
+the subtitle and `Done` stay reachable while he searches; the search bar's own Cancel as the system draws it), placeholder `Search` (`property-editors.tsx:444`),
+accessibility label `Search Blocked by` (`:445`); under it a plain `UICollectionView` list.
+
+**What it lists**, the web's rule (`BlockerPickerHost`, `blockers.tsx:73-77`), as `BlockerPicker.of` (§17.8):
+
+- every to-do of the workspace, **in the workspace's order**, whose title is not blank after `trim()`, that is **not
+  itself**, and that has a row on a live page (`liveTaskIds`: not in Trash, not a template, not a draft;
+  `workspace.ts:89-93`) **or is already linked** (so one whose line went to Trash can be taken off);
+- **of any status**: an open, a done, a cancelled and a set-aside to-do are all offered, as on the web (a done blocker
+  holds nothing up, `task-links.ts:11-12`, but the web lists it);
+- **its own sub-tasks and its parents are offered** like any other: the web has no rule about the outline;
+- **a second to-do of one id: the app lists the first only**, by code units (1e.1's rule: a list holds a to-do once);
+  the web lists both rows (`workspace.tasks.filter`), and the web is not changed. `blockers/picker.json` records the
+  web's answer and the app's beside it (`app`), as `calendar/preview.json` does for its stated difference;
+- **each row**: the title as stored, the system's `UIListContentConfiguration.valueCell()`, the title as its text;
+  **picked** ones (its links, then his taps) with the system's checkmark accessory and the `selected` trait;
+  **unavailable** ones (would close a loop, not picked) with their text in the tertiary colour, not selectable, the
+  reason as the value cell's secondary text on the trailing side (`property-why`, `styles.css:2006`): `Waits on this
+  one`, or `Would make a loop through Order tiles (deleted)` (`a to-do` for a blank title) when the loop runs through a
+  deleted to-do (`loopReason`, `task-links.ts:73-79`). At the accessibility sizes the value cell stacks the reason under
+  the title, the system's own.
+- **Nothing offered and no query**: the list's one row is `No options yet` (`property-editors.tsx:449`), the system's
+  `UIContentUnavailableConfiguration.empty()` with that secondary text, as Tasks' empty row.
+- **A query with no match**: an empty list, as the web's (it shows nothing then).
+
+**Search**, `matchOptions` (`property-values.ts:83-88`): the query trimmed and lowercased; empty, every option;
+otherwise the options whose trimmed, lowercased title contains it, in their order. Each option's key is made once with
+the list (off the main actor); a keystroke filters the keys and reloads the list (a plain data source, `reloadData`:
+membership changes wholesale while he types, and a diffable snapshot of 3,000 items costs 34 to 40 ms, 1e.1's Task 8).
+Lowercasing is Swift's `lowercased()`, the web's `toLocaleLowerCase()` in `en-US`; they differ for a few letters only
+(recorded, §17.13). The keyboard stays down when it opens at compact width, the field focused at regular width (the
+web's `focusField`, `:433`: down on the phone so a pick is one tap). **Decided: the keyboard stays down at compact
+width also when nothing is offered**, where the web focuses the field (`focusField = wide || options.length === 0`):
+the web does so because typing is then "all there is to do", to create an option, and the to-do picker creates none
+(no `onCreateOption`), so a raised keyboard would only cover `No options yet`.
+
+**Picking.** A tap on an offered row toggles it: picked rows lose their check, others gain it (appended to what is
+picked); an unavailable row does nothing (`:409`). Nothing is sent while the picker is open. The picked set is kept by
+id across the states drawn meanwhile; a picked to-do no longer offered stays picked.
+
+**What goes, and when.** On **any way out** (`Done`; a swipe down or a tap outside, `presentationControllerDidDismiss`)
+the picker hands the Tasks screen `BlockerPicker.change(linked:picked:)`: `add`, the picked ids not linked, in picked
+order; `remove`, the linked ids not picked, in link order; nil when both are empty (nothing sent, nothing said, as the
+web's). `linked` is the latest reading's. An account change dismisses it without handing anything (§17.5's "An open
+sheet").
+
+```json
+{ "type": "link-tasks", "taskId": "<id>", "add": ["<blocker id>"], "remove": [], "at": "2026-12-06T18:04:05.123Z" }
+```
+
+- **Its answer**: the receipt's `message` (`workspace.ts:1101`): `Blocked by Buy paint` (one added, none taken off),
+  `Unblocked` (one taken off), `2 blockers taken off`, `Blockers changed` (otherwise); 8 s, `Undo` under §11.5's rule,
+  `Undo` the same `undo(_:)`.
+- **Refused or failed**: `Not done · your text is kept` (D42). The server refuses a loop made meanwhile on another
+  device (`Paint the fence already waits on this one`, `Would make a loop through …`), a blocker gone (`That to-do was
+  deleted`, `Buy paint is in Trash`), `50 blockers at most`, `5,000 links at most`, `Invalid links`.
+- **A set-aside to-do with no line** (taken off its day by `Not today`): the web offers `Blocked by…` on it, and the app
+  does too (parity); the picker opens and lists as for any to-do. The server refuses any **add** for a to-do that is not
+  live (`That to-do is in Trash`, `workspace.ts:1081-1082`) and accepts a removal; a refused add says `Not done · your
+  text is kept`. **Marked (D51)**; the other way: the picker's options disabled for such a to-do, with a removal still
+  allowed.
+- **The gate**: the change goes through `beginAction`. Nothing can start an action while the picker is up (it is
+  modal), so the gate refusing it is a race no path reaches; if it does, it says `Not done · your text is kept`, not
+  nothing, since what he picked is lost (the one exception to "the gate is silent", recorded in §17.16).
+- **It closes by itself**, handing nothing: §17.5's "An open sheet".
+- **Not in it**: the web's removable chips of what is picked, above the field (`:438-443`). The checks in the list are
+  the app's only sign. **Marked (D40).**
+
+### 17.7 The `Blocked by` line opening a line, and the anchor (1e.3b)
+
+**Which line**: the web's `todoLine` (`todos-source.ts:106-112`): the blocker's row on its own page (`sourcePageId`),
+else its first row on a live page (page order, then document order). The app opens it when that row's page is a **live
+day page**: the Today tab is selected and the day screen shows that day, the line a third of the way down and tinted,
+by the same path as an events row's jump (§14.7, `openEvent`'s `pendingJump` and `takePendingJump`); `Couldn't find
+that line` when the line is gone by the draw. The web opens the page in Pages, with Back to Tasks
+(`blockers.tsx:49-53`); a row on a document page has nowhere to go here, as an events row's (§14.7), so it is no
+control (§17.4). The web says `That to-do's line is gone` when there is no line; a blocker in force always has one, so
+the app never says it. **Marked (D44).**
+
+- **How**: `TaskLists.Row.blockers` carries each blocker's `(taskId, words, opens: (day, blockId)?)`, worked out with
+  the lists (§17.8), so the tap reads nothing. The tab bar hands the Tasks screen a closure, `onOpenLine: (LocalDate,
+  String) -> Void`, set after `super.init` as the Calendar's are.
+- **`openLine` never takes the jump on a day screen that is not in its window** (the coordinator's ruling). The day
+  screen clears `pendingJump` in `viewDidDisappear` (`DayViewController.swift:428-431`) and draws nothing while away, so
+  a jump taken "at once" right after the tab is selected would read stale content and a list not laid out. A new
+  `DayViewController.openLine(_ blockId: String, on day: LocalDate)`: if `open` would change the day shown (`day` is
+  not the day drawn), `open(day == model.today ? nil : day)`; then `pendingJump = (day, blockId)`, last, and
+  `setNeedsUpdateProperties()`. It never takes the jump itself: the first draw after the screen appears does
+  (`takePendingJump`, at a draw, as now, under the jump's owner, on that day's live page, `Couldn't find that line`
+  when the line is gone). `openEvent` is not changed: it runs on the day screen in its window, the events row's case,
+  and keeps its "at once on the day shown".
+- **The order of calls from the tab bar** (`AppTabBarController.openLine(_:on:)`): (1) `selectedTab = todayTab`;
+  (2) `dayScreen.openLine(blockId, on: day)`. Selecting the tab makes Tasks disappear, never the day screen, so
+  nothing clears the jump after (2); `open` sets the day without clearing `pendingJump` (as `openEvent`'s cross-day
+  jump relies on today); the pending jump is set last. The first draw runs once the Today tab's view is in its
+  window, as §16.5's `open` from the Calendar.
+- **Tests** (hosted, through the real tab bar): `a_blockers_line_opens_on_today_already_on_that_day` (the Today tab
+  left on that day: nothing taken while it is away, the line tinted at the first draw after it appears) and
+  `a_blockers_line_opens_on_today_left_on_another_day` (the day changed, then the line tinted at that day's first
+  draw); and that a jump set while the day screen is away survives until that draw.
+- **A tap is not an action** (no gate, no notice, no `Undo`), and the Tasks screen keeps its list and scroll.
+
+**The anchor, settled** (1e.1's leftover: `sourceRect` takes x from the list's width, so where rows are inset, a notched
+phone in landscape or an iPad's margins, a popover's arrow stands about that inset off `⋯`). 1e.3a anchors the
+editor's popover on a row and 1e.3b the picker's; 1e.3b settles it, the editor's arrow standing as `More`'s does
+until then: the x is the list's trailing edge less its trailing safe-area inset less the
+trailing layout margin of the row's content, read from the visible cell's `contentView` (an open swipe slides the
+cell's layout attributes, not its content's margins), then less `⋯`'s target width; with no visible cell, the middle of
+the list, as now. Pinned by a hosted test that gives the list a trailing safe-area inset (`additionalSafeAreaInsets` on
+its host) and reads the rect at `⋯`'s place, and by the swipe's existing screenshot.
+
+### 17.8 The readings
+
+All worked out from `model.workspace` (the drawn copy, stored drafts drawn over it) and the Tasks reading's index, off
+the main actor, by the Tasks screen's `OffMainReader`. `today` is `model.today`.
+
+**What `TodoIndex` gains** (built as now; both additions in loops it already makes, with or without `ancestry`):
+
+- (1e.3a) `todoRepeat(of taskId:) -> TodoRepeat?`: the whole record of the open to-do's current repeat (`repeatsIn`, the later of
+  two winning, as now), `TodoRepeat` a new Core value (`id`, `taskId`, `slot`, `start`, `every`, `interval`,
+  `weekdays`, `from`, `until`, and `rule`, the existing `RepeatRule`); `repeatRule(of:)` stays, read from it. A record
+  that does not read is not in force, as now.
+- (1e.3b) `linkedBlockers(of taskId:) -> [String]`: the blocker ids of every link of it that reads, in force or not, in link
+  order, whose blocker is a to-do of the workspace (`linkedBlockers`, `blockers.tsx:17`), recorded in the pass over the
+  links the index already makes. `blockers(of:)` (those in force) is unchanged.
+- (1e.3b) `isLive(_ taskId:) -> Bool`: it has a row on a live page (`rowsByTask` holds it): `liveTaskIds`.
+- (1e.3a) The three inline copies of the trash-stamp rule in `TodoIndex` (1e.2's leftover) are folded into
+  `Page.isInTrash` while the file is open, answers unchanged.
+
+**What a Tasks row gains** (`TaskLists.Row`; the four menus by key stay four; the third group is per row, built when a
+menu opens, from these):
+
+- (1e.3b) `blockedByLabel` (`Blocked by…`, `Blocked by 2…`) from `linkedBlockers(of:).count`;
+- (1e.3a) `repeatLabel: String?`: `repeatMenuLabel`, nil when it does not repeat and its title is blank (no `Repeat…`);
+- (1e.3b) `blockers: [TaskLists.Blocker]` for the line, in force, in link order: `taskId`, `words` (the title), `opens:
+  (day: LocalDate, blockId: String)?` from `index.task(id)?.sourcePageId` and `index.rows(of:)` (the row on that page,
+  else the first; `opens` when its `day` is set, a live day page);
+- (1e.3a) `TaskLists.menu(of row:) -> RowMenu`: the row's key's menu plus the third group, `more` plus its items:
+  `Repeat…` alone in 1e.3a, `Blocked by…` before it from 1e.3b;
+- `Row.spoken` leaves out the repeat's name (1e.3a, the mark is its own element) and `Blocked by` (1e.3b, the line
+  is), §17.10.
+
+**The editor's and the picker's readings** ride on the Tasks reading (the plumbing is 1e.3a's, with the editor's
+case; 1e.3b adds the picker's case). `TasksAsked` gains `sheet: TasksSheet?`
+(`.repeatEditor(taskId)`, `.blockerPicker(taskId)`; cheap, no workspace); the screen's adapter around its `read` (the
+five-argument `TasksViewController.Read` and `readOffMain` stay as they are) works out, after the index and the lists,
+off the main actor and from the same index:
+
+- `RepeatEditor.Value.of(taskId:, index:, today:, weekStartsOnMonday:)`: nil when the to-do is gone or not open (the
+  editor closes); else its words, `repeatFields`, the weekdays in week order, the date range's start and `nextLine`.
+  The same function is called once on the main actor at the tap, over the shown reading's index, to present the form
+  filled (§17.5): two index lookups and one walk.
+- `BlockerPicker.of(taskId:, in workspace:, index:)`: nil when the to-do is gone (the picker closes); else its words,
+  `linked`, and the options in order, each `taskId`, `words`, `key` (trimmed, lowercased) and `why: String?`. One pass
+  over `workspace.tasks` for the options (once per reading, never per row); `isLive` and `linkedBlockers` from the index;
+  the loops from one walk: the links read once into a map by blocker, then from the to-do along "is blocked by" edges
+  backwards, every to-do reached would close a loop; for each of those (few) `loopReason`'s own walk gives its words
+  exactly (its first path, and the first deleted to-do on it, from `workspace.rest["deletedTasks"]`). Equal to the web's
+  `loopsFor`, which walks every link once per to-do (quadratic), on every case of §17.11.
+
+The reading's result type for Tasks becomes `TasksReading { lists: TaskLists; sheet: TasksSheetReading? }`; the
+screen applies the lists as now and hands the sheet's part to the sheet shown, with the reading's `ReadAt` (which
+`OffMainReader`'s `applied` now passes, §17.5's hold). Opening or closing a sheet asks a reading (the asked value
+changed); the index is reused as now.
+
+**`TodoRepeat`'s schedule, ported** (`repeats.ts:9-43`, `todo-repeats.ts:42-56`): `occurrences` (a month keeps its day
+where it can; weekdays count by calendar week from the start's week, the week's first day from `workspace.weekStart`;
+at most 40,000 steps), `firstOccurrenceAfter`, `nextDay` (from its day: the first occurrence after the later of the slot
+and the finish day; from when it's done: the finish day plus the interval, or the slot plus the interval when that is
+not after the slot; none past `until`). `nextLine` asks it with the finish day today.
+
+**What it costs, against the figures of 1e.1 and 1e.2** (Debug, the iPhone 17 simulator, an M4; the Tasks fixture,
+3,010 to-dos, 300 day pages, a year of drafts; the index reusing the last with ancestry 76 to 92 ms; Tasks' state with
+`Open` 123 to 130 ms, with `Upcoming` 163 to 173, accepted; the Calendar's 98 to 115):
+
+| Reading | What 1e.3 adds (part) | Bar (Debug, median) |
+|---|---|---|
+| The day screen's state drawn and its strip's index (`TypingFeelTests`) | the repeat records kept whole (1e.3a); the links' map by blocked id (1e.3b): measured in each | unchanged within the runs' spread; the typing budget once (its 10-line figure has under 0.4 ms of room on this Mac, 1e.2) |
+| Tasks' state, `Open` and `Upcoming` (`test_the_tasks_reading_on_a_large_workspace`) | `repeatLabel` a row (1e.3a); `blockedByLabel` a row and `blockers` on blocked rows (1e.3b) | `Open` at most 150 ms as before; `Upcoming`'s accepted miss not worse beyond the spread |
+| **Tasks' state with the picker open** (`Open`), new (1e.3b) | `BlockerPicker.of`: 3,010 to-dos once, the loops' walk | at most 150 ms; the picker's part stated alone |
+| The same with the editor open (1e.3a) | one repeat's `nextLine` | unchanged within the spread (read from the code; no measurement task in 1e.3a) |
+| **The picker's first apply and layout**, 3,010 options (1e.3b) | — | at most 100 ms |
+| **A keystroke in the search** (1e.3b): filter and `reloadData`, 3,010 options, a one-letter query matching most | — | at most 16 ms |
+| A reading applied to an open picker whose options are the same but one title (1e.3b) | the visible rows reconfigured | at most 16 ms |
+
+The fixture gains a variant with links (`linked: true`): 600 links, chains of ten and one cycle closed through a deleted
+to-do, so the loops' walk and its words are on the measured path. Measured in 1e.3b after the picker's list is built
+and before it is put on the screen (§17.12, 1e.3b's task 4), 1e.1's order; a bar missed stops the plan there. The remedies, in order: keep
+the picker's options between readings while `workspace.tasks` is the same storage; filter off the main actor with the
+last query winning.
+
+### 17.9 What is reused, and what is lifted
+
+- **The same code path, reused as it is**: `TasksList.perform(_:on:)` (every way in); the Tasks screen's gate, its
+  `acting` dimming, `ScreenNotice.say`, `noticeOf` and `undo(_:)` (§15.6); `model.handOverHisWords`; the engine's
+  `perform` with `notOvertaking`; `OffMainReader`; `DayViewController`'s `pendingJump`; the tab bar's closures.
+- **One generic step, lifted from `plan` (1e.3a)**: `AppModel.change(_ command: JSONValue, taskId:, notOvertaking:,
+  owner:, notice: (JSONValue?) -> String, still:) async -> Changed`, `Changed` being `(acted: RowActed, published:
+  Int?)`: his words handed over, `still()`, the to-do in the drawn workspace, `performWaited`, then `.done(text:
+  notice(receipt), operationId:)` with the answer's `published` (the number §17.5's hold waits for; nil when not
+  done). `RowActed` is not changed (its tests construct it). `plan` becomes a call of it that returns `.acted` (its
+  notice ignoring the receipt), its tests unchanged. The new commands use it with `notice` = the receipt's `message`,
+  else a composed fallback for an `already-applied` answer, which carries no receipt: `RepeatEditor.notice(rule)` (1e.3a,
+  `Repeat off` or `Repeats ` and the words of the rule sent) and `BlockerPicker.notice(add:remove:titles:)` (1e.3b).
+  The repeat's fallback equals the server's words: the server stores the rule sent except one normalisation, weekdays
+  that are the slot's own day alone stored as none (`workspace.ts:1129-1132`), and `ruleAfter` never sends that case
+  (it drops such weekdays itself, `todo-repeat-view.ts:92`), so the stored rule's words are the sent rule's.
+- **The page an action names** (1e.1's ruling): neither command writes a page, so each names **the to-do's own page**
+  (`sourcePageId`), the ruling's fallback, so that a to-do typed in a stored draft is saved before the server is asked
+  about it; nil when it has none. A blocker typed in another page's draft is not waited for (one page only); the server
+  answers `That to-do was deleted`, which says `Not done · your text is kept`.
+- **`still`** for both: the account is the same, the to-do is in the drawn workspace (for the editor: open, and with
+  words or a repeat), read once his words are handed over; false says `Not done · your text is kept`.
+- **The send's guard (1e.3a)**: the Tasks screen's `startable` refuses any choice while something is presented
+  (`TasksViewController+Actions.swift:122`); the sheets' sends go through a guard of their own, `sheetStartable`: no
+  action out (else the editor's controls are disabled anyway), a copy shown, the owner the sheet was made under.
+- **New in 1e.3a**: `RepeatEditorView` (SwiftUI), `RepeatEditorModel` and `RepeatEditorController`, the presentation
+  helper (`TasksViewController.presentSheet(_:for:)`); in the Core `TodoRepeat`, the schedule, `RepeatEditor`,
+  `Command.setTodoRepeat`. **New in 1e.3b**: `BlockerPickerViewController` (presented by the same helper);
+  `DayViewController.openLine` and the tab bar's `openLine`; in the Core `BlockerPicker` and `Command.linkTasks`.
+
+### 17.10 Accessibility, sizes, the Mac and iPad
+
+- **A row's elements, in order** (the line's element from 1e.3b; until then it stays in the words' label): the circle (`Mark Buy paint done`); the words (`Paint the fence, Unscheduled`, led
+  by `under …` with a parent line), with the custom actions (§17.4); the `Blocked by` line, a button `Blocked by Buy
+  paint`, or a pop-up button `Blocked by 2`, or static text when it cannot open; the repeat mark, a button `Repeats every
+  week`; `⋯` (`Actions for Paint the fence`). The web's order: the words, `Blocked by`, the tag, the repeat, `⋯`.
+- **The editor**: the navigation title and subtitle; `Repeat, Weekly` (a pop-up button); `Every how many, 2`, then
+  `weeks` (while the field is edited, the keyboard toolbar's `Done`); `On these days`, then each toggle by its
+  weekday's name with the `selected` trait; `From`, `Ends`, `Ends on`; the footer's line. Held controls read as
+  dimmed. Under VoiceOver the notice is announced as every notice.
+- **The picker** (1e.3b): the title, the subtitle, `Search Blocked by`, then each row: its title; `selected` when picked; dimmed,
+  with its reason, when unavailable; `No options yet` alone.
+- **The largest text sizes**: rows wrap; the toggles in two lines; the value cell stacks; the mark's and the line's
+  targets stay at least 44 points tall; the editor and the picker go to their large detent when their content does not
+  fit the medium one (the system's sheet scrolls).
+- **iPad and the Mac**: popovers from the row (the web's from 900 pixels), 320 points wide; a click outside closes
+  (the picker hands its change then, as the web's); on the Mac no grabber and no detents. Light and dark are the
+  system's.
+
+### 17.11 How 1e.3 is checked
+
+**The web's pull request** (one, merged before 1e.3a; it makes both features' functions pure and writes both
+features' shared cases, since they sit in the same files; nothing it shows changes):
+
+- `src/components/blockers-view.ts` gains, moved out of `blockers.tsx` (which then calls them): `linkedBlockers`,
+  `loopsFor`, `blockedByLabel`; and new: the picker's offer rule as `blockerOptions(ws, taskId)` (out of
+  `BlockerPickerHost`, `:73-75`), the commit's diff as `blockerChange(linked, picked)` (out of `commit`, `:80-82`), and
+  a composer `blockerPicker(ws, taskId)` giving one case.
+- A new `src/components/repeat-words.ts`: `weekdayNames`, `inWeekOrder`, `everyNames`, moved out of
+  `repeat-fields.tsx`, which imports them.
+- `src/components/todo-repeat-view.ts` gains `unitOf` and the editor's labels (`Repeat`, `Every`, `From`, `Ends`, the
+  `From` and `Ends` values, `Ends on`, `On these days`, `Every how many`), moved out of `todo-repeat.tsx` and
+  `repeat-fields.tsx`, which use them.
+- `src/components/task-lists.ts` gains `listRowThirdGroup({ blockedByLabel, repeatLabel })` (out of
+  `tasks-screen.tsx:123-127`, which calls it), and `taskListSections`' rows gain `blockedByLabel`, `repeatLabel` and
+  `blockers`.
+- `scripts/export-core-fixtures.ts` writes every case below, for both parts. The Core's test of each case is written by
+  the part that reads it; 1e.3b's files sit unread until then (no existing Core test reads a new file, and the two
+  existing files that gain keys, `repeats/words.json` and `tasks/lists.json`, are read by key, so extra keys break
+  nothing).
+- Already pure `.ts`: `ruleAfter`, `repeatFields`, `nextLine`, `repeatMenuLabel`, `nextDay`, `matchOptions`,
+  `loopReason`, `todoLine`.
+
+**Shared cases** (fixed time zone, `en-US`):
+
+| Case file | Shape and cases | Read by |
+|---|---|---|
+| `repeats/editor.json` | `{ name, repeat, edit, today, rule }` from `ruleAfter` (`rule` absent for "nothing", `null` for off): each row of §17.5's table; a weekday set of the slot's own day alone; an interval of 0, 1000 and 2.5; a date before the slot when the slot is after today; `Ends` on a repeat whose slot is after today; an edit equal to the rule | 1e.3a |
+| `repeats/fields.json` | `{ repeat, weekStart, fields, weekOrder }` from `repeatFields` and `inWeekOrder`, week starts 0 and 1 | 1e.3a |
+| `repeats/next.json` | `{ name, repeat, today, weekStart, line }` from `nextLine`: daily; weekly on Mon and Thu with each week start; every 2 weeks across a week boundary; monthly from the 31st across February; yearly from Feb 29; from when it's done (`if done today`); finished early; `until` reached (`Ends after this one`); the next in another year | 1e.3a |
+| `repeats/words.json` | gains `menuLabel` beside `words` and `markName` (`Repeat · Every 5 days, from when it's done…`) | 1e.3a |
+| `repeats/actions/` | `{ before, taskId, action, receipt, after }` applied by the server's own code, the Undo marker in `after`: set weekly (`Repeats every week`); weekdays of the slot's day alone stored as none; off (`Repeat off`); a done to-do refused (`Reopen it first`); a set-aside to-do with no line accepted | 1e.3a |
+| `tasks/lists.json` | rows gain `repeatLabel` (read by 1e.3a), `blockedByLabel` and `blockers: [{ taskId, words, line }]`, `line` `{ pageId, lineId }` or null (from `todoLine`; read by 1e.3b), with a blank-titled to-do that repeats, one that does not, a blocker on a day page and one on a document page | both |
+| `blockers/picker.json` | `{ name, workspace, taskId, title, label, linked, options: [{ taskId, words, why }], app? }` from `blockerPicker`: itself left out; a blank and a whitespace title left out; a to-do only in Trash left out, and one in Trash but linked offered; done, cancelled and set-aside to-dos offered; a sub-task and a parent offered; a blocker done (`Blocked by 1…`); a direct loop (`Waits on this one`); a loop through a deleted to-do, and through a deleted to-do with a blank title (`a to-do`); a link to a deleted to-do kept, not counted; **two to-dos of one id: the web's `options` list both, `app` lists the first only** (the stated difference, §17.6); nothing to offer | 1e.3b |
+| `blockers/search.json` | `{ names, query, matches, app? }` from `matchOptions`: empty and spaces, case, a query with spaces around, `é`, `ß`, `İ` (`app` where `lowercased()` answers otherwise) | 1e.3b |
+| `blockers/change.json` | `{ linked, picked, add, remove }` from `blockerChange` | 1e.3b |
+| `blockers/actions/` | as `repeats/actions/`: link one (`Blocked by Buy paint`); take one off (`Unblocked`); take two off (`2 blockers taken off`); add and take off (`Blockers changed`); a loop refused; an add for a set-aside to-do with no line refused, a removal for it accepted | 1e.3b |
+
+Each command's text equal to the web's action, byte for byte, in the actions' cases.
+
+**1e.3a, checked:**
+
+- **The Core, against the web**: the `repeats/` cases and `tasks/lists.json`'s `repeatLabel`; `TodoIndex.todoRepeat`;
+  the schedule against `repeats/next.json`; `Command.setTodoRepeat` against `repeats/actions/`. The typing budget once
+  after the Core's repeat task (the index keeps the records whole).
+- **The reset** (hosted): §17.3's tests, first.
+- **`AppModel.change`** (hosted): `plan`'s existing tests unchanged on it; `change` answers the published number of
+  the state holding the answer; the receipt's words, and the fallback for an `already-applied` answer.
+- **The reading's plumbing** (hosted): a sheet asked yields `RepeatEditor.Value` with the lists; opening and closing a
+  sheet asks a reading and reuses the index; `applied` hands the reading's `ReadAt`; `OffMainReaderTests` updated for
+  the third argument and passing.
+- **The editor** (hosted, through the screen's `presentRepeatEditor(for:)`): presented filled from the shown reading,
+  and held when that reading is older than the state drawn; its rows per rule; each edit sends after his words are
+  handed over, the to-do's own page named; **two edits in quick succession: the second is not accepted until the first
+  is shown** (readings held by the test's gate: after `Every 2` is answered and before the reading is released, a
+  weekday is refused and nothing is sent; once released, the weekday sends a rule with `interval: 2`, built from the
+  rule shown); a refusal releases the form at once with its values unchanged and says `Not done · your text is kept`;
+  while `Every` is edited every other control is held, the keyboard toolbar's `Done` commits once, an empty or
+  out-of-range value shows the stored one and sends nothing, closing with the field focused commits once; the
+  notice's words and `Undo`; §17.5's "An open sheet" table, row by row, for the editor.
+- **The row** (hosted, `TasksListTests`): `Repeat…` per row (absent for a blank title with no repeat); `More`'s items;
+  the custom actions' order (the on-request `TasksVoiceOverTests` updated); `Repeat…` and the mark present the
+  editor; the mark disabled when the row's actions are; its target drawn as pixels at the default and the largest
+  size; a choice of `Repeat…` from a menu whose title changed since it opened is taken (matched on the action).
+- **On the simulator** (UI tests, `RepeatBlockerUITests`, a seeded server of its own on **port 3749**, seeded in
+  `native/scripts/ui-test.sh` as 3747 and 3748 are, reached through `TEST_RUNNER_DAYTHREAD_REPEATS_SERVER_URL`, its
+  today checked equal to 3741's). A server of its own rather than 3747 extended: these tests change repeats and links,
+  which Tasks' rows draw, so a restore that does not land would move the Tasks class's assertions; apart, it stops only
+  its own class. 1e.3a's seed: today's page with `Repeat me` (no repeat) and `Stop repeating` (daily); forty `Errand
+  01` to `Errand 40` on a document page `Errands`. Seen: `Repeat…` then `Weekly`, the notice and `Undo`; the mark
+  opening the editor, `Off`; `Every` typed and committed by the toolbar's `Done`; a weekday; `Ends`; light, dark and
+  the largest size. Screenshots in `tests/evidence/native-phase-1e3a/`.
+- **His data**, by him: a repeat set in the app reads the same on the web.
+
+**1e.3b, checked:**
+
+- **The Core, against the web**: the `blockers/` cases, `tasks/lists.json`'s `blockedByLabel` and `blockers`;
+  `TodoIndex.linkedBlockers` and `isLive`; the loops' walk against `loopsFor` on every picker case; `Command.linkTasks`
+  against `blockers/actions/`. The typing budget once after the Core's blocker task (the index gains the links' map).
+- **The picker's list** (hosted, no screen): options, order, checks, reasons, `No options yet`, search, a reading
+  applied mid-search (filter kept, text and focus untouched, scroll clamped).
+- **The cost** of §17.8 (the 1e.3b rows), against its bars, recorded in the plan.
+- **The picker on the screen** (hosted): presented at once and filled when the reading lands; Done, a swipe down and a
+  tap outside each send one `link-tasks` with the diff; nothing when nothing changed; the notice's words; `Undo`; a
+  refusal, an add for a set-aside to-do with no line among them; the "An open sheet" table's picker column;
+  `Blocked by…` per row with its count, a choice of it from a menu whose count changed since it opened taken.
+- **Opening a line** (hosted, through the real tab bar): §17.7's two tests; the line as a control (one, a menu of
+  several, words when not openable); a blocker on a document page: no control; `Couldn't find that line` when it went.
+- **The anchor** (hosted): the rect at `⋯`'s place with a trailing safe-area inset.
+- **On the simulator**: 3749's seed extended: `Hang the shelf` blocked by `Order tiles` (on today's page) and `Measure
+  the wall` (on tomorrow's page); `Mount the mirror` blocked by `Buy paint`, whose line is on `Errands`; `Fix the door`
+  with `Sand the door` waiting on it (the loop's `Waits on this one`); `Plan the trip` with nothing linked. Seen:
+  `Blocked by…`, a search, a pick, `Done`, the notice and `Undo`; a loop greyed with its reason; one blocker's line
+  opening today's page at the line; the menu of two; a line on `Errands` as words; light, dark and the largest size.
+  Screenshots in `tests/evidence/native-phase-1e3b/`.
+- **His data and his device**, by him: a blocker chosen in the app draws `Blocked by` on the web; a scroll of the
+  picker with no hitch he can see.
+
+**Test rules carried to both**: each restore throws and stops its class (`SeededServer.require`, `requireSoon`, the
+mark page `repeats-seed-changed`); a scripted answer is taken by whichever call arrives, so a hosted test waits for
+every earlier call (a tick, a save on leaving Today) to be sent and answered first; a hosted test of the top waits on
+`isAtLargeTitleTop`, never on a bar's height; an alert's action is reached through the shared helper that fails on a
+non-cancel action without a handler (none is added: the sheets are not alerts); no date word is typed: every expected
+word comes from the server's today (`Next …` from `Words`, `Ends` days through the shared year-proof helper of the
+system calendar's day buttons, which the compact `DatePicker` presents).
+
+### 17.12 What is built, in order
+
+An estimate for the planner, who decides. Each list runs top to bottom: no task needs what a later one makes, and
+each is one reviewable unit.
+
+**1e.3a: the account reset, and `Repeat…`** (ten tasks, the web's included):
+
+1. The web's pull request: both features' pure functions and every shared case of §17.11.
+2. UI: the account reset from the tab bar: `AppModel.drawnOwner`, each screen's `accountShown` (§17.3).
+3. Core: `TodoRepeat`, `TodoIndex.todoRepeat(of:)`, the schedule, `RepeatEditor` (fields, `ruleAfter`, `nextLine`,
+   the menu's label, the notice's fallback, `Value.of`), `Command.setTodoRepeat`, the index's trash-stamp copies
+   folded; the typing budget run.
+4. Core: `TaskLists.Row.repeatLabel`, `TaskLists.menu(of:)` with the third group (`Repeat…` only),
+   `RowAction.editRepeat`, `Row.spoken` without the repeat's name.
+5. UI: `AppModel.change` and `Changed`, with `plan` moved onto it, behaviour unchanged.
+6. UI: the reading's plumbing: `TasksAsked.sheet`, `TasksSheet`, `TasksReading`, the adapter around `read`,
+   `OffMainReader`'s `applied` with the `ReadAt`.
+7. UI: the repeat editor, presented by the screen's `presentRepeatEditor(for:)`: the presentation helper (popover,
+   adapted sheet), `RepeatEditorModel`'s phases, `RepeatEditorView`, `sheetStartable`, the sends through `change`, the
+   notice and `Undo`, the "An open sheet" rules for the editor.
+8. UI: `Repeat…` in its four ways in (`⋯`, the context menu, `More`, the custom actions), matched on its action, and
+   the repeat mark as a control, both calling `presentRepeatEditor(for:)`; the drawn tests.
+9. On the simulator against 3749 (its seed and server added to `ui-test.sh`), and the record.
+10. His data.
+
+**1e.3b: `Blocked by…`** (nine tasks; the web's pull request is 1e.3a's):
+
+1. Core: `TodoIndex.linkedBlockers` and `isLive` (the links' map), `BlockerPicker` (options, the loops' walk, search
+   keys, `change`, the notice's fallback), `Command.linkTasks`; the typing budget run.
+2. Core: `TaskLists.Row.blockedByLabel` and `blockers` (each blocker's line), `Blocked by…` before `Repeat…` in the
+   third group, `RowAction.pickBlockers`, `Row.spoken` without `Blocked by`.
+3. UI: the picker's list and search (`BlockerPickerViewController`'s content, not presented by the screen yet), its
+   reading through `TasksSheet.blockerPicker`, the Tasks fixture's `linked` variant.
+4. The cost measured (§17.8's 1e.3b rows) on that list, the plan stopping if a bar is missed.
+5. UI: the picker on the screen: presented by the helper from `Blocked by…` in its four ways in, its commit on any way
+   out, the notice, `Undo`, refusals, the "An open sheet" rules for the picker.
+6. UI: `DayViewController.openLine`, the tab bar's `openLine` and `onOpenLine`; the `Blocked by` line as a control (one,
+   a menu of several, words when not openable).
+7. UI: the anchor where rows are inset (§17.7), for `⋯`'s popovers, `More` and both sheets.
+8. On the simulator against 3749 with its seed extended, and the record.
+9. His data.
+
+**Strings and documents**, in each part's task that first shows them: every string of §17.14 into
+`docs/design/native-system.md` with where it shows (its rows 102 to 106 and 170 for the mark and the line say "words
+only" today: the mark's change is 1e.3a's, the line's 1e.3b's); `docs/plan/native-parity.md`'s Tasks row (D16 goes;
+D36 to D39, D42, D45 to D50 come with 1e.3a, D40, D43, D44, D51 with 1e.3b) and its commands list (`set-todo-repeat`
+from Tasks in 1e.3a, `link-tasks` in 1e.3b; `:172`'s "no repeat or blocker change" loses its repeat half in 1e.3a and
+goes in 1e.3b).
+
+### 17.13 What is left out, recorded
+
+**Left out of 1e.3a** (beyond what 1e.3b and 1e.3c hold):
+
+- **`Blocked by…`, the picker and the `Blocked by` line as a control**: 1e.3b. Until then the line stays words, as
+  built.
+- **The server's refusal words** in the notice (D42).
+- **A time of day, or an end after a count**: the web's to-do repeat has neither.
+- **The notice after a tick** of a repeating to-do (the web's Tasks says `Done` with `Undo`, `task-row.tsx:17-18`): D4
+  stands; the server makes its next to-do with the tick's answer, and it appears in the lists then, as now.
+- **The `aria-live` of the editor's last line**: VoiceOver reads the footer when he reaches it; the notice is announced.
+- **The anchor where rows are inset**: the editor's popover arrow stands as `More`'s does until 1e.3b settles it.
+
+**Left out of 1e.3b:**
+
+- **The picked chips above the search** (D40) and **hardware-keyboard arrows and Return** in the picker (the web's
+  highlight and `enterChoice`): a pick is a tap; the Mac and an iPad keyboard reach the rows by the system's focus.
+- **A line on a page that is not a day page** opened from `Blocked by` (D43): Pages is phase 3.
+- **A new to-do made from the picker**: the web's to-do picker makes none.
+- **A second to-do of one id** in the picker (the web lists both; the app the first, §17.6).
+- **Lowercasing in search**: `lowercased()`, not `toLocaleLowerCase('en-US')`: the same but for a few letters (the
+  dotted capital `İ`), pinned by `blockers/search.json` with the app's answer stated.
+
+**Left out of both**: the day page's `Blocked by…`, `Repeat…`, repeat mark and `Blocked by` line: 1e.3c (§17.15); the
+web's day row has them, the native one does not until then (**D45**). 1e.1's and 1e.2's other leftovers not named here
+are not touched.
+
+### 17.14 Every string 1e.3 shows
+
+The middle dot is U+00B7, the ellipsis U+2026; apostrophes ASCII, as the web's.
+
+**1e.3a:**
+
+| Words | Where | Source |
+|---|---|---|
+| `Repeat…`, `Repeat · Every week…` | a Tasks row's third group; `More`'s sheet | `repeatMenuLabel`, `todo-repeat-view.ts:26-28` |
+| `Repeats every week` | the repeat mark's button label (exists as its name) | `repeatMarkName`, `todo-repeat-view.ts:30-32` |
+| `Repeat`, `Untitled`, `Done` | the editor's title, subtitle for a blank title, its bar button | `todo-repeat.tsx:76`, `property-editors.tsx:180-183` |
+| `Repeat`, `Every`, `From`, `Ends` | the editor's rows | `todo-repeat.tsx:78, 85, 89, 95` |
+| `Off`, `Daily`, `Weekly`, `Monthly`, `Yearly` | `Repeat`'s values | `todo-repeat.tsx:80`, `everyNames`, `repeat-fields.tsx:6` |
+| `day`, `days`, `week`, `weeks`, `month`, `months`, `year`, `years` | after the `Every` field | `unitOf`, `todo-repeat.tsx:44` |
+| `Every how many` | the field's accessibility label | `repeat-fields.tsx:11` |
+| `Done` | the number pad's keyboard toolbar (new: the web's number field has none, D50) | the sheet's own `Done`, `property-editors.tsx:183` |
+| `S`, `M`, `T`, `W`, `T`, `F`, `S`; `Sunday` … `Saturday`; `On these days` | the weekday toggles, their labels, their group | `repeat-fields.tsx:4, 25, 29` |
+| `Its day`, `When it's done` | `From`'s values | `todo-repeat.tsx:91-92` |
+| `Never`, `On a date`; `Ends on` | `Ends`'s values; the date's label | `todo-repeat.tsx:97-98, 102` |
+| `Next Mon, Dec 7`, `Next Sun, Nov 29 if done today`, `Next Wed, Nov 24, 2027`, `Ends after this one` | the editor's footer | `nextLine`, `nextDayLabel`, `todo-repeat-view.ts:35-51` |
+| `Repeats every week`, `Repeats every 2 weeks on Mon, Thu`, `Repeat off` | the notice after a repeat change | the receipt, `workspace.ts:1112, 1148` |
+| `Undo`, `Undone`, `Can't undo · changed since`, `Couldn't undo · your text is kept`, `Not done · your text is kept` | the notice (exist) | §11.5 |
+
+**1e.3b:**
+
+| Words | Where | Source |
+|---|---|---|
+| `Blocked by…`, `Blocked by 2…` | a Tasks row's third group; `More`'s sheet | `blockedByLabel`, `blockers.tsx:23` |
+| `Blocked by Buy paint`, `Blocked by 2`; the blockers' titles | the line's button or pop-up button, and its menu (exist as words) | `blockedByWords`, `blockers-view.ts:16`; `blockers.tsx:57` |
+| `Blocked by`, `Untitled`, `Done` | the picker's title, subtitle for a blank title, its bar button | `blockers.tsx:76`, `property-editors.tsx:180-183` |
+| `Search`, `Search Blocked by`, `No options yet` | the picker's field, its label, the empty row; the search bar's Cancel is the system's | `property-editors.tsx:444-449` |
+| `Waits on this one`, `Would make a loop through Order tiles (deleted)`, `… through a to-do (deleted)` | an unavailable row's reason | `loopReason`, `task-links.ts:76-78` |
+| `Blocked by Buy paint`, `Unblocked`, `2 blockers taken off`, `Blockers changed` | the notice after the picker | the receipt, `workspace.ts:1101` |
+| `Couldn't find that line` | a blocker's line gone by the jump (exists) | §14.7 |
+
+### 17.15 1e.3c, the day page's row, outlined
+
+Holds: on a day page, for an open to-do (the web's rule, `page-editor.tsx:292`), the third group in the row's menu (the
+circle's menu, ⌘/, VoiceOver's actions) after the row's own groups and before nothing else the app has (the web's
+`Copy`, `Copy link to line` are absent, §11.8), and in the swipe's `More` (the web's phone bar `More`, `:2605`); the
+repeat mark in the marks line and the `Blocked by` line of `TodoBlockCell` becoming controls (the mark opens the
+editor, the line opens a line or a menu, §17.7: on today's page a jump within the page). Needs from 1e.3a and 1e.3b:
+the two sheets and their presentation, `AppModel.change`, the readings, the commands, `openLine`. Hard parts already
+seen: **the marks line is one attributed label** (`native-system.md:200`), so the mark is a text attachment, not a
+view: tapping it needs a hit test on the label's glyphs or the line split into views, either on the cell that holds
+the caret, without taking the caret, the keyboard or a selection (the web's `noCaret`, `blockers.tsx:26`), and without
+a layout change while he types; **the sheets' readings ride on the Tasks screen's reader**, which the day screen does
+not have: a sheet opened from a day row needs a reader of its own (or the day screen's), with the same hold rule;
+**the page named** is the row's own page, which the day screen is typing in: its draft is saved first by the guard, as
+every row action's; **the typing budget** is run before and after. `RowMenu.of` gains the group in its model and its
+shared cases (`rows/menus.json` or its successor), and `RowFacts.spoken` follows §17.10's split.
+
+**After 1e.3** come 1f (chips, the `/` and `@` lists, the formatting bar, dragging lines) and 1g (reminders on the
+device, `run-repeats` on opening), as §2 has them, each designed in its own section when its turn comes.
+
+### 17.16 Corrections
+
+The code as built, and the web as it is, win over these documents:
+
+- **§15.13's outline of 1e.3**: the picker is "a searchable list of open to-dos": it lists to-dos of any status with
+  words, live or linked, not itself (`blockers.tsx:73-75`); "`link-tasks` and its removal": one command carries both
+  (`add`, `remove`); "every N days, weeks or months": also years (`everyNames`); "from the slot or from done": the web's
+  words are `Its day` and `When it's done`; "`nextLine`'s `Next Mon, Dec 7` and `Ends after this one`": also `… if done
+  today` and the year when not this one's; "the repeat mark and the `Blocked by` line become controls on both screens":
+  Tasks in 1e.3a (the mark) and 1e.3b (the line), the day page in 1e.3c. It did not know that neither command writes a page, that the editor sends
+  per field and the picker once on leaving, or that the web's day row has both entries.
+- **§15.3 and §15.12 (D16)**: the repeat mark and the `Blocked by` line are "words, not a control" and the menu has no
+  third group: on Tasks the mark becomes a control in 1e.3a and the line in 1e.3b (§17.4); D16 is replaced by D43 to
+  D46.
+- **§11.1, §11.8**: "tapping a blocker to open its line", "the repeat editor and the Blocked by picker" left out of the
+  day row: still out there until 1e.3c.
+- **§16.12**: "1e.3 stays as §15.13 outlines it": it is §17.
+- **1e.1's ruling "every guard says `Not done · your text is kept` but the app-wide gate"**: the picker's change, refused
+  by the gate in a race no path reaches, says it too, since his picks are lost otherwise (§17.6).
+- **1e.2's follow-up named the model's value `shownOwner`**: `AppModel` already has a private `shownOwner` with another
+  rule (`AppModel.swift:66`); the new observed value is `drawnOwner`, the screens' word (§17.3).
+- **`TasksViewController.startable`** refuses every choice while anything is presented (`+Actions.swift:122`), which
+  would refuse the editor's own sends: the sheets have a guard of their own (§17.9).
+- **"The page an action names" and the ruling's waits end with the answer's state** (`performWaited`): for the repeat
+  editor the form waits one step further, for the reading that shows it (§17.5's hold, the coordinator's ruling), so
+  `AppModel.change` answers the published number and `OffMainReader`'s `applied` passes the reading's `ReadAt`.
+- **`DayViewController.openEvent`'s "take it at once on the day shown"** holds only for a screen in its window: the
+  day screen clears `pendingJump` in `viewDidDisappear` (`:428-431`), so `openLine` from Tasks always leaves the jump
+  pending for the first draw after the screen appears (§17.7).
+- **The section's first version** (corrected in place after a builder's check, the coordinator's rulings R1 to R7):
+  the cut was two parts and its build order fourteen tasks once made buildable (task 3 needed task 4's
+  `todoRepeat`, the reading's plumbing was in no task, the cost was measured on a list built after it); now three
+  parts (§17.1, §17.12). It said both commands accept a set-aside to-do with no line: only `set-todo-repeat` does
+  (§17.6, D51). It said "take it at once on the day shown" for `openLine` (R4). It held the editor only until the
+  answer arrived (R1), let the other controls fire while `Every` was edited (R2), and did not say what each sheet shows
+  before its first reading (R3).
+- **`docs/plan/native-parity.md:172`** ("no repeat or blocker change") and **`native-system.md:102-106, 170`** ("words
+  only") are changed by the slice.
+- **Numbering**: §16.15 ends at D35, so this section's decisions start at D36.
+
+### 17.17 Decisions the user may want to overrule
+
+Ordered by how much a person would notice. Each says what the web's phone layout does, what the app does, and what it
+costs to change later.
+
+| | The web | The app | Cost to change later |
+|---|---|---|---|
+| D36 | Each change in the repeat editor is drawn at once and sent behind; its toast stands at the top over the sheet, `Undo` tappable | Each change is sent and waited for, the form held until a reading shows the answer (about 150 ms more on a year's workspace); the notice stands on the Tasks screen under the sheet's dimming, its `Undo` reachable once the sheet goes | Drawing a repeat ahead (no page involved, so smaller than D21's), or a notice of the sheet's own |
+| D42 | A refused repeat says the server's words (`Reopen it first`, `1,000 repeating to-dos at most`, …), `Nothing to change` nothing; a refused link the save bar's error | `Not done · your text is kept` for each (1e.1's ruling) | The receipt's error passed to the notice for two commands |
+| D45 | The day page's row offers `Blocked by…` and `Repeat…`, its mark and line are controls | Not until 1e.3c; Tasks only in 1e.3a (`Repeat…`) and 1e.3b (`Blocked by…`) | 1e.3c |
+| D43 | `Blocked by` opens any blocker's line, in Pages when it is on a document page; `That to-do's line is gone` when none | A blocker's line opens only on a live day page; elsewhere the line is words, or a disabled item in the menu of several | An item per page kind once Pages is built (phase 3) |
+| D44 | Opening a blocker's line goes to the page's own place, Back to Tasks | The Today tab, the day opened in place, the line a third down and tinted; Tasks keeps its list | A day screen pushed in Tasks' navigation (two editors of one page, as D30) |
+| D40 | The picker shows what is picked as removable chips above the search | Checkmarks in the list only | A tokens row above the list, or a picked section |
+| D37 | `Every` sends each valid keystroke (1 to 999) | One change committed when his editing of the field ends; the other controls held meanwhile; an empty or out-of-range value shows the stored one and sends nothing | One commit rule |
+| D50 | The number field has no keyboard toolbar (a desktop keyboard's Return, a phone's own keys) | The number pad carries the system's keyboard toolbar with `Done`, which ends the editing (the pad has no Return) | One toolbar item |
+| D51 | A set-aside to-do with no line offers `Blocked by…`; the server refuses any add for it | The same (parity): the picker opens; a refused add says `Not done · your text is kept` | The picker's options disabled for such a to-do, a removal still allowed |
+| D39 | A bottom sheet below 900 pixels, a popover from 900 | A popover from the row at regular width, adapted to a sheet with a medium and a large detent at compact width | One presentation style |
+| D38 | `Done` is a quiet link in the sheet's header | A plain bar button titled `Done` (not the system's prominent `.done` checkmark) | One bar button style |
+| D46 | The repeat mark is 24 pixels with a 44-pixel touch area that does not move anything | A button whose target is at least 44 points tall and its glyph plus 8 points each side wide, so the tag stands a few points further from `⋯` | One frame |
+| D48 | The seven weekday buttons stay one row at every size | From the accessibility sizes, two lines (four, three) | One `ViewThatFits` |
+| D47 | `Ends on` accepts any day from today and ignores one before its own day | The date picker offers days from the later of its own day and today | One range |
+| D49 | Tasks has no swipe; the day page's phone bar `More` holds both entries | The Tasks swipe's `More` holds `Blocked by…` and `Repeat…` after `Pick date…` (D5 extended) | Two items |
