@@ -48,7 +48,8 @@ export function DayScreen({ date, today }: { date: LocalDate; today: LocalDate }
   }, [workspace, page, date, isFuture, inTrash, run])
 
   if (!view || !workspace || (!page && !isFuture && !inTrash && failed !== date)) return <p className="loading">Loading your day…</p>
-  const state = dayScreenState(workspace, date, today)
+  // `page` is useDay's memoized view's, the same rule dayScreenState reads first; only a day without one asks it.
+  const state = page ? 'page' : dayScreenState(workspace, date, today)
 
   if (state === 'future')
     return (

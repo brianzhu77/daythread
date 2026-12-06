@@ -2,9 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { calendarDays, cardPreview, cardTitle, DAYS_SHOWN, fullWeekday, historyWords, loadingWords, monthDay, relativeWord } from '../src/components/calendar-days.ts'
-import { getCalendarTasks } from '../src/domain/workspace.ts'
+import { getCalendarTasks, plannedOn } from '../src/domain/workspace.ts'
 import { pagePreview } from '../src/domain/page-tree.ts'
-import { addDays } from '../src/components/dates.ts'
+import { addDays, deadlinePassed, fromIso, taskDateTag, weekday } from '../src/components/dates.ts'
 import type { Task, Workspace } from '../src/domain/types.ts'
 import { dayId, harness, para, text, todo } from './v2-helpers.ts'
 
@@ -90,12 +90,18 @@ test('each day agrees with what the screen worked out inline', () => {
   const ws = smallWorld()
   for (const from of ['2026-11-16', '2026-11-25', today, '2026-12-06']) {
     for (const day of calendarDays(ws, from, today)) {
-      const page = ws.pages.find(p => p.type === 'daily' && p.date === day.date && !p.trashedAt) ?? null
-      const tasks = day.date >= today ? getCalendarTasks(ws, day.date) : null
-      assert.equal(day.unopened, day.date > today && !page)
-      assert.deepEqual(day.card, page && pagePreview(page, 2, 160) ? { title: cardTitle(day.date, today), preview: pagePreview(page, 2, 160) } : null)
-      assert.deepEqual(day.rows.map(r => r.taskId), (tasks ?? []).map(t => t.id))
-      assert.equal(day.history, tasks === null ? historyWords(Boolean(page)) : null)
+      // The screen's expressions before the move (calendar-screen.tsx, date-tag.tsx), written out.
+      const date = day.date
+      const page = ws.pages.find(p => p.type === 'daily' && p.date === date && !p.trashedAt) ?? null
+      const tasks = date >= today ? getCalendarTasks(ws, date) : null
+      const relative = date === today ? 'Today' : date === addDays(today, 1) ? 'Tomorrow' : date === addDays(today, -1) ? 'Yesterday' : null
+      assert.equal(day.relative, relative)
+      assert.equal(day.monthDay, fromIso(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))
+      assert.equal(day.weekday, fromIso(date).toLocaleDateString('en-US', { weekday: 'long' }))
+      assert.equal(day.unopened, date > today && !page)
+      assert.deepEqual(day.card, page && pagePreview(page, 2, 160) ? { title: relative ?? weekday(date), preview: pagePreview(page, 2, 160) } : null)
+      assert.deepEqual(day.rows, (tasks ?? []).map(t => ({ taskId: t.id, words: t.title, tag: taskDateTag(t, today, today, plannedOn(ws, t.id)) || null, passed: deadlinePassed(t, today) })))
+      assert.equal(day.history, tasks === null ? (page ? 'Task history not shown yet.' : 'No page for this day · task history not shown yet.') : null)
     }
   }
 })
