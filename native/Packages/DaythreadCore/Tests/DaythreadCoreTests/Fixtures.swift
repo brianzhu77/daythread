@@ -278,6 +278,38 @@ extension Fixtures {
   }
 }
 
+/// A shared case of `tasks/actions/`: the Tasks screen's `Plan today` or `Another day` and what the server answered.
+struct TaskActionCase {
+  var name: String
+  var before: Workspace
+  var taskId: String
+  var today: LocalDate
+  var action: JSONValue
+  var after: Workspace
+  var notice: String
+}
+
+extension Fixtures {
+  static func taskActionNames() throws -> [String] {
+    try FileManager.default.contentsOfDirectory(atPath: core.appending(path: "tasks/actions").path)
+      .filter { $0.hasSuffix(".json") }
+      .map { String($0.dropLast(".json".count)) }
+      .sorted()
+  }
+
+  static func taskActionCase(_ name: String) throws -> TaskActionCase {
+    let object = try #require(try json("tasks/actions/\(name).json").objectValue)
+    return TaskActionCase(
+      name: name,
+      before: try #require(object["before"].flatMap(Workspace.init), "before: \(name)"),
+      taskId: try #require(object["taskId"]?.stringValue, "taskId: \(name)"),
+      today: try #require(object["today"]?.stringValue.flatMap(LocalDate.init), "today: \(name)"),
+      action: try #require(object["action"], "action: \(name)"),
+      after: try #require(object["after"].flatMap(Workspace.init), "after: \(name)"),
+      notice: try #require(object["notice"]?.stringValue, "notice: \(name)"))
+  }
+}
+
 /// A shared case of `draft/actions/`: one draft command and what the server answered, or refused.
 struct DraftActionCase {
   var name: String

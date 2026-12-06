@@ -216,13 +216,6 @@
       case server(String)
       case reopen(DraftTicket)
       case snooze(operationId: String, back: Skip)
-
-      var holdsUndoSlot: Bool {
-        switch self {
-        case .server, .snooze: true
-        case .reopen: false
-        }
-      }
     }
 
     /// A `Skipped` notice (§13.8, §14.5): its words, the skip's ticket, where it was made, the page, day and account it
@@ -236,22 +229,39 @@
       let owner: String
     }
 
+    /// How the notice waits out its time, and whether it takes VoiceOver as running (tests hold both).
+    private let noticeSleep: @Sendable (Duration) async throws -> Void
+    private let voiceOverRunning: @MainActor () -> Bool
+    /// The notice and its `Undo`, as every screen shows them; it holds the server's Undo slot while this screen's
+    /// action is out. Its `offer` is `noticeOf`'s, by operation.
+    private(set) lazy var screenNotice = ScreenNotice(
+      model: model, sleep: noticeSleep, voiceOverRunning: voiceOverRunning,
+      actionIsOut: { [weak self] in self?.actionOut != nil },
+      onWithdrawn: { [weak self] _ in self?.noticeOf = nil })
     /// The notice, over the page (on a phone under the status bar, at regular width under the navigation bar); it says
     /// what the last row action did.
-    let notice: NoticeView
-    /// The notice showing is of this action; nil when it offers no Undo.
+    var notice: NoticeView { screenNotice.notice }
+    /// The notice showing is of this action; nil when it offers no Undo. Set only right after `screenNotice` shows
+    /// an offer of the same operation.
     private var noticeOf: Acted? {
-      didSet { noteUndoSlot() }
+      didSet { if noticeOf == nil { screenNotice.forget() } }
     }
-    /// What this screen last told the model of its own hold of the server's Undo slot (`AppModel.holdUndoSlot`).
-    private var holdsUndoSlot = false
-    /// The action or Undo out on the screen, and where it came from: no other runs until it is answered (§12.4, one
-    /// at a time for the whole screen). Setting it dims its row (of the page, or of the strip), disables the strip and
-    /// the draft's line, and holds every row's actions and every suggestion's buttons on whatever day is shown;
-    /// leaving the day takes the dimming away while it stays out.
+    /// The action or Undo out on the screen, and where it came from: no other runs until it is answered (§12.4; one
+    /// at a time for the whole app, held by `model.beginAction`, §15.6). Setting it dims its row (of the page, or of
+    /// the strip), disables the strip and the draft's line, and holds every row's actions and every suggestion's
+    /// buttons on whatever day is shown; leaving the day takes the dimming away while it stays out.
     private var actionOut: ActionOrigin? {
       didSet {
         guard actionOut != oldValue else { return }
+        // The model holds it for the whole app: every site that sets it checked `model.actionIsOut` in the same turn,
+        // so a refusal here is a programmer's error, never a person's path. Checked in release too: going on would run
+        // a second action while the model keeps the other holder's.
+        if oldValue == nil {
+          let began = model.beginAction(for: self)
+          precondition(began, "an action began while another was out")
+        } else if actionOut == nil {
+          model.endAction(for: self)
+        }
         // A suggestion's id dims its guest row; Apply all and Dismiss dim no single row.
         switch actionOut {
         case .row(let id), .suggestion(let id): document.actingRow = id
@@ -261,7 +271,7 @@
         document.pausesRowActions = actionOut != nil
         if case .strip(let taskId) = actionOut { factsModel.acting = taskId } else { factsModel.acting = nil }
         updateStripEnabled()
-        noteUndoSlot()
+        screenNotice.noteSlot()
       }
     }
     /// The suggestion whose decision (or its Undo) is out, by item id: its row is the one drawn dimmed.
@@ -286,7 +296,8 @@
       holdSleep: @escaping @Sendable (Duration) async throws -> Void = SyncEngine.sleep
     ) {
       self.model = model
-      notice = NoticeView(sleep: noticeSleep, voiceOverRunning: voiceOverRunning)
+      self.noticeSleep = noticeSleep
+      self.voiceOverRunning = voiceOverRunning
       self.holdSleep = holdSleep
       super.init(nibName: nil, bundle: nil)
     }
@@ -298,8 +309,8 @@
       dayTimer?.invalidate()
       holdWait?.cancel()
       if let openPage { model.closed(openPage.id) }
-      // A screen gone holds no Undo slot: a `set-draft` waiting on it goes.
-      if holdsUndoSlot { model.holdUndoSlot(false, for: self) }
+      // A screen gone has no action out: its answer would be said nowhere, and another screen may start one.
+      model.endAction(for: self)
     }
 
     override func viewDidLoad() {
@@ -328,7 +339,6 @@
       document.onGuestAction = { [weak self] guestID, actionID in self?.guestTapped(guestID, actionID) }
       notice.onUndo = { [weak self] operationId in self?.undo(operationId) }
       notice.onChoose = { [weak self] operationId, item in self?.chose(item, onNoticeOf: operationId) }
-      notice.onChange = { [weak self] _ in self?.noteUndoSlot() }
       document.onChange = { [weak self] document, singleDeleteIds in self?.wrote(document, singleDeleteIds) }
       // The hold is decided when a state is drawn; a key only notes the time.
       document.onTyped = { [weak self] in
@@ -375,11 +385,7 @@
       document.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
       view.addSubview(document.view)
       document.didMove(toParent: self)
-      // Over the page, pinned to the screen's edges: the notice places itself under the safe area's top, and only
-      // its surface takes touches.
-      notice.frame = view.bounds
-      notice.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-      view.addSubview(notice)
+      screenNotice.attach(to: view)
       // The list stays on a day without a page, holding the empty state as its background, so pull to refresh works
       // on every day.
       list?.refreshControl = refreshControl
@@ -394,22 +400,23 @@
         self, selector: #selector(becameActive), name: UIScene.didActivateNotification, object: nil)
     }
 
-    /// On a phone the notice sits under the status bar, over the navigation bar's band (`NoticeView`), so it is held
-    /// by the navigation controller's view, above its bar; its place under the bar at regular width is still this
-    /// page's safe area.
+    /// The notice moves over the navigation controller's view (`ScreenNotice.place(in:)`).
     override func viewIsAppearing(_ animated: Bool) {
       super.viewIsAppearing(animated)
-      let host = navigationController?.view ?? view!
-      if notice.superview !== host {
-        notice.removeFromSuperview()
-        notice.frame = host.bounds
-        host.addSubview(notice)
-        notice.barGuide = host === view ? nil : view.safeAreaLayoutGuide
-      } else {
-        host.bringSubviewToFront(notice)
-      }
+      screenNotice.place(in: self)
       // A change of the strip's height that came while the screen was away is laid out now.
       if headerLayoutPending { stripHeightChanged() }
+    }
+
+    /// Leaving the Today tab commits what he composes and sends what he wrote at once (§15.7, D9), as the web flushes a
+    /// page's save on leaving it: a to-do just typed is in Tasks when he gets there. `saveNow` sends nothing when
+    /// nothing is stored, and an action out or a merge under way is not touched by it.
+    override func viewWillDisappear(_ animated: Bool) {
+      super.viewWillDisappear(animated)
+      document.commitComposition()
+      model.saveNow()
+      // An Undo VoiceOver keeps open would hold the server's slot while he is elsewhere.
+      screenNotice.screenLeft()
     }
 
     /// The header's deferred layout is not run for a screen that is gone; it waits until the screen appears again.
@@ -532,7 +539,7 @@
           model.saveNow()
           // What a row action of that day says, and its dimmed row, stay with that day; an action still out is
           // answered, and said nowhere, and holds this day's rows' actions until then.
-          notice.dismiss()
+          screenNotice.dismiss()
           noticeOf = nil
           document.actingRow = nil
           factsModel.acting = nil
@@ -749,7 +756,7 @@
     /// action is out; while a merge is handed over, pending for the next draw of this day.
     func openEvent(_ eventId: String) {
       // A guest is held while an action is out and takes no press: this is a call made meanwhile.
-      guard actionOut == nil else { return }
+      guard !model.actionIsOut else { return }
       guard let index = eventsIndex, let target = index.target(ofEvent: eventId),
         target.opensADay, let day = target.day, let blockId = target.blockId
       else { return lineNotFound() }
@@ -781,7 +788,7 @@
     }
 
     private func lineNotFound() {
-      notice.show(Notice(text: "Couldn't find that line", kind: .notFound, undoing: nil))
+      screenNotice.show(Notice(text: "Couldn't find that line", kind: .notFound, undoing: nil), offering: nil)
       noticeOf = nil
     }
 
@@ -789,7 +796,7 @@
     /// overtaken. Nothing is drawn ahead: the to-do comes onto the page with the state holding the answer.
     private func addOpen(_ taskId: String) {
       let today = model.today
-      guard actionOut == nil, presentedViewController == nil, date == today, case .page(let page)? = content,
+      guard !model.actionIsOut, presentedViewController == nil, date == today, case .page(let page)? = content,
         let owner = model.state.owner,
         handed.guests.contains(where: { $0.id.utf8.elementsEqual(DayGuests.moreOpenRowID(taskId).utf8) })
       else { return }
@@ -1021,7 +1028,7 @@
     /// The list's report of a row's action (`native-phase-1.md` §11.3, §11.4). Nothing while another is out.
     private func rowRequested(_ request: RowRequest) {
       // Nor while a sheet, the calendar or an alert is up: another could not be presented over it.
-      guard actionOut == nil, presentedViewController == nil else { return }
+      guard !model.actionIsOut, presentedViewController == nil else { return }
       switch request.kind {
       case .more: presentMore(request)
       case .action(.pickDate): presentDatePicker(for: request)
@@ -1126,7 +1133,7 @@
     /// happened; `Undo` only while the server would take it. `offered` is the item of the row's menu he chose when it
     /// is not `action` itself (`Pick date…`, for a day picked).
     private func run(_ action: RowAction, on request: RowRequest, offeredAs offered: RowAction? = nil) {
-      guard actionOut == nil, let open = openPage, let owner = open.owner,
+      guard !model.actionIsOut, let open = openPage, let owner = open.owner,
         case .page(let page)? = content, let pageDate = page.date
       else { return }
       document.commitComposition()
@@ -1159,16 +1166,8 @@
 
     /// The notice of an action's answer, on the screen it was made on; `Undo` only while the server would take it.
     private func say(_ acted: RowActed, of origin: ActionOrigin, pageId: String?, date: LocalDate, owner: String) {
-      switch acted {
-      case .done(let text, let operationId):
-        let offers = model.offersUndo(operationId)
-        notice.show(Notice(text: text, kind: .done, undoing: offers ? operationId : nil))
-        if offers {
-          noticeOf = Acted(origin: origin, pageId: pageId, date: date, owner: owner, undo: .server(operationId))
-          followUndo(operationId)
-        }
-      case .notDone:
-        notice.show(Notice(text: RowNotice.notDone, kind: .failed, undoing: nil))
+      if let offer = screenNotice.say(acted) {
+        noticeOf = Acted(origin: origin, pageId: pageId, date: date, owner: owner, undo: .server(offer.operationId))
       }
     }
 
@@ -1181,56 +1180,21 @@
       case .skipped(let text, let ticket):
         showSkipped(Skip(text: text, ticket: ticket, origin: origin, pageId: pageId, date: date, owner: owner))
       case .refused(let text):
-        notice.show(Notice(text: text, kind: .failed, undoing: nil))
+        screenNotice.show(Notice(text: text, kind: .failed, undoing: nil), offering: nil)
       case .notDone:
         say(RowActed.notDone, of: origin, pageId: pageId, date: date, owner: owner)
       }
     }
 
-    /// While the notice offers `Undo` for `operationId`, every change that may end it is looked at; once the model no
-    /// longer offers it, it leaves the notice for good.
-    private func followUndo(_ operationId: String) {
-      guard noticeOf?.operationId == operationId, notice.shown?.undoing == operationId else { return }
-      let offers = withObservationTracking {
-        model.offersUndo(operationId)
-      } onChange: { [weak self] in
-        // Called before the change is made: it is read again on the main actor's next turn.
-        Task { @MainActor in self?.followUndo(operationId) }
-      }
-      if !offers {
-        noticeOf = nil
-        notice.withdrawUndo()
-      }
-    }
-
-    /// Tells the model whether the server's Undo slot is held here (§13.3): while an action is out, or while the notice
-    /// shown offers the `Undo` of the action it is of. A notice whose `Undo` does not use the slot (a skip's) holds
-    /// nothing by itself; but once that Undo is tapped, its `reopen-draft` is an action out, and like any action out it
-    /// holds `set-draft` for its round trip.
-    private func noteUndoSlot() {
-      let holds =
-        actionOut != nil || noticeOf.map { $0.undo.holdsUndoSlot && notice.shown?.undoing == $0.operationId } ?? false
-      guard holds != holdsUndoSlot else { return }
-      holdsUndoSlot = holds
-      model.holdUndoSlot(holds, for: self)
-    }
-
     /// `Undo` runs like an action: its row is dimmed while it is out, when it is still on the page.
     private func undo(_ operationId: String) {
-      guard actionOut == nil, let acted = noticeOf, acted.operationId == operationId else { return }
-      noticeOf = nil
+      guard !model.actionIsOut, let acted = noticeOf, acted.operationId == operationId else { return }
       // What he composes is committed first: his words would take the server's slot before the Undo reached it, so
-      // once they are reported the Undo is not offered and nothing is sent. A skip's reopen does not use the slot.
-      document.commitComposition()
-      // The button can be tapped in the turn after it stopped being offered, before the observation withdraws it.
-      switch acted.undo {
-      case .server(let undone), .snooze(let undone, _):
-        guard model.offersUndo(undone) else {
-          notice.withdrawUndo()
-          return
-        }
-      case .reopen: break
-      }
+      // once they are reported the Undo is not offered and nothing is sent. A skip's reopen does not use the slot, so
+      // its offer is taken unread.
+      let taken = screenNotice.take(operationId, committing: document.commitComposition)
+      noticeOf = nil
+      guard taken else { return }
       // A draft's refused undo or reopen says the web's words for it; a row's and the strip's keep slice 1c's.
       let refused: String =
         switch acted.origin {
@@ -1275,7 +1239,7 @@
         if case .snooze(_, let back) = acted.undo, said.kind == .undone {
           self.showSkipped(back)
         } else {
-          self.notice.show(said)
+          self.screenNotice.said(said)
         }
       }
     }
@@ -1300,7 +1264,9 @@
     /// `Pick date…` of a `Not today` row: the calendar a row's `Pick date…` opens (nothing selected, no day before
     /// today, today selectable), from the row's menu button; a sheet on the phone.
     private func presentStripDatePicker(for taskId: String) {
-      guard actionOut == nil, presentedViewController == nil, date == model.today, isListedAside(taskId) else { return }
+      guard !model.actionIsOut, presentedViewController == nil, date == model.today, isListedAside(taskId) else {
+        return
+      }
       let stripRect =
         factsModel.menuFrames[taskId]
         ?? CGRect(x: factsView.bounds.midX, y: factsView.bounds.midY, width: 0, height: 0)
@@ -1337,7 +1303,7 @@
     /// is; nothing when the to-do has left the list or `day` is before today, both as they are now.
     private func plan(_ taskId: String, on day: LocalDate) {
       let today = model.today
-      guard actionOut == nil, date == today, !(day < today), let owner = model.state.owner,
+      guard !model.actionIsOut, date == today, !(day < today), let owner = model.state.owner,
         let workspace = model.workspace, isListedAside(taskId)
       else { return }
       // In Trash there is no page to wait for; while it is being made, nothing is sent.
@@ -1411,7 +1377,7 @@
     /// stays as it was until the state holding the answer arrives.
     private func decide(_ decision: DraftDecision, _ itemIds: [String], from origin: ActionOrigin) {
       let today = model.today
-      guard actionOut == nil, presentedViewController == nil, date == today, case .page(let page)? = content,
+      guard !model.actionIsOut, presentedViewController == nil, date == today, case .page(let page)? = content,
         let pageDate = page.date, let owner = model.state.owner
       else { return }
       document.commitComposition()
@@ -1460,7 +1426,9 @@
           menu: DayMenu.draftMove(
             label: DraftMove.label(todos: ticket.seen.count, of: ticket.itemIds.count), today: model.today,
             on: skip.date))
-      notice.show(Notice(text: skip.text, kind: .skipped, undoing: ticket.skippedBy, choices: choices))
+      screenNotice.show(
+        Notice(text: skip.text, kind: .skipped, undoing: ticket.skippedBy, choices: choices),
+        offering: ScreenNotice.Offer(operationId: ticket.skippedBy, usesSlot: false))
       noticeOf = Acted(
         origin: skip.origin, pageId: skip.pageId, date: skip.date, owner: skip.owner, undo: .reopen(ticket))
     }
@@ -1483,7 +1451,7 @@
         snooze(skip, to: day, madeFor: chosen.madeFor)
       case .pick:
         guard let madeFor = chosen.madeFor, madeFor == model.today else { return notDone() }
-        guard actionOut == nil, presentedViewController == nil, let button = notice.choicesButton else { return }
+        guard !model.actionIsOut, presentedViewController == nil, let button = notice.choicesButton else { return }
         // Anchored in the notice view, which never leaves the window, at the button's place now: the button's own view
         // leaves when the notice's fade ends, and the calendar may still be open then. The notice is not paused: a day
         // picked is sent even when the notice has gone meanwhile (nothing else can start while the calendar is up); a
@@ -1528,7 +1496,7 @@
     private func snooze(_ skip: Skip, to day: LocalDate, madeFor: LocalDate?) {
       let today = model.today
       guard madeFor == today, date == skip.date, skip.date == today else { return notDone() }
-      guard actionOut == nil, presentedViewController == nil else { return notDone() }
+      guard !model.actionIsOut, presentedViewController == nil else { return notDone() }
       document.commitComposition()
       actionOut = .notice
       // The Skipped notice leaves at once, its Undo and `Move to` with it.
@@ -1549,12 +1517,13 @@
     private func say(_ acted: MoveActed, of skip: Skip) {
       say(acted) { text, operationId in
         let offers = model.offersUndo(operationId)
-        notice.show(Notice(text: text, kind: .done, undoing: offers ? operationId : nil))
+        screenNotice.show(
+          Notice(text: text, kind: .done, undoing: offers ? operationId : nil),
+          offering: offers ? ScreenNotice.Offer(operationId: operationId, usesSlot: true) : nil)
         if offers {
           noticeOf = Acted(
             origin: .notice, pageId: skip.pageId, date: skip.date, owner: skip.owner,
             undo: .snooze(operationId: operationId, back: skip))
-          followUndo(operationId)
         }
       }
     }
@@ -1576,7 +1545,7 @@
 
     /// `text` as a failed notice, with no button: of nothing an Undo could reach.
     private func sayFailed(_ text: String) {
-      notice.show(Notice(text: text, kind: .failed, undoing: nil))
+      screenNotice.show(Notice(text: text, kind: .failed, undoing: nil), offering: nil)
       noticeOf = nil
     }
 
@@ -1602,7 +1571,7 @@
     private func whyNotMove(_ itemId: String, madeFor: LocalDate?) -> MoveRefusal? {
       let today = model.today
       guard madeFor == today else { return .staleMenu }
-      guard actionOut == nil, presentedViewController == nil, date == today, case .page? = content, !hold.held else {
+      guard !model.actionIsOut, presentedViewController == nil, date == today, case .page? = content, !hold.held else {
         return .notNow
       }
       return drawnSuggestions.contains { $0.utf8.elementsEqual(itemId.utf8) } ? nil : .gone

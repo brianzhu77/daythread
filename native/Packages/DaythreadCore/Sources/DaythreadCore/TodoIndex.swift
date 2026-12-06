@@ -57,11 +57,18 @@ public struct TodoIndex: Sendable {
   private var eventPositions: [CodeUnitKey: Int] = [:]
   /// Where the lines the stored drafts' items say they came from (`from`) first sit on a live page.
   private var sources = BlockSources(sought: [])
+  /// What `init(…, ancestry: true)` recorded in the same walk; nil for an index built without it.
+  private var ancestryNotes: AncestryNotes?
 
   /// `previous`, an index of an earlier workspace, lends the drafts it read: a draft page whose document is the same
   /// text, code unit for code unit, as one `previous` read from a page of that id is not parsed again. Nothing else is
   /// taken from it, so any index gives the same answers as none; one of the same workspace's line spares the most.
-  public init(_ workspace: Workspace, reusing previous: TodoIndex? = nil) {
+  ///
+  /// `ancestry`: also records, in the same walk, each page's first row of each to-do with the to-do rows above it, each
+  /// page's plan rows in document order and each day's first `daily` page; and walks the pages of type `template` not in
+  /// Trash for the ancestors only (never for `rows(of:)`, `plannedOn` or anything else). Without it nothing more is
+  /// recorded or walked: the index is built as it always was.
+  public init(_ workspace: Workspace, reusing previous: TodoIndex? = nil, ancestry: Bool = false) {
     // The drafts first, so the walk over the pages knows which lines' places to note.
     for task in workspace.tasks {
       let key = CodeUnitKey(task.id)
@@ -70,11 +77,24 @@ public struct TodoIndex: Sendable {
     readDrafts(in: workspace, reusing: previous)
     sources = BlockSources(sought: Set(dayDrafts.lazy.flatMap { $0.draft.items.lazy.compactMap(\.from) }))
     var chips = EventCollector()
-    for (position, page) in workspace.pages.enumerated() where Self.isLive(page) {
+    var notes: AncestryNotes? = ancestry ? AncestryNotes() : nil
+    var trail: [String] = []
+    for (position, page) in workspace.pages.enumerated() {
+      guard Self.isLive(page) else {
+        // A template's rows are an outline's ancestors, never a to-do's place.
+        if notes != nil, page.type == "template", page.trashedAt?.isEmpty ?? true {
+          notes?.beginPage(page, day: nil, live: false)
+          Self.noteAncestors(in: Document.blocks(page.document), notes: &notes, trail: &trail)
+        }
+        continue
+      }
       // A document that does not parse reads as no blocks (`pageNodes`).
       let day = page.type == "daily" ? page.date : nil
       let blocks = Document.blocks(page.document)
-      for (taskId, row) in Self.rows(in: blocks, of: page, at: position, day: day, chips: &chips, sources: &sources) {
+      notes?.beginPage(page, day: day, live: true)
+      for (taskId, row) in Self.rows(
+        in: blocks, of: page, at: position, day: day, chips: &chips, sources: &sources, notes: &notes, trail: &trail)
+      {
         let key = CodeUnitKey(taskId)
         rowsByTask[key, default: []].append(row)
         guard row.role == .plan, let day else { continue }
@@ -91,6 +111,7 @@ public struct TodoIndex: Sendable {
     }
     readRepeats(in: workspace)
     readBlockers(in: workspace)
+    ancestryNotes = notes
   }
 
   /// A page that holds rows: not in Trash (an empty stamp is none, as `Boolean(p.trashedAt)`), not the day template,
@@ -103,9 +124,12 @@ public struct TodoIndex: Sendable {
   /// walk hands each block's chips to `chips` and its id to `sources`, so no document is read twice.
   private static func rows(
     in blocks: [Block], of page: Page, at position: Int, day: LocalDate?, chips: inout EventCollector,
-    sources: inout BlockSources, heading: Block? = nil, topLevel: Bool = true
+    sources: inout BlockSources, notes: inout AncestryNotes?, trail: inout [String], heading: Block? = nil,
+    topLevel: Bool = true
   ) -> [(taskId: String, row: TaskRow)] {
     var found: [(taskId: String, row: TaskRow)] = []
+    // One check a call: an index built without ancestry pays nothing more per block.
+    let recording = notes != nil
     var heading = heading
     for block in blocks {
       // `sectionTitleOf`: the last top-level heading met, the block itself when it is one; a nested one is no section.
@@ -113,15 +137,34 @@ public struct TodoIndex: Sendable {
       var taskId: String?
       if block.type == "task", let id = block.props["taskId"]?.stringValue {
         taskId = id
-        found.append((id, TaskRow(pageId: page.id, day: day, blockId: block.id, role: RowRole(block.props["role"]))))
+        let role = RowRole(block.props["role"])
+        found.append((id, TaskRow(pageId: page.id, day: day, blockId: block.id, role: role)))
+        if recording { notes?.noteRow(id, role: role, above: trail) }
       }
       chips.read(block, on: page, pageDate: day, taskId: taskId, section: heading)
       sources.read(block, at: position)
+      let above = recording ? taskId : nil
+      if let above { trail.append(above) }
       found += rows(
-        in: block.children, of: page, at: position, day: day, chips: &chips, sources: &sources, heading: heading,
-        topLevel: false)
+        in: block.children, of: page, at: position, day: day, chips: &chips, sources: &sources, notes: &notes,
+        trail: &trail, heading: heading, topLevel: false)
+      if above != nil { trail.removeLast() }
     }
     return found
+  }
+
+  /// The ancestors a template page's rows give (`taskAncestry` walks every page not in Trash): nothing else is read.
+  private static func noteAncestors(in blocks: [Block], notes: inout AncestryNotes?, trail: inout [String]) {
+    for block in blocks {
+      var taskId: String?
+      if block.type == "task", let id = block.props["taskId"]?.stringValue {
+        taskId = id
+        notes?.noteRow(id, role: RowRole(block.props["role"]), above: trail)
+        trail.append(id)
+      }
+      noteAncestors(in: block.children, notes: &notes, trail: &trail)
+      if taskId != nil { trail.removeLast() }
+    }
   }
 
   /// Each draft page is parsed here and nowhere else: a page of an id already met is not read (`draftOf` takes the
@@ -241,6 +284,39 @@ public struct TodoIndex: Sendable {
     return LineTarget.Resolved(state: .live, pageId: event.pageId, blockId: event.lineId, day: place.pageDate)
   }
 
+  /// Whether the index was built with `ancestry: true`.
+  public var hasAncestry: Bool { ancestryNotes != nil }
+
+  /// `taskAncestry`'s entry (`task-tree.ts:20-44`): the chosen page is the first holder (in the workspace's page order)
+  /// of type `daily` dated `plannedOn(taskId)`, else the holder of type `daily` with the latest date, else the first
+  /// holder. Of several day pages of the latest date the web takes the last in page order: its comparator never answers
+  /// 0, so the engine's sort decides, and `tasks/tree.json`'s `two-day-pages-of-one-date` records that it puts the later
+  /// one first (for two pages the second; for three or more the last).
+  /// Nil without `ancestry`, for an id that is no to-do of the workspace, for a to-do with no row on a page not in
+  /// Trash, or with no to-do row above its row there.
+  public func ancestry(of taskId: String) -> TaskAncestry? {
+    let key = CodeUnitKey(taskId)
+    guard let holders = ancestryNotes?.holders[key], tasksById[key] != nil else { return nil }
+    var chosen = plannedOn(taskId).flatMap { planned in holders.first { $0.day == planned } }
+    if chosen == nil {
+      for holder in holders {
+        guard let day = holder.day else { continue }
+        if let best = chosen?.day, day < best { continue }
+        chosen = holder
+      }
+    }
+    let page = chosen ?? holders[0]
+    return page.parents.isEmpty ? nil : TaskAncestry(parents: page.parents, fromDay: page.day)
+  }
+
+  /// The web's `dayPage`: the first page of type `daily` dated `day` whose `trashedAt` is absent or empty. Nil without
+  /// `ancestry`.
+  public func dayPageId(on day: LocalDate) -> String? { ancestryNotes?.dayPages[day] }
+
+  /// The to-do ids of the page's plan rows (`role` exactly `plan`), in document order, every row; empty without
+  /// `ancestry` or for a page that is not live. Of two pages sharing an id, the first.
+  public func planRows(onPage pageId: String) -> [String] { ancestryNotes?.plans[CodeUnitKey(pageId)] ?? [] }
+
   /// The rule of the repeat whose current to-do this is, when the to-do is open (`repeatsIn`).
   public func repeatRule(of taskId: String) -> RepeatRule? { repeatRules[CodeUnitKey(taskId)] }
 
@@ -265,6 +341,50 @@ public struct TodoIndex: Sendable {
     }
     guard let since, let weekAgo = today.adding(days: -7), since <= weekAgo else { return nil }
     return since
+  }
+}
+
+/// The web's `Ancestry` (`task-tree.ts:11`): the to-do rows above a to-do's row on its chosen page, nearest first, never
+/// itself; `fromDay` that page's date when it is a day page (the web's `from`, `''` otherwise).
+public struct TaskAncestry: Hashable, Sendable {
+  public let parents: [String]
+  public let fromDay: LocalDate?
+}
+
+/// What one walk over the pages notes for `ancestry(of:)`, `dayPageId(on:)` and `planRows(onPage:)`.
+private struct AncestryNotes: Sendable {
+  struct Holder: Sendable {
+    /// The page's date when it is a day page.
+    let day: LocalDate?
+    let parents: [String]
+  }
+
+  /// By to-do: the pages holding a row of it not in Trash, in the workspace's order, each with its first row's parents.
+  private(set) var holders: [CodeUnitKey: [Holder]] = [:]
+  private(set) var plans: [CodeUnitKey: [String]] = [:]
+  private(set) var dayPages: [LocalDate: String] = [:]
+
+  private var day: LocalDate?
+  private var metOnPage = Set<CodeUnitKey>()
+  private var plansOn: CodeUnitKey?
+  private var pagesMet = Set<CodeUnitKey>()
+
+  mutating func beginPage(_ page: Page, day: LocalDate?, live: Bool) {
+    self.day = day
+    // A fresh set: keeping a huge page's capacity would charge every later page for it.
+    metOnPage = []
+    plansOn = nil
+    if let day, dayPages[day] == nil { dayPages[day] = page.id }
+    let key = CodeUnitKey(page.id)
+    if live, pagesMet.insert(key).inserted { plansOn = key }
+  }
+
+  /// `above` is the to-do rows around the row, outermost first.
+  mutating func noteRow(_ taskId: String, role: RowRole, above: [String]) {
+    if role == .plan, let plansOn { plans[plansOn, default: []].append(taskId) }
+    guard metOnPage.insert(CodeUnitKey(taskId)).inserted else { return }
+    let parents = above.reversed().filter { !$0.hasSameCodeUnits(as: taskId) }
+    holders[CodeUnitKey(taskId), default: []].append(Holder(day: day, parents: parents))
   }
 }
 

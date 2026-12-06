@@ -107,7 +107,7 @@ final class DayUITests: XCTestCase {
     XCTAssertFalse(app.tabBars.buttons["More"].exists)
     XCTAssertFalse(app.tabBars.buttons["Tags"].exists)
     XCTAssertTrue(app.buttons["Search"].exists)
-    app.tabBars.buttons["Tasks"].tap()
+    app.tabBars.buttons["Calendar"].tap()
     XCTAssertTrue(app.staticTexts["Not in the app yet"].waitForExistence(timeout: 10))
     XCTAssertFalse(app.buttons[dayHeader(today)].exists)
 

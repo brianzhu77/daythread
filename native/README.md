@@ -51,9 +51,10 @@ native/scripts/ui-test.sh -only-testing:DaythreadUITests/DraftUITests           
 native/scripts/ui-test.sh --serve                                               # the seeded servers only, until Ctrl-C
 ```
 
-The wrapper starts four throwaway servers from this checkout, each on SQLite in a directory under the system temp
+The wrapper starts five throwaway servers from this checkout, each on SQLite in a directory under the system temp
 directory: 3741 with sign-in off, seeded with today's page and its to-dos, 3742 with sign-in on, 3743 with sign-in
-off, seeded for the strip above the page, and 3744 with sign-in off, seeded for the day draft (both below); and two
+off, seeded for the strip above the page, 3744 with sign-in off, seeded for the day draft, and 3747 with sign-in off,
+seeded for the Tasks tab (the three below); and two
 proxies, 3745 in front of 3744 and 3746 in front of 3743. No server can reach a model: the wrapper removes every variable
 the server's model reads (`OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_BASE_URL`) from each server's
 environment, whatever the calling shell exports, so an ask for a day draft is answered without one. Today's page on 3741 holds an empty ready draft written by hand, so the app asks for none and draws no draft
@@ -132,6 +133,34 @@ and counts the app's asks for a day draft (`POST /api/v1/day-draft`), answering 
 `GET /proxy/count?path=/api/v1/day-draft` (not passed on): `test_a_failed_draft_says_couldnt_draft_with_retry` runs
 through it, so it sees that `Retry` asked again, once. Every other morning test talks to 3743 directly.
 
+The Tasks tab (slice 1e.1, `UITests/TasksUITests.swift`) has a server of its own, 3747. Its seed, a fourth script run
+from the repository root, uses the server's own commands and saves: day pages for yesterday, today, tomorrow and the
+day after, and a document `Errands`. Today's page holds "Pack the bag" with "Buy sunscreen" nested under it (one save
+of the page), "Call the bank" due today, "Take out the bins" repeating weekly, and "Set me aside" and "Move me from
+today" for the tests that act on a row planned today; `Errands` holds "Fix the bike", "Plan me today", "Move me" and
+"Pick a day for me" with no dates (`Unscheduled` in `Open`), "Renew the passport" starting in three days and due in
+five (two rows in `Upcoming`), "Paint the fence" blocked by "Buy paint" (the link read back before the seed goes on),
+and forty more ("Errand 01" to "Errand 40") so `Open` scrolls; yesterday's page "Read a chapter" and the done "Clean
+the garage" with "Sort the boxes" nested and open (`↳ Clean the garage` in `Open`); "Water the ferns" (due next week)
+and "Bring me back", each planned today and then set aside; tomorrow's page "Book the flights" with "Choose seats"
+nested; and "Pay the rent" planned, starting and due the day after tomorrow (`Do · Due · Start`). Each test that acts
+has a to-do of its own, ends with its `Undo` where it has one, and has the server put the to-do back when it ends
+(`plan-task`, `not-today`, `task-status` open, or the server's `undo` of the last operation for one planned on no
+day), waited for; a restore that fails stops the rest of the class, naming the test. A swipe is opened by a drag (UI
+automation's `swipeLeft()` opens none), and its buttons are found inside the list beside its `More`, never by name
+alone (the navigation bar's overflow button and a segment share names with them). A restore that the server
+refuses, or does not hold in time, throws (`require`, `requireSoon` in `TasksUITests.swift`) and stops the class: the
+rest of its tests stop in their setup, naming the first, by a page `tasks-seed-changed` the restore writes on 3747 (the
+test runner restarts after a failure and forgets anything held in memory). The
+order of VoiceOver's custom actions on a row is checked only when asked, by a hosted unit test
+(`Tests/TasksVoiceOverTests.swift`) that turns the app's accessibility on as an assistive technology does (SwiftUI
+builds a hosted row's elements only then) and puts back the value it read:
+`TEST_RUNNER_TASKS_VOICEOVER_ORDER=1 xcodebuild test … -only-testing:DaythreadTests/TasksVoiceOverTests`. It calls a
+private switch of the system, so it is off in the default suite and in CI; otherwise the order is a hand check with
+VoiceOver. Its
+screenshots are in `tests/evidence/native-phase-1e1/`. What the Tasks lists cost (the reading off the main actor, the
+first layout of `Open`, a tick's turn) is measured in `docs/plan/native-phase-1e1.md`, "Cost, measured".
+
 What the day draft costs (a keystroke, a state drawn, the first state of a run) is measured in
 `docs/plan/native-phase-1d2a.md` and `docs/plan/native-phase-1d2b.md`, "Cost, measured".
 
@@ -139,7 +168,8 @@ The wrapper passes the
 addresses and the seeded day to the UI tests (`TEST_RUNNER_DAYTHREAD_SERVER_URL`,
 `TEST_RUNNER_DAYTHREAD_SIGN_IN_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_MORNING_SERVER_URL`,
 `TEST_RUNNER_DAYTHREAD_DRAFT_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_SLOW_DRAFT_SERVER_URL`,
-`TEST_RUNNER_DAYTHREAD_COUNTED_MORNING_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_TODAY`),
+`TEST_RUNNER_DAYTHREAD_COUNTED_MORNING_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_TASKS_SERVER_URL`,
+`TEST_RUNNER_DAYTHREAD_TODAY`),
 runs `xcodebuild test`, and on exit stops the servers, removes their directories and removes the stores the tests made in
 the app's container. Run any other way, the UI tests skip. The app hosting the unit tests is pointed at `127.0.0.1:9`,
 where nothing listens. A full run takes a few minutes; `-only-testing:` runs one class or one test.
@@ -198,7 +228,18 @@ median the time to the engine's state drawn, which is not budgeted: that is wher
 screen reads them for each state it draws. `test_the_draft_view_on_a_large_workspace` and
 `test_what_the_draft_adds_to_a_state` print the draft's index and view and what it adds to a state. A fourth test,
 `test_the_strips_facts_on_a_large_workspace`, prints the time to build the index of 3,000 to-dos and the time of today's
-facts read from it. A median is the middle of five runs; read the runs beside it, since a run that overlaps other work
+facts read from it. Two tests measure the Tasks screen on the draft view's workspace with a Tasks fixture added (150
+to-dos planned on the 30 days after today, 300 starting over the next 60, 50 to-dos nested under another and a day
+template of 10 rows nested two deep; the test asserts and prints `Open`'s rows and `Upcoming`'s dates first):
+`test_the_tasks_reading_on_a_large_workspace` prints, off the main thread, the index with ancestry built whole and
+reusing the one before, `Open` and `Upcoming` read from it, and their sums for a state, then the same on a variant
+whose due dates are spread over `Upcoming`'s 60 days (the fixture itself puts 2,910 rows on tomorrow);
+`test_the_tasks_list_on_a_large_workspace` prints, on the main thread, the first `apply` of each list into a `TasksList`
+with its layout; for a state with one due date changed, the key compare of two equal workspaces, the `apply` and the
+layout, and their sum; and for a to-do set aside, the `apply` and the layout. It asserts which path each change takes
+(`snapshotsApplied`): in `Open` the due date's change is in place and the set-aside to-do leaves the list; in `Upcoming`
+the due date's change moves the to-do to another date and the set-aside row changes in place. Neither is budgeted; the bars are in `docs/plan/native-phase-1e1.md` ("Cost, measured"). A median is
+the middle of five runs; read the runs beside it, since a run that overlaps other work
 on the machine (another build, a simulator in use) reads high. The measurement must be run alone: check `pgrep -fl
 xcodebuild` first, and discard and repeat a run that overlapped another. The medians measured are written at the end of
 `docs/plan/native-phase-1d.md` and `docs/plan/native-phase-1d2a.md` ("Cost, measured"); in short, on an M4 Mac: the
@@ -217,9 +258,9 @@ not answer for 5 s has its stack printed once per test, under `TypingFeel: main 
 
 Leave it off in CI and on other machines: their times differ, and a budget from this Mac would only be noise there.
 
-`--serve` seeds the same four servers (and the proxy) and keeps them until Ctrl-C, for looking at the app by hand: launch it with
+`--serve` seeds the same five servers (and the proxies) and keeps them until Ctrl-C, for looking at the app by hand: launch it with
 `xcrun simctl launch <simulator> app.daythread.Daythread -DaythreadServerURL http://127.0.0.1:3741
--DaythreadStoreName test-<anything>` (3743 for the strip above the page, 3744 for the day draft; a `test-` store is removed when the wrapper
+-DaythreadStoreName test-<anything>` (3743 for the strip above the page, 3744 for the day draft, 3747 for the Tasks tab; a `test-` store is removed when the wrapper
 stops). Screenshots:
 `xcrun simctl io <simulator> screenshot <file>.png`.
 

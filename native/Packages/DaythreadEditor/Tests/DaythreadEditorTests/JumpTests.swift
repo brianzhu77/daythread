@@ -460,6 +460,9 @@
         #expect(screen.controller.tint(guest: "g1"))
         _ = try expectTint(over: .guest("g1"), in: screen)
         #expect(!screen.controller.tint(guest: "nowhere"))
+        // `release` returns only the waits asked for so far: one made before the tint's task reached its sleep is lost,
+        // and the tint then never goes (seen on CI, 2026-12-01).
+        #expect(screen.wait { !sleep.asked.isEmpty })
         sleep.release()
         #expect(screen.wait { screen.controller.tintView == nil })
       }

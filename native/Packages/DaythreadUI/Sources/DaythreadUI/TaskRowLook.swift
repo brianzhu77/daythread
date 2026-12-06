@@ -1,0 +1,79 @@
+import DaythreadCore
+import Foundation
+
+/// How a Tasks row is drawn now (§15.3), from its row and the screen's state: no UIKit.
+struct TaskRowLook: Equatable, Sendable {
+  enum Ink: Equatable, Sendable { case label, secondary, tertiary }
+
+  let row: TaskLists.Row
+  /// Ticked and held: the circle filled, the words struck in the tertiary colour, no repeat mark.
+  let drawnDone: Bool
+  /// Its to-do's action (or Undo) is out on this screen: the words in the tertiary colour.
+  let acting: Bool
+  /// `⋯`, the swipe, the context menu and the custom actions are offered (not held, no action out anywhere).
+  let actionsEnabled: Bool
+  /// Its `Blocked by` line went and is kept, drawn empty, until he scrolls (D23).
+  let keepsBlockedLine: Bool
+  let accessibilitySize: Bool
+  /// One outline step in points (`step(circleWidth:)`).
+  let step: CGFloat
+
+  /// Drawn done > acting > set aside > the label.
+  var wordsInk: Ink {
+    if drawnDone || acting { return .tertiary }
+    return row.setAside ? .secondary : .label
+  }
+
+  var struck: Bool { drawnDone }
+
+  /// `circle`, or `checkmark.circle.fill` when drawn done (the symbol replace transition between them is seen only).
+  var circleSymbol: String { drawnDone ? "checkmark.circle.fill" : "circle" }
+
+  var showsRepeat: Bool { row.repeatName != nil && !drawnDone }
+
+  /// The tag's words (`row.tag`), nil when none; the system's red when `tagIsRed`, else the secondary colour.
+  var tag: String? { row.tag }
+
+  var tagIsRed: Bool { row.tag != nil && row.tagPassed }
+
+  /// ` · Not today` after the tag: an Upcoming row set aside only (`tasks-screen.tsx:119`), never a `Not today` row's.
+  var showsNotTodayMark: Bool { row.id.view == .upcoming && row.setAside }
+
+  /// `↳ <parent>` (U+21B3 and a space), nil when none.
+  var parentLine: String? { row.parentWords.map { "\u{21B3} \($0)" } }
+
+  /// `Blocked by …`; `""` (an empty line of the footnote's height) when kept; nil when neither.
+  var blockedLine: String? { row.blockedBy ?? (keepsBlockedLine ? "" : nil) }
+
+  /// The tag (and ` · Not today`, the repeat) under the words, at the words' leading edge (D6).
+  var tagUnderWords: Bool { accessibilitySize }
+
+  /// One outline level from the accessibility sizes: the day page editor's own indentation
+  /// (`DocumentViewController.indentationWidth`, internal to DaythreadEditor). There the circle's width (about 78 points
+  /// at the largest size) would leave a sub-task's words a few letters a line.
+  static let accessibilityLevel: CGFloat = 20
+
+  /// One step a level below the accessibility sizes, so a sub-task's circle stands under its parent's words; 20 points
+  /// a level from them. Depth is not capped (the web's).
+  var leadingPadding: CGFloat { CGFloat(row.depth) * (accessibilitySize ? Self.accessibilityLevel : step) }
+
+  var circleValue: String { drawnDone ? "done" : "not done" }
+
+  var spoken: String { row.spoken(showingRepeat: showsRepeat) }
+
+  /// The menu's items flattened, in its order: VoiceOver's custom actions. Empty when not `actionsEnabled`.
+  func customActions(of menu: RowMenu) -> [RowMenu.Item] {
+    actionsEnabled ? menu.groups.flatMap(\.items) : []
+  }
+
+  /// `max(44, circleWidth)`: `TodoBlockCell`'s target rule, the circle's width at the body style for the text size.
+  static func step(circleWidth: CGFloat) -> CGFloat { max(44, circleWidth) }
+
+  /// The room `⋯`'s target keeps each side of its glyph: at the largest sizes the glyph alone is wider than 44 points,
+  /// and the words ran into its ink.
+  static let moreInset: CGFloat = 8
+
+  /// `⋯`'s target width for the `ellipsis` glyph's width at the body style: the glyph and `moreInset` each side, never
+  /// under 44. The view draws it; `TasksList.sourceRect` anchors on it.
+  static func moreWidth(glyph: CGFloat) -> CGFloat { max(44, glyph + 2 * moreInset) }
+}

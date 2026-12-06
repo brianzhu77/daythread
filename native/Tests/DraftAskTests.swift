@@ -101,6 +101,18 @@ private struct DraftScreen {
     line.insertText(text)
   }
 
+  /// The screen off screen, as when another tab is shown: another controller over it in its navigation.
+  func away() {
+    (window.rootViewController as? UINavigationController)?.pushViewController(UIViewController(), animated: false)
+    window.layoutIfNeeded()
+  }
+
+  /// The screen shown again.
+  func back() {
+    (window.rootViewController as? UINavigationController)?.popToRootViewController(animated: false)
+    drawn()
+  }
+
   func close() {
     window.endEditing(true)
     window.isHidden = true
@@ -545,6 +557,222 @@ private struct DraftScreen {
     #expect(!h.model.holdsUndoSlot)
     try await soon { h.model.draftAsk(of: todayId) == .done }
     #expect(await setDrafts(h) == [try JSON.parse(setDraft)])
+  }
+
+  /// The fix wave's ruling (M1): a notice whose `Undo` has no time limit (VoiceOver keeps it open) gives that `Undo`
+  /// up when the Tasks screen stops being shown, so a `set-draft` waiting on the slot goes; its words stay, on a timer
+  /// now. A notice with its timer is left alone: its 8 seconds.
+  @Test(arguments: [false, true])
+  func leaving_tasks_gives_up_an_undo_with_no_time_limit(voiceOver: Bool) async throws {
+    let waits = Waits()
+    let h = try await harness(pages: [todayPage, page(tomorrow, [])])
+    let tasks = try TasksScreen(h, noticeSleep: { try await waits.wait($0) }, voiceOver: voiceOver)
+    try await soon { tasks.items(.today).contains { $0.taskId == "t1" } }
+
+    await h.server.hold()
+    try tasks.choose("Tomorrow · Fri 11/27", on: "t1")
+    await h.server.callHeld()
+    let operationId = try #require(await h.server.operationIds.last)
+    await h.server.add([
+      applied(
+        try changes(
+          from: 1, to: 2, pages: [page(tomorrow, [row("r2", "t1", "Water the plants", on: tomorrow)])],
+          undo: operationId))
+    ])
+    await h.server.release()
+    try await soon { tasks.notice?.undoing == operationId }
+    let shownText = try #require(tasks.notice?.text)
+    #expect(tasks.screen.noticeOf?.operationId == operationId)
+    #expect(h.model.holdsUndoSlot, "the notice offers Undo")
+
+    // Today's draft is answered while he is offered the Undo: its `set-draft` waits.
+    await h.server.add([try drafted(from: 2)])
+    await h.server.addDrafts([reply()])
+    h.model.todayDrawn(try todays(h))
+    try await soon { h.model.sendsWaitingForUndoSlot == 1 }
+
+    tasks.away()
+    try await soon { !tasks.screen.inWindow }
+
+    if voiceOver {
+      try await soon { !h.model.holdsUndoSlot }
+      #expect(tasks.notice == Notice(text: shownText, kind: .done, undoing: nil), "the words stay, the Undo is gone")
+      // `noticeOf` reads nil once the offer is gone, whatever its record holds: this pins the offer's withdrawal, not
+      // the record's clearing (which is private).
+      #expect(tasks.screen.screenNotice.offer == nil)
+      #expect(tasks.screen.noticeOf == nil)
+      try await soon { h.model.draftAsk(of: todayId) == .done }
+      #expect(await setDrafts(h) == [try JSON.parse(setDraft)])
+      try await eventually { await waits.requested == [.seconds(8)] }
+    } else {
+      // The give-up is made inside the disappearance: nothing to wait for before reading that it did not happen.
+      #expect(h.model.holdsUndoSlot, "its 8 seconds are not cut short")
+      #expect(tasks.notice?.undoing == operationId)
+      #expect(tasks.screen.noticeOf?.operationId == operationId)
+      #expect(await setDrafts(h).isEmpty)
+      try await eventually { await waits.requested == [.seconds(8)] }
+      await waits.release(0)
+      try await soon { tasks.notice == nil }
+      #expect(!h.model.holdsUndoSlot)
+      try await soon { h.model.draftAsk(of: todayId) == .done }
+      #expect(await setDrafts(h) == [try JSON.parse(setDraft)])
+    }
+    tasks.close()
+  }
+
+  /// The same ruling on the day screen (S3): a day action's notice with no time limit gives its `Undo` up when the day
+  /// screen stops being shown (he went to Tasks); one with its timer keeps its 8 seconds.
+  @Test(arguments: [false, true])
+  func leaving_the_day_screen_gives_up_an_undo_with_no_time_limit(voiceOver: Bool) async throws {
+    let waits = Waits()
+    let h = try await harness(pages: [todayPage, page(tomorrow, [])])
+    await h.server.holdDrafts()
+    let day = try DraftScreen(h.model, noticeSleep: { try await waits.wait($0) }, voiceOver: voiceOver)
+    await h.server.draftHeld()
+
+    await h.server.hold()
+    try day.swipe("Water the plants", "Tomorrow")
+    await h.server.callHeld()
+    let operationId = try #require(await h.server.operationIds.last)
+    await h.server.add([
+      applied(
+        try changes(
+          from: 1, to: 2,
+          pages: [page(today, [line("a", "Morning")]), page(tomorrow, [row("r1", "t1", "Water the plants", on: tomorrow)])],
+          undo: operationId))
+    ])
+    await h.server.release()
+    try await soon { day.notice?.undoing == operationId }
+    let shownText = try #require(day.notice?.text)
+    #expect(day.screen.screenNotice.offer?.operationId == operationId)
+
+    await h.server.add([try drafted(from: 2)])
+    await h.server.addDrafts([reply()])
+    await h.server.releaseDrafts()
+    try await soon { h.model.sendsWaitingForUndoSlot == 1 }
+
+    day.away()
+    try await soon { day.screen.viewIfLoaded?.window == nil }
+
+    if voiceOver {
+      try await soon { !h.model.holdsUndoSlot }
+      #expect(day.notice == Notice(text: shownText, kind: .done, undoing: nil), "the words stay, the Undo is gone")
+      #expect(day.screen.screenNotice.offer == nil)
+      try await soon { h.model.draftAsk(of: todayId) == .done }
+      #expect(await setDrafts(h) == [try JSON.parse(setDraft)])
+      try await eventually { await waits.requested == [.seconds(8)] }
+      // Back on the screen, the slot-using Undo given up stays given up.
+      day.back()
+      try await soon { day.screen.viewIfLoaded?.window != nil }
+      #expect(day.notice?.undoing == nil)
+    } else {
+      // The give-up is made inside the disappearance: nothing to wait for before reading that it did not happen.
+      #expect(h.model.holdsUndoSlot, "its 8 seconds are not cut short")
+      #expect(day.notice?.undoing == operationId)
+      #expect(day.screen.screenNotice.offer?.operationId == operationId)
+      #expect(await setDrafts(h).isEmpty)
+      try await eventually { await waits.requested == [.seconds(8)] }
+      await waits.release(0)
+      try await soon { day.notice == nil }
+      #expect(!h.model.holdsUndoSlot)
+      try await soon { h.model.draftAsk(of: todayId) == .done }
+      #expect(await setDrafts(h) == [try JSON.parse(setDraft)])
+    }
+    day.close()
+  }
+
+  /// The review's mirror of M1: an answer said after he left the day screen (its command was out as he left) offers
+  /// an `Undo` with no time limit under VoiceOver; it is given up at once, so a `set-draft` waiting on the slot goes.
+  /// The words are still said. With VoiceOver off the notice keeps its 8 seconds.
+  @Test(arguments: [false, true])
+  func an_answer_said_after_the_day_screen_left_gives_up_an_undo_with_no_time_limit(voiceOver: Bool) async throws {
+    let waits = Waits()
+    let h = try await harness(pages: [todayPage, page(tomorrow, [])])
+    await h.server.holdDrafts()
+    let day = try DraftScreen(h.model, noticeSleep: { try await waits.wait($0) }, voiceOver: voiceOver)
+    await h.server.draftHeld()
+
+    await h.server.hold()
+    try day.swipe("Water the plants", "Tomorrow")
+    await h.server.callHeld()
+    let operationId = try #require(await h.server.operationIds.last)
+    // The server answers in the order scripted: the held command's answer first, then the draft's `set-draft`'s.
+    await h.server.add([
+      applied(
+        try changes(
+          from: 1, to: 2,
+          pages: [page(today, [line("a", "Morning")]), page(tomorrow, [row("r1", "t1", "Water the plants", on: tomorrow)])],
+          undo: operationId)),
+      try drafted(from: 2),
+    ])
+    // Today's draft is answered while the command is out: its `set-draft` waits.
+    await h.server.addDrafts([reply()])
+    await h.server.releaseDrafts()
+    try await soon { h.model.sendsWaitingForUndoSlot == 1 }
+
+    day.away()
+    try await soon { day.screen.viewIfLoaded?.window == nil }
+    await h.server.release()
+    try await soon { day.notice != nil }
+
+    if voiceOver {
+      try await soon { !h.model.holdsUndoSlot }
+      #expect(day.notice?.undoing == nil, "the words are said, with no Undo")
+      #expect(day.screen.screenNotice.offer == nil)
+      try await soon { h.model.draftAsk(of: todayId) == .done }
+      #expect(await setDrafts(h) == [try JSON.parse(setDraft)])
+      try await eventually { await waits.requested == [.seconds(8)] }
+    } else {
+      #expect(day.notice?.undoing == operationId)
+      #expect(h.model.holdsUndoSlot, "its 8 seconds are not cut short")
+      #expect(await setDrafts(h).isEmpty)
+      try await eventually { await waits.requested == [.seconds(8)] }
+      await waits.release(0)
+      try await soon { day.notice == nil }
+      #expect(!h.model.holdsUndoSlot)
+      try await soon { h.model.draftAsk(of: todayId) == .done }
+      #expect(await setDrafts(h) == [try JSON.parse(setDraft)])
+    }
+    day.close()
+  }
+
+  /// The narrowed ruling: only an `Undo` that uses the server's slot is given up as the screen leaves. A skip's `Undo`
+  /// (a reopen) and its `Move to` hold no slot: under VoiceOver they are still offered after the day screen left and
+  /// came back.
+  @Test func leaving_the_day_screen_keeps_a_skips_undo_and_move_to() async throws {
+    let call = task("t2", "Call mum")
+    let suggestion =
+      #"{"id":"s2","anchor":"a","place":"after","taskId":"t2","state":"open","block":\#(row("g-s2", "t2", "Call mum"))}"#
+    let h = try await Harness(
+      copy: try copy(pages: [todayPage, draftPage(recipe: 4, items: [suggestion])], tasks: [water, call]),
+      clock: thursday, sleep: neverEnding, asksForDayDrafts: true, draftSleep: neverEnding)
+    await h.server.holdDrafts()
+    let day = try DraftScreen(h.model, voiceOver: true)
+    await h.server.draftHeld()
+
+    let skipped = suggestion.replacingOccurrences(of: #""state":"open""#, with: #""state":"skipped""#)
+    await h.server.holdCommands()
+    day.screen.suggestionTapped("s2", .skip)
+    try await eventually { await h.server.waitingCalls > 0 }
+    let skip = try #require(await h.server.operationIds.last)
+    await h.server.add([
+      applied(
+        try changes(from: 1, to: 2, pages: [draftPage(recipe: 4, items: [skipped])], undo: skip),
+        receipt: .object(["message": .string("Skipped")]))
+    ])
+    await h.server.release()
+    try await soon { day.notice?.undoing == skip }
+    let offered = try #require(day.notice)
+    #expect(offered.choices != nil, "Move to")
+
+    day.away()
+    try await soon { day.screen.viewIfLoaded?.window == nil }
+    #expect(day.notice == offered, "still offered while away")
+    day.back()
+    try await soon { day.screen.viewIfLoaded?.window != nil }
+    #expect(day.notice == offered, "and when back")
+    #expect(day.screen.screenNotice.offer?.operationId == skip)
+    day.close()
   }
 
   @Test func a_skips_notice_does_not_hold_set_draft() async throws {
