@@ -1046,6 +1046,70 @@
       "day": "2026-11-26",
       "anchor": null,
       "rows": []
+    },
+    {
+      "name": "a-later-day-without-a-page",
+      "workspace": {
+        "schemaVersion": 2,
+        "revision": 3,
+        "timezone": "America/Vancouver",
+        "pages": [
+          {
+            "id": "day:2026-11-26",
+            "type": "daily",
+            "date": "2026-11-26",
+            "title": "2026-11-26",
+            "document": "[{\"id\":\"n1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"t1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Dentist \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-29\",\"time\":\"10:00\"}}],\"children\":[]}]",
+            "editedAt": "2026-11-26T09:01:00.000Z"
+          },
+          {
+            "id": "doc-trip",
+            "type": "document",
+            "date": null,
+            "title": "Trip notes",
+            "document": "[{\"id\":\"d1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Flight \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e2\",\"date\":\"2026-11-29\",\"time\":\"\"}}],\"children\":[]}]"
+          }
+        ],
+        "tasks": [],
+        "deletedTasks": [],
+        "receipts": {},
+        "undo": {
+          "operationId": "make-trip",
+          "revision": 3
+        }
+      },
+      "pageId": null,
+      "day": "2026-11-29",
+      "anchor": {
+        "afterId": null,
+        "labelled": true
+      },
+      "rows": [
+        {
+          "eventId": "e2",
+          "time": "All day",
+          "title": "Flight",
+          "here": false,
+          "untitled": false,
+          "place": "Trip notes",
+          "taskId": null,
+          "tap": null
+        },
+        {
+          "eventId": "e1",
+          "time": "10:00 AM",
+          "title": "Dentist",
+          "here": false,
+          "untitled": false,
+          "place": "Thu, Nov 26 · Notes",
+          "taskId": null,
+          "tap": {
+            "pageId": "day:2026-11-26",
+            "blockId": "t1",
+            "date": "2026-11-26"
+          }
+        }
+      ]
     }
   ]
 }

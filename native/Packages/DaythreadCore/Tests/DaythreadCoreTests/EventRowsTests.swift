@@ -11,6 +11,8 @@ import Testing
     for entry in cases {
       let name = entry["name"]?.stringValue ?? "?"
       let workspace = try Fixtures.workspace(of: entry, name)
+      // A later day without a page (pageId null): read by rows_of_a_later_day_without_a_page_are_the_webs (slice 1e.2, Task 3).
+      guard entry["pageId"]?.stringValue != nil else { continue }
       let pageId = try #require(entry["pageId"]?.stringValue, "pageId: \(name)")
       let day = try #require(entry["day"]?.stringValue.flatMap(LocalDate.init), "day: \(name)")
       let page = try #require(workspace.pages.first { $0.id == pageId }, "page: \(name)")

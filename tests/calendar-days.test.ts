@@ -82,7 +82,8 @@ test("today's plan rows come first, then the to-dos due today; a done one is abs
   const ws = smallWorld()
   const now = calendarDays(ws, today, today)[0]!
   assert.deepEqual(now.rows.map(r => [r.words, r.tag, r.passed]), [['Pack the bag', null, false], ['Pay the rent', 'Due today', false]])
-  assert.deepEqual(now.card, { title: 'Today', preview: 'Wrote the plan' })
+  // A to-do row's words count in the preview, as any written line's.
+  assert.deepEqual(now.card, { title: 'Today', preview: 'Wrote the plan · Pack the bag' })
 })
 
 test('each day agrees with what the screen worked out inline', () => {

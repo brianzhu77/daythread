@@ -1,0 +1,185 @@
+[
+  {
+    "name": "headings-and-a-card-left-out",
+    "page": {
+      "id": "day:2026-11-26",
+      "type": "daily",
+      "date": "2026-11-26",
+      "title": "",
+      "document": "[{\"id\":\"h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"c1\",\"type\":\"pageLink\",\"props\":{\"pageId\":\"doc-x\"},\"children\":[]},{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"One\",\"styles\":{}}],\"children\":[]}]"
+    },
+    "lines": 2,
+    "max": 160,
+    "preview": "One"
+  },
+  {
+    "name": "a-to-do-rows-words-count",
+    "page": {
+      "id": "day:2026-11-26",
+      "type": "daily",
+      "date": "2026-11-26",
+      "title": "",
+      "document": "[{\"id\":\"r1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:r1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Buy paint\",\"styles\":{}}],\"children\":[]},{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Two\",\"styles\":{}}],\"children\":[]}]"
+    },
+    "lines": 2,
+    "max": 160,
+    "preview": "Buy paint · Two"
+  },
+  {
+    "name": "depth-first",
+    "page": {
+      "id": "day:2026-11-26",
+      "type": "daily",
+      "date": "2026-11-26",
+      "title": "",
+      "document": "[{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"A\",\"styles\":{}}],\"children\":[{\"id\":\"b1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"B\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"p2\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"C\",\"styles\":{}}],\"children\":[]}]"
+    },
+    "lines": 2,
+    "max": 160,
+    "preview": "A · B"
+  },
+  {
+    "name": "a-link-reads-as-nothing",
+    "page": {
+      "id": "day:2026-11-26",
+      "type": "daily",
+      "date": "2026-11-26",
+      "title": "",
+      "document": "[{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"pageRef\",\"props\":{\"pageId\":\"doc-x\",\"refId\":\"ref1\"}}],\"children\":[]},{\"id\":\"p2\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"After\",\"styles\":{}}],\"children\":[]}]"
+    },
+    "lines": 2,
+    "max": 160,
+    "preview": "After"
+  },
+  {
+    "name": "a-chip-of-the-pages-year-and-of-another",
+    "page": {
+      "id": "day:2026-11-26",
+      "type": "daily",
+      "date": "2026-11-26",
+      "title": "",
+      "document": "[{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Call \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e1\",\"date\":\"2026-11-20\",\"time\":\"15:00\"}},{\"type\":\"text\",\"text\":\" and \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"e2\",\"date\":\"2027-01-02\",\"time\":\"\"}}],\"children\":[]}]"
+    },
+    "lines": 2,
+    "max": 160,
+    "preview": "Call @Nov 20 3pm and @Jan 2, 2027"
+  },
+  {
+    "name": "a-links-words",
+    "page": {
+      "id": "day:2026-11-26",
+      "type": "daily",
+      "date": "2026-11-26",
+      "title": "",
+      "document": "[{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"link\",\"href\":\"https://example.com\",\"content\":[{\"type\":\"text\",\"text\":\"Read this\",\"styles\":{}}]}],\"children\":[]}]"
+    },
+    "lines": 2,
+    "max": 160,
+    "preview": "Read this"
+  },
+  {
+    "name": "runs-of-space",
+    "page": {
+      "id": "day:2026-11-26",
+      "type": "daily",
+      "date": "2026-11-26",
+      "title": "",
+      "document": "[{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"a  b\\tc d\",\"styles\":{}}],\"children\":[]}]"
+    },
+    "lines": 2,
+    "max": 160,
+    "preview": "a b c d"
+  },
+  {
+    "name": "empty-and-whitespace-lines",
+    "page": {
+      "id": "day:2026-11-26",
+      "type": "daily",
+      "date": "2026-11-26",
+      "title": "",
+      "document": "[{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"p2\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"   \",\"styles\":{}}],\"children\":[]},{\"id\":\"p3\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"X\",\"styles\":{}}],\"children\":[]}]"
+    },
+    "lines": 2,
+    "max": 160,
+    "preview": "X"
+  },
+  {
+    "name": "three-written-lines",
+    "page": {
+      "id": "day:2026-11-26",
+      "type": "daily",
+      "date": "2026-11-26",
+      "title": "",
+      "document": "[{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"1\",\"styles\":{}}],\"children\":[]},{\"id\":\"p2\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"2\",\"styles\":{}}],\"children\":[]},{\"id\":\"p3\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"3\",\"styles\":{}}],\"children\":[]}]"
+    },
+    "lines": 2,
+    "max": 160,
+    "preview": "1 · 2"
+  },
+  {
+    "name": "exactly-160",
+    "page": {
+      "id": "day:2026-11-26",
+      "type": "daily",
+      "date": "2026-11-26",
+      "title": "",
+      "document": "[{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"styles\":{}}],\"children\":[]}]"
+    },
+    "lines": 2,
+    "max": 160,
+    "preview": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+    "name": "161",
+    "page": {
+      "id": "day:2026-11-26",
+      "type": "daily",
+      "date": "2026-11-26",
+      "title": "",
+      "document": "[{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"styles\":{}}],\"children\":[]}]"
+    },
+    "lines": 2,
+    "max": 160,
+    "preview": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+  },
+  {
+    "name": "a-surrogate-pair-at-159",
+    "page": {
+      "id": "day:2026-11-26",
+      "type": "daily",
+      "date": "2026-11-26",
+      "title": "",
+      "document": "[{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀b\",\"styles\":{}}],\"children\":[]}]"
+    },
+    "lines": 2,
+    "max": 160,
+    "preview": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ud83d…",
+    "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+  },
+  {
+    "name": "a-document-that-does-not-parse",
+    "page": {
+      "id": "day:2026-11-26",
+      "type": "daily",
+      "date": "2026-11-26",
+      "title": "",
+      "document": "not json"
+    },
+    "lines": 2,
+    "max": 160,
+    "preview": ""
+  },
+  {
+    "name": "lines-1-max-120",
+    "page": {
+      "id": "day:2026-11-26",
+      "type": "daily",
+      "date": "2026-11-26",
+      "title": "",
+      "document": "[{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"styles\":{}}],\"children\":[]},{\"id\":\"p2\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"styles\":{}}],\"children\":[]},{\"id\":\"p3\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"c\",\"styles\":{}}],\"children\":[]}]"
+    },
+    "lines": 2,
+    "max": 120,
+    "preview": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa · bbbbbbbbbbbbbbbb…"
+  }
+]
