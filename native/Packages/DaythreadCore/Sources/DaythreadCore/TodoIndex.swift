@@ -36,6 +36,9 @@ public struct TodoIndex: Sendable {
   private var tasksById: [CodeUnitKey: TodoTask] = [:]
   private var rowsByTask: [CodeUnitKey: [TaskRow]] = [:]
   private var plannedDays: [CodeUnitKey: LocalDate] = [:]
+  /// The rule in force, from the rule alone (the mark and the menu's label), and beside it the same record read whole
+  /// when it reads so (the editor); a record whose rule reads and whose days do not has the first and not the second.
+  private var repeatRules: [CodeUnitKey: RepeatRule] = [:]
   private var repeatRecords: [CodeUnitKey: TodoRepeat] = [:]
   private var blockersByTask: [CodeUnitKey: [TodoTask]] = [:]
   /// By Due date, the ids of the first to-do of each id, in the workspace's order (`due(on:)`).
@@ -214,15 +217,17 @@ public struct TodoIndex: Sendable {
   }
 
   /// `repeatsIn`: an open to-do that is some repeat's current one; of two repeats naming one to-do, the later wins,
-  /// as in the web's `Map`. A repeat that does not read whole (`TodoRepeat.init?`) is not in force.
+  /// as in the web's `Map`. A repeat whose rule does not read is not in force; one whose rule reads is, whole or not.
   private mutating func readRepeats(in workspace: Workspace) {
     guard let records = workspace.rest["todoRepeats"]?.arrayValue, !records.isEmpty else { return }
     let open = Set(workspace.tasks.filter { $0.status == .open }.map { CodeUnitKey($0.id) })
     for record in records {
       guard let taskId = record.objectValue?["taskId"]?.stringValue, open.contains(CodeUnitKey(taskId)),
-        let whole = TodoRepeat(record)
+        let rule = RepeatRule(record)
       else { continue }
-      repeatRecords[CodeUnitKey(taskId)] = whole
+      let key = CodeUnitKey(taskId)
+      repeatRules[key] = rule
+      repeatRecords[key] = TodoRepeat(record, rule: rule)
     }
   }
 
@@ -329,12 +334,12 @@ public struct TodoIndex: Sendable {
   /// `ancestry` or for a page that is not live. Of two pages sharing an id, the first.
   public func planRows(onPage pageId: String) -> [String] { ancestryNotes?.plans[CodeUnitKey(pageId)] ?? [] }
 
-  /// The open to-do's current repeat, whole (`repeatsIn`: of two naming one to-do, the later that reads wins). A record
-  /// that does not read (`TodoRepeat.init?`) is not in force.
+  /// The open to-do's current repeat, whole (`repeatsIn`: of two naming one to-do, the later whose rule reads wins).
+  /// Nil when that record does not read whole (`TodoRepeat.init?`), though its rule is in force.
   public func todoRepeat(of taskId: String) -> TodoRepeat? { repeatRecords[CodeUnitKey(taskId)] }
 
   /// The rule of the repeat whose current to-do this is, when the to-do is open (`repeatsIn`).
-  public func repeatRule(of taskId: String) -> RepeatRule? { todoRepeat(of: taskId)?.rule }
+  public func repeatRule(of taskId: String) -> RepeatRule? { repeatRules[CodeUnitKey(taskId)] }
 
   /// Its blockers in force, in the order the links were made (`blockedNow` over `liveTaskIds`); empty when none.
   public func blockers(of taskId: String) -> [TodoTask] { blockersByTask[CodeUnitKey(taskId)] ?? [] }
