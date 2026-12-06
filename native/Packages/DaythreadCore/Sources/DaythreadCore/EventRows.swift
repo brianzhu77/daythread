@@ -33,11 +33,14 @@ public struct EventRows: Hashable, Sendable {
   /// (the lines under its top-level heading titled `Events`, nested lines included, to the next heading of that level or
   /// higher: `DraftPlanning`'s section rule), with their words, inks and targets; nil when none is left. `blocks` are the
   /// page's top-level blocks as the list draws them, parsed by the caller. Reads no page.
-  public static func of(blocks: [Block], pageId: String, day: LocalDate, index: TodoIndex) -> EventRows? {
+  ///
+  /// `pageId` nil is the web's `page={null}`, a later day with no page: `blocks` is `[]`, no event is "here", no
+  /// section is the page's own, and the anchor is `eventsAnchor` of an empty document (`afterId` nil, `labelled`).
+  public static func of(blocks: [Block], pageId: String?, day: LocalDate, index: TodoIndex) -> EventRows? {
     let heading = EventWords.eventsHeading(in: blocks)
     let own = ownLines(under: heading, in: blocks)
     let rows = index.events(on: day).compactMap { event -> Row? in
-      let here = event.pageId.hasSameCodeUnits(as: pageId)
+      let here = pageId.map { event.pageId.hasSameCodeUnits(as: $0) } ?? false
       if here, own.contains(CodeUnitKey(event.lineId)) { return nil }
       return row(of: event, here: here, index: index)
     }

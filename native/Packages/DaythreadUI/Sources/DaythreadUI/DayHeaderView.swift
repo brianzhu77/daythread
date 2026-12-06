@@ -99,6 +99,13 @@
       outer.addArrangedSubview(view)
     }
 
+    /// Puts `view` directly after the title's stack, before the strip (`hold(facts:)` appends, and is called first);
+    /// hidden, it takes no room.
+    func hold(prompt view: UIView) {
+      guard view.superview !== outer else { return }
+      outer.insertArrangedSubview(view, at: 1)
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 

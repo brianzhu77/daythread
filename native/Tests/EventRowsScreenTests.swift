@@ -219,7 +219,9 @@ private func pageHolding(_ document: String) -> JSONValue {
   }
 
   @Test func none_on_a_day_without_a_page_on_a_page_in_trash_or_on_todays_page_being_made() async throws {
-    let monday = LocalDate("2026-11-30")!
+    // An earlier day's: a later day whose page is in Trash has not happened, and draws its events rows (§16.8,
+    // `LaterDayTests`).
+    let monday = LocalDate("2026-11-23")!
     let chips = [
       event("y2", "Dinner ", chip("e-friday", on: friday)), event("y3", "Party ", chip("e-monday", on: monday)),
     ]
@@ -236,6 +238,9 @@ private func pageHolding(_ document: String) -> JSONValue {
 
     day.screen.open(monday)
     try await settled(day)
+    #expect(
+      day.screen.content == h.model.workspace?.page("day:2026-11-23").map(DayContent.inTrash),
+      "Monday shows its page in Trash")
     #expect(eventGuests(day).isEmpty, "none on a page in Trash")
     day.close()
   }

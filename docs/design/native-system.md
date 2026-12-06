@@ -40,8 +40,8 @@
 | Today | On a regular-width screen only (iPad, Mac): a plain text item before the chevrons, the same quiet look, while another day is open. On the phone the Today tab does it |
 | More | The accessibility label of the navigation bar's last item (`ellipsis`, no text, the same quiet look); its menu holds the address and "Sign out". Not shown when its menu would be empty |
 | No page for <day>, Add page | A past day with no page, in place of the page |
-| <day> hasn't happened yet, Create page | A future day with no page, in place of the page |
-| Today's page is in Trash. (The page for <day> is in Trash.), Restore, Add a new page | A day whose page is in Trash; "Restore" only when the page names its trash entry |
+| <day> hasn't happened yet, Create page | A future day with no live page (its page in Trash too, the web's order), in the day's header under the title and above the strip (the system's content-unavailable view, so the rows under it follow it), not in the list's background |
+| Today's page is in Trash. (The page for <day> is in Trash.), Restore, Add a new page | Today or an earlier day whose page is in Trash; "Restore" only when the page names its trash entry |
 | Couldn't add a page · try again | The second line of those states when "Add page" or "Add a new page" did not go through |
 | Couldn't create a page · try again | The same, when "Create page" did not go through |
 | Couldn't restore · try again | The same, when "Restore" did not go through; the web's words |
@@ -61,7 +61,7 @@
 | Not saved? — ticked "…" may already be in | The same, held because it may already be applied |
 | Not saved — can't do this now: ticked "…" | The same, refused for any other reason; the web's sentence with a straight apostrophe (the web's source writes a typographic one; the app keeps straight apostrophes, as its other strings do) |
 | Keep mine, Discard | Each held change's actions; "Keep mine" only when it was held, not refused; "Discard" destructive |
-| `<day> · <reason>`: Tue, Nov 3 · This page is in Trash (· This page is gone, · the server's reason) | The "Not saved" menu's section title for a draft the engine keeps and does not send, before the held changes: the page's day in its short form ("Tue, Nov 3", not the long `<day>` above) and why. The button shows for such a draft as for a held change. The day is left out when the copy no longer has the page. A day whose page is in Trash shows its empty state, not the draft's status line |
+| `<day> · <reason>`: Tue, Nov 3 · This page is in Trash (· This page is gone, · the server's reason) | The "Not saved" menu's section title for a draft the engine keeps and does not send, before the held changes: the page's day in its short form ("Tue, Nov 3", not the long `<day>` above) and why. The button shows for such a draft as for a held change. The day is left out when the copy no longer has the page. Today or an earlier day whose page is in Trash shows its empty state, not the draft's status line |
 | Copy draft, Discard draft | That section's actions: "Copy draft" puts the draft's words on the pasteboard as plain text, one line per row; "Discard draft" (destructive) drops the draft, and the page is drawn as the server has it |
 | 1 later change waiting (N later changes waiting) | The held menu's last line, disabled, while changes wait behind a held one; the web's words |
 | Round trip · N of M pages fail | The More menu, Debug builds only, when any page's document does not write back |
@@ -126,7 +126,7 @@
 | Fix the bike, Thu 11/19 | A row under the open fold, one per to-do: as a suggestion is drawn, a dashed circle, the to-do's title in the secondary colour, under it the short date of the day it was made (or nothing), and at its trailing end the quiet `plus` button (44 by 44 points; from the accessibility text sizes under the words). `plus` plans the to-do for today (`plan-task` with today, no `from`), sent and waited for as `Bring back` is: nothing is drawn ahead, the to-do comes onto the page with the server's state and leaves the list then. While it is out its row is dimmed and every other control of the screen is held. A to-do that comes onto today's page another way leaves the list too. VoiceOver: `Fix the bike, Thu 11/19` (no word before it), the custom action `Add to today` |
 | Add Fix the bike to today | The `plus` button's label (`Add <title> to today`), for Voice Control and Full Keyboard Access |
 | Suggestion, Book the flights, Thu 11/19 | A suggestion's VoiceOver label: `Suggestion, <words>, <age>`, the age left out when there is none; a skipped one `Suggestion, Call the dentist, skipped Sat 11/21, Sun 11/22` (the days in full). Its custom actions are `Apply` and `Skip`, then, on a skipped carried one, its `Another day` choices (`Move to Sat, Nov 28`, `Move to another day`; the `Another day` row) |
-| Events | The label row of the day's events rows (`native-phase-1.md` §14.7, the web's `event-rows-label`), on any day page with no top-level `Events` heading: footnote, secondary colour, where a to-do's words start, after the carried and brought rows (at the start of a page with neither); VoiceOver reads it as a header. With that heading there is no label and the rows follow the heading. At one position the draft's rows come first: the suggestions, then `N more open`, then the label and the rows. The rows are read when a state is drawn, never on a key |
+| Events | The label row of the day's events rows (`native-phase-1.md` §14.7, the web's `event-rows-label`), on any day page with no top-level `Events` heading: footnote, secondary colour, where a to-do's words start, after the carried and brought rows (at the start of a page with neither); VoiceOver reads it as a header. With that heading there is no label and the rows follow the heading. At one position the draft's rows come first: the suggestions, then `N more open`, then the label and the rows. The rows are read when a state is drawn, never on a key. On a later day without a page (slice 1e.2, §16.8) the label leads every event of the day, at the start of the empty page under the header, each row's place another page's (`Thu, Oct 22 · Notes`, `Trip notes`; never `in …` or `on this page`): the web's `Events` section under `FutureDayState` |
 | 10:30 AM, 3:00 PM, 12:00 PM, 12:15 AM, All day | An events row's time (the web's `rowTime`): hours and minutes always; `All day` in the tertiary colour for an event with no time |
 | Standup with Lu, Untitled event | An events row's title: its line's words; `Untitled event` (tertiary colour) for none; in the secondary colour when its chip is on this same page |
 | Thu, Oct 22 · Notes, Thu, Oct 22, Trip notes, Untitled, in Notes, on this page | An events row's place, under its title, after the `arrow.turn.down.right` symbol (the web's line-link icon), footnote, tertiary colour: another day page, with and without the line's section; a page that is not a day page, by its title (`Untitled` for none); this page, with and without a section (the web's `backLabel`) |
@@ -138,6 +138,7 @@
 | `chevron.right` | After the events line only when it is a button: whenever today's live page is drawn (not above today's page being made, a day with no page or a page in Trash). A tap goes to the page's first events row (the `Events` label, when the rows are labelled) a third of the way down, tinted, the keyboard left as it is; with no row (every event in the page's own `Events` section), to that heading at the top, as in 1d.1. Small, in the secondary colour, never cut |
 | Lunch with Kathy · 10:30 AM Standup with Lu, +1 more | The events line's VoiceOver label: one element, its words then `, +N more`; the button trait only when it is a button |
 | DUE SOON | The label of the strip's second part (a system `GroupBox`): `Due soon` drawn in capitals (`.textCase(.uppercase)`), footnote semibold in the secondary colour, as the web's small label, so it does not compete with the page's headings. On today and any past day, and on a later day only when it has a page: every open to-do due or started by that day that has no row on that day's page, its words then its tag. Each row of `Due soon` and of `Not today` is at least 44 points tall with its content centred, as the web's rows; a tag under its words stays with them, closer to them than to the next row |
+| PLANNED OR DUE THIS DAY | The label of the strip's part on a later day without a page (slice 1e.2, §16.8; the web's `future-day.tsx` heading): a system `GroupBox` labelled as `Due soon` is (`Planned or due this day` drawn in capitals, footnote semibold, the secondary colour), after the events line's place and before `Due soon`'s, shown only when the day has a to-do planned or due (the web's `getCalendarTasks`: with no live page, the open to-dos due that day). VoiceOver reads the label as a header, as it reads `Due soon`'s: the system's `GroupBox` hands its label as a header (read on the simulator, `LaterDayVoiceOverTests`, 1e.2 Task 7; `Due soon`'s drawing is unchanged). Its rows are the Calendar's (`CalendarTaskRowView`, not quiet): the `square` symbol, the words, the tag (`Due Sun`, red when passed), read as `Water the ferns, Due Sun` |
 | Due today, Was due Mon, Start today, Due that day, Unscheduled | A `Due soon` or `Not today` row's tag, the web's `taskDateTag` (footnote, secondary colour, one line, at the row's end, or under the words when the two do not fit; the words wrap. At the largest text sizes a tag wider than the strip itself, such as `Not today · Due today`, wraps under the words rather than be cut). None is red: the strip does not mark a passed date, as on the web (a page's row does). A row whose tag is empty shows its words alone |
 | Not today · Due today, Not today | The tag of a `Due soon` row for a to-do he set aside: `Not today · ` then its tag, or `Not today` alone when its tag is empty |
 | Not today · 3 (Not today · N) | The title of the strip's last part, on today when a to-do is set aside: a system `DisclosureGroup`, folded when the page opens, its title in the secondary colour (a quiet control, as the day's ghost buttons; the system draws its chevron in the label colour, which neither the tint nor the foreground changes); the fold is forgotten when he leaves today or the list empties. Each row: its words and tag, then under them `Bring back` (the system's bordered button, its title in the label colour, not the accent) and the `ellipsis` menu in the secondary colour, a target of 44 by 44 points around its symbol (the symbol alone is 18 by 5, and a tap that missed it went to `Bring back`). A disabled control keeps the system's disabled look |
@@ -152,6 +153,14 @@
 | <place>, Not in the app yet | A tab whose place is not built yet: its symbol, its name and this line, centred, nothing to press |
 | Tasks | The Tasks screen's title (slice 1e.1): the system's large title in the Tasks tab's navigation bar (`largeTitleDisplayMode = .always`), collapsing into the bar as the list scrolls; nothing else in the bar. Empty while `Loading tasks…` shows |
 | Loading tasks… | The whole Tasks screen while there is no copy of the workspace yet: the screen's `UIContentUnavailableConfiguration.empty()` with this text alone, the title empty and the list hidden |
+| Calendar | The Calendar screen's title (slice 1e.2): the system's large title in the Calendar tab's navigation bar (`largeTitleDisplayMode = .always`), collapsing into the bar as the list scrolls; nothing else in the bar. Empty while `Loading calendar…` shows; shown alone, the list hidden, until the first days of the account shown are worked out |
+| Loading calendar… | The whole Calendar screen while there is no copy of the workspace yet: the screen's `UIContentUnavailableConfiguration.empty()` with this text alone, the title empty and the list hidden |
+| Earlier, Later, Today | The Calendar list's first row (slice 1e.2), the web's order: `Earlier` ten days back and `Later` ten days on from the first day shown, `Today` back to today's ten; each shows its ten days from the list's top. `Today` is drawn only while the first day shown is not today, and keeps its place when it is not. `Earlier` or `Later` is disabled only where no date can be made |
+| Nov 26 · Today · Thursday (· Tomorrow, · Yesterday) | A Calendar day's header (slice 1e.2): the month and day, the relative word when there is one (`Today` in the tint), the weekday in full. VoiceOver `Nov 26, Today, Thursday`, a heading and a button. A tap opens the day on the Today tab; on a later day with no page (drawn wholly in the secondary colour) it shows the prompt below instead |
+| Today, Tomorrow, Yesterday, Mon … Sun; Wrote the plan · Called Lu | A Calendar day's card (slice 1e.2), when its page has written lines: the relative word, else the short weekday, over the page's first two lines (cut at 160 with `…`). VoiceOver `Today, Wrote the plan · Called Lu`, a button. A tap opens the day on the Today tab |
+| Due today, Due Fri, Due tomorrow, Was due Mon, Start tomorrow · Due Sun 12/6 | A Calendar row's tag (slice 1e.2, §16.4), the web's `DateTag` with its page date today (`taskDateTag`, held by `dates/tags.json`): footnote, one line, at the row's end (under its words from the accessibility text sizes), the system's red when the Due date has passed; none for a to-do planned there with no date of its own; never `Unscheduled` (every row is planned or due that day). VoiceOver reads the row as one element, `Renew the passport, Was due Sat`. Seen on the simulator (`CalendarUITests`, 3748): `Was due Sat` red, `Due tomorrow`, `Due Wed` |
+| Task history not shown yet., No page for this day · task history not shown yet. | A past day's row on the Calendar (slice 1e.2): the first when the day has a live page, the second when it has none; not tappable |
+| Tuesday, Dec 1 hasn't happened yet; Cancel, Create page | The Calendar's prompt (slice 1e.2, §16.6), on a tap on the header of a later day with no page: the system's centred alert (`UIAlertController`, `.alert` style, no message), presented by the Calendar screen. Its title is the day screen's own sentence for that day, in the reader's language (`DayTitle.text`); the web's is `Tue, Dec 1 hasn't happened yet` in `en-US` (D29). `Cancel` (the cancel style) writes nothing; `Create page` (the default style, the alert's preferred action, drawn by iOS 26 as the filled capsule in the tint beside `Cancel`'s grey one, and above it at the accessibility text sizes) opens the day on the Today tab at once and makes the page there, its `Create page` showing the system's activity indicator, a failure its `Couldn't create a page · try again` (D32). A tap outside does not dismiss it (the web's dialog closes on its backdrop): only its buttons do. Another account shown dismisses it, and a `Create page` reached as the account changed does nothing |
 | Today, Upcoming, Open, Not today | The Tasks list's first row (slice 1e.1): the four lists' segmented control, in the web's order; from the accessibility text sizes the pop-up button's title (the selected list) and its menu |
 | Nothing planned for today., Nothing planned, starting or due after today., No open tasks., Nothing set aside. | A Tasks list's empty row, the only row under the control when that list is empty |
 | Fri, Nov 27 (Tue, Dec 1) | An `Upcoming` date's header, the web's long form with no year |
@@ -405,6 +414,80 @@ after a tap), where `⋯`'s menu shows them inline; the swipe's two actions (`Mo
 title; dark mode; and from the accessibility sizes the pop-up list button (`Today` with the up-and-down chevrons, its
 menu checking the list shown) and the tag under the words. At the largest size a sub-task's words may break inside a
 word with a hyphen (`Buy sun-` / `screen` at depth one), the system's hyphenation of a long word in a narrow column.
+
+The Calendar list (`CalendarList`, in `native/Packages/DaythreadUI`, slice 1e.2): ten days as one plain list, read
+only; it acts on nothing.
+
+- **The list:** one `UICollectionView` list (`appearance: .plain`, no separators: the web's days have none), the whole
+  screen scrolling as one; nothing pins, and no section has a supplementary header. Its first section holds one item,
+  the three controls, reconfigured alone when they change. Then a section per day, holding in order its header, its
+  card, its history row and its rows, each an item. Only a header or a card highlights and selects: the list's own
+  press highlight, the tap reported to the screen and the selection taken away at once, animated, so nothing stays
+  selected. A new reading with the same items in the same places redraws only the items whose day changed (every
+  header when today moved); otherwise one new snapshot.
+- **The controls:** `Earlier` (the `arrow.left` symbol before its word), `Later` (`arrow.right` after), `Today`, in the
+  web's order: SwiftUI's bordered buttons at their default shape and size in a `UIHostingConfiguration`, tinted the
+  secondary label colour (the web's quiet pills), at the list's leading margin, 4 points apart and 8 before `Today`.
+  In the row `Today` keeps its place while the first day shown is today, with no ink, no touch and nothing for
+  VoiceOver, so `Earlier` and `Later` never move. In a row while the three fit the width; from the accessibility text
+  sizes, where they do not fit a phone, one under another at the leading edge (`ViewThatFits`), where a hidden `Today`
+  takes no room (nothing above it moves). The buttons are the bordered style's own height, about 33 points at the
+  default size, under the 44-point guidance (D26: the default shape and size).
+- **A day's header:** the system's `UIListContentConfiguration.header()` in a list cell (an item, not a supplementary
+  header, so it takes the list's press highlight), its text attributed: the month and day in the label colour at the
+  header's own font (semibold), ` · Today` in the tint or ` · Tomorrow` / ` · Yesterday` in the secondary colour, both
+  semibold, then the weekday in full (` · Saturday`) in the secondary colour at the body's regular weight, as the
+  web's. A later day with no page is drawn wholly in the
+  secondary colour. No chevron. Wraps, never cut. VoiceOver: one element, a heading and a button, `Dec 5, Today,
+  Saturday`.
+- **A day's card** (when its page has written lines): the system's `UIListContentConfiguration.subtitleCell()`, the
+  card's title (`Today`, `Mon`) in body semibold, the page's first two lines (`Wrote the plan · Called Lu`) in
+  subheadline in the secondary colour, both wrapping with no line limit; on the system's list cell background in the
+  secondary system background colour, rounded 12 points and inset by the list's horizontal margins (the web's grey
+  card, without its 1-pixel inset line); pressed, the system's highlight colour. VoiceOver: one button, `Today, Wrote
+  the plan · Called Lu`.
+- **A past day's history row:** the system's `UIListContentConfiguration.cell()` with `Task history not shown yet.` or
+  `No page for this day · task history not shown yet.` in subheadline (the web's 15 pixels) in the secondary colour,
+  wrapping; no highlight, no tap.
+- **A Calendar row** (`CalendarTaskRowView` in a `UIHostingConfiguration`, at least 44 points tall), lighter than a
+  Tasks row and read only: no tick, no `⋯`, no swipe, no context menu, no highlight. One line: the `square` symbol at
+  the body style at the row's leading edge, then 10 points (the web's gap), then the words (body, wrapping by word and
+  inside a word too long, never cut, 9 points above and below), then the tag at the line's end (footnote, one line,
+  never cut; the system's red when its Due date has passed, else the secondary colour). The square and the tag stand
+  level with the words' first line. **Inks:** the words in the label colour and the square in the tertiary; on a later
+  day with no page the words in the secondary colour and the square in the quaternary (the web's greyed future day).
+  From the accessibility text sizes the tag goes under the words, at their leading edge, and the square keeps its
+  place beside the first line. **VoiceOver:** one static text element, the words then the tag (`Buy paint, Due Fri`);
+  the square is not read.
+
+The Calendar screen (`CalendarViewController`, slice 1e.2) holds that list in the Calendar tab's navigation controller,
+under the large title `Calendar`, the list pulled to refresh as Tasks' is. It opens on today's ten days; its days are
+worked out off the main actor, only while it is on screen and only when the workspace drawn, today, the first day or
+the account changed. Until the first days of the account shown are worked out the screen shows the title alone; another
+account hides and empties the list before the Calendar is next drawn (the reset runs in the first update after the
+screen is next in its window), back to today's ten from the top. At the account's midnight today's ten move with it,
+and a first day set by `Earlier` or `Later` stays, its days read again. **A day opened (D30):** a tap on a header or a
+card selects the Today tab and shows that day there, by the day screen's own change of day (his words on the day he
+leaves saved, its notice dismissed); there is no Back, and the Calendar tab, tapped, is as he left it, its first day and
+its scroll kept. **A later day with no page (D29, D32):** its header asks first, in the system's alert (`… hasn't
+happened yet`, `Cancel`, `Create page`); `Create page` opens the day on the Today tab and makes the page there, by the
+day screen's own `Create page`, which decides from the day's content at that moment (a page made meanwhile is only
+opened). **The tab tapped again (D31):** while shown, to the top with
+the large title expanded; at that top, back to today's ten.
+
+**Seen on the simulator (1e.2, Task 9)**, by real touches against a seeded server of its own (`native/UITests/
+CalendarUITests.swift`, port 3748; screenshots in `tests/evidence/native-phase-1e2/`): the ten days light and dark,
+`Earlier`, `Later` and `Today`, a header and a card opening their day, the prompt with `Cancel` and `Create page` and
+the page made, the day screen's later day with `Planned or due this day` and its events row, the tab tapped again (the
+navigation bar 112 points tall expanded, collapsed by the scroll, and 112 again at the top, at
+`accessibilityMedium`, where ten quiet days are taller than the screen), and the largest text size. Drawn as designed:
+the header's date semibold in the label colour, ` · Today` in the tint, ` · Tomorrow` and ` · Yesterday` semibold in
+the secondary colour, the weekday regular in the secondary colour; a later day with no page wholly secondary, its rows'
+words secondary and squares fainter. At `accessibilityExtraExtraExtraLarge` the controls stand in a column at the
+leading edge (with `Today` hidden it takes no room), a header wraps after its relative word with the weekday's ` · `
+starting the next line, a card's preview wraps whole, and a row's tag goes under its words, the square level with the
+first line; nothing is cut. iOS 26 dims the tint of the screen under the alert (` · Today` reads grey there), the
+system's own.
 
 ## Not decided yet
 

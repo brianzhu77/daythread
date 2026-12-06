@@ -116,6 +116,9 @@
     var pasteboard = UIPasteboard.general
     private let refreshControl = UIRefreshControl()
     let emptyView = UIContentUnavailableView(configuration: UIContentUnavailableConfiguration.empty())
+    /// The later day's prompt in the header (§16.8), configured from `emptyState`; hidden on every other content. In
+    /// the header rather than the background, so the rows under it follow it.
+    let laterDayPromptView = UIContentUnavailableView(configuration: UIContentUnavailableConfiguration.empty())
     /// The list's background on a day without a page: the empty state, in the space under the header.
     private lazy var emptyBackground = UnderHeaderView(content: emptyView) { [weak self] in
       self?.spaceUnderHeader ?? .zero
@@ -359,6 +362,8 @@
       document.addChild(factsHost)
       headerView.hold(facts: factsHost.view)
       factsHost.didMove(toParent: document)
+      laterDayPromptView.isHidden = true
+      headerView.hold(prompt: laterDayPromptView)
       factsModel.onBringBack = { [weak self] taskId in self?.stripRequested(taskId, on: nil) }
       factsModel.onAnotherDay = { [weak self] taskId, date in self?.stripRequested(taskId, on: date) }
       factsModel.onPickDate = { [weak self] taskId in self?.presentStripDatePicker(for: taskId) }
@@ -497,6 +502,8 @@
         pendingJump = nil
         if factsModel.eventsGo { factsModel.eventsGo = false }
         showFacts(.none)
+        factsModel.show(laterDay: [])
+        showPrompt(nil)
         showDraft(of: nil, in: nil)
         handGuests(.none)
         updateStripEnabled()
@@ -505,6 +512,7 @@
       let date = date
       let content = DayContent.content(for: date, today: model.today, in: workspace)
       self.content = content
+      let laterDay = content == .notYet
       let eventsGo = if case .page = content { date == model.today } else { false }
       if factsModel.eventsGo != eventsGo { factsModel.eventsGo = eventsGo }
       // Another day was drawn last: today, if it is today, is shown again (§13.3).
@@ -514,24 +522,30 @@
       if case .page(let page) = content {
         drawnWith = edit(page, in: workspace)
       } else {
-        // Until the engine has made today's page, an empty one stands in for it. Shown first: what he was composing
-        // on the page before is reported for that page.
+        // Until the engine has made today's page, an empty one stands in for it; on a later day it holds the day's
+        // events rows (§16.8). Shown first: what he was composing on the page before is reported for that page.
         if let page = Self.emptyPage(on: date) {
-          document.show(page: page, in: workspace, index: todoIndex(of: workspace), guests: [])
-          handed = .none
+          let guests = laterDay ? composeLaterDayGuests(on: date, in: workspace) : .none
+          document.show(page: page, in: workspace, index: todoIndex(of: workspace), guests: guests.guests)
+          handed = guests
         } else {
           handGuests(.none)
         }
         closePage()
-        eventsIndex = nil
+        // A later day's events rows are tapped through it; no other day without a page hands any.
+        if !laterDay { eventsIndex = nil }
         drawnWith = workspace
       }
       updateFacts(from: drawnWith, on: date)
+      factsModel.show(
+        laterDay: laterDay ? CalendarTasks.rows(on: date, index: todoIndex(of: workspace), today: model.today) : [])
       updateStripEnabled()
 
       emptyState = emptyState(for: content, on: date)
       if let emptyState { emptyView.configuration = emptyState }
-      list?.backgroundView = emptyState == nil ? nil : emptyBackground
+      // A later day's prompt is in the header, so its events rows follow it; a background is covered by rows.
+      showPrompt(laterDay ? emptyState : nil)
+      list?.backgroundView = emptyState == nil || laterDay ? nil : emptyBackground
       if drawnDate != date {
         if drawnDate != nil, let list {
           list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top), animated: false)
@@ -721,6 +735,15 @@
       let composed = dayGuests.compose(placed, view: draftView, preparing: preparing, answer: answer)
       withheld = composed.withheld
       return composed.handed
+    }
+
+    /// The events rows of a later day without a page (§16.8), placed on the empty page's words: every event of the day,
+    /// none of them "here" (no page), led by the `Events` label. No draft, no hold. Called only when a state is drawn.
+    private func composeLaterDayGuests(on day: LocalDate, in workspace: Workspace) -> DayGuests.Handed {
+      let events = DayGuests.EventSource(workspace: workspace, index: todoIndex(of: workspace), pageId: nil, day: day)
+      eventsIndex = events.index
+      let placed = dayGuests.place(on: "[]", view: nil, events: events, today: model.today)
+      return dayGuests.compose(placed, view: nil, preparing: false, answer: .everything).handed
     }
 
     // MARK: N more open (§13.5)
@@ -1713,6 +1736,39 @@
 
     // MARK: A day without a page
 
+    /// The header's prompt shows `configuration`, or hides with nil; any change lays the header out again, the one
+    /// path by which the list learns the header's new height.
+    private func showPrompt(_ configuration: UIContentUnavailableConfiguration?) {
+      let hidden = configuration == nil
+      var changed = laterDayPromptView.isHidden != hidden
+      laterDayPromptView.isHidden = hidden
+      if let configuration {
+        let shown = laterDayPromptView.configuration as? UIContentUnavailableConfiguration
+        // Each draw makes its buttons' actions anew, so the configuration is taken at every draw; the header is laid
+        // out again only when what it draws changed.
+        changed = changed || shown.map(PromptLook.init) != PromptLook(configuration)
+        laterDayPromptView.configuration = configuration
+      }
+      if changed { stripHeightChanged() }
+    }
+
+    /// What the prompt draws, its button's action left out.
+    private struct PromptLook: Equatable {
+      let text: String?
+      let secondaryText: String?
+      let button: String?
+      let busy: Bool
+      let enabled: Bool
+
+      init(_ configuration: UIContentUnavailableConfiguration) {
+        text = configuration.text
+        secondaryText = configuration.secondaryText
+        button = configuration.button.title
+        busy = configuration.button.showsActivityIndicator
+        enabled = configuration.buttonProperties.isEnabled
+      }
+    }
+
     private func emptyState(for content: DayContent, on date: LocalDate) -> UIContentUnavailableConfiguration? {
       let day = DayTitle.text(for: date)
       let text: String
@@ -1753,6 +1809,18 @@
         configuration.secondaryButtonProperties.isEnabled = enabled
       }
       return configuration
+    }
+
+    /// The Calendar's `Create page` (§16.6): decided from the day's content in the model now, not from what was drawn
+    /// last (the screen may not have drawn `day` yet). Only a later day still without a live page, and only while no
+    /// empty-state action runs, takes the day screen's own `Create page` path; anything else (a page made meanwhile, a
+    /// day that became today and is being asked for, no copy) sends nothing. Not gated by the app's one action at a
+    /// time, as the day screen's own empty-state buttons never were.
+    func createPage(on day: LocalDate) {
+      guard let workspace = model.workspace, running == nil,
+        DayContent.content(for: day, today: model.today, in: workspace) == .notYet
+      else { return }
+      act(.create, on: day)
     }
 
     /// Asks the server and waits for it; nothing is stored, so a failure is said and the button works again.

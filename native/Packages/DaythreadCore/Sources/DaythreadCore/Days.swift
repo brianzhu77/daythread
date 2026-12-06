@@ -1,15 +1,22 @@
+extension Page {
+  /// In Trash: the web's `isTrashed` (`page-tree.ts:11-13`) is `Boolean(trashedAt)`, so only a non-empty stamp puts a
+  /// page in Trash; an absent or empty one is live.
+  public var isInTrash: Bool { !(trashedAt?.isEmpty ?? true) }
+}
+
 extension Workspace {
-  /// The date's live page (`dayPage` in `src/domain/workspace.ts`): a page in Trash does not hold the date, and
-  /// the id is no part of the rule, since a new page made while an older one sits in Trash has another id.
+  /// The date's live page (`dayPage` in `src/domain/workspace.ts`): a page in Trash does not hold the date (an empty
+  /// stamp is not Trash), and the id is no part of the rule, since a new page made while an older one sits in Trash
+  /// has another id.
   public func dayPage(_ date: LocalDate) -> Page? {
-    pages.first { $0.type == "daily" && $0.date == date && $0.trashedAt == nil }
+    pages.first { $0.type == "daily" && $0.date == date && !$0.isInTrash }
   }
 
   /// The day's page that went to Trash last; the one Restore brings back.
   public func trashedDayPage(_ date: LocalDate) -> Page? {
     var newest: Page?
     for page in pages where page.type == "daily" && page.date == date {
-      guard let trashedAt = page.trashedAt, !trashedAt.isEmpty else { continue }
+      guard page.isInTrash, let trashedAt = page.trashedAt else { continue }
       if let held = newest?.trashedAt, trashedAt.utf8.lexicographicallyPrecedes(held.utf8) { continue }
       newest = page
     }
@@ -20,7 +27,7 @@ extension Workspace {
   /// or a page under it.
   public func writtenDays() -> Set<LocalDate> {
     var days = Set<LocalDate>()
-    for page in pages where page.type == "daily" && page.trashedAt == nil {
+    for page in pages where page.type == "daily" && !page.isInTrash {
       guard let date = page.date, !days.contains(date) else { continue }
       if Self.hasContent(page) || hasSubpage(of: page) { days.insert(date) }
     }
@@ -34,7 +41,7 @@ extension Workspace {
   /// and which is not a database's row.
   private func hasSubpage(of parent: Page) -> Bool {
     pages.contains { page in
-      guard page.type == "document", page.trashedAt == nil, page.parentId?.hasSameCodeUnits(as: parent.id) == true else { return false }
+      guard page.type == "document", !page.isInTrash, page.parentId?.hasSameCodeUnits(as: parent.id) == true else { return false }
       guard let up = page.parentId.flatMap(self.page) else { return false }
       return !Self.holdsDatabase(up)
     }

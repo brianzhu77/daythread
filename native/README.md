@@ -48,13 +48,14 @@ native/scripts/ui-test.sh                                                       
 native/scripts/ui-test.sh -only-testing:DaythreadUITests                        # extra arguments go to xcodebuild
 native/scripts/ui-test.sh -only-testing:DaythreadUITests/TickUITests/test_a_tap_ticks_and_a_second_tap_unticks
 native/scripts/ui-test.sh -only-testing:DaythreadUITests/DraftUITests           # the day draft's UI tests only
+native/scripts/ui-test.sh -only-testing:DaythreadUITests/CalendarUITests        # the Calendar's UI tests only
 native/scripts/ui-test.sh --serve                                               # the seeded servers only, until Ctrl-C
 ```
 
-The wrapper starts five throwaway servers from this checkout, each on SQLite in a directory under the system temp
+The wrapper starts six throwaway servers from this checkout, each on SQLite in a directory under the system temp
 directory: 3741 with sign-in off, seeded with today's page and its to-dos, 3742 with sign-in on, 3743 with sign-in
-off, seeded for the strip above the page, 3744 with sign-in off, seeded for the day draft, and 3747 with sign-in off,
-seeded for the Tasks tab (the three below); and two
+off, seeded for the strip above the page, 3744 with sign-in off, seeded for the day draft, 3747 with sign-in off,
+seeded for the Tasks tab, and 3748 with sign-in off, seeded for the Calendar (the four below); and two
 proxies, 3745 in front of 3744 and 3746 in front of 3743. No server can reach a model: the wrapper removes every variable
 the server's model reads (`OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_BASE_URL`) from each server's
 environment, whatever the calling shell exports, so an ask for a day draft is answered without one. Today's page on 3741 holds an empty ready draft written by hand, so the app asks for none and draws no draft
@@ -149,9 +150,25 @@ has a to-do of its own, ends with its `Undo` where it has one, and has the serve
 day), waited for; a restore that fails stops the rest of the class, naming the test. A swipe is opened by a drag (UI
 automation's `swipeLeft()` opens none), and its buttons are found inside the list beside its `More`, never by name
 alone (the navigation bar's overflow button and a segment share names with them). A restore that the server
-refuses, or does not hold in time, throws (`require`, `requireSoon` in `TasksUITests.swift`) and stops the class: the
+refuses, or does not hold in time, throws (`require`, `requireSoon`) and stops the class: the
 rest of its tests stop in their setup, naming the first, by a page `tasks-seed-changed` the restore writes on 3747 (the
-test runner restarts after a failure and forgets anything held in memory). The
+test runner restarts after a failure and forgets anything held in memory). These throwing forms and the mark live in
+`UITests/Launch.swift` beside `SeededServer` (`require`, `requireSoon`, `markSeedChanged(_:page:)`,
+`seedChangedMark(page:)`), shared by the Tasks and Calendar tests, each class with a mark page of its own.
+
+The Calendar tab (slice 1e.2, `UITests/CalendarUITests.swift`) has a server of its own, 3748. Its seed, a fifth script
+run from the repository root, uses the server's own commands and saves: day pages for yesterday, today and tomorrow and
+a document `Errands`; "Pack the bag" planned today, "Book the flights" and "Renew the passport" planned tomorrow (the
+second due yesterday: `Was due …` in red), "Pay the rent" due tomorrow and "Water the ferns" due three days on, both on
+`Errands`. Today's page is then saved whole: the heading `Notes`, "Wrote the plan", "Called Lu" (its card), "Dentist"
+with a chip three days on at 10:00 (the later day's events row, its place `<today> · Notes`), the heading `Plan` and
+"Pack the bag"'s row as the page held it; yesterday's page holds "Read the news". Nothing on three or five days on and
+no page before yesterday, so the Calendar shows a quiet later day with a row, both history sentences, and a day for
+`Create page`. Its today is checked equal to 3741's. Only `test_create_page_makes_the_page` writes: its restore puts the
+page it made in Trash (`delete-page`) and waits until no live page of that day is held, so a re-run against the
+same server (`--serve`) makes `day:<date>:2`, which the test accepts. The later day's screen is reached by the day title's calendar, so no page is
+made to see it. The tab-tapped-again test runs at `accessibilityMedium` (the app's launch argument): at the default
+size ten quiet days fit the screen and nothing scrolls. The
 order of VoiceOver's custom actions on a row is checked only when asked, by a hosted unit test
 (`Tests/TasksVoiceOverTests.swift`) that turns the app's accessibility on as an assistive technology does (SwiftUI
 builds a hosted row's elements only then) and puts back the value it read:
@@ -238,8 +255,27 @@ whose due dates are spread over `Upcoming`'s 60 days (the fixture itself puts 2,
 with its layout; for a state with one due date changed, the key compare of two equal workspaces, the `apply` and the
 layout, and their sum; and for a to-do set aside, the `apply` and the layout. It asserts which path each change takes
 (`snapshotsApplied`): in `Open` the due date's change is in place and the set-aside to-do leaves the list; in `Upcoming`
-the due date's change moves the to-do to another date and the set-aside row changes in place. Neither is budgeted; the bars are in `docs/plan/native-phase-1e1.md` ("Cost, measured"). A median is
-the middle of five runs; read the runs beside it, since a run that overlaps other work
+the due date's change moves the to-do to another date and the set-aside row changes in place. Neither is budgeted; the bars are in `docs/plan/native-phase-1e1.md` ("Cost, measured"). Two more
+measure the Calendar on the same workspace, its ten days shown from the fixture's today, and on the spread variant
+(each asserts and prints the rows of each day and the days with a card first: tomorrow holds 2,910 rows on the
+fixture, 54 spread): `test_the_calendar_reading_on_a_large_workspace` prints, off the main thread, the index with
+ancestry built whole and reusing the one before, the ten days (`CalendarDays.of`) read from it, and their sum for a
+state; `test_the_calendar_list_on_a_large_workspace` prints, on the main thread, the first `apply` of the ten days into
+a `CalendarList` with its layout; for one to-do planned on tomorrow's page given a Due date after the ten days (its tag
+changes, it stays listed), the `apply`, the layout and their sum; and for a to-do due tomorrow ticked (it leaves), the
+`apply` and the layout. It asserts which path each change takes (`snapshotsApplied`: none for the tag, one for the
+tick) and that the retagged row alone is redrawn. Neither is budgeted; the bars are in `docs/plan/native-phase-1e2.md`
+("Cost, measured"). Both also run with the default suite, where they assert those counts and paths and never a time;
+the times they print are only worth quoting from a run with the machine quiet. To run the two alone:
+
+```sh
+xcodebuild test -project native/Daythread.xcodeproj -scheme Daythread \
+  -only-testing:DaythreadTests/TypingFeelTests/test_the_calendar_reading_on_a_large_workspace \
+  -only-testing:DaythreadTests/TypingFeelTests/test_the_calendar_list_on_a_large_workspace \
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' -derivedDataPath native/DerivedData
+```
+
+A median is the middle of five runs; read the runs beside it, since a run that overlaps other work
 on the machine (another build, a simulator in use) reads high. The measurement must be run alone: check `pgrep -fl
 xcodebuild` first, and discard and repeat a run that overlapped another. The medians measured are written at the end of
 `docs/plan/native-phase-1d.md` and `docs/plan/native-phase-1d2a.md` ("Cost, measured"); in short, on an M4 Mac: the
@@ -258,9 +294,9 @@ not answer for 5 s has its stack printed once per test, under `TypingFeel: main 
 
 Leave it off in CI and on other machines: their times differ, and a budget from this Mac would only be noise there.
 
-`--serve` seeds the same five servers (and the proxies) and keeps them until Ctrl-C, for looking at the app by hand: launch it with
+`--serve` seeds the same six servers (and the proxies) and keeps them until Ctrl-C, for looking at the app by hand: launch it with
 `xcrun simctl launch <simulator> app.daythread.Daythread -DaythreadServerURL http://127.0.0.1:3741
--DaythreadStoreName test-<anything>` (3743 for the strip above the page, 3744 for the day draft, 3747 for the Tasks tab; a `test-` store is removed when the wrapper
+-DaythreadStoreName test-<anything>` (3743 for the strip above the page, 3744 for the day draft, 3747 for the Tasks tab, 3748 for the Calendar; a `test-` store is removed when the wrapper
 stops). Screenshots:
 `xcrun simctl io <simulator> screenshot <file>.png`.
 
