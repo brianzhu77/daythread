@@ -349,6 +349,42 @@ actor HeldReadings {
     calendar.close()
   }
 
+  /// A reading of the last account out across the change, back after it: nothing of it is applied, and the list stays
+  /// hidden until the new account's days are.
+  @Test func a_reading_of_the_last_account_back_after_the_change_is_not_applied() async throws {
+    let held = HeldReadings()
+    let h = try await CalendarScreen.harness()
+    let calendar = try CalendarScreen(h, read: held.read)
+    try await eventually {
+      await held.releaseAll()
+      return calendar.dates() == tenDays(from: "2026-11-26")
+    }
+    calendar.screen.later()
+    calendar.drawn()
+    try await eventually { await held.asked == [date("2026-11-26"), date("2026-12-06")] }
+
+    await h.server.add([.workspace(.full(try calendarWorld(revision: 7), owner: "two"))])
+    await h.model.refresh()
+    try await soon { h.model.state.owner == "two" }
+    calendar.drawn()
+    #expect(calendar.screen.list.collectionView.isHidden)
+
+    // The one account's reading of Dec 6 comes back: the new account's ask, waiting for it, starts instead.
+    await held.release(1)
+    try await eventually { await held.asked.count == 3 }
+    #expect(await held.asked.last == date("2026-11-26"))
+    try await turns()
+    #expect(calendar.screen.reader.readingsApplied == 1, "only the first reading, of one, before the change")
+    #expect(calendar.screen.reader.appliedOwner == nil)
+    #expect(calendar.screen.list.collectionView.isHidden)
+    #expect(calendar.screen.list.dataSource.snapshot().itemIdentifiers == [.controls])
+
+    await held.release(2)
+    try await soon { calendar.screen.reader.appliedOwner == "two" && !calendar.screen.list.collectionView.isHidden }
+    #expect(calendar.dates() == tenDays(from: "2026-11-26"))
+    calendar.close()
+  }
+
   @Test func a_header_and_a_card_open_their_day() async throws {
     let calendar = try CalendarScreen(try await CalendarScreen.harness())
     try await soon { !calendar.dates().isEmpty }
