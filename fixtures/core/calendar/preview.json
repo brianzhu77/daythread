@@ -84,7 +84,7 @@
       "type": "daily",
       "date": "2026-11-26",
       "title": "",
-      "document": "[{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"a  b\\tc d\",\"styles\":{}}],\"children\":[]}]"
+      "document": "[{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"a  b\\tc d\",\"styles\":{}}],\"children\":[]}]"
     },
     "lines": 2,
     "max": 160,
@@ -170,7 +170,7 @@
     "preview": ""
   },
   {
-    "name": "lines-1-max-120",
+    "name": "the-defaults-two-lines-max-120",
     "page": {
       "id": "day:2026-11-26",
       "type": "daily",
