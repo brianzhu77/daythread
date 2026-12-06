@@ -191,11 +191,17 @@ struct OffMainReaderTests {
     try await probe.readAndApplied(tomorrow, number: 1)
     #expect(await probe.gate.lent == [false, true], "the second reading under one is lent the first's index")
 
-    probe.reader.accountChanged()
+    // Under `two`, before anything of the account change is told: the index built under `one` is not lent.
     try await probe.signedInAsTwo(revision: 2)
     try await probe.readAndApplied(TasksFixtures.today, number: 2)
     #expect(await probe.gate.lent == [false, true, false])
     #expect(probe.applied.last == Applied(lists: 3, owner: "two"))
+    try await probe.readAndApplied(tomorrow, number: 3)
+    #expect(await probe.gate.lent == [false, true, false, true], "within two, two's own index is lent")
+
+    probe.reader.accountChanged()
+    try await probe.readAndApplied(TasksFixtures.today, number: 4)
+    #expect(await probe.gate.lent == [false, true, false, true, false], "after an account change, none")
   }
 
   @Test func account_changed_forgets_shown_and_the_applied_owner() async throws {

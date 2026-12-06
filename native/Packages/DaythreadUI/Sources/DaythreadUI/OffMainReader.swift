@@ -1,0 +1,190 @@
+#if canImport(UIKit)
+  import DaythreadCore
+  import DaythreadSync
+
+  /// A screen's lists of the workspace drawn (`model.workspace`, stored drafts drawn over it), worked out off the main
+  /// actor while the screen is on screen (§16.9): lifted from the Tasks screen, so every screen that reads one keeps
+  /// the same reviewed rules. One reading at a time, a newer ask waiting for it; nothing applied over a newer ask, nor
+  /// under an account the state no longer shows; the main actor compares no workspace.
+  ///
+  /// The screen calls `admitsUpdate()` first in its `updateProperties` and `ask(_:)` last, `appeared()` and
+  /// `disappeared()` from its appearance, and `accountChanged()` from its own reset. A reading read is reported once
+  /// through `applied`; one found equal to the shown lists' source is not reported.
+  @MainActor
+  final class OffMainReader<Asked: Equatable & Sendable, Lists: Sendable> {
+    /// The state a workspace drawn is of, by two cheap values: `SyncState.published` (every state) and the model's
+    /// replayed records (every prediction). Equal values mean the same `model.workspace`, so the main actor compares
+    /// these, never a workspace.
+    struct ReadAt: Equatable, Sendable {
+      let published: Int
+      let replayed: [Int]
+    }
+
+    /// What a reading reads. Compared only off the main actor (`work`): equal to what the lists shown were read from,
+    /// the reading is not made and nothing is applied.
+    struct ReadFrom: Equatable, Sendable {
+      let workspace: Workspace
+      let asked: Asked
+      let today: LocalDate
+    }
+
+    /// What the lists shown were read from, the state that was (moved on by a reading found unchanged), and their
+    /// index (a screen may reuse it at that state).
+    struct Shown {
+      let from: ReadFrom
+      let readAt: ReadAt
+      let index: TodoIndex
+    }
+
+    /// How a reading is made: the index (reusing `previous`) and the lists, off the main actor.
+    typealias Read = @Sendable (ReadFrom, _ previous: TodoIndex?) async -> (TodoIndex, Lists)
+
+    /// What the main actor compares to decide whether to ask for a reading: cheap values only. It holds no workspace,
+    /// so no state compares one on the main actor (a year's workspace with a draft took about 126 ms, 1e.1's Task 8).
+    /// The published number changes with every state and the replayed records with every prediction, so whatever can
+    /// change the workspace drawn changes the key; asking too often costs a reading off the main actor, never a frame.
+    private struct AskKey: Equatable {
+      let readAt: ReadAt
+      let today: LocalDate
+      let asked: Asked
+      let owner: String?
+    }
+
+    private enum Reading: Sendable {
+      case unchanged
+      case read(TodoIndex, Lists)
+    }
+
+    /// The step off the main actor around `read`: nothing when the lists shown were read from the same.
+    @concurrent private nonisolated static func work(
+      _ from: ReadFrom, previous: TodoIndex?, shown: ReadFrom?, read: Read
+    ) async -> Reading {
+      if from == shown { return .unchanged }
+      let (index, lists) = await read(from, previous)
+      return .read(index, lists)
+    }
+
+    let model: AppModel
+    private let read: Read
+    private let applied: @MainActor (_ lists: Lists, _ owner: String?) -> Void
+    private let needsUpdate: @MainActor () -> Void
+
+    /// From `appeared()` until `disappeared()`: only then does a reading start.
+    private(set) var inWindow = false
+    private(set) var readingsStarted = 0
+    private(set) var readingsApplied = 0
+    /// Times `admitsUpdate()` answered no, the screen being off its window (tests).
+    private(set) var updatesOffWindow = 0
+    private var lastAsked: AskKey?
+    /// One reading at a time: while one is out, a newer ask waits here, and starts when it returns.
+    private var readingOut = false
+    private var askWaiting = false
+    /// The last index built and the account it was built under: the next reading of that account reuses it (its
+    /// parsed drafts).
+    private var lastIndex: (index: TodoIndex, owner: String?)?
+    /// What the lists shown were read from; nil after an account change.
+    private(set) var shown: Shown?
+    /// The account whose lists were last applied (and `shown` is of); nil before the first and after an account change.
+    private(set) var appliedOwner: String?
+
+    init(
+      model: AppModel, read: @escaping Read,
+      applied: @escaping @MainActor (_ lists: Lists, _ owner: String?) -> Void,
+      needsUpdate: @escaping @MainActor () -> Void
+    ) {
+      self.model = model
+      self.read = read
+      self.applied = applied
+      self.needsUpdate = needsUpdate
+    }
+
+    /// The state `model.workspace` is of now.
+    var readAtNow: ReadAt { ReadAt(published: model.state.published, replayed: model.replayedRecords) }
+
+    func appeared() { inWindow = true }
+
+    func disappeared() { inWindow = false }
+
+    /// Off its window the screen reads nothing (so nothing it reads asks for an update again); its appearance asks.
+    func admitsUpdate() -> Bool {
+      guard inWindow else {
+        updatesOffWindow += 1
+        return false
+      }
+      return true
+    }
+
+    /// Asks for a reading of what is drawn now, unless the state, today, `asked` and the account are those last asked.
+    func ask(_ asked: Asked) {
+      let state = model.state
+      let key = AskKey(
+        readAt: readAtNow, today: model.today, asked: asked, owner: state.workspace == nil ? nil : state.owner)
+      guard key != lastAsked else { return }
+      lastAsked = key
+      start()
+    }
+
+    /// The reader's part of an account change: nothing of the last account's is lent, shown or taken as asked.
+    func accountChanged() {
+      lastIndex = nil
+      shown = nil
+      lastAsked = nil
+      appliedOwner = nil
+    }
+
+    /// Starts a reading of what is drawn now, or, while one is out, leaves the ask waiting for it.
+    private func start() {
+      guard !readingOut else {
+        askWaiting = true
+        return
+      }
+      guard inWindow, let key = lastAsked, let workspace = model.workspace else {
+        // Asked again when the screen is back (or a copy is).
+        lastAsked = nil
+        return
+      }
+      readingOut = true
+      readingsStarted += 1
+      let from = ReadFrom(workspace: workspace, asked: key.asked, today: key.today)
+      // Read in the same turn as the workspace: the state it is of.
+      let readAt = readAtNow
+      let previous = lastIndex.flatMap { $0.owner == key.owner ? $0.index : nil }
+      let shownFrom = shown?.from
+      let read = read
+      Task { [weak self] in
+        let reading = await Self.work(from, previous: previous, shown: shownFrom, read: read)
+        self?.returned(reading, of: from, at: readAt, owner: key.owner)
+      }
+    }
+
+    /// A reading back: overtaken by a newer ask, that one starts (with the index just built) and this is not applied;
+    /// made under an account the state no longer shows, what was asked is forgotten and asked again; else applied.
+    private func returned(_ reading: Reading, of from: ReadFrom, at readAt: ReadAt, owner: String?) {
+      readingOut = false
+      if case .read(let index, _) = reading { lastIndex = (index, owner) }
+      if askWaiting {
+        askWaiting = false
+        start()
+        return
+      }
+      guard owner == (model.state.workspace == nil ? nil : model.state.owner) else {
+        // A safety net: the ask's key holds the published number, so a state since asks again by itself; should a
+        // state ever not, the account may be back before an update would ask: ask now for what is drawn.
+        lastAsked = nil
+        needsUpdate()
+        return
+      }
+      guard case .read(let index, let lists) = reading else {
+        // Equal to the shown lists' source: the new copy is kept, so the old workspace is not held beside it, with the
+        // state it is of, so a screen reuses the index at that state.
+        if let index = shown?.index { shown = Shown(from: from, readAt: readAt, index: index) }
+        return
+      }
+      // The screen's own work first, then the record, in the order the Tasks screen kept them before the lift.
+      applied(lists, owner)
+      shown = Shown(from: from, readAt: readAt, index: index)
+      appliedOwner = owner
+      readingsApplied += 1
+    }
+  }
+#endif

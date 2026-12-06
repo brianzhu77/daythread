@@ -24,47 +24,22 @@
       return (index, TaskLists.of(view, in: workspace, index: index, today: today, holding: held))
     }
 
-    /// What the main actor compares to decide whether to ask for a reading: cheap values only. It holds no workspace,
-    /// so no state compares one on the main actor (a year's workspace with a draft took about 126 ms, Task 8). The
-    /// published number changes with every state and the replayed records with every prediction, so whatever can
-    /// change the workspace drawn changes the key; asking too often costs a reading off the main actor, never a frame.
-    private struct AskKey: Equatable {
-      let readAt: ReadAt
-      let today: LocalDate
+    /// What this screen asks its reader for, besides the state, today and the account: the list chosen and the to-dos
+    /// whose tick is held.
+    struct TasksAsked: Equatable, Sendable {
       let view: TaskLists.View
       let held: Set<String>
-      let owner: String?
     }
 
-    /// The state a workspace drawn is of, by two cheap values: `SyncState.published` (every state) and the model's
-    /// replayed records (every prediction). Equal values mean the same `model.workspace`, so the main actor compares
-    /// these, never a workspace.
-    struct ReadAt: Equatable {
-      let published: Int
-      let replayed: [Int]
-    }
+    /// The state a workspace drawn is of (`OffMainReader.ReadAt`).
+    typealias ReadAt = OffMainReader<TasksAsked, TaskLists>.ReadAt
 
-    /// What a reading reads. Compared only off the main actor (`work`): equal to what the lists shown were read from,
-    /// the reading is not made and nothing is applied.
+    /// What the lists shown were read from, as the reader's `ReadFrom` holds it.
     struct ReadFrom: Equatable, Sendable {
       let workspace: Workspace
       let view: TaskLists.View
       let today: LocalDate
       let held: Set<String>
-    }
-
-    private enum Reading: Sendable {
-      case unchanged
-      case read(TodoIndex, TaskLists)
-    }
-
-    /// The step off the main actor around `read`: nothing when the lists shown were read from the same.
-    @concurrent private nonisolated static func work(
-      _ from: ReadFrom, previous: TodoIndex?, shown: ReadFrom?, read: Read
-    ) async -> Reading {
-      if from == shown { return .unchanged }
-      let (index, lists) = await read(from.workspace, previous, from.view, from.today, from.held)
-      return .read(index, lists)
     }
 
     let list = TasksList()
@@ -113,28 +88,37 @@
     private var holdTokens = 0
     /// The rows whose `Blocked by` line a reading took away, kept drawn empty until he next drags the list (D23).
     private var keptBlocked: Set<TaskLists.ItemID> = []
+    /// The lists worked out off the main actor, one reading at a time, while the screen is on screen (§16.9).
+    private(set) lazy var reader = OffMainReader<TasksAsked, TaskLists>(
+      model: model,
+      read: { [read] from, previous in
+        await read(from.workspace, previous, from.asked.view, from.today, from.asked.held)
+      },
+      applied: { [weak self] lists, _ in self?.applied(lists) },
+      needsUpdate: { [weak self] in self?.setNeedsUpdateProperties() })
+
     /// From `viewIsAppearing` until `viewDidDisappear`: only then does a reading start.
-    private(set) var inWindow = false
-    private(set) var readingsStarted = 0
-    private(set) var readingsApplied = 0
+    var inWindow: Bool { reader.inWindow }
+    var readingsStarted: Int { reader.readingsStarted }
+    var readingsApplied: Int { reader.readingsApplied }
     /// Times `updateProperties` ran while the screen was off its window, and returned at once (tests).
-    private(set) var updatesOffWindow = 0
-    private var lastAsked: AskKey?
-    /// One reading at a time: while one is out, a newer ask waits here, and starts when it returns.
-    private var readingOut = false
-    private var askWaiting = false
-    /// The last index built and the account it was built under: the next reading of that account reuses it (its
-    /// parsed drafts).
-    private var lastIndex: (index: TodoIndex, owner: String?)?
+    var updatesOffWindow: Int { reader.updatesOffWindow }
     /// What the lists shown were read from, the state that was (moved on by a reading found unchanged), and their
     /// index (`still` reuses it at that state); nil after an account change.
-    private(set) var shown: (from: ReadFrom, readAt: ReadAt, index: TodoIndex)?
+    var shown: (from: ReadFrom, readAt: ReadAt, index: TodoIndex)? {
+      reader.shown.map { shown in
+        let from = ReadFrom(
+          workspace: shown.from.workspace, view: shown.from.asked.view, today: shown.from.today,
+          held: shown.from.asked.held)
+        return (from, shown.readAt, shown.index)
+      }
+    }
     /// What `still` did for an index: reused the shown lists', or built its own (tests; counted by the extension in
     /// `TasksViewController+Actions.swift`, so not `private(set)`).
     var stillIndexesReused = 0
     var stillIndexesBuilt = 0
     /// The account whose lists the list holds (and `shown` is of); nil before the first.
-    private(set) var appliedOwner: String?
+    var appliedOwner: String? { reader.appliedOwner }
     /// The account last drawn: another, or none, is an account change.
     private var drawnOwner: String?
 
@@ -184,14 +168,14 @@
     override func viewIsAppearing(_ animated: Bool) {
       super.viewIsAppearing(animated)
       screenNotice.place(in: self)
-      inWindow = true
+      reader.appeared()
       // What changed while the screen was away is worked out once, now.
       setNeedsUpdateProperties()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
       super.viewDidDisappear(animated)
-      inWindow = false
+      reader.disappeared()
       screenNotice.screenLeft()
     }
 
@@ -199,10 +183,7 @@
     override func updateProperties() {
       super.updateProperties()
       // Off its window the screen reads nothing (so nothing it reads asks for this again); `viewIsAppearing` asks.
-      guard inWindow else {
-        updatesOffWindow += 1
-        return
-      }
+      guard reader.admitsUpdate() else { return }
       let state = model.state
       let owner = state.workspace == nil ? nil : state.owner
       if let drawnOwner, owner != drawnOwner { accountChanged() }
@@ -223,66 +204,16 @@
       // Until the first lists of this account arrive the list has nothing to show, not even its control.
       list.collectionView.isHidden = appliedOwner == nil || appliedOwner != owner
 
-      let key = AskKey(
-        readAt: readAtNow, today: model.today, view: selectedView, held: Set(held.keys), owner: owner)
-      guard key != lastAsked else { return }
-      lastAsked = key
-      ask()
+      reader.ask(TasksAsked(view: selectedView, held: Set(held.keys)))
     }
 
     // MARK: Readings
 
     /// The state `model.workspace` is of now.
-    var readAtNow: ReadAt { ReadAt(published: model.state.published, replayed: model.replayedRecords) }
+    var readAtNow: ReadAt { reader.readAtNow }
 
-    /// Starts a reading of what is drawn now, or, while one is out, leaves the ask waiting for it.
-    private func ask() {
-      guard !readingOut else {
-        askWaiting = true
-        return
-      }
-      guard inWindow, let key = lastAsked, let workspace = model.workspace else {
-        // Asked again when the screen is back (or a copy is).
-        lastAsked = nil
-        return
-      }
-      readingOut = true
-      readingsStarted += 1
-      let from = ReadFrom(workspace: workspace, view: key.view, today: key.today, held: key.held)
-      // Read in the same turn as the workspace: the state it is of.
-      let readAt = readAtNow
-      let previous = lastIndex.flatMap { $0.owner == key.owner ? $0.index : nil }
-      let shownFrom = shown?.from
-      let read = read
-      Task { [weak self] in
-        let reading = await Self.work(from, previous: previous, shown: shownFrom, read: read)
-        self?.returned(reading, of: from, at: readAt, owner: key.owner)
-      }
-    }
-
-    /// A reading back: overtaken by a newer ask, that one starts (with the index just built) and this is not applied;
-    /// made under an account the state no longer shows, what was asked is forgotten and asked again; else applied.
-    private func returned(_ reading: Reading, of from: ReadFrom, at readAt: ReadAt, owner: String?) {
-      readingOut = false
-      if case .read(let index, _) = reading { lastIndex = (index, owner) }
-      if askWaiting {
-        askWaiting = false
-        ask()
-        return
-      }
-      guard owner == (model.state.workspace == nil ? nil : model.state.owner) else {
-        // A safety net: the ask's key holds the published number, so a state since asks again by itself; should a
-        // state ever not, the account may be back before an update would ask: ask now for what is drawn.
-        lastAsked = nil
-        setNeedsUpdateProperties()
-        return
-      }
-      guard case .read(let index, let lists) = reading else {
-        // Equal to the shown lists' source: the new copy is kept, so the old workspace is not held beside it, with the
-        // state it is of, so `still` reuses the index at that state.
-        if let index = shown?.index { shown = (from, readAt, index) }
-        return
-      }
+    /// A reading read, its checks passed (`OffMainReader`): drawn, the list shown.
+    private func applied(_ lists: TaskLists) {
       // A line a reading takes away from a row drawn with one is kept, drawn empty, so the rows under it stay put.
       let previous = list.lists
       var keeping: Set<TaskLists.ItemID> = []
@@ -294,9 +225,6 @@
         keptBlocked = keeping
         drawState()
       }
-      shown = (from, readAt, index)
-      appliedOwner = owner
-      readingsApplied += 1
       list.collectionView.isHidden = false
     }
 
@@ -323,21 +251,10 @@
       }
     }
 
-    /// The list's top inset with the large title expanded, read now and remembered nowhere. While the title is
-    /// collapsed the inset is the collapsed bar's, and going to it leaves the title collapsed (seen on the simulator);
-    /// the bar sizes itself to its expanded height whatever it shows (106 points collapsed at 54, in a hosted test),
-    /// and to its plain height where the traits show no large title (54 in a compact height). A refresh's inset,
-    /// while it spins, is part of the inset as it is.
-    private var topInset: CGFloat {
-      let inset = list.collectionView.adjustedContentInset.top
-      guard let bar = navigationController?.navigationBar, !bar.isHidden else { return inset }
-      let expanded = bar.sizeThatFits(CGSize(width: bar.bounds.width, height: .greatestFiniteMagnitude)).height
-      return inset + max(0, expanded - bar.frame.height)
-    }
+    /// The list's top inset with the large title expanded, read now and remembered nowhere (`LargeTitleTop.swift`).
+    private var topInset: CGFloat { largeTitleTop(of: list.collectionView) }
 
-    private func toTop(animated: Bool) {
-      list.collectionView.setContentOffset(CGPoint(x: 0, y: -topInset), animated: animated)
-    }
+    private func toTop(animated: Bool) { scrollToLargeTitleTop(list.collectionView, animated: animated) }
 
     // MARK: A tick and its hold
 
@@ -404,14 +321,12 @@
       holdTimers = [:]
       held = [:]
       keptBlocked = []
-      lastIndex = nil
-      shown = nil
-      lastAsked = nil
+      // The reader's part: the lent index, `shown`, the last ask and `appliedOwner`.
+      reader.accountChanged()
       selectedView = .today
       list.selectedView = .today
       drawState()
       // Nothing of the last account's stays in the list, hidden until the new account's lists are applied.
-      appliedOwner = nil
       list.collectionView.isHidden = true
       if let nothing = Self.nothing {
         list.apply(

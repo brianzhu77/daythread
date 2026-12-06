@@ -1531,3 +1531,52 @@ to make. Nothing in Tasks 1 to 9 runs against production.
 Each with its reason and what it costs if it is wrong.
 
 (Written by the builders, each task its own entry, in task order.)
+
+### Task 2
+
+**Counts.** Before any edit (`00c1d248`, the app unit suite in full, one run): `TasksScreenTests` 21,
+`TasksActionTests` 34, `TasksListTests` 27, `DraftAskTests` 30 (`AppTabBarTests` 9); Swift Testing's line `Test run
+with 655 tests in 49 suites passed`. After the lift (the same command): the four 21, 34, 27, 30 (`AppTabBarTests` 9),
+`OffMainReaderTests` 8, `LargeTitleTopTests` 1; `Test run with 664 tests in 51 suites passed` (655 + 9). `git diff
+--stat 00c1d248 --` the four suites and `TasksFixtures.swift` prints nothing; `TasksViewController+Actions.swift` and
+`AppTabBarTests.swift` are not touched either.
+
+**Where the code and §16.9 / the brief differ, the code kept** (line numbers of `TasksViewController.swift` at
+`00c1d248`):
+
+- **The order of a read result's record and the screen's work.** §16.9 says the reader records (`shown`,
+  `appliedOwner`, `readingsApplied += 1`) and then reports through `applied`. The code applied the lists first (the kept
+  `Blocked by` lines, `list.apply`, `drawState`, `:286-296`) and recorded after (`:297-299`). The reader keeps the
+  code's order: `applied(lists, owner)`, then the record. The one move left: the screen unhides its list inside
+  `applied`, so before the three counters rather than after them (`:300`); nothing between reads either.
+- **The account reset's order.** The code forgot `lastIndex`, `shown` and `lastAsked` at `:407-409` and `appliedOwner`
+  at `:414`, after `selectedView`, `list.selectedView` and `drawState()`. `reader.accountChanged()` forgets the four at
+  `:407`'s place, so `appliedOwner` goes three statements earlier; none of those three reads it.
+- **What a reset leaves.** Neither the code nor the reader clears a reading in flight or a waiting ask (`readingOut`,
+  `askWaiting`): a reading out across a reset still returns, is dropped by the owner check or overtaken, and records its
+  index under the owner it was made for, never lent to another.
+- **No workspace.** The screen still returns before asking while the state has no workspace (`:213-220`); the reader's
+  own guard on `model.workspace` (forget the ask, `:244-247`) is kept as it was, and is also what an ask off the window
+  meets.
+
+**Decisions the brief left open:**
+
+- **`OffMainReaderTests`' index test goes beyond the brief's case.** As the brief words it (`accountChanged()`, then the
+  owner `two`), the test passed with the owner rule removed (the index always lent: seen on the simulator), because
+  `accountChanged()` drops the index anyway. The test now first reads under `two` with no `accountChanged()` (lent
+  none: the owner rule), then again under `two` (lent: within an owner), then after `accountChanged()` (lent none).
+  Each half was seen to fail against its rule turned (the index always lent; `accountChanged()` keeping it); the
+  change is in the `feat` commit, after the red one. If wrong: two readings more in one test.
+- **Every other reader rule was seen to fail against its rule turned**, uncommitted, in one run: `work` never finding
+  `.unchanged` failed `a_state_with_the_same_workspace_reports_nothing`; the owner check removed failed
+  `a_reading_back_under_another_owner_asks_again`; `accountChanged()` keeping `shown` and `appliedOwner` failed
+  `account_changed_forgets_shown_and_the_applied_owner`.
+- **`TasksViewController.shown` is a computed forward** that builds the old tuple from `reader.shown` on each read
+  (`still` reads it once per send). If wrong: a small value made per read; no workspace is compared or copied (it is a
+  value with its own storage).
+- **The reader holds the model strongly**, as the screen did; the screen holds the reader (`private(set) lazy var`,
+  so its closures can name `self` weakly). The reader's `applied` drops the owner for Tasks: the hiding rule reads
+  `reader.appliedOwner`. If wrong: nothing a person sees.
+- **`OffMainReaderTests`' harness is `TasksScreen.harness()`** (the Tasks world signed in as `one`, Thursday noon), and
+  its gate and recorder are private to the file (`ReadGate` is taken by `TasksScreenTests`). If wrong: a harness of
+  its own.
