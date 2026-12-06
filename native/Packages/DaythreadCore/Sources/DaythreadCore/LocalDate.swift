@@ -24,6 +24,13 @@ public struct LocalDate: Hashable, Comparable, Sendable {
     self.value = value
   }
 
+  /// Nil outside years 1 to 9999 or for a day the month does not have.
+  init?(year: Int, month: Int, day: Int) {
+    guard (1...9999).contains(year), (1...12).contains(month), day >= 1, day <= Self.daysIn(month: month, year: year)
+    else { return nil }
+    value = "\(Self.pad(year, 4))-\(Self.pad(month, 2))-\(Self.pad(day, 2))"
+  }
+
   public static func < (lhs: LocalDate, rhs: LocalDate) -> Bool {
     lhs.value.utf8.lexicographicallyPrecedes(rhs.value.utf8)
   }
@@ -118,7 +125,7 @@ public struct LocalDate: Hashable, Comparable, Sendable {
     return String(repeating: "0", count: max(0, width - digits.count)) + digits
   }
 
-  private static func daysIn(month: Int, year: Int) -> Int {
+  static func daysIn(month: Int, year: Int) -> Int {
     switch month {
     case 2: (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 29 : 28
     case 4, 6, 9, 11: 30

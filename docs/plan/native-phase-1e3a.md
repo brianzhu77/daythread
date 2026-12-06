@@ -1434,6 +1434,27 @@ his to make. Nothing in Tasks 1 to 9 runs against production.
 
 (Written by the builders: `### Task 3, the typing budget and the Tasks reading`; `### Task 6, the Tasks reading`.)
 
+### Task 3, the typing budget and the Tasks reading
+
+2026-12-06, Debug, the iPhone 17 simulator (iOS 26.5), this Mac. `TypingFeelTests` whole with
+`TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1` (it holds `test_the_tasks_reading_on_a_large_workspace` too), twice on each tree, in
+one taking of the lock, `build-for-testing` once per tree then `test-without-building`. Every run ALONE: a watcher
+checked `pgrep -x xcodebuild` every 15 s through each run and saw no other build. The load average read 7 to 8 through
+every run (other work on this Mac, not a build).
+
+| Tree | Run | 300 lines (limit 10.56) | 10 lines (limit 4.0065) | Tasks state `Open` | `Upcoming` | Spread `Open` / `Upcoming` |
+|---|---|---|---|---|---|---|
+| This commit (`d8ac5a58`) | 1 | 8.621 | 3.898 | 127.929 | 167.897 | 131.308 / 167.415 |
+| This commit | 2 | 8.652 | 3.956 | 126.194 | 167.974 | 128.563 / 165.928 |
+| Start (`b2718e12`, 5241f5b8 plus Task 1's merge) | 1 | 8.681 | **4.073** (failed its budget) | 125.292 | 166.465 | 127.635 / 164.347 |
+| Start | 2 | 8.664 | 3.928 | 123.241 | 164.455 | 127.233 / 165.404 |
+
+Medians in ms (keystroke to the list laid out; the Tasks reading's "a state: index reusing plus the list"). On this
+commit every budget median is under its limit and `Open` is at most 131 ms. The start commit's first run went over
+the 10-line limit with no change of this task in it: the 10-line figure reads 3.9 to 4.1 on both trees under this
+load, so the records kept whole cost nothing measurable there. The index reusing the last (with ancestry) read 77 to
+80 ms on both trees.
+
 ## Decisions made while building
 
 Each with its reason and what it costs if it is wrong.
@@ -1519,6 +1540,43 @@ out; the timed-out wait fails the test in every case.
 - **Order.** The two doc-comment edits in `AppModel.swift` were made before the red commit (comments only); the reader's
   change after it.
 
+### Task 3
+
+**Counts.** Core before (5241f5b8 plus Task 1's merge `ffa6048b`, no edit): `Test run with 493 tests in 61 suites
+passed`; the fold's proof suites by `@Test` count: `TodoIndexTests` 12, `TodoIndexAncestryTests` 10, `TodoIndexLookupTests`
+5, `TodoIndexDueTests` 3, `IndexReuseTests` 3, `DaysTests` 5, `RepeatTests` 6, each passed. After: `Test run with 510
+tests in 65 suites passed` (493 + 17: `RepeatScheduleTests` 3, `RepeatEditorRulesTests` 9, `RepeatActionTests` 2,
+`TodoIndexRepeatTests` 3); the suites above unchanged in source but `RepeatTests` (one expectation more in
+`words_are_the_webs`), and each passed with the same count. `DaythreadSync`: `Test run with 279 tests in 23 suites
+passed`. The app's unit suite in full: `Test run with 748 tests in 57 suites passed` with 1 known issue, 28 XCTest with 5
+skipped and 0 failures (the brief's 740 plus Task 5's 8 `AppModelChangeTests`); the Mac Catalyst build succeeds.
+
+**Decisions the brief left open:**
+
+- **`RepeatSchedule`'s `walked` counts the occurrences yielded**: each `n` of a plain walk, and each weekday on or
+  after `start` of a weekday walk (a day before `start` is skipped uncounted, as the web's generator never yields it).
+  The daily walk past its end reads 40,000; a walk on three weekdays at most 120,000. If wrong: one counter.
+- **`nextDay` from when it's done walks `step` with no weekdays and the week starting Sunday**, as the web's `step`
+  calls `firstOccurrenceAfter` with neither. If wrong: none, the week's start is unused without weekdays.
+- **`RepeatEditor.Sent.init?` refuses an interval over 999 and an `until` present and not a date**, beside what
+  `RepeatRule.init?` refuses: what `ruleAfter` never sends is not read as a rule. If wrong: a command read back with
+  an interval the server refuses (`Invalid repeat`).
+- **`Ends` → `On a date` sends nothing when the later of the slot and today plus 28 days leaves year 9999**, rather than
+  a rule with no end. If wrong: unreachable but by a hand-made slot.
+- **`RepeatRule` gains an internal memberwise `init`**, so `Rule`'s words come from the one `words` without a JSON
+  round trip; `LocalDate.daysIn(month:year:)` became internal for the month's clamp. If wrong: none.
+- **Three tests beyond the brief's**: `a_to_do_with_no_repeat_shows_the_form_off`, `the_words_of_the_controls`
+  (`unit`, the `Every`, `From` and `Ends` names) and `off_is_written_as_null` (the command for off, written whole).
+- **Fixture cases the brief words differently**: none answered otherwise. `weekdays-of-the-slots-day-alone-stored-as-none`'s
+  receipt says `Repeats every week` where `RepeatEditor.notice` of the sent rule says `Repeats every week on Thu` (the
+  server drops the slot's own weekday); the brief already leaves that case out of the notice's comparison.
+- **The red commit, then two edits to its tests before the green** (compile fixes the compiler showed only once the
+  types existed): `allSatisfy(\.isEnabled)` inside `#expect` became a closure (the key path's `rethrows` call needed
+  `try` in the macro), and two `#require`s inside an optional context gained an explicit non-optional type (the
+  compiler had inferred the optional and warned the require was redundant). No expectation changed.
+- **The trash-stamp fold** (`TodoIndex.swift`, the template walk, `isLive`, the draft walk) is exempt from red as the
+  plan says; `an_empty_trash_stamp_is_live_at_each_of_the_three_reads` pins each read with `""` and with a real stamp.
+
 ### Task 5
 
 - **`change` keeps `plan`'s order of guards.** His words handed over, then `still()`, then the to-do read in the drawn
@@ -1548,3 +1606,17 @@ out; the timed-out wait fails the test in every case.
   - `still()` not consulted: `:95` (`still_false_sends_nothing`, a `plan-task` was sent) and `:176` (`waitedWhenAsked == false`).
   - To-do check removed: `:106` (`a_to_do_not_drawn_sends_nothing`).
   - Extra: `still()` asked before his words are handed over: `:176` (`waitedWhenAsked == false`).
+
+### Task 4
+
+- **`menu(of:)` builds the third group when asked** from `menus[row.menuKey]` (or `RowMenu.tasks` for that key when
+  these lists have none), so the four menus by key stay as the web's two groups and nothing is stored per row. If wrong:
+  a menu opened for a row would show the first two groups alone.
+- **`repeatLabel` is `RepeatEditor.menuLabel(rule: index.repeatRule(of:), title:)`** and is the only new field read from
+  `tasks/lists.json`'s rows; `blockedByLabel` and `blockers` are left to the slice that builds `Blocked by…`. If wrong:
+  the label would be worded a second way.
+- **`Row.spoken` is unchanged** (the plan moved that change to Task 8, so VoiceOver keeps hearing the repeat's name
+  until the mark becomes a control); the brief's mention of it was not followed.
+- **`TasksViewController+Actions.swift`'s `case .editRepeat` does nothing yet** (a bare `break`, commented as wired in
+  Task 7/8), the smallest edit that keeps the `switch` exhaustive. The menu's own guard already refuses an item that is
+  not in `menus[row.menuKey]`, which `Repeat…` never is; Task 7 changes that where it wires the case.

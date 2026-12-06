@@ -29,6 +29,17 @@ public enum Command {
     return .object(action)
   }
 
+  /// `{ type, taskId, repeat, today, at }` (`todo-repeat.tsx:73`); `repeat` is `null` for off; `at` as `isoTime`.
+  public static func setTodoRepeat(taskId: String, repeat: RepeatEditor.Sent, today: LocalDate, at: Date) -> JSONValue {
+    var action = JSONObject()
+    action["type"] = .string("set-todo-repeat")
+    action["taskId"] = .string(taskId)
+    action["repeat"] = `repeat`.json
+    action["today"] = .string(today.value)
+    action["at"] = .string(isoTime(at))
+    return .object(action)
+  }
+
   private static func isoTime(_ date: Date) -> String {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -139,7 +150,7 @@ public enum Command {
     return .object(action)
   }
 
-  /// `rowAction`: what a row action sends, from the day of the page the row is on. Nil for `pickDate`, which the
+  /// `rowAction`: what a row action sends, from the day of the page the row is on. Nil for `pickDate` and `editRepeat`, which the
   /// screen turns into `move` once a day is picked.
   public static func forRow(_ action: RowAction, taskId: String, pageDate: LocalDate, today: LocalDate) -> JSONValue? {
     switch action {
@@ -148,7 +159,7 @@ public enum Command {
     case .notToday: notToday(taskId: taskId, date: pageDate)
     case .cancel: taskStatus(taskId: taskId, status: .cancelled, today: today)
     case .restore: taskStatus(taskId: taskId, status: .open, today: today)
-    case .pickDate: nil
+    case .pickDate, .editRepeat: nil
     }
   }
 

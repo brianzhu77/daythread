@@ -49,6 +49,9 @@
       case .planForTodayButton, .cancel, .restore:
         // Never in a Tasks row's menu.
         sayNotDone()
+      case .editRepeat:
+        // Not wired yet: the repeat editor is presented in Task 7/8.
+        break
       }
     }
 
