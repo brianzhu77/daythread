@@ -1897,6 +1897,49 @@ the Core's unchanged, 493 in 61; the Mac Catalyst build succeeds.
   tall, its words need 3473"); the controls' `ViewThatFits` column removed failed it too (the row alone at AX5 wraps
   each title: six bands of ink with `Today` drawn, not three).
 
+### Task 6
+
+**Counts.** Before any edit (`f895c8be`, the app unit suite in full): `Test run with 685 tests in 53 suites passed`
+and 26 XCTest tests (5 skipped). After the `feat` commit: `700 tests in 54 suites` (15 new: `CalendarScreenTests` 12,
+`AppTabBarTests` 3 more, 12 in all) and 26 XCTest tests (5 skipped); the Mac Catalyst build succeeds.
+
+**Decisions the brief left open:**
+
+- **`an_account_change_holds_no_day_of_the_last_account` holds its readings** (`HeldReadings`, the test's own reader),
+  where the brief names the default reader. With the default reader the new account's days can be read and applied in
+  the turns `soon` waits for the owner `two`, so "hidden in the turn the change is drawn" would pass or fail by timing;
+  `TasksScreenTests`' account test holds its readings for the same reason. If wrong: none; the default reader is the
+  same code past the gate.
+- **`HeldReadings` releases by number, before or after the reading is asked**, so `an_older_reading_is_never_applied_
+  over_a_newer` releases "in reverse" as the brief says (the newer, `12-06`, first; it is not asked until the one out
+  returns, which the reader's single flight forces). If wrong: a gate of `Waits`, released in order.
+- **`CalendarScreen.init` throws** (the brief's signature does not): `testWindow(width:)` throws, as `TasksScreen`'s
+  init does. The fixture also has `close()`, as `TasksScreen`. If wrong: a `try!`.
+- **`largeTitleDisplayMode = .always` is set once in `viewDidLoad`**, as Tasks does, not in each update with a
+  workspace. If wrong: nothing seen; the title is empty while loading.
+- **A header's kind is read from the days shown** (`list.day(of:)`, ten days, once per tap): a day not shown, or a
+  later day without a page, opens nothing; the prompt for the latter is Task 8's, at the `guard` in `selected(_:)`.
+  If wrong: one guard.
+- **`earlier()` and `later()` do nothing where `LocalDate.adding` gives no day** (the controls are disabled there),
+  rather than setting `from` to nil. If wrong: none reachable.
+- **`openDay` passes `nil` for today**, as the brief writes, though `DayViewController.open` maps today to nil itself.
+- **The controls are of the days applied (the review's ruling)**, set in `applied(_:)` from `days.from` and
+  `days.today`, and cleared with the days on an account change; `Earlier` and `Later` still step from `firstDay` (the
+  day asked), so quick taps are unaffected, and the list goes to its top at the tap. Before, they were set from the
+  day asked in `updateProperties`, so for one reading's time `Today` showed over today's ten after `Later`, and went
+  before the other ten were replaced after `Today` (`the_controls_change_with_the_days_applied_not_at_the_tap`, red
+  first). If wrong: the pill follows a tap by one reading's time.
+- **An account changed while another tab shows** (`AppTabBarTests.an_account_changed_while_another_tab_shows_holds_no_
+  day_of_the_last_on_return`, the review's ruling): the test only waits, turn by turn, and asserts the first turn the
+  screen is in its window (hidden, `[.controls]`, no first day, no applied owner); that no frame comes before it rests on
+  UIKit's order (`viewIsAppearing` asks the update, run before that pass's layout and commit). With the reset turned off
+  it fails on the snapshot, the first day and the owner (uncommitted). If wrong: one frame of the last account's days.
+- **The account test's first draw (the review's 2c)** is not checked through a `StateRelay`: every reading is held
+  across the change, so nothing differs between UIKit's first draw after it and the test's `drawn()`.
+- **Mutation-checked, not committed**: `accountChanged()` without `list.apply(CalendarDays.none)` failed
+  `an_account_change_holds_no_day_of_the_last_account` (the last account's items held while hidden); the hiding rule
+  turned to "always shown" failed it and `before_the_first_reading_the_title_shows_alone`.
+
 ### Task 7
 
 **Step 1, the sizing check: the header form is built** (§16.8 1.; all four readings hold). The scratch change

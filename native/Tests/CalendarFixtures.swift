@@ -1,6 +1,7 @@
 import DaythreadCore
 import Foundation
 import Testing
+import UIKit
 
 @testable import DaythreadUI
 
@@ -50,4 +51,65 @@ enum CalendarFixtures {
     let world = try workspace(titles: titles, due: due)
     return CalendarDays.of(from: from, today: today, in: world, index: TodoIndex(world, ancestry: true))
   }
+}
+
+/// The Calendar screen in its navigation controller (large titles), in a phone-wide window (or `width` points wide),
+/// over a harness of the Calendar world. `read`: how the screen works its days out (nil: the screen's own reader).
+@MainActor
+struct CalendarScreen {
+  let harness: Harness
+  let window: UIWindow
+  let navigation: UINavigationController
+  let screen: CalendarViewController
+
+  init(
+    _ harness: Harness, width: CGFloat = 402, size: UIContentSizeCategory? = nil,
+    read: CalendarViewController.Reader.Read? = nil
+  ) throws {
+    self.harness = harness
+    screen = CalendarViewController(model: harness.model, read: read ?? CalendarViewController.readOffMain)
+    window = try testWindow(width: width)
+    navigation = UINavigationController(rootViewController: screen)
+    navigation.navigationBar.prefersLargeTitles = true
+    if let size { navigation.traitOverrides.preferredContentSizeCategory = size }
+    window.rootViewController = navigation
+    window.makeKeyAndVisible()
+    drawn()
+  }
+
+  /// A model signed in as `one` over the Calendar world (or `world`), at `clock`'s time (Thursday noon). The engine's
+  /// waits never run out, so it sends only what a test's step makes it send. `starts`: false leaves the model not
+  /// started, with no copy shown.
+  static func harness(
+    world: Workspace? = nil, clock: Clock = TasksScreen.thursdayNoon(), relay: StateRelay? = nil, starts: Bool = true
+  ) async throws -> Harness {
+    try await Harness(
+      copy: try world ?? CalendarFixtures.workspace(), clock: clock, sleep: neverEnding, relay: relay, starts: starts)
+  }
+
+  func drawn() {
+    screen.updatePropertiesIfNeeded()
+    window.layoutIfNeeded()
+  }
+
+  /// The dates of the days the list holds, in order; [] while hidden or before the first reading.
+  func dates() -> [LocalDate] {
+    drawn()
+    guard !screen.list.collectionView.isHidden, let shown = screen.list.days else { return [] }
+    return shown.days.map(\.date)
+  }
+
+  /// The screen off screen, as when another tab is shown: another controller over it in its navigation.
+  func away() {
+    navigation.pushViewController(UIViewController(), animated: false)
+    window.layoutIfNeeded()
+  }
+
+  /// The screen shown again.
+  func back() {
+    navigation.popToRootViewController(animated: false)
+    drawn()
+  }
+
+  func close() { window.isHidden = true }
 }

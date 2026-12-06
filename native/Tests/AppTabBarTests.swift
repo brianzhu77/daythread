@@ -14,8 +14,8 @@ private func copy() throws -> Workspace {
   return try #require(Workspace(try JSON.parse(#"{"revision":1,"timezone":"UTC","pages":[\#(page)],"tasks":[]}"#)))
 }
 
-/// The signed-in app is the system tab bar: the day screen in the Today tab, the places not built yet saying so, and
-/// the Today tab going back to today.
+/// The signed-in app is the system tab bar: the day screen in the Today tab, the Calendar opening a day there, the
+/// places not built yet saying so, and the Today tab going back to today.
 @MainActor
 @Suite struct AppTabBarTests {
   /// The root's tab bar controller once it shows the day.
@@ -53,8 +53,8 @@ private func copy() throws -> Workspace {
     let h = try await Harness(copy: try copy())
     let tabs = try tabs(h)
 
-    // Calendar and Pages: Today and Tasks are built.
-    for (tab, place) in zip(tabs.tabs.dropFirst(2), AppTabs.places(today: today).dropFirst(2)) {
+    // Pages: Today, Tasks and Calendar are built.
+    for (tab, place) in zip(tabs.tabs.dropFirst(3), AppTabs.places(today: today).dropFirst(3)) {
       let screen = try #require(tab.viewController, "\(place.title) has a screen")
       screen.loadViewIfNeeded()
       let configuration = try #require(screen.contentUnavailableConfiguration as? UIContentUnavailableConfiguration)
@@ -103,12 +103,172 @@ private func copy() throws -> Workspace {
     // At the top or past it: the screen goes to the top the bar will have once its large title is out again. Whether
     // the bar has grown back by now is UIKit's, and in a hosted window on CI it had not after ten seconds (the offset
     // rested past the inset, and the second tap below still went to `Today`); the real screen's bar is read by
-    // `TasksUITests.test_the_tab_tapped_again_goes_to_the_top_then_today`.
-    try await soon { list.contentOffset.y <= -list.adjustedContentInset.top + 0.5 }
+    // `TasksUITests.test_the_tab_tapped_again_goes_to_the_top_then_today`. The wait is the very predicate the second
+    // tap reads, so an animated scroll still crossing the inset does not end it.
+    try await soon { screen.isAtLargeTitleTop(list) }
     #expect(screen.selectedView == .open, "first the top")
 
     #expect(tabBar.delegate?.tabBarController?(tabBar, shouldSelectTab: tasksTab) == true)
     try await soon { screen.selectedView == .today }
+    window.isHidden = true
+  }
+
+  @Test func the_calendar_tab_holds_the_calendar_screen() async throws {
+    let h = try await Harness(copy: try copy())
+    let tabBar = try tabs(h)
+    let navigation = try #require(tabBar.tabs[2].viewController as? UINavigationController)
+
+    #expect(navigation.viewControllers.first === tabBar.calendarScreen)
+    #expect(navigation.navigationBar.prefersLargeTitles)
+  }
+
+  @Test func the_calendar_tab_tapped_again_goes_to_the_top_then_today() async throws {
+    let h = try await CalendarScreen.harness()
+    let root = RootViewController(model: h.model)
+    let window = try testWindow(width: 402)
+    window.rootViewController = root
+    window.makeKeyAndVisible()
+    root.updatePropertiesIfNeeded()
+    window.layoutIfNeeded()
+    let tabBar = try #require(root.children.first as? AppTabBarController)
+    let calendarTab = tabBar.tabs[2]
+    tabBar.selectedTab = calendarTab
+    window.layoutIfNeeded()
+    let screen = tabBar.calendarScreen
+    try await soon {
+      window.layoutIfNeeded()
+      return screen.reader.readingsApplied >= 1
+    }
+    screen.later()
+    try await soon {
+      window.layoutIfNeeded()
+      return screen.list.days?.from == LocalDate("2026-12-06")
+    }
+    let list = screen.list.collectionView
+    list.setContentOffset(CGPoint(x: 0, y: 300), animated: false)
+
+    #expect(tabBar.delegate?.tabBarController?(tabBar, shouldSelectTab: calendarTab) == true)
+    // At the top or past it, read by the very predicate the second tap reads (the rule
+    // `the_tasks_tab_tapped_again_goes_to_the_top_then_today` states).
+    try await soon { screen.isAtLargeTitleTop(list) }
+    #expect(screen.from == LocalDate("2026-12-06"), "first the top")
+
+    #expect(tabBar.delegate?.tabBarController?(tabBar, shouldSelectTab: calendarTab) == true)
+    try await soon { screen.from == nil }
+    window.isHidden = true
+  }
+
+  /// The account changed while the Today tab is shown: in the first turn the Calendar is in its window again it is
+  /// hidden and holds nothing of the last account's, until the new account's days are applied. The test only waits, so
+  /// it proves that turn; that no frame is drawn before it rests on UIKit's order (`viewIsAppearing` asks the update,
+  /// which runs before that pass's layout and commit).
+  @Test func an_account_changed_while_another_tab_shows_holds_no_day_of_the_last_on_return() async throws {
+    let h = try await CalendarScreen.harness()
+    let root = RootViewController(model: h.model)
+    let window = try testWindow(width: 402)
+    window.rootViewController = root
+    window.makeKeyAndVisible()
+    root.updatePropertiesIfNeeded()
+    window.layoutIfNeeded()
+    let tabBar = try #require(root.children.first as? AppTabBarController)
+    let calendarTab = tabBar.tabs[2]
+    tabBar.selectedTab = calendarTab
+    window.layoutIfNeeded()
+    let screen = tabBar.calendarScreen
+    try await soon {
+      window.layoutIfNeeded()
+      return screen.reader.readingsApplied >= 1 && !screen.list.collectionView.isHidden
+    }
+    screen.later()
+    try await soon {
+      window.layoutIfNeeded()
+      return screen.list.days?.from == LocalDate("2026-12-06")
+    }
+    tabBar.selectedTab = tabBar.tabs[0]
+    window.layoutIfNeeded()
+    try await soon {
+      window.layoutIfNeeded()
+      return !screen.reader.inWindow
+    }
+
+    var object = try #require(try CalendarFixtures.workspace().json().objectValue)
+    object["revision"] = .number("7")
+    let twosCopy = try #require(Workspace(.object(object)))
+    await h.server.add([.workspace(.full(twosCopy, owner: "two"))])
+    await h.model.refresh()
+    try await soon { h.model.state.owner == "two" }
+
+    tabBar.selectedTab = calendarTab
+    // Waited for turn by turn, nothing forced: the first turn it is in its window is the one asserted.
+    var inItsWindow = false
+    var hiddenThen = false
+    var itemsThen: [CalendarList.Item] = []
+    var fromThen: LocalDate?
+    var ownerThen: String?
+    try await soon {
+      guard screen.reader.inWindow else { return false }
+      inItsWindow = true
+      hiddenThen = screen.list.collectionView.isHidden
+      itemsThen = screen.list.dataSource.snapshot().itemIdentifiers
+      fromThen = screen.from
+      ownerThen = screen.reader.appliedOwner
+      return true
+    }
+    #expect(inItsWindow)
+    #expect(hiddenThen)
+    #expect(itemsThen == [.controls])
+    #expect(fromThen == nil)
+    #expect(ownerThen == nil)
+
+    try await soon { screen.reader.appliedOwner == "two" && !screen.list.collectionView.isHidden }
+    #expect(screen.list.days?.from == LocalDate("2026-11-26"))
+    #expect(screen.from == nil)
+    window.isHidden = true
+  }
+
+  @Test func a_header_opens_its_day_on_the_today_tab() async throws {
+    let h = try await CalendarScreen.harness()
+    let root = RootViewController(model: h.model)
+    let window = try testWindow(width: 402)
+    window.rootViewController = root
+    window.makeKeyAndVisible()
+    root.updatePropertiesIfNeeded()
+    window.layoutIfNeeded()
+    let tabBar = try #require(root.children.first as? AppTabBarController)
+    let todayTab = try #require(tabBar.tabs.first)
+    let calendarTab = tabBar.tabs[2]
+    let dayScreen = tabBar.dayScreen
+    tabBar.selectedTab = calendarTab
+    window.layoutIfNeeded()
+    let screen = tabBar.calendarScreen
+    try await soon {
+      window.layoutIfNeeded()
+      return screen.reader.readingsApplied >= 1 && !screen.list.collectionView.isHidden
+    }
+    let friday = LocalDate("2026-11-27")!
+
+    try select(.header(friday), in: screen.list)
+
+    #expect(tabBar.selectedTab === todayTab)
+    try await soon {
+      window.layoutIfNeeded()
+      guard dayScreen.date == friday, case .page(let shownPage) = dayScreen.content else { return false }
+      return shownPage.date == friday
+    }
+    #expect(tabBar.delegate?.tabBarController?(tabBar, shouldSelectTab: todayTab) == true)
+    #expect(dayScreen.shownDate == nil)
+
+    // Today's header: the day screen follows today.
+    tabBar.selectedTab = calendarTab
+    window.layoutIfNeeded()
+    try await soon {
+      window.layoutIfNeeded()
+      return screen.reader.inWindow && !screen.list.collectionView.isHidden
+    }
+    dayScreen.open(friday)
+    try select(.header(LocalDate("2026-11-26")!), in: screen.list)
+    #expect(tabBar.selectedTab === todayTab)
+    #expect(dayScreen.shownDate == nil)
     window.isHidden = true
   }
 

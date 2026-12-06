@@ -153,6 +153,12 @@
 | <place>, Not in the app yet | A tab whose place is not built yet: its symbol, its name and this line, centred, nothing to press |
 | Tasks | The Tasks screen's title (slice 1e.1): the system's large title in the Tasks tab's navigation bar (`largeTitleDisplayMode = .always`), collapsing into the bar as the list scrolls; nothing else in the bar. Empty while `Loading tasks…` shows |
 | Loading tasks… | The whole Tasks screen while there is no copy of the workspace yet: the screen's `UIContentUnavailableConfiguration.empty()` with this text alone, the title empty and the list hidden |
+| Calendar | The Calendar screen's title (slice 1e.2): the system's large title in the Calendar tab's navigation bar (`largeTitleDisplayMode = .always`), collapsing into the bar as the list scrolls; nothing else in the bar. Empty while `Loading calendar…` shows; shown alone, the list hidden, until the first days of the account shown are worked out |
+| Loading calendar… | The whole Calendar screen while there is no copy of the workspace yet: the screen's `UIContentUnavailableConfiguration.empty()` with this text alone, the title empty and the list hidden |
+| Earlier, Later, Today | The Calendar list's first row (slice 1e.2), the web's order: `Earlier` ten days back and `Later` ten days on from the first day shown, `Today` back to today's ten; each shows its ten days from the list's top. `Today` is drawn only while the first day shown is not today, and keeps its place when it is not. `Earlier` or `Later` is disabled only where no date can be made |
+| Nov 26 · Today · Thursday (· Tomorrow, · Yesterday) | A Calendar day's header (slice 1e.2): the month and day, the relative word when there is one (`Today` in the tint), the weekday in full. VoiceOver `Nov 26, Today, Thursday`, a heading and a button. A tap opens the day on the Today tab; on a later day with no page (drawn wholly in the secondary colour) it opens nothing yet |
+| Today, Tomorrow, Yesterday, Mon … Sun; Wrote the plan · Called Lu | A Calendar day's card (slice 1e.2), when its page has written lines: the relative word, else the short weekday, over the page's first two lines (cut at 160 with `…`). VoiceOver `Today, Wrote the plan · Called Lu`, a button. A tap opens the day on the Today tab |
+| Task history not shown yet., No page for this day · task history not shown yet. | A past day's row on the Calendar (slice 1e.2): the first when the day has a live page, the second when it has none; not tappable |
 | Today, Upcoming, Open, Not today | The Tasks list's first row (slice 1e.1): the four lists' segmented control, in the web's order; from the accessibility text sizes the pop-up button's title (the selected list) and its menu |
 | Nothing planned for today., Nothing planned, starting or due after today., No open tasks., Nothing set aside. | A Tasks list's empty row, the only row under the control when that list is empty |
 | Fri, Nov 27 (Tue, Dec 1) | An `Upcoming` date's header, the web's long form with no year |
@@ -451,6 +457,17 @@ only; it acts on nothing.
   From the accessibility text sizes the tag goes under the words, at their leading edge, and the square keeps its
   place beside the first line. **VoiceOver:** one static text element, the words then the tag (`Buy paint, Due Fri`);
   the square is not read.
+
+The Calendar screen (`CalendarViewController`, slice 1e.2) holds that list in the Calendar tab's navigation controller,
+under the large title `Calendar`, the list pulled to refresh as Tasks' is. It opens on today's ten days; its days are
+worked out off the main actor, only while it is on screen and only when the workspace drawn, today, the first day or
+the account changed. Until the first days of the account shown are worked out the screen shows the title alone; another
+account empties the list at once, back to today's ten from the top. At the account's midnight today's ten move with it,
+and a first day set by `Earlier` or `Later` stays, its days read again. **A day opened (D30):** a tap on a header or a
+card selects the Today tab and shows that day there, by the day screen's own change of day (his words on the day he
+leaves saved, its notice dismissed); there is no Back, and the Calendar tab, tapped, is as he left it, its first day and
+its scroll kept. A later day with no page opens nothing yet. **The tab tapped again (D31):** while shown, to the top with
+the large title expanded; at that top, back to today's ten.
 
 ## Not decided yet
 

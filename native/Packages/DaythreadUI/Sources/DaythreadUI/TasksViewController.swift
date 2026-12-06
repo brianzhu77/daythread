@@ -243,16 +243,12 @@
     /// The tab tapped again while shown: to the top, the large title expanded; at that top, `Today`.
     func reselected() {
       endKeptBlocked()
-      let collectionView = list.collectionView
-      if collectionView.contentOffset.y <= -topInset + 0.5 {
+      if isAtLargeTitleTop(list.collectionView) {
         select(.today)
       } else {
         toTop(animated: true)
       }
     }
-
-    /// The list's top inset with the large title expanded, read now and remembered nowhere (`LargeTitleTop.swift`).
-    private var topInset: CGFloat { largeTitleTop(of: list.collectionView) }
 
     private func toTop(animated: Bool) { scrollToLargeTitleTop(list.collectionView, animated: animated) }
 
