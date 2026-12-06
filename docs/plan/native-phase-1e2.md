@@ -193,8 +193,8 @@ simulator's lock (Global Constraints):
 - **The typing budget:** `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1` with the app unit test command and
   `-only-testing:DaythreadTests/TypingFeelTests`.
 
-Pass means: `** TEST SUCCEEDED **` (or `** BUILD SUCCEEDED **`) and, for `swift test`, `Test run with N tests passed`
-with no `failed`; for `npm test`, `# fail 0`; for `--check`, exit 0 with no file listed as changed; for the budget,
+Pass means: `** TEST SUCCEEDED **` (or `** BUILD SUCCEEDED **`) and, for `swift test`, `Test run with N tests in M suites passed after …` (Swift
+Testing's own line) with no `failed`; for `npm test`, `# fail 0`; for `--check`, exit 0 with no file listed as changed; for the budget,
 every `TypingFeel:` median under its limit and `** TEST SUCCEEDED **`.
 
 ### The strings this slice shows
@@ -253,14 +253,41 @@ Each once, with its source (§16.13). The middle dot is U+00B7, the ellipsis U+2
   directly, as the script's `setDocument` does" (§16.11): `setDocument` is `scripts/export-core-fixtures.ts`'s, which
   writes `h.ws` in memory; the seed talks to a running server only. The to-dos are made by `add-task` first, then one
   `save` writes the page's blocks in the stated order around their rows.
-- **`ui-test.sh` has six seeded servers and a proxy setup, not five** (`:43-49`): 3748 is the seventh port; the
-  header's counts follow (Task 9).
+- **§16.11's order of today's blocks on 3748** (`Plan`, the plan row, then the `Dentist` chip line) would put the
+  event under `Plan`, so its place would read `· Plan`, not the `· Notes` its test expects (`event-words.ts:59-63`, the
+  nearest top-level heading above the line). The coordinator's ruling: the `Dentist` paragraph goes under `Notes`, after
+  `Wrote the plan` and `Called Lu` (the card still reads those two), then `Plan` and its row (Task 9).
+- **`ui-test.sh` runs five servers and two proxies on seven ports, 3741 to 3747** (`:130-134`, `:148-149`): 3748 is the
+  eighth port and the sixth server; Task 9 updates the header's counts by one server and one port.
+- **The day screen's events rows lead with an all-day event** (`TodoIndex.events(on:)`, `DayEvent.swift:39-44`: no
+  time sorts first; the web's `dayEvents` the same): every expectation of a later day's rows lists `All day` first.
+- **The web's `dayPage` is not exported** (`workspace.ts:86`): `dayScreenState` reads `getDayView(workspace,
+  date).page`, the same rule, rather than exporting it.
 - **`TasksUITests`' restore helpers include `taskId(_:)` and `state(of:)`** (`TasksUITests.swift:690-741`): these stay
   in the Tasks file (they read Tasks' to-dos); only `require`, `requireSoon`, `markSeedChanged`, `seedChangedMark`,
   `RestoreFailed` and `SeedChanged` move (§16.11). The class's static `seedChangedBy` stays in each class (one per
   class, so a Calendar failure does not stop Tasks).
 - **The Calendar screen's `Asked` is the first day shown (`from ?? model.today`), a `LocalDate`**; today is in the
   reader's key besides, so a midnight with `from` nil asks once, by both.
+- **After the pre-flight scan of `7cd8a561` (the coordinator, 2026-12-05)**, each checked in the code before the text
+  changed:
+  - `TasksAsked` is internal, not private: the internal `ReadAt` typealias and `reader` name it (Task 2).
+  - `CalendarDays.none` is the Core's public empty value: the UI cannot call a Core type's memberwise init, and `of` on
+    an empty workspace still gives ten days (Tasks 3, 6).
+  - Without ancestry `CalendarTasks.rows` gives every open, non-blank to-do due that day, a to-do planned there too
+    included; Task 3's test states the exact words per day.
+  - The script's `para` takes content items (`tests/v2-helpers.ts:34`); a bare string reads as no words
+    (`editor-document.ts:47-48`). Every `para(` here is `para(id, text(…))`.
+  - `taskRow` and `idOf` are local to the `tasks/` block (`export-core-fixtures.ts:1544-1547`): lifted to the top,
+    unchanged. `setAside`, `datesOf` and `errands` are top-level already (`:984-988`).
+  - Task 7's sizing check runs as a scratch UI test through `ui-test.sh` against 3743 and a scratch hosted test with the
+    fake server refusing (the coordinator's ruling), never `--serve`.
+  - `Planned or due this day` carries the header trait (§16.10), pinned by a test that runs only on request, as
+    `TasksVoiceOverTests` (a hosted SwiftUI view hands the default suite no element).
+  - §16.11's "compared as drawn pixels" at the accessibility sizes is a hosted test of Task 4, not screenshots alone.
+  - The Calendar's count of tomorrow's rows on the cost fixture is measured, then pinned: `Upcoming`'s 2,910 holds
+    to-dos that only start there.
+  - `Words.monthDay` adds a year across New Year (`Launch.swift:447-450`): Task 9 adds year-free helpers.
 - A correction found while building is written here with its reason before the code that follows it.
 
 ## Questions the plan raised (decided; the controller may overrule any)
@@ -312,6 +339,12 @@ Each names the option taken, the other, and what it costs if wrong.
     more in a preview no one reads at that length.
 18. **The Calendar's measurement lives in `TypingFeelTests.swift`** beside Tasks' (its builders are `private static`).
     If wrong: a longer file.
+19. **`endTheAppFirstWhenDone` and `restoreWhenDone` are copied into `CalendarUITests`, not moved** (the coordinator
+    preferred moving): `restoreWhenDone` writes its class's own `seedChangedBy` (`TasksUITests.swift:625`), and an
+    `XCTestCase` extension of that name would collide with Morning's and Draft's private copies (`MorningUITests.swift:
+    608`, `DraftUITests.swift:1260`). If wrong: about twenty lines held twice; moving them would mean renaming three
+    classes' copies.
+20. **`CalendarDays.none`** (a static value) rather than a public init. If wrong: one initialiser.
 
 **Of §16.15's decisions, those a person would notice** (D30, D32, D29, D33, D31, D28, D27, D26, D34, D35) stand as
 designed; Task 10 lists them as rulings he may overrule, with Questions 9, 10, 11 and 16 above.
@@ -395,7 +428,8 @@ export function calendarDays(workspace: Workspace, from: LocalDate, today: Local
 
 // src/components/day-state.ts
 export type DayScreenState = 'page' | 'future' | 'trash' | 'make'
-/** DayScreen's branch choice (day-screen.tsx:51-86), in its order: a live page (dayPage), else a day after today
+/** DayScreen's branch choice (day-screen.tsx:51-86), in its order: a live page (`getDayView(workspace, date).page`, which is
+ *  the non-exported `dayPage`'s rule, `workspace.ts:86`, 1952-1953; `dayPage` is not exported), else a day after today
  *  (future), else a page of the date in Trash (trash), else make. */
 export function dayScreenState(workspace: Workspace, date: LocalDate, today: LocalDate): DayScreenState
 ```
@@ -413,11 +447,14 @@ commands, except where no command reaches a state, written into `h.ws` directly 
 
 - **`calendar/days.json`**: `[{ name, workspace, from, today, days }]` from `calendarDays`, each `days` entry as
   `CalendarDay` above. The world `calendarWorld()`, made in this order:
-  (1) `h.day('2026-11-25')`, its document set to `[para('y1', 'Wrote the notes')]`;
+  (1) `h.day('2026-11-25')`, its document set to `[para('y1', text('Wrote the notes'))]`;
   (2) `h.day(TODAY)`, then a save of today's page holding plan rows (`todo`) of `Pack the bag` with `Buy sunscreen`
   nested, `Call the bank`, `Finish the report`, a row with no words and a row of two spaces; `set-task-dates` due today
-  on `Call the bank`; `task-status` done on `Finish the report`; `Water the ferns` made as `tasks/`' `tasksWorld()`
-  makes it (`add-task` planned today, `not-today`, a plan row of it saved onto today's page again); a second plan row of
+  on `Call the bank`; `task-status` done on `Finish the report`; `Water the ferns` made as `tasksWorld()` makes it
+  (`export-core-fixtures.ts:1569-1572`: `add-task` planned today, the top-level `setAside`, then a plan row of it saved
+  onto today's page by `taskRow`); `taskRow` and `idOf` are local to the `tasks/` block (`:1544-1547`), so the builder
+  lifts both to the script's top level, unchanged, and `--check` proves no existing file's bytes move (`setAside`,
+  `datesOf`, `errands` are top-level already, `:984-988`); a second plan row of
   `Pack the bag` saved at the page's end; then today's document rewritten by `setDocument` so it reads, in order: the
   heading `Notes`, the paragraphs `Wrote the plan` and `Called Lu`, the heading `Plan`, then every to-do row it held, in
   the order it held them;
@@ -430,7 +467,9 @@ commands, except where no command reaches a state, written into `h.ws` directly 
   (6) `h.day('2026-11-29')`, its document set to `[heading('h9', 'Ideas')]`;
   (7) `h.day('2026-12-01')`, then `delete-page` of it;
   (8) a page of 2026-12-02 pushed by hand: `{ id: 'day:2026-12-02', type: 'daily', date: '2026-12-02', title: '',
-  trashedAt: '', document: [para('e1', 'Empty stamp')] }`.
+  trashedAt: '', document: JSON.stringify([para('e1', text('Empty stamp'))]) }`. Every `para(` in this
+  task takes content items, `text(…)` and `chip(…)`, as every existing call does (`export-core-fixtures.ts:74,92`): a bare
+  string is read as no words by `inlineText` (`editor-document.ts:47-48`; `InlineText.swift:10` alike).
   Cases:
   - `from-today` (from TODAY): ten days 11-26 to 12-05.
     11-26: `Nov 26`, `Today`, `Thursday`, not unopened, card `{ Today, Wrote the plan · Called Lu }`, history null,
@@ -480,8 +519,10 @@ commands, except where no command reaches a state, written into `h.ws` directly 
 - **`events/rows.json`** gains, in `cases`, `a-later-day-without-a-page`: `rowsWorld()`, a chip `@2026-11-29 10:00`
   with the words `Dentist` on today's page under a heading `Notes`, and one `@2026-11-29` (all day) on a document page
   `Trip notes`; `pageId` `null`, `day` `2026-11-29`; `rows` every event of the day (`dayEvents(ws, day)`, none
-  filtered) with `place` `backLabel(ws, null, line)` (`Thu, Nov 26 · Notes`, `Trip notes`), `here` false, `tap` by
-  `tapOf` (today's line: a tap; the document's: null); `anchor` `{ afterId: null, labelled: true }`. The script asserts
+  filtered, in `dayEvents`' order: no time first, so the all-day `Trip notes` event leads, as the existing case "all-day
+  and timed, in the day's order" has it, `:1255`; `TodoIndex.events(on:)`, `DayEvent.swift:39-44`, the same) with
+  `place` `backLabel(ws, null, line)`: first `All day` / `Trip notes` (tap null), then `10:00 AM` / `Dentist` / `Thu,
+  Nov 26 · Notes` (a tap on today's line), `here` false; `anchor` `{ afterId: null, labelled: true }`. The script asserts
   the two places and that no place reads `in …` or `on this page`.
 - The README gains the `calendar/` lines and `day-page/states.json`'s shape.
 
@@ -494,13 +535,16 @@ commands, except where no command reaches a state, written into `h.ws` directly 
 - [ ] **Step 2:** Move the pieces; `calendar-screen.tsx` and `day-screen.tsx` call them. `npm test`, `npm run
   typecheck`. Expected: all pass, every existing test unchanged.
 - [ ] **Step 3:** The fixture areas. `npm run fixtures`, `node scripts/export-core-fixtures.ts --check`, `npm test`, `npm
-  run typecheck`. Expected: all pass; `git status --short fixtures/` lists the four new files (`??`), `events/rows.json`
-  and the README (` M`), no other file.
+  run typecheck`. Expected: all pass; `git status --short -uall fixtures/` prints exactly six lines: `??
+  fixtures/core/calendar/days.json`, `?? fixtures/core/calendar/preview.json`, `?? fixtures/core/calendar/words.json`,
+  `?? fixtures/core/day-page/states.json`, ` M fixtures/core/events/rows.json`, ` M fixtures/core/README.md` (without
+  `-uall` the new `calendar/` directory is one line); every other fixture file unchanged, which `--check` also proves
+  after `taskRow` and `idOf` are lifted.
 - [ ] **Step 4:** The Core's `swift test`. Expected first: `EventRowsTests.rows_are_the_webs` fails on
   `a-later-day-without-a-page` (`pageId`). Then the edit: in that loop, before line 14, `guard entry["pageId"]?
   .stringValue != nil else { continue }` with the comment `// A later day without a page (pageId null): read by
-  rows_of_a_later_day_without_a_page_are_the_webs (slice 1e.2, Task 3).` Expected: `Test run with N tests passed`, none
-  failed, N the count before (no test added).
+  rows_of_a_later_day_without_a_page_are_the_webs (slice 1e.2, Task 3).` Expected: `Test run with N tests in M suites passed
+  after …`, none failed, N the count before (no test added).
 - [ ] **Step 5: Look**: the web's phone layout, a dev server from this checkout started as `ui-test.sh`'s `start` does
   (`env -u DAYTHREAD_AUTH -u OPENROUTER_API_KEY -u OPENROUTER_MODEL -u OPENROUTER_BASE_URL DAYTHREAD_AUTH=off
   DAYTHREAD_STORAGE=sqlite DAYTHREAD_SQLITE_PATH=<scratchpad>/look/workspace.sqlite
@@ -546,7 +590,8 @@ extension UIViewController {
 }
 
 // TasksViewController keeps, with the same names and types:
-//   struct TasksAsked: Equatable, Sendable { let view: TaskLists.View; let held: Set<String> }   (private)
+//   struct TasksAsked: Equatable, Sendable { let view: TaskLists.View; let held: Set<String> }   (internal: the
+//     internal `ReadAt` and `reader` name it, and `TasksActionTests.swift:518,543` read `shown?.readAt`, `readAtNow`)
 //   typealias ReadAt = OffMainReader<TasksAsked, TaskLists>.ReadAt
 //   struct ReadFrom: Equatable, Sendable { workspace; view; today; held }          (unchanged fields)
 //   typealias Read (five arguments) and readOffMain(_:_:_:_:_:)                      (unchanged, :16-25)
@@ -571,16 +616,20 @@ extension UIViewController {
   `33e20819`; the builder writes what runs) under "Decisions made while building", "Task 2".
 - [ ] **Step 2: Write the failing tests.**
   - `OffMainReaderTests` (hosted, `@MainActor`; a `Harness` over `TasksFixtures.workspace()`, clock at Thursday noon; a
-    reader of `Asked = LocalDate`, `Lists = Int`, whose `read` is a test reader that waits for the test to release each
-    call (`TasksScreenTests`' `HeldReader` pattern: calls numbered by the reader's own count, never by arrival of
-    sleeps) and answers the number of reads so far; `applied` appends `(lists, owner)` to a list; `needsUpdate` counts):
+    reader of `Asked = LocalDate`, `Lists = Int`, whose `read` is an actor of this suite, `CountedGate`, modelled on
+    `TasksScreenTests`' `actor ReadGate` (`TasksScreenTests.swift:25-49`): each call waits on its `Waits` and is let go
+    by the test (`waits.release(index)` once `waits.requested.count` shows it was asked, or `releaseAll()`); it counts
+    its calls, records `previous != nil` per call, and answers `(TodoIndex(from.workspace), calls so far)`; `applied`
+    appends `Applied(lists:owner:)`, a small `Equatable` struct of the suite (tuples are not `Equatable`); `needsUpdate`
+    counts):
     - `nothing_is_read_before_it_appears`: `ask(today)`: `readingsStarted == 0`; `appeared()`, `ask(today)`: 1.
     - `an_older_reading_is_never_applied_over_a_newer`: appeared; `ask(d1)`, `ask(d2)` while the first is out:
       `readingsStarted == 1`; the first released: `readingsStarted == 2`, nothing applied; the second released: soon
-      `applied == [(2, "one")]`, `readingsApplied == 1`.
+      `applied == [Applied(lists: 2, owner: "one")]`, `readingsApplied == 1`.
     - `the_same_ask_reads_nothing`: applied once; `ask(d1)` again at the same state: `readingsStarted` unchanged.
-    - `a_state_with_the_same_workspace_reports_nothing`: applied; a state of the engine that changes only `offline`
-      (as `TasksScreenTests.a_state_with_the_same_workspace_brings_no_reading` makes one), `ask(d1)`: soon
+    - `a_state_with_the_same_workspace_reports_nothing`: applied; a state that changes only `offline`, made as
+      `TasksScreenTests.a_state_with_the_same_workspace_applies_no_lists` (`:148`) makes it (`await h.model.refresh()`
+      with no answer scripted, then `soon { h.model.state.offline }`), `ask(d1)`: soon
       `readingsStarted` one more (the key holds the published number), the test reader not called (the step off the
       main actor found `from == shown.from`), `applied.count` unchanged, `shown?.readAt == readAtNow`.
     - `off_its_window_it_admits_no_update`: `disappeared()`: `admitsUpdate()` false and `updatesOffWindow` one more;
@@ -598,9 +647,11 @@ extension UIViewController {
     -adjustedContentInset.top + 0.5` (the CI rule: never the bar's height).
   App unit test command with the two suites. Expected: fails to compile (the accepted red). Commit `test(native):
   OffMainReader's rules and the large title's top (red)`.
-- [ ] **Step 3:** Lift as above. `git diff --stat 15907ce8 -- native/Tests/TasksScreenTests.swift
+- [ ] **Step 3:** Lift as above. `git diff --stat <this task's start commit> -- native/Tests/TasksScreenTests.swift
   native/Tests/TasksActionTests.swift native/Tests/TasksListTests.swift native/Tests/DraftAskTests.swift
   native/Tests/TasksFixtures.swift` prints nothing.
+  `<this task's start commit>` is the commit ID the builder was told to start from (Order and independence), not
+  `15907ce8`, which is older than Task 1's merge.
 - [ ] **Step 4:** The four suites, the two new ones, then the app's unit tests in full; the Mac Catalyst build. Expected:
   pass; the four suites' counts as in Step 1; the whole suite's count is Step 1's plus the new tests (9). Write the
   counts after under "Decisions made while building", "Task 2".
@@ -683,6 +734,9 @@ public struct CalendarDays: Hashable, Sendable {
   public let from: LocalDate
   public let today: LocalDate
   public let days: [Day]                // from, then the next nine (fewer only where LocalDate.adding gives none)
+  /// No day at all: what the Calendar list holds between two accounts' days (`of` on an empty workspace still gives
+  /// ten days). `from` and `today` are `1970-01-01`; `days` is empty.
+  public static let none: CalendarDays
   /// `index` built with `ancestry` (asserted). The live page is `index.dayPageId(on:)`'s, taken from
   /// `workspace.pages[index.dayPagePosition(on:)]`; its preview `PagePreview.of(page, lines: 2, max: 160)`.
   public static func of(from: LocalDate, today: LocalDate, in workspace: Workspace, index: TodoIndex) -> CalendarDays
@@ -721,10 +775,14 @@ extension EventRows {
     `headers` entry (`DayWords.monthDay`, `DayWords.fullWeekday`).
   - `DayStateTests.the_days_state_is_the_webs`: `day-page/states.json`, `#expect(cases.count == 8)`; `DayState.of`
     named as the case's `state` (`page`, `future`, `trash`, `make`).
-  - `TodoIndexDueTests.due_is_the_webs_second_part`: for every case of `calendar/days.json` and every day of it from
-    `today` on, `CalendarTasks.rows(…)` without its first part (built from `TodoIndex(w)`, no ancestry) equals the case's
-    rows whose to-do is not on the day's live page's plan rows; and `TodoIndex(w).due(on:)` equals
-    `TodoIndex(w, ancestry: true).due(on:)` for every day 2026-11-16 to 2027-01-06.
+  - `TodoIndexDueTests.without_ancestry_the_rows_are_the_open_to_dos_due_that_day`: on `calendar/days.json`'s
+    `from-today` workspace, `CalendarTasks.rows(on:index: TodoIndex(w), today: 2026-11-26)` (no ancestry: no first
+    part) gives the open, non-blank to-dos due that day, in workspace order, by words: 11-26 `["Call the bank", "Pay the
+    rent"]` (`Call the bank` is planned there too: without ancestry it is in the due part; `File the taxes`, done,
+    absent); 11-27 `["Pay the gas", "File the form"]`; 11-30 `["Water the plants"]`; 11-28, 11-29 and 12-01 to 12-05
+    `[]`. And `TodoIndex(w).due(on:)` equals `TodoIndex(w, ancestry: true).due(on:)` for every day 2026-11-16 to
+    2027-01-06.
+  - `CalendarDaysTests.none_has_no_day`: `CalendarDays.none.days.isEmpty`.
   - `TodoIndexDueTests.the_first_to_do_of_an_id_whatever_its_status`: a workspace of to-dos `a` (due 11-27, done), `b`
     (due 11-27), a second `b` (due 11-28), `c` (no due): `due(on: 11-27) == ["a", "b"]`, `due(on: 11-28) == []`.
   - `TodoIndexDueTests.the_day_pages_place`: `calendarWorld`'s workspace (`from-today`): `dayPagePosition(on:
@@ -849,12 +907,28 @@ final class CalendarList: NSObject, UICollectionViewDelegate {
   `accessibilitySize` `preferredContentSizeCategory.isAccessibilityCategory` (as `TasksList.swift:188`).
 
   **`CalendarFixtures`** (Thursday 2026-11-26, written as JSON with `DayScreenFixtures`' `page`, `line`, `row`, `task`
-  and `copy`): `day:2026-11-25` with `line("y1", "Wrote the notes")`; `day:2026-11-26` with a heading `Notes`, `line("l1",
+  and `copy`, and `EventFixtures.heading` and `EventFixtures.trashed` (`EventFixtures.swift:7,16`): `DayScreenFixtures`
+  has no heading helper and its `page` sets no trash stamp). It Produces:
+
+```swift
+@MainActor
+enum CalendarFixtures {
+  /// The world below; `titles` replaces a to-do's title by its id (`["pack": "Pack the bags"]`; `["bank": sixtyWords]`).
+  static func workspace(titles: [String: String] = [:]) throws -> Workspace
+  /// Sixty words, `"word1 word2 … word60"`, for the rows that must grow and wrap.
+  static let sixtyWords: String
+  /// `CalendarDays.of(from:today:in: workspace(titles:), index: TodoIndex(…, ancestry: true))`.
+  static func days(from: LocalDate, today: LocalDate, titles: [String: String] = [:]) throws -> CalendarDays
+}
+```
+
+  The world: `day:2026-11-25` with `line("y1", "Wrote the notes")`; `day:2026-11-26` with `EventFixtures.heading("h1",
+  "Notes")`, `line("l1",
   "Wrote the plan")`, `line("l2", "Called Lu")`, `row("r1", "pack", "Pack the bag")`, `row("r2", "bank", "Call the
   bank")`; `day:2026-11-27` with `row("r3", "flights", "Book the flights", on: 2026-11-27)` and `row("r4", "passport",
-  "Renew the passport", on: 2026-11-27)`; `day:2026-11-30` in Trash (`trashedAt` set); tasks in the order `pack`, `bank`
+  "Renew the passport", on: 2026-11-27)`; `day:2026-11-30` in Trash (`EventFixtures.trashed(page(11-30, []))`); tasks in the order `pack`, `bank`
   (due 11-26), `flights`, `passport` (due 11-25), `rent` "Pay the rent" (due 11-27), `ferns` "Water the ferns" (due
-  11-29). `CalendarFixtures.days(from:today:)` gives `CalendarDays.of` on it. From 11-26: 11-26 card `Today` / `Wrote
+  11-29). From 11-26: 11-26 card `Today` / `Wrote
   the plan · Called Lu`, rows `pack` (no tag), `bank` (`Due today`); 11-27 card `Tomorrow` / `Book the flights · Renew
   the passport`, rows `flights`, `passport` (`Was due Wed`, passed), `rent` (`Due tomorrow`); 11-28 unopened, no rows;
   11-29 unopened, `ferns` (`Due Sun`); 11-30 unopened (in Trash); 12-01 to 12-05 unopened. From 11-16: 11-24 `No page
@@ -883,19 +957,30 @@ final class CalendarList: NSObject, UICollectionViewDelegate {
       Lu`, background colour `.secondarySystemBackground`, corner radius 12.
     - `only_headers_and_cards_highlight`: `selects` true for headers and cards, false for the controls, history and
       rows; the delegate's `shouldHighlightItemAt` agrees for one of each.
-    - `a_tap_on_a_header_reports_it_and_leaves_nothing_selected`: `collectionView(_:didSelectItemAt:)` for 11-27's
-      header: `onSelect(.header(11-27))` once; soon `indexPathsForSelectedItems` empty.
+    - `a_tap_on_a_header_reports_it_and_leaves_nothing_selected`: 11-27's header first selected
+      (`selectItem(at:animated: false, scrollPosition: [])`, then `indexPathsForSelectedItems` holds it), then
+      `collectionView(_:didSelectItemAt:)` for it: `onSelect(.header(11-27))` once; soon `indexPathsForSelectedItems` empty.
     - `an_unopened_days_rows_are_quiet`: `look(of: RowID(11-29, "ferns"))?.quiet == true`; 11-26's rows not.
     - `the_same_days_apply_in_place`: the same days applied again: `snapshotsApplied` unchanged, `reconfigured` empty;
-      the days of the world with `pack`'s title changed to `Pack the bags`: `reconfigured == [.row(RowID(11-26,
+      `CalendarFixtures.days(from: 11-26, today: 11-26, titles: ["pack": "Pack the bags"])`: `reconfigured == [.row(RowID(11-26,
       "pack"))]`, `snapshotsApplied` unchanged.
     - `another_today_redraws_every_header`: from 12-06 read with today 11-26, then from 12-06 read with today 11-27
       (every day unopened on both, so the items and every `Day` are equal): `snapshotsApplied` unchanged and
       `reconfigured` holds the ten headers and nothing else.
     - `a_new_first_day_applies_one_snapshot`: from 11-16 after 11-26: `snapshotsApplied` one more.
-    - `the_row_is_at_least_44_points_and_grows_at_the_largest_size`: a row of sixty words: ≥ 44 at `.large`, taller at
+    - `the_row_is_at_least_44_points_and_grows_at_the_largest_size`: the days of `titles: ["bank": sixtyWords]`, `bank`'s row: ≥ 44 at `.large`, taller at
       `.accessibilityExtraExtraExtraLarge`.
     - `the_controls_change_alone`: `controls.showsToday = true`: the controls' item reconfigured, no other.
+    - `at_the_largest_size_what_is_drawn_is_whole` (§16.11's drawn-pixel check, as `TasksListTests`' AX5 tests draw
+      it: `ListDrawing` of `TasksFixtures.swift`, the list a screen at a time, each cell rendered with its clip on and
+      off and every pixel compared; at `.accessibilityExtraExtraExtraLarge` by trait override, the days of `titles:
+      ["bank": sixtyWords]`): every cell draws the same with the clip on and off; `bank`'s row's words have ink on their
+      last line (the words' column read from the row's frame less the square's target); its tag `Due today` is inked
+      below the words' last line and starts at their leading edge (within 1); at least 6 points with no ink between the
+      square's ink and the words' first letter; and the controls' cell draws `Earlier`, `Later` and `Today` as three
+      bands of ink one under another (no two overlapping vertically), `Today`'s band blank while `showsToday` is false.
+      Red first: it does not compile before `CalendarList` exists; once green it is seen to fail once with the row's
+      words given `.lineLimit(2)` and with the `ViewThatFits` column removed, changes not committed.
   App unit test command with the two suites. Expected: fails to compile (the accepted red). Commit `test(native): the
   Calendar row and the Calendar list (red)`.
 - [ ] **Step 2:** Implement. In `native-system.md`: the Calendar row (its square, inks, tag, the accessibility sizes,
@@ -905,7 +990,7 @@ final class CalendarList: NSObject, UICollectionViewDelegate {
 - [ ] **Step 4: Look**: a screenshot test (as `GuestRowScreenshots.swift`, not committed as an assertion) of the list
   from 11-26 at `.large` and `.accessibilityExtraExtraExtraLarge`, light and dark, rendered with the clip on and off,
   a screen at a time (`ListDrawing`'s way): the builder looks at each and describes it; at the largest size every
-  header's last word, the card's last line, the sixty-word row's last word and the tag under it are drawn whole (ink
+  header's last word, the card's last line, `bank`'s sixty-word row's last word (`titles: ["bank": sixtyWords]`) and the tag under it are drawn whole (ink
   present in both renders); the controls in a column; `Was due Wed` red; 11-28's header and 11-29's row quiet. Report.
 - [ ] **Step 5: Commit** `feat(native): the Calendar row, its controls and the Calendar list`.
 
@@ -931,8 +1016,10 @@ and accepted). Each figure here is written beside the one it is compared with.
 - [ ] **Step 2: The off-main reading** (`test_the_calendar_reading_on_a_large_workspace`, not budgeted, median of
   `Self.runs`, on a detached task bound through a function's parameter): on `largeWorkspace(tasks: true)` and on
   `spreadingDueDates(of:)`, each stated: `TodoIndex(w, reusing: TodoIndex(w, ancestry: true), ancestry: true)`, then
-  `CalendarDays.of(from: the fixture's today, today:, in:, index:)`, and their sum. The test asserts and prints the
-  rows of the fixture's tomorrow (2,910 on the brief's fixture) and the days with a card. **Bar: the sum's median at
+  `CalendarDays.of(from: the fixture's today, today:, in:, index:)`, and their sum. The test prints the rows of
+  the fixture's tomorrow and the days with a card, on each fixture, and asserts the counts it measured on its first
+  run (measured, then pinned, and written into "Cost, measured"): not 2,910, which is `Upcoming`'s count for tomorrow
+  and holds to-dos that only start or are planned there; a to-do that only starts tomorrow is no Calendar row. **Bar: the sum's median at
   most 150 ms.**
 - [ ] **Step 3: The main actor** (`test_the_calendar_list_on_a_large_workspace`, hosted, `CalendarList` in
   `testWindow(width: 402)`, each run a new list): the first `apply` and `layoutIfNeeded` (**bar: median at most 100
@@ -998,8 +1085,8 @@ final class CalendarViewController: UIViewController {
   firstDay != model.today, canGoEarlier: firstDay.adding(days: -10) != nil, canGoLater: firstDay.adding(days: 10) !=
   nil)`; `reader.ask(firstDay)`. `applied(days, owner)`: `list.apply(days)`, the list unhidden. A selection
   (`list.onSelect`): the item's date; a header of an unopened day does nothing in this task (Task 8 presents the
-  prompt); any other header or a card: `onOpenDay?(date)`. `accountChanged()`: `from = nil`, the list hidden and an
-  empty `CalendarDays` applied (`days: []`), the top, `reader.accountChanged()`. Pull to refresh: `model.refresh()`.
+  prompt); any other header or a card: `onOpenDay?(date)`. `accountChanged()`: `from = nil`, the list hidden and
+  `CalendarDays.none` applied (Task 3), the top, `reader.accountChanged()`. Pull to refresh: `model.refresh()`.
   `viewIsAppearing`: `reader.appeared()`, `setNeedsUpdateProperties()`; `viewDidDisappear`: `reader.disappeared()`.
 
 - [ ] **Step 1: The fixture** (committed with Step 2's tests in the red commit), in `CalendarFixtures.swift`:
@@ -1016,7 +1103,8 @@ struct CalendarScreen {
   func drawn()                                   // updatePropertiesIfNeeded, layoutIfNeeded
   /// The dates of the days the list holds, in order; [] while hidden or before the first reading.
   func dates() -> [LocalDate]
-  func away() async throws; func back() async throws   // a controller pushed over it and popped, as TasksScreen's
+  func away(); func back()     // synchronous, as `TasksScreen`'s (`TasksFixtures.swift:267,273`): a push, a pop
+  /// `world` nil: `CalendarFixtures.workspace()` (Task 4).
   static func harness(world: Workspace? = nil, clock: Clock = TasksScreen.thursdayNoon(), relay: StateRelay? = nil,
                       starts: Bool = true) async throws -> Harness
 }
@@ -1037,7 +1125,7 @@ struct CalendarScreen {
     `model.state.offline`, then `turns()`: `reader.readingsApplied` unchanged.
   - `an_older_reading_is_never_applied_over_a_newer`: a held reader; `later()` while the first is out; released in
     reverse: the days applied are from 12-06, `readingsApplied == 1`.
-  - `off_screen_it_works_nothing_out_and_catches_up_on_return`: `away()`; a new state: `readingsStarted` unchanged;
+  - `off_screen_it_works_nothing_out_and_catches_up_on_return`: `away()`; a new state: `reader.readingsStarted` unchanged;
     `back()`: one more.
   - `the_tab_left_and_back_keeps_the_first_day_and_the_scroll`: through an `AppTabBarController` in a window: Calendar
     selected, `later()`, scrolled 200; Today selected, then Calendar: `from == 12-06`, `contentOffset.y` as left (within
@@ -1082,7 +1170,9 @@ struct CalendarScreen {
   (`Planned or due this day`; the later day's lines: `:44`'s and `:64`'s "a day whose page is in Trash" read "today or
   an earlier day"), `docs/plan/native-parity.md` (`:27`), `docs/plan/native-phase-1e2.md` ("Cost, measured": the
   budget's run; "Decisions made while building": Step 1's record)
-- Create: `native/Tests/LaterDayTests.swift`
+- Create: `native/Tests/LaterDayTests.swift`, `native/Tests/LaterDayVoiceOverTests.swift`,
+  `native/Tests/AppAccessibility.swift` (`TasksVoiceOverTests`' private `AppAccessibility`, `:84-105`, moved unchanged
+  and made internal; `TasksVoiceOverTests.swift` loses only that struct)
 
 **Interfaces:**
 - Consumes: Task 3 (`DayState`, `CalendarTasks.rows`, `EventRows.of(…, pageId: nil, …)`), Task 4
@@ -1093,6 +1183,7 @@ struct CalendarScreen {
 // DayContent.content(for:today:in:): `DayState.of(date, today:, in:)` mapped: page → .page; future → .notYet;
 // trash → .inTrash; make → date == today ? .askingForToday : .noPage.
 
+// In `DayHeaderView.swift`, beside `hold(facts:)` (it reads the private `outer`, `DayHeaderView.swift:12`):
 extension DayHeaderView {
   /// Puts `view` directly after the title's stack (`outer.insertArrangedSubview(view, at: 1)`), before the strip;
   /// hidden, it takes no room.
@@ -1104,7 +1195,8 @@ extension DayHeaderView {
 //   @discardableResult func show(laterDay rows: [CalendarTasks.Row]) -> Bool   // when they differ
 //   var isEmpty: Bool { facts.isEmpty && line == nil && laterDay.isEmpty }
 // DayFactsView: after the events line and before `Due soon`'s group, when `!laterDay.isEmpty`, a `GroupBox` labelled
-// `Planned or due this day` as `Due soon` is labelled, its rows `CalendarTaskRowView(look: CalendarTaskRowLook(row:,
+// `Planned or due this day` as `Due soon` is labelled, plus `.accessibilityAddTraits(.isHeader)` (§16.10: a header for
+// VoiceOver; `Due soon`'s label has no such trait and is not changed here), its rows `CalendarTaskRowView(look: CalendarTaskRowLook(row:,
 // quiet: false, accessibilitySize: dynamicTypeSize.isAccessibilitySize))`.
 
 // DayViewController:
@@ -1128,16 +1220,24 @@ extension DayHeaderView {
   `viewDidLoad`, `headerView.hold(prompt: laterDayPromptView)` after `hold(facts:)`. `EventSource.==` compares
   `pageId`s with nil equal to nil and a nil different from an id.
 
-- [ ] **Step 1: The sizing check, on the simulator, first** (no red; a scratch commit on a branch of its own, not
-  merged, its record written here). A Debug-only scratch change: `laterDayPromptView` inserted into the header as
-  above, shown on `.notYet`, nothing else of this task. On `name=iPhone 17,OS=26.5`, the Today tab's picker to a day
-  three days on (no page): (a) at the default size the prompt's sentence, `Create page` and nothing cut, the header's
-  height following it (the strip, if any, below it, and the page's first guest row below the header); (b) with the
-  server stopped, `Create page` tapped: `Couldn't create a page · try again` appears and the header grows by its line
-  in the same layout pass or the next, the rows below moving down, nothing overlapping; (c) the same at
-  `accessibilityExtraExtraExtraLarge` (the app's launch argument), the sentence wrapping whole; (d) the configuration
-  changed (the activity indicator on and off) re-lays the header. Each **measured** (the prompt view's frame and the
-  header's height read by a temporary log at `layOutHeader`, and a screenshot each), not read off a screenshot alone.
+- [ ] **Step 1: The sizing check, on the simulator, first** (no red; a scratch branch of its own, not merged, its record
+  written here; the coordinator's ruling). A Debug-only scratch change: `laterDayPromptView` inserted into the header by
+  `DayHeaderView.hold(prompt:)` (in `DayHeaderView.swift`), shown on `.notYet`, nothing else of this task; and a
+  scratch UI test, not committed, run as `"$ROOT/native/scripts/ui-test.sh"
+  -only-testing:DaythreadUITests/<ScratchClass>` against the existing seeded morning server
+  (`TEST_RUNNER_DAYTHREAD_MORNING_SERVER_URL`, 3743, whose seed makes pages for T-1, T and T+2 only, `ui-test.sh:310-355`):
+  the Today tab's title picker to T+4 (`Words.calendarLabel(today, adding: 4)`; the builder checks the seed holds no
+  page of it), then real-screen screenshots (`XCUIScreen.main.screenshot()`, kept as attachments) and the prompt's
+  frame read from the app's accessibility tree, at the default size and at `accessibilityExtraExtraExtraLarge` (the
+  app's launch argument), light and dark (set and put back as Global Constraints say). Never `--serve`, which stops
+  every server at once. Seen there: (a) at the default size the sentence and `Create page` whole, the header's height
+  following them, the page's first guest row below the header; (c) at the largest size the sentence wrapping whole,
+  nothing cut or overlapping. Then a scratch hosted test (not committed), the fake server refusing `ensure-day` (or
+  offline, as `create_page_on_a_future_day_says_it_could_not_create_when_offline` makes it): (b) `Create page` tapped:
+  `Couldn't create a page · try again` appears and `headerLayouts` rises, `laterDayPromptView`'s height grows by its
+  line, the first guest row's top stays at or below the header's bottom; (d) the configuration changed (the activity
+  indicator on, then off) re-lays the header (`headerLayouts` rises each time). Each **measured** (frames and heights
+  read), not read off a screenshot alone; the builder looks at each screenshot and describes it.
   **All of (a) to (d) hold: the header form** (§16.8 1.), and Steps 2 to 5 are as written. **Any fails: the fallback**
   (§16.8's last paragraph): `laterDayPromptView` is not used; the prompt stays the list's `emptyBackground`, whose top
   is placed under the strip's last part (`spaceUnderHeader`'s top inset becomes the header's height including the
@@ -1152,12 +1252,14 @@ extension DayHeaderView {
   line `Dentist ` with `chip("e1", on: 11-29, at: "10:00")` under a heading `Notes`, and a document page `Trip notes`
   with `chip("e2", on: 11-29)`):
   - `the_prompt_sits_in_the_header_above_the_strip`: `open(11-29)`: `laterDayPromptView` not hidden, its configuration
-    `== screen.emptyState` (text `Sunday, Nov 29 hasn't happened yet` by `DayTitle.text`, button `Create page`), it is
-    the header's second arranged view (after the title's stack, before the strip); `list.backgroundView == nil`.
+    `== screen.emptyState` (text `Sunday, Nov 29 hasn't happened yet` by `DayTitle.text`, button `Create page`), and
+    `(laterDayPromptView.superview as? UIStackView)?.arrangedSubviews` holds it at index 1, the strip's view
+    (`factsView`) after it (`DayHeaderView.outer` is private, `DayHeaderView.swift:12`); `list.backgroundView == nil`.
   - `planned_or_due_this_day_lists_the_to_dos_due`: `factsModel.laterDay.map(\.taskId) == ["ferns"]` (the done `plants`
     absent on 11-30: `open(11-30)` gives `[]` and the strip hidden when nothing else shows).
   - `the_events_rows_have_no_page`: on 11-29, `handedGuests` are the `Events` label then two rows, `10:00 AM` /
-    `Dentist` / `Thu, Nov 26 · Notes` and `All day` / … / `Trip notes`; no place reads `in …` or `on this page`.
+    `All day` / … / `Trip notes` first (no time leads, `DayEvent.swift:39-44`), then `10:00 AM` / `Dentist` / `Thu, Nov
+    26 · Notes`; no place reads `in …` or `on this page`.
   - `an_events_rows_tap_opens_the_line_on_another_day`: on 11-29, `openEvent("e1")` (the row's tap, through
     `eventsIndex`, kept for `.notYet`): soon `date == 11-26` and the jump taken on today's `Dentist` line (as
     `EventJumpTests` reads it). The `Trip notes` row (a document page) has no tap: its guest's `EventRows.Row.target`
@@ -1183,6 +1285,12 @@ extension DayHeaderView {
     tab selected (the day screen's view not in the window): `dayScreen.open(11-29)`, `dayScreen.createPage(on: 11-29)`
     with commands held: `ensure-day` sent; then the Today tab selected: soon the prompt drawn with its button's
     `showsActivityIndicator` and `isEnabled == false`; released with the page: soon `.page`.
+  - `LaterDayVoiceOverTests.planned_or_due_this_day_is_a_header` (runs only when asked, with the same switch as
+    `TasksVoiceOverTests`, `TEST_RUNNER_TASKS_VOICEOVER_ORDER=1`, and its way of turning the app's accessibility on and
+    putting it back, `TasksVoiceOverTests.swift:84-105`, moved into a small shared helper in `native/Tests` unchanged):
+    on 11-29, walking the strip's host view as VoiceOver walks a container, the element labelled `Planned or due this
+    day` has `.header` in its traits, and the row after it is `Water the ferns, Due Sun`. A hosted SwiftUI view hands a
+    unit test no element otherwise (1e.1, Task 7), so the default suite does not pin it; Task 10's VoiceOver check does.
   - `DayContentTests.a_later_day_whose_page_is_in_trash_has_not_happened`: a page of tomorrow with a trash stamp:
     `.notYet`; `a_day_whose_page_is_in_trash_says_so` and the today case unchanged.
   - `DayNavigationTests.create_page_on_a_future_day_says_it_could_not_create_when_offline` passes unchanged.
@@ -1198,7 +1306,7 @@ extension DayHeaderView {
   this task's expected change: updated, named with its reason under "Decisions made while building"; any other failure
   is a regression, fixed in the code. Then the app's unit tests in full; the Mac Catalyst build; then, alone, inside
   the lock, the typing budget once. Expected: pass; every median under its limit. Write the medians, the date and the
-  commit under "Cost, measured", "Task 7".
+  commit under "Cost, measured", "### Task 7, the typing budget".
 - [ ] **Step 5: Commit** `feat(native): a later day without a page shows its prompt, its to-dos and its events`.
 
 ### Task 8: UI: the Calendar's prompt and `Create page`
@@ -1266,6 +1374,14 @@ extension CalendarViewController {
   on $calendar_port`; the `--serve` banner; `TEST_RUNNER_DAYTHREAD_CALENDAR_SERVER_URL`), `native/README.md`,
   `docs/plan/native-parity.md`, `docs/design/native-system.md`, `PRODUCT.md`, `docs/plan/native-phase-1e2.md` (Status)
 - Create: `native/UITests/CalendarUITests.swift`, `tests/evidence/native-phase-1e2/*.png`
+- Modify also: `native/UITests/Launch.swift`'s `Words`: two helpers, year-free, as the Calendar's header never shows a
+  year: `fullWeekday(_ today: Date, adding: Int) -> String` (`"EEEE"`) and `calendarMonthDay(_ today: Date, adding:
+  Int) -> String` (`"MMM d"`, never the year: `Words.monthDay` adds one across New Year, `Launch.swift:447-450`, which
+  would break these tests from December 22). Nothing else of `Words` changes.
+- `endTheAppFirstWhenDone` and `restoreWhenDone` (`TasksUITests.swift:612,617`, private) are COPIED into
+  `CalendarUITests`, not moved: `restoreWhenDone` writes the class's own `seedChangedBy` (`:625`), which stays one per
+  class (Corrections), and an `XCTestCase` extension method of that name would collide with the private copies Morning
+  and Draft keep (`MorningUITests.swift:608`, `DraftUITests.swift:1260`), as 1e.1's Task 11 copied it.
 
 **The seed** (3748, sign-in off, a heredoc of the server's own commands following the 3747 seed's helpers exactly:
 `read`, `post`, `send`, `taskId`, `save`; `today` from the workspace's zone; dates `T±n` as that seed computes them).
@@ -1273,8 +1389,11 @@ extension CalendarViewController {
 bag` (today's page, `plannedOn` T), `Book the flights` and `Renew the passport` (T+1's page, `plannedOn` T+1; the second
 `deadlineOn` T-1), `Pay the rent` (`Errands`, `deadlineOn` T+1), `Water the ferns` (`Errands`, `deadlineOn` T+3). Then
 one `save` of today's page whose blocks are, in order: a heading `Notes`; paragraphs `Wrote the plan` and `Called Lu`;
-a heading `Plan`; `Pack the bag`'s row as the page held it; a paragraph with the words `Dentist ` and a `dateMention`
-chip of T+3 at `10:00` (as the 3743 seed's `morning-events` save writes one). One `save` of T-1's page holding a
+a paragraph with the words `Dentist ` and a `dateMention` chip of T+3 at `10:00` (as the 3743 seed's `morning-events`
+save writes one), so its place reads `· Notes` (an event's section is the nearest top-level heading above its line,
+`event-words.ts:59-63`) and the card still reads the first two lines; then a heading `Plan` and `Pack the bag`'s row as
+the page held it (the coordinator's ruling; Corrections). Every paragraph's `content` is a list of items (`{ type:
+'text', text, styles: {} }`, the chip's object), never a bare string, which reads as no words. One `save` of T-1's page holding a
 paragraph `Read the news`. Nothing on T+3 or T+5 and no page before T-1.
 What the Calendar shows from T: T's card `Wrote the plan · Called Lu` and `Pack the bag`; T+1's card `Book the flights ·
 Renew the passport`, rows `Book the flights`, `Renew the passport` (`Was due <weekday of T-1>`, red), `Pay the rent`
@@ -1287,15 +1406,18 @@ Renew the passport`, rows `Book the flights`, `Renew the passport` (`Was due <we
 - [ ] **Step 2: Write the UI tests** (`CalendarUITests`, its own `seedChangedBy` and `setUp` as Tasks', the mark's
   page `calendar-seed-changed`; each ending the app with `endTheAppFirstWhenDone`'s pattern; expected words from
   `Wrapper.today()` and `Words`):
-  - `test_the_ten_days_show`: the Calendar tab: `Calendar`; T's header (`Words.monthDay(today, 0)`, ` · Today`, the
-    weekday in full), its card, `Pack the bag`; T+1's three rows and their tags; T+3's `Water the ferns`; `Today` not
+  - **Every query for the Calendar's three controls is scoped to the list** (`app.collectionViews.firstMatch.buttons
+    ["Today"]`): `app.buttons["Today"]` also matches the tab bar's `Today`, which is always hittable.
+  - `test_the_ten_days_show`: the Calendar tab: `Calendar`; T's header (`Words.calendarMonthDay(today, adding: 0)`,
+    ` · Today`, `Words.fullWeekday(today, adding: 0)`), its card, `Pack the bag`; T+1's three rows and their tags; T+3's `Water the ferns`; `Today` not
     hittable, `Earlier` and `Later` are.
   - `test_earlier_later_and_today`: `Later`: T+10's header first, `Today` hittable; `Today`: T's again; `Earlier`: T-1's
     card and both history sentences.
   - `test_a_header_and_a_card_open_their_day`: T+1's header: the Today tab selected and the day's title
     (`dayHeader(today, adding: 1)`); back on Calendar (the first day kept); T's card: today's title.
   - `test_a_later_days_prompt_and_cancel`: T+3's header: the alert's title `"<DayTitle of T+3> hasn't happened yet"`
-    (built with `Words` and the long weekday), `Cancel`, `Create page`; `Cancel`: no alert; the server holds no page of
+    (`Words.fullWeekday(today, adding: 3) + ", " + Words.calendarMonthDay(today, adding: 3)`, the
+    simulator's language English, as `DayTitle.text` words it there), `Cancel`, `Create page`; `Cancel`: no alert; the server holds no page of
     T+3.
   - `test_create_page_makes_the_page`: T+5's header, `Create page`: the Today tab shows T+5's day; the server holds a
     live page of T+5 (`requireSoon`); its restore, in the teardown from a nonisolated block: `require(["type":
@@ -1366,6 +1488,8 @@ to make. Nothing in Tasks 1 to 9 runs against production.
   needs Tasks 6 and 7. **Task 9** needs all. **Task 10** is his.
 - **Every merge between tasks is named by commit ID**, never by branch name: a builder starting Task 6 is told "start
   from `<sha>`", and one merging Task 7's work into it "merge `<sha>`".
+- **"Cost, measured" has one sub-heading per task** (`### Task 5, …`, `### Task 7, …`): Tasks 5 and 7 may be built side
+  by side, each writes only under its own, and a merge keeps both.
 - **This plan itself** is edited by Task 2 ("Decisions made while building": the counts), Task 5 ("Cost, measured"),
   Task 7 ("Cost, measured": the budget; "Decisions made while building": Step 1's form), Tasks 6, 8 and 9 ("Decisions
   made while building", each its own entry) and Task 9 (Status): each in its own section, in task order.
@@ -1394,7 +1518,13 @@ to make. Nothing in Tasks 1 to 9 runs against production.
 
 ## Cost, measured
 
-(Written by Tasks 5 and 7.)
+### Task 5, the Calendar at a year's size
+
+(Written by Task 5.)
+
+### Task 7, the typing budget
+
+(Written by Task 7.)
 
 ## Decisions made while building
 
