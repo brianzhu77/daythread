@@ -116,6 +116,10 @@ private func type(of action: JSONValue) -> String? { action.objectValue?["type"]
 
   @Test func his_words_go_before_the_command() async throws {
     let h = try await TasksScreen.harness()
+    // The Tasks screen is up, as in `TasksActionTests`.
+    let tasks = try TasksScreen(h)
+    defer { tasks.close() }
+    try await soon { tasks.items(.today).contains { $0.taskId == "pack" } }
     let base = try #require(h.model.workspace?.page(todayPageId)?.document)
     let line = Block(
       id: "typed-line", type: "paragraph", props: [:],
@@ -131,7 +135,7 @@ private func type(of action: JSONValue) -> String? { action.objectValue?["type"]
     ])
 
     let changed = await h.model.change(
-      planRead, taskId: "read", notOvertaking: nil, owner: "one", notice: { _ in "notice" }, still: { true })
+      planRead, taskId: "read", notOvertaking: todayPageId, owner: "one", notice: { _ in "notice" }, still: { true })
 
     #expect(await sentTypes(h) == ["save-editor", "plan-task"])
     #expect(changed.acted != .notDone)

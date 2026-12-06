@@ -1439,3 +1439,23 @@ his to make. Nothing in Tasks 1 to 9 runs against production.
 Each with its reason and what it costs if it is wrong.
 
 (Written by the builders, each task its own entry, in task order.)
+
+### Task 5
+
+- **`change` keeps `plan`'s order of guards.** His words handed over, then `still()`, then the to-do read in the drawn
+  workspace, then the send; `plan` only builds the command (reading `today` first, as before) and takes `.acted`. If
+  wrong: a to-do typed a moment ago would be refused by a read made before his words are in, and `plan`'s tests (kept
+  byte for byte) would show it.
+- **`Changed` carries `answer.published` as the engine answered it**, not a later state's number: the repeat editor's hold
+  (§17.5) waits for a reading at or past it, so a number taken from whichever state the model holds on resuming could
+  be higher than the answer's and hold the form longer than needed. If wrong: the hold lets go too early or too late by
+  one reading.
+- **`notice` is a non-escaping closure handed `answer.receipt`** (nil for `already-applied`), called once and only for a
+  done answer; `plan` passes `{ _ in notice }`, so its words are unchanged. If wrong: a notice built from a receipt
+  would be built for answers that are not done.
+- **`Changed`'s memberwise initialiser stays internal** (the tests reach it through `@testable`); no caller outside the
+  module builds one. If wrong: a later task in another module needs a public `init`.
+- **The words-first test names today's page as the page not to overtake** (`notOvertaking: day:2026-11-26`) and hosts
+  the Tasks screen as `TasksActionTests` do: with `nil` there is no page for the command to wait behind, so the engine
+  sends the command without saving his words and the test would pass for the wrong reason or fail on a misordered fake
+  server. If wrong: the test no longer proves the order for a caller with a page.
