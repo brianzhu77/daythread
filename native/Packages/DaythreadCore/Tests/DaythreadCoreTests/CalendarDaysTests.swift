@@ -12,7 +12,7 @@ import Testing
 
   @Test func the_calendar_days_are_the_webs() throws {
     let cases = try Fixtures.cases("calendar/days.json")
-    #expect(cases.count == 5)
+    #expect(cases.count == 6)
     for entry in cases {
       let name = entry["name"]?.stringValue ?? "?"
       let workspace = try Fixtures.workspace(of: entry, name)

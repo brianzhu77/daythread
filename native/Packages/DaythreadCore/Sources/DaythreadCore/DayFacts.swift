@@ -51,9 +51,7 @@ public struct DayFacts: Hashable, Sendable {
   /// Cost: one pass over the workspace's to-dos, a dictionary read of the index per to-do that is due, and one
   /// parse of the day page's document, only for the heading of a day that has events. No other page is read.
   public static func of(day: LocalDate, in workspace: Workspace, index: TodoIndex, today: LocalDate) -> DayFacts {
-    // The web's `dayPage` takes an empty trash stamp as none (`!Boolean(trashedAt)`), so this does too; the Core's
-    // `Workspace.dayPage` does not, and a stamp of "" does not occur on a server-written page.
-    let page = workspace.pages.first { $0.type == "daily" && $0.date == day && ($0.trashedAt?.isEmpty ?? true) }
+    let page = workspace.dayPage(day)
     if day > today && page == nil { return .none }
 
     let isToday = day == today

@@ -5,6 +5,9 @@ public enum PagePreview {
   /// trimmed; empty ones left out; the first `lines` joined by " · ". Longer than `max` UTF-16 code units (the web's
   /// `length`): the first `max - 1` units and "…". Where the web's cut falls between a surrogate pair's halves, the app
   /// drops the lone half (a Swift string cannot hold it). A document that does not parse: "".
+  ///
+  /// Defined for `lines >= 0` and `max >= 1`, which every caller passes (2 and 120, 2 and 160): below them the web's
+  /// `slice` counts from the end and this does not.
   public static func of(_ page: Page, lines: Int = 2, max: Int = 120) -> String {
     let pageDate = page.type == "daily" ? page.date : nil
     var texts: [String] = []

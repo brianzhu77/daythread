@@ -274,7 +274,7 @@ extension SyncEngine {
   func standing(of draft: PageDraft) -> Standing {
     guard let page = copy?.workspace.page(draft.pageId) else { return .stuck(Self.pageGone) }
     // A page in Trash is out of his sight: the server would take the save, into a page he cannot see.
-    if page.trashedAt != nil { return .stuck(Self.pageInTrash) }
+    if page.isInTrash { return .stuck(Self.pageInTrash) }
     if let reason = refusedDrafts[draft.pageId] { return .stuck(reason) }
     if draft.sent == nil, !Self.document(page.document, hasKey: draft.base, keyOf: draft.baseDocument) {
       return .behind

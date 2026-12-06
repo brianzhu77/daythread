@@ -6,7 +6,7 @@ import Testing
 @Suite struct PagePreviewTests {
   @Test func the_preview_is_the_webs() throws {
     let cases = try Fixtures.cases("calendar/preview.json")
-    #expect(cases.count == 14)
+    #expect(cases.count == 15)
     for entry in cases {
       let name = entry["name"]?.stringValue ?? "?"
       let stored = try #require(entry["page"].flatMap(Page.init), "page: \(name)")
