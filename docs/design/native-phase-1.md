@@ -29,7 +29,7 @@ then what surrounds the day.
 | **1f. Chips, menus, moving lines** | `@date` chips drawn and made, the `/` and `@` lists, the formatting bar, drag to move lines | Write as he does on the web |
 | **1g. The day keeps running** | Reminders scheduled on the device; `run-repeats` on opening | Stop opening the web app |
 
-- 1a is designed in §3 to §8, 1b in §10, 1c in §11 and 1d in §12 (in two parts: above the page, then the day draft), and 1e in §15 (cut in three: Tasks first). Each later slice gets its own section in this document when its turn
+- 1a is designed in §3 to §8, 1b in §10, 1c in §11 and 1d in §12 (in two parts: above the page, then the day draft), and 1e in §15 (cut in three: Tasks first; 1e.2, the Calendar, in §16). Each later slice gets its own section in this document when its turn
   comes, written against what the earlier slices built, as phase 1 was written against phase 0.
 - 1b follows 1a whatever happens. The order after 1b is looked at again then.
 - **Changed from `native-app.md`:** it lists Tomorrow in phase 1. The web's Tomorrow block is gone (B76); the day
@@ -2683,3 +2683,550 @@ the app does, and what it costs to change later.
 | D10 | A failed action shows the save bar's error | `Not done · your text is kept` | One string |
 | D11 | Desktop: the same column beside a sidebar | iPad and the Mac: the phone's arrangement at full width | Phase 3's |
 | D12 | `↳` has no spoken form | VoiceOver reads `under <parent>` | One string |
+
+## 16. Slice 1e.2: the Calendar, and a later day without a page
+
+Written 2026-12-05 against the web as it is (`src/routes/calendar.tsx`, `src/components/calendar-screen.tsx`,
+`future-day.tsx`, `day-screen.tsx`, `date-tag.tsx`, `event-rows.tsx`, `event-words.ts`, `navigation.tsx`,
+`use-screen-today.ts`, `src/router.tsx`, `src/domain/workspace.ts`'s `getCalendarTasks`, `getDayView`, `tasksOnDay`,
+`ensureDay`, `src/domain/page-tree.ts`'s `pagePreview`, `src/domain/editor-document.ts`'s `inlineText`, the phone rules
+of `src/styles.css`, `tests/v2-pages.test.ts`, `tests/v2-blank-tasks.test.ts`) and the app as built at main after slice
+1e.1 (`fee236f8`; `docs/plan/native-phase-1e1.md`'s Corrections, "Cost, measured" and "Decisions made while building"
+bind here). §15.13 is the outline this replaces. What the outline did not know, read from the code:
+
+- **Nothing on the Calendar acts on a to-do.** A Calendar row is a square drawn `aria-hidden`, the title and the date
+  tag (`calendar-screen.tsx:85-93`): no tick, no menu, no link. The only controls are the day's header, its card, the
+  three links at the top, and a later day's prompt. So the Calendar needs no Tasks row, no row action, no notice and
+  no gate.
+- **A later day without a page holds no plan.** A plan of a to-do for a later day makes that day's page
+  (`planOn` calls `ensureDay`, `workspace.ts:579-596, 677-690`; `tests/v2-pages.test.ts:200-211`), so such a day's
+  `getCalendarTasks` is only the to-dos due on it (`tasksOnDay` reads the day's page, `workspace.ts:126-138`).
+- **`pagePreview` reads a to-do row's words as a written line** (it leaves out only headings and page cards,
+  `page-tree.ts:193-197`) and a `[[` link as nothing (`inlineText`, `editor-document.ts:44-53`), unlike an event's
+  title, which reads a link as its page's title (§12.2). A page with only to-dos shows them twice: in its card and as
+  its rows. That is the web.
+- **The web's later-day screen has its events with no label of the rows' own**, under an `Events` heading of its
+  section (`future-day.tsx:128-133`: `EventRows` with `page={null}` and `pageEnd={false}`), every event of the day, none
+  filtered (there is no page whose `Events` section could hold one).
+
+### 16.1 The cut
+
+None. 1e.2 is one slice of one native pull request, after one web pull request, as 1e.1 was (§16.11 lists nine
+native tasks). It is smaller than 1e.1 because the web's Calendar sends nothing but `ensure-day`, which the day screen
+already sends: its weight is two readings (the ten days, a page's first lines), one lift (the reading pipeline), one
+list, and the day screen's later-day state. 1e.3 (`Repeat…`, `Blocked by…`) stays as §15.13 outlines it.
+
+### 16.2 Goals, non-goals, anti-goals
+
+**Goals.** The Calendar tab shows the web's ten days: each day's header, its page's card when the page has written
+lines, and for today and later days the to-dos planned or due that day, each with the web's tag; `Earlier`, `Later` and
+`Today` move by ten days. A tap on a day's header or card opens that day. A later day with no page is drawn quiet and
+asks before making its page. On the day screen, a later day with no page shows, under "… hasn't happened yet" and its
+`Create page`, the to-dos due that day and the day's events, as the web's does.
+
+**Non-goals** (each in §16.12 with its reason): a past day's to-do history (the web says in words that it does not show
+it); acting on a Calendar row; events on the Calendar (the web shows none there); a month grid (D14); a Back from a day
+to the Calendar; the dot the web's tabs carry for a page with words not saved; anything of 1e.3, 1f or 1g.
+
+**Anti-goals.** The standing ones bind: the server stays the authority and nothing predicted is stored (the Calendar
+predicts nothing; `ensure-day` is sent and waited for, as now); one action out at a time for the whole app (the
+Calendar starts none; `Create page` is the day screen's, §16.6); every word the web's, held by shared cases where the
+web computes it; nothing on a keystroke's path (the Calendar has no typing, works nothing out while off screen, and the
+day screen's keystroke path is not touched); no search of `workspace.tasks` or `workspace.pages` per row or per day per
+state (every reading goes through `TodoIndex`, built once per state, off the main actor); the main actor never
+compares workspaces; no TypeScript, no web view; Apple frameworks only; system components with their default look.
+For this slice also: a day's page made by looking at it (the web never makes a page by reading,
+`calendar-screen.tsx:16`); a Calendar that freezes while ten days are read on a year of pages; a quiet day that reads
+like a missing one (a past day says why it shows no to-dos).
+
+### 16.3 What he sees: the Calendar
+
+**The tab.** The third tab, `Calendar` with `calendar`, as now (`AppTabs.swift:18`). It holds a navigation controller
+(`prefersLargeTitles`) whose root is the Calendar screen, `CalendarViewController`, in place of `Not in the app yet`.
+The screen is made with the tab bar and kept by it, as `tasksScreen` is (`AppTabBarController.swift:12-31`), so the
+reselect rule and the day screen's opening (§16.5) reach it. The loop that makes the other places' stand-ins
+(`:33-37`) starts after Calendar; Pages keeps its stand-in.
+
+**The title.** `Calendar`, the system's large title (`navigationItem.title`, `largeTitleDisplayMode = .always`), as the
+web's `large-title` (`calendar-screen.tsx:26`), collapsing as he scrolls. The bar holds nothing else.
+
+**With no copy yet** the screen is only `Loading calendar…` (`calendar-screen.tsx:21`), as Tasks' `Loading tasks…`:
+`UIContentUnavailableConfiguration.empty()` with that text, the title empty, the list hidden.
+
+**One list.** A plain `UICollectionView` list (`appearance: .plain`, no separators: the web's days have none), the
+whole screen scrolling as one, the title collapsing into the bar. Nothing pins. Its sections:
+
+1. **The three controls**, one item: `Earlier`, `Later`, `Today`, in the web's order (`calendar-screen.tsx:28-40`),
+   in a row at the list's leading margin. Each is a SwiftUI `Button` in the item's `UIHostingConfiguration`, the
+   system's `.bordered` style at its default shape and size, tinted the secondary label colour: the web's quiet pills
+   (`.pill`, `styles.css:824`), as the strip's `Bring back` is a bordered system button. `Earlier` carries the
+   `arrow.left` symbol before its word, `Later` `arrow.right` after its word (the web's `ArrowLeftIcon`,
+   `ArrowRightIcon`), `Today` none. **`Today` is drawn only when the first day shown is not today, and keeps its
+   place when it is not drawn** (the web's `invisible`, `:37`): `opacity(0)`, no hit testing, hidden from VoiceOver, so
+   `Earlier` and `Later` never move. From the accessibility text sizes, where three do not fit a phone's width, the
+   three stand one under another at the leading edge (`ViewThatFits`: the row, else a column); the web's row does not
+   wrap. **Marked (D26).**
+2. **One section per day**, ten (`DAYS_SHOWN`, `:12`), from the first day shown on, each holding, in order:
+   - **The day's header**, an item (not a supplementary header: it is tapped, and an item takes the list's own press
+     highlight, §14.3's rule). Its content is the system's `UIListContentConfiguration.header()`, as an Upcoming date's
+     header (the web gives both the one rule, `.list-header, .day-header`, `styles.css:831`), its text attributed: the
+     month and day (`Dec 5`) in the label colour; then, when it applies, ` · Today` in the tint, ` · Tomorrow` or
+     ` · Yesterday` in the secondary colour (the web's `.relative`, `.is-today`, `:840-841`); then ` · Saturday`, the
+     weekday in full, in the secondary colour at the regular weight (`.weekday`, `:842`). Wraps, never cut. **A later
+     day with no page** (`unopened`, `calendar-screen.tsx:55`) is drawn wholly in the secondary colour (the web's
+     `--muted`, `styles.css:1205`). No chevron: the web's header is a link with no mark. **Marked (D27).**
+   - **The card**, an item, when the day has a live page and that page's preview is not empty (`:75-80`). The system's
+     `UIListContentConfiguration.subtitleCell()`: its text the card's title in body semibold (the web's `strong`): the
+     relative word when there is one (`Today`, `Tomorrow`, `Yesterday`), else the short weekday (`Mon`), `:77`; its
+     secondary text the preview (§16.7), subheadline in the secondary colour (`.note-preview`, `:845`), wrapping with no
+     line limit. Its background is the system's `UIBackgroundConfiguration.listCell()` configured with the secondary
+     system background colour, the list's horizontal margins as its insets and a 12-point corner radius: the web's grey
+     card (`.note-card`, `styles.css:843`, `--radius-block`). **Marked (D28).**
+   - **For a past day**, an item of words in the secondary colour, not tappable: `Task history not shown yet.` when the
+     day has a live page, `No page for this day · task history not shown yet.` when it has none (`:81-83`).
+   - **For today and later days**, one item per to-do of `getCalendarTasks` (§16.7), nothing when there is none:
+     **a read-only row** (§16.4). On an `unopened` day its words are in the secondary colour and its square in the
+     quaternary (`.calendar-day.is-future .calendar-task`, `.check-mark`, `styles.css:1206-1207`).
+
+- **Today's mark** is the header's ` · Today` in the tint; nothing else marks today.
+- **What a tap does**: on a header or a card, the day opens (§16.5); on an `unopened` header, the prompt (§16.6).
+  Nothing else in a day's section is tappable (the web's rows are no links; its past-day words are a `p`).
+- **Pull to refresh** asks the server (`UIRefreshControl`, `model.refresh()`), as Tasks. The Mac has no pull.
+- **The empty state**: none. Ten days are always shown; a day with nothing shows its header alone, as on the web.
+
+**`Earlier`, `Later`, `Today`.** The screen holds `from: LocalDate?`, nil meaning "today, whatever today is" (the web's
+`from={date ?? today}`, `calendar.tsx:15`, with `date` absent). `Earlier` sets the first day ten days back, `Later` ten
+days on (`addDays(from, ∓DAYS_SHOWN)`, `:29, 33`), from any first day; `Today` sets it back to nil. Each shows the new
+ten from the list's top, without animation (the web opens a new location at its top, `router.tsx:6`). `Earlier` or
+`Later` is disabled only where `LocalDate.adding` gives no day.
+
+**What is kept, and the tab tapped again.** Leaving the tab and coming back: the system's, the controller as it was:
+the same first day, where he scrolled. Tapped again while shown: to the top (the large title expanded, the Tasks
+screen's `topInset` rule, `TasksViewController.swift:331-336`); tapped again at the top, the first day back to today.
+The web's tab is a link to `/calendar` with no date (`navigation.tsx:21`), which always shows today's ten. **Marked
+(D31)**, as D2 is for Tasks.
+
+**Today moving** (`model.today`, the account's midnight): with `from` nil the ten days move with it; with a first day
+set they stay, and their relative words, greying and history lines are read again for the new today. At once, as the
+day screen; the web waits for ten minutes without input (`use-screen-today.ts:44-69`): D22 applies.
+
+**An account change**: `from` back to nil, the list to the top, the lists of the new account's copy; an open prompt is
+dismissed (§16.6).
+
+### 16.4 A Calendar row: lighter than a Tasks row
+
+**Decided: not a `TaskRowView`.** The web's Calendar row is not its Tasks row: a square, not a box; no tick, no `⋯`, no
+parent line, repeat mark or `Blocked by`; nothing on it is a control (`calendar-screen.tsx:85-93`,
+`future-day.tsx:115-121`). A `TaskRowView` with its controls switched off would carry a circle's button, a menu, swipes,
+a context menu and custom actions only to turn each off, and a `TasksList` row's identity (`TaskLists.ItemID`'s view and
+date) that the Calendar does not have. So the Calendar row is a view of its own, small and with no state:
+
+**`CalendarTaskRowView`** (SwiftUI, `DaythreadUI`), used in two places: in a Calendar list cell through
+`UIHostingConfiguration` (as `TaskRowView`, 1e.1 Task 6's form), and in the day screen's strip for a later day
+(§16.8), which is SwiftUI already. One line: the `square` symbol at the body size (the web's 18-point `.check-mark`)
+in the tertiary colour, then the words (the title as stored, body, the label colour, wrapping by word and inside a word
+too long, never cut), then the tag at the line's end (footnote, the secondary colour, one line, never cut; the system's
+red when the Due date has passed), the words' first line level with the square and the tag. The web's
+`.calendar-task` is that flex row (`styles.css:846-848`), its tag the pill `DateTag` draws (`date-tag.tsx:7-11`): the
+app draws the tag as words, as D15 rules for Tasks (D34). **From the accessibility text sizes the tag goes under the
+words**, D6's rule, read from `TaskRowLook` (the threshold and the inks are its, not a copy). At least 44 points tall
+(the web's 40-pixel `min-height`). No selection, no highlight, no swipe, no context menu.
+
+VoiceOver: one element, `Buy paint, Due Fri` (the words, then the tag; the square is hidden, as the web's
+`aria-hidden`), no trait but static text.
+
+### 16.5 Opening a day
+
+**In the Today tab, in place.** A tap on a header or a card selects the Today tab and shows that day on the day
+screen, by the day screen's own `open(day)` (`DayViewController.swift:1694-1701`), as an events row's jump does to
+another day (§14.7). The Calendar is handed a closure by the tab bar (`openDay: (LocalDate) -> Void`), which calls
+`dayScreen.open(day)` and then sets `selectedTab` to the Today tab; a tab set from code does not ask the delegate, so
+the Today tab's "back to today" rule (`AppTabBarController.swift:59-71`) does not run for it. Today opened is
+`open(nil)` (the screen follows today). What the day screen then shows is §6's and §16.8's: a page, "No page for …", a
+page in Trash, today being made, or a later day.
+
+The web goes to `/day/$date` (`calendar-screen.tsx:69, 76`), a place of its own whose Back returns to the Calendar.
+The app has one day screen (§6) and no Back: the Calendar tab, tapped, is where he left it. **Marked (D30)**; the other
+is a second day screen pushed in the Calendar's navigation, which would put two editors of one page on screen.
+
+**What the Calendar keeps**: everything (its first day, its scroll); it works nothing out while the Today tab is shown,
+and on its return one reading, if the drawn workspace changed meanwhile (§16.9).
+
+### 16.6 A later day without a page
+
+**Every place the app can reach one, and what each shows:**
+
+| Where | What it shows | What a tap does |
+|---|---|---|
+| The Calendar, a day after today whose live page (the web's rule, an empty trash stamp is live) is absent | The header quiet (§16.3), no card, the to-dos due that day as quiet rows | The header: the prompt below |
+| The day screen, opened from the Calendar, from the day picker (`DayCalendar.picker` reaches every later day, §6), or by the Calendar's prompt | §16.8: "… hasn't happened yet", `Create page`, `Planned or due this day`, the day's events | `Create page`: below |
+| An events row (§14.7) | Never one: a row has a tap only when its line is on a live day page | — |
+| A move's target (`Tomorrow`, `Another day`, `Pick date…` on the day page, the strip, Tasks) | Never one after the answer: `plan-task` makes the day's page (`planOn` → `ensureDay`) | The move's own notice and `Undo` (§11.5, §15.6); its `Undo` takes back the page the move made, so the day is without a page again |
+| The day screen's Next chevron | Never: disabled from today on (§6) | — |
+| A later day whose page is in Trash | The Calendar: as a day without a page (the web's `!p.trashedAt`); the day screen: §6's "The page for … is in Trash." with `Restore` and `Add a new page` | The Calendar's prompt makes a fresh page (`day:<date>:2`), as the web's `ensureDay` does; the one in Trash stays for `Restore` |
+
+**The prompt** (the web's phone form, `FutureDayPrompt`, `future-day.tsx:44-87`: an `AlertDialog` below 600 pixels, a
+popover above): the system's alert, `UIAlertController` with `.alert` style, presented by the Calendar screen.
+
+- **Title**: `Tuesday, Dec 1 hasn't happened yet`: the day screen's own sentence for the same day (`DayTitle.text`,
+  `DayViewController.swift:1727`), so one sentence names one state wherever it shows. The web's is `Tue, Dec 1 hasn't
+  happened yet` (`longLabel`, `future-day.tsx:49`). No message. **Marked (D29).**
+- **Buttons**: `Cancel` (`.cancel`) and `Create page` (`.default`, the alert's `preferredAction`, the web's primary,
+  `:63-68`). A tap outside does not dismiss a system alert; `Cancel` does. `Cancel` writes nothing (the web's R6).
+- **`Create page`** opens that day (§16.5) and asks the day screen to make its page there: the **same code path** as
+  the day screen's own `Create page` (`DayViewController.act(.create, on:)`, `:1759-1779`), reached through one new
+  internal entry, `dayScreen.createPage(on: day)`, which opens the day and then acts only when the day screen's
+  content for it is still `.notYet` and nothing of the empty state is running (`running == nil`); otherwise it only
+  shows the day (a page made meanwhile elsewhere, a day that became today at midnight and is being asked for). So the
+  web's pending button is the day screen's button with the system's activity indicator, and a failure is that state's
+  second line. The web makes the page first and opens the day only on success (`:50-55`), its dialog pending meanwhile;
+  a system alert cannot hold a pending button (its buttons dismiss it). **Marked (D32).**
+- **The command**, as built: `{ "type": "ensure-day", "date": "<the day>" }` (`Command.ensureDay`), sent with
+  `model.perform(command, owner:)`, waited for, not through the outbox, naming no page not to overtake (it writes a new
+  page). The server answers `Day opened` with the page's id (`workspace.ts:1065-1068`), the page from the day template
+  (`ensureDay`, `:677-690`), in the state that holds it, which the day screen then draws.
+- **While it is out**: the day screen's `Create page` shows the system's activity indicator and does nothing more
+  (`running`, `:1739-1742`); the rest of the screen works.
+- **Refusals and failures**, as built: no connection, a failure, or a refusal (`Page id already in use`, a date the
+  server does not read) say `Couldn't create a page · try again` as the state's second line, and the button works again.
+  These are the empty state's own words (§6), not a notice: the ruling "every refusal on a send's path says `Not done ·
+  your text is kept`" is for actions that carry his words; `ensure-day` carries none.
+- **Undo**: none. The web's `Create page` gives no notice and no Undo (`useCreateDay`, `:13-26`); the app's neither.
+  The page made ends the server's Undo slot like any write: a notice still offering `Undo` loses it by §11.5's rule.
+- **The account changed** between the alert and the tap: nothing is sent and nothing said (the owner the alert was made
+  under is checked at the tap, 1e.1's ruling for a sheet). An account change dismisses an alert still shown.
+- **Not gated by `beginAction`**: the day screen's empty-state buttons never were (`act` checks only `running`); a
+  `Create page` while a row action is out elsewhere is sent. Kept as built (Corrections).
+
+### 16.7 The readings
+
+All worked out from `model.workspace` (the drawn copy, stored drafts drawn over it: a line typed on a later day's page
+is in that day's card at once, 1e.1's ruling) and a `TodoIndex` of it, off the main actor, by the lifted pipeline
+(§16.9). `today` is `model.today`.
+
+**The ten days** (`calendar-screen.tsx:22-46`): `from` (nil: today), then the next nine. For each day:
+
+- **Its live page**: the web's rule (`:42`: type `daily`, that date, `trashedAt` falsy), which is the index's
+  `dayPageId(on:)` (`TodoIndex.swift:312-314`, recorded by the walk with `ancestry`).
+- **`unopened`**: the day is after today and has no live page.
+- **The header's words**: the month and day (`Dec 5`, `en-US` `{ month: 'short', day: 'numeric' }`), the relative word
+  (`Today`, `Tomorrow`, `Yesterday` against today), the weekday in full (`Saturday`) (`:52-54`).
+- **The card**: when the page is live and `pagePreview(page, 2, 160)` is not empty (`:75, 100-102`): its title the
+  relative word, else the short weekday (`weekday`, `dates.ts:29-31`: `Mon`); its words the preview.
+- **`pagePreview`** (`page-tree.ts:193-197`): the page's blocks flattened depth first (a block, then the blocks nested
+  under it), leaving out headings and page cards; each block's words as `inlineText` reads them with the page's date
+  (a `@date` chip as its stored text without the year when it is the page's, `@Nov 20 3pm`; a `[[` link as nothing; a
+  link's own words), trimmed and every run of JavaScript's `\s` made one space; empty ones left out; the first two,
+  joined by ` · `; when the result is longer than 160 UTF-16 code units, its first 159 and `…`. A document that does not
+  parse reads as no blocks (`pageNodes`). **One difference, recorded**: where unit 159 splits a surrogate pair the web
+  keeps half of it (drawn as a replacement mark); the app drops that half, so its preview is one unit shorter there.
+- **For a past day**: the history words, by whether it has a live page.
+- **For today and later days, `getCalendarTasks`** (`workspace.ts:1985-1990`): first the day's plan rows' to-dos, in
+  the page's document order (a nested row right after its parent), each once (its first plan row), the first to-do of
+  the workspace with that id, open and not blank (`tasksOnDay` and `getDayView().planned`, `:126-138, 1952-1983`;
+  `paused` is not tested); then every to-do, in the workspace's order, open, not blank, whose Due date is that day and
+  that is not among the first part. With no live page, the second part only. Each row: the words as stored; the tag
+  `DateTag.text(for: task, today: today, pageDate: today, planned: index.plannedOn(id))` and `passed`
+  (`deadlinePassed`), the web's `DateTag` with its `pageDate` left as `today` (`date-tag.tsx:7-9`), exactly a Tasks
+  row's tag. A second to-do of one id: the first only, by code units (1e.1's rule; the web lists both).
+
+**What the Core gains** (`DaythreadCore`, Foundation only, every value equatable and `Sendable`):
+
+- `DayWords.monthDay(_:)` made public (`Dec 5`) and `DayWords.fullWeekday(_:)` (`Saturday`), `en-US` written out.
+- `PagePreview.of(_ page: Page, lines: Int = 2, max: Int = 120) -> String`: `pagePreview`, over `Document.blocks`,
+  `InlineText.plain` and `InlineText.collapsingJavaScriptSpace` (which collapses then trims: the same result as the
+  web's trim then collapse), counted and cut in UTF-16.
+- `TodoIndex`: **`due(on day: LocalDate) -> [String]`**, the to-do ids whose Due date is that day, the first to-do of
+  each id, in the workspace's order, whatever their status, recorded in the loop over `workspace.tasks` the index
+  already makes (`TodoIndex.swift:73-76`), so with or without `ancestry` (status and blank are read from `task(_:)` by
+  the reading); and **`dayPagePosition(on:) -> Int?`**, the place in `workspace.pages` of `dayPageId(on:)`'s page,
+  recorded beside it (ancestry only), so the reading takes the page without a search. Nothing else changes in the walk.
+- `CalendarTasks.rows(on day:, in workspace:, index:, today:) -> [CalendarTasks.Row]` (`taskId`, `words`, `tag:
+  String?`, `tagPassed`, and its spoken words): `getCalendarTasks` with each row's tag, from the index alone. Its first
+  part needs `index.hasAncestry` (`planRows(onPage:)`); without it, only the second part (the day screen's later day,
+  which has no live page by its own rule, §16.8).
+- `CalendarDays.of(from:, today:, in workspace:, index:) -> CalendarDays`: ten `Day`s, each `date`, `monthDay`,
+  `relative` (`today`, `tomorrow`, `yesterday` or nil), `weekday`, `unopened`, `card: Card?` (`title`, `preview`),
+  `history: String?` (past days), `rows: [CalendarTasks.Row]`, and the header's spoken words (§16.10). Strings, dates
+  and ids only. `CalendarDays.loading` is `Loading calendar…`; `daysShown` is 10.
+- `EventRows.of(blocks:pageId:day:index:)`'s `pageId` becomes `String?`: nil is the web's `page={null}` (no line is
+  "here", no section is the page's own, the anchor is before the first line and labelled). For §16.8.
+
+**What each costs, against 1e.1's figures** (Debug, the iPhone 17 simulator, an M4, the Tasks fixture of Task 8:
+3,010 to-dos, 300 day pages, a year of drafts; the index reusing the last with ancestry read 76 to 82 ms, Release
+12.6):
+
+| Reading | What 1e.2 adds | Bar (Debug, median) |
+|---|---|---|
+| The day screen's state drawn (`TypingFeelTests`' strip index, the first state drawn) | `due(on:)`: one dictionary append per to-do with a Due date, in a loop the index already makes; on a later day without a page, `CalendarTasks.rows` (a few dictionary reads) and its events rows | unchanged within the runs' spread |
+| The Tasks reading (`test_the_tasks_reading_on_a_large_workspace`) | the same append | unchanged within the spread; `Upcoming`'s accepted miss (163 to 173) not made worse |
+| **The Calendar's reading**, off the main actor: the index with ancestry reusing the last, then `CalendarDays.of` | at most ten parses of a day page's document for the previews, ten lookups of plan rows and due ids, a tag per row | at most 150 ms (Tasks' bar). The fixture's tomorrow holds 2,910 to-dos due (1e.1's Task 8): measured on it and on its `spreadingDueDates` variant, both stated |
+| The Calendar's state on the main actor: a new reading applied when its rows are the same (one row's tag changed) | the list's in-place reconfigure (§16.9) | at most 16 ms |
+| The same when the rows listed change (a to-do due tomorrow ticked) | the snapshot path | stated; 1e.1 accepted 34 to 40 ms for Tasks at this size, and the same ruling is asked for here if missed |
+| The Calendar's first layout | ten headers, a card or two, the first screen of rows | at most 100 ms |
+
+Measured after the list is built and before the screen is (1e.1's order: §16.11 task 5). If a bar is missed the plan
+stops there and reports; the remedies in order: keep the previews between readings by document text (as the index
+keeps drafts, `sameText`); keep each page's part of the index between states (1d.1's named remedy, deferred by 1e.1).
+
+**Shared cases that do not exist yet** (made by `scripts/export-core-fixtures.ts`, fixed time zone, `en-US`):
+
+- `calendar/days.json`: `{ name, workspace, from, today, days: [{ date, monthDay, relative, weekday, unopened, card:
+  { title, preview } | null, history, rows: [{ taskId, words, tag, passed }] }] }` from a composer `calendarDays`.
+  Cases: from today; from ten days back (past days, with and without a page: both history sentences) and ten on; a later
+  day with no page and a to-do due on it (unopened, its row); a later day whose page is in Trash (unopened); a page with
+  an empty trash stamp (live); today with plan rows nested and twice, a done one, a blank and a whitespace title, a set
+  aside one (listed), then due ones in workspace order, one already planned there (once), one done (left out); a to-do
+  due on a day it is planned on another day (in the second part); a passed Due (`passed`); a page with headings only
+  (no card); a page whose only written lines are to-dos (its card shows them); yesterday, today and tomorrow's words;
+  a year boundary (from Dec 28).
+- `calendar/preview.json`: `{ name, page, lines, max, preview }` from `pagePreview`: headings and a page card left out;
+  a to-do row's words counted; a bullet nested under a paragraph (depth first); a `[[` link (nothing); a chip of the
+  page's year and of another; a link's words; runs of spaces, tabs and a no-break space; an empty and a whitespace
+  line; three written lines (two kept); exactly 160 units (not cut) and 161 (cut to 159 and `…`); a surrogate pair
+  split at 159 (the app's answer stated beside the web's: the recorded difference); a document that does not parse.
+- `calendar/words.json`: `DAYS_SHOWN`, `Loading calendar…`, the two history sentences, the card titles by weekday and
+  relative word, the header's parts for each weekday.
+- `events/rows.json` gains the web's later-day rows: `{ workspace, day, page: null, rows }`, every event of the day with
+  `backLabel(workspace, null, line)` (`event-words.ts:75-81`) and no label of their own.
+
+**What becomes pure on the web** (its own pull request, merged first; nothing it shows changes): out of
+`calendar-screen.tsx`, into a new `src/components/calendar-days.ts` (no React), which the component then calls:
+`DAYS_SHOWN`; the header's words (`monthDay`, the relative word, `fullWeekday`, written inline at `:52-54` with
+`toLocaleDateString`); the card's title rule (`:77`) and `preview` (`:100-102`); the history sentences (`:83`, inline
+JSX); the loading words (`:21`); and a composer `calendarDays(workspace, from, today)` that calls `getCalendarTasks`,
+`pagePreview`, `taskDateTag`, `deadlinePassed` and `plannedOn` as the screen does, so one call gives a case.
+`getCalendarTasks`, `pagePreview`, `taskDateTag`, `deadlinePassed`, `plannedOn` and `backLabel` are pure `.ts` already.
+`future-day.tsx`'s `Planned or due this day` is a constant the app copies with its source (no case needed).
+
+### 16.8 The day screen's later day
+
+Today (`DayContent.notYet`) the day screen shows the system's content-unavailable configuration as the list's
+background, under the header, with an empty page and no guests (`DayViewController.swift:517-534`). The web's
+`FutureDayState` (`future-day.tsx:103-134`, `day-screen.tsx:51-59`) shows, in its place: the sentence and `Create page`
+in a dashed box, then inside it `Planned or due this day` and the rows, then outside it an `Events` section with the
+day's events rows. The app keeps the order and builds each part from what the screen already has:
+
+1. **The prompt**: the same `UIContentUnavailableConfiguration` as now (`emptyState(for:on:)`, `:1716-1756`,
+   unchanged: the sentence, `Create page`, its activity indicator, its failure line), drawn by a second
+   `UIContentUnavailableView` held in the header under the title's stack and the status line
+   (`DayHeaderView.hold(prompt:)`, beside `hold(facts:)`, `DayHeaderView.swift:96-99`), shown for `.notYet` only; for
+   `.notYet` the list's background is nil. The other three states (`.noPage`, `.inTrash`, today being made) keep the
+   background as now. Moved because the rows below must follow it, and a background is covered by rows.
+   `emptyState` stays the configuration it is, so what tests read of it does not change.
+2. **`Planned or due this day`**, a part of the strip (`DayFactsView`), after the prompt, only when the day has rows
+   (`tasks.length > 0`, `:111`): a `GroupBox` titled as `Due soon` is (the same label look: capitals, footnote
+   semibold, the secondary colour), its rows `CalendarTaskRowView`s (§16.4). Its rows are
+   `CalendarTasks.rows(on: day, …)` with the screen's own index (no ancestry: by the screen's rule the day has no live
+   page, so the to-dos due that day), held in `DayFactsModel.laterDay: [CalendarTasks.Row]`, set when a state is drawn
+   and empty on every other day. `DayFacts` itself does not change (`.none` for a later day without a page, the web's
+   `dayFacts`, `day-facts.ts:24-25`), nor do its shared cases.
+3. **The events rows**: the page's guest rows on the empty page the screen already draws, composed as on any day
+   (`DayGuests.place`, §14.7) from `EventRows.of(blocks: [], pageId: nil, day:, index:)`: every event of the day, led
+   by the quiet `Events` label row (the web's section heading `<h2>Events</h2>`), each row's time, title and place
+   (`backLabel` with no page: `Thu, Oct 22 · Notes`, `Trip notes`), a tap going to its line as every events row's does
+   (`openEvent`, §14.7). `composeGuests` (`:697-724`) gains this case for `.notYet`; nothing is placed on a key.
+
+The strip's other parts are absent on such a day (as now), and the header's height follows the prompt and the strip
+as it follows the strip today (`stripHeightChanged`). **Marked (D33)**: the web's box, its centred heading and its
+`Events` heading.
+
+**Checked first** (the first step of the task that builds it, on the simulator): a `UIContentUnavailableView` in the
+header's stack sizes to its content at the default and the largest text size, its button and failure line included,
+and the header lays out again when its configuration changes. Fallback, if it does not: the prompt stays the list's
+background, and the background's top is placed under the strip's last part rather than under the title (one inset),
+with the events rows' anchor after it.
+
+### 16.9 What is reused from 1e.1, and what is lifted
+
+- **Reused as it is**: the tab bar's eager screen and its reselect delegate rule (`AppTabBarController`); `DateTag`,
+  `deadlinePassed`, `TodoIndex` with `ancestry`, `dayPageId(on:)`, `planRows(onPage:)`; `TaskRowLook`'s threshold and
+  inks for the row; the `topInset` reading for the reselect; `Loading …` as the screen's content-unavailable
+  configuration; `UIHostingConfiguration` rows (Task 6's form); the day screen's `open(day)`, `act(.create, on:)`,
+  `EventRows`, `DayGuests`, `openEvent`; `model.refresh()`.
+- **Not used**: `ScreenNotice`, `beginAction`/`endAction`, `TasksList`, `TaskRowView`, `TaskLists`, `RowMenu`: the
+  Calendar has no action and no notice.
+- **Lifted, behaviour unchanged (the first native task)**: the reading pipeline of `TasksViewController`
+  (`:27-68, 199-301`) becomes **`ListReader<Asked, Lists>`** (internal, `DaythreadUI`, `@MainActor final class`), which
+  both screens own one of. It owns: the ask's key (`ReadAt`: `SyncState.published` and `model.replayedRecords`; today;
+  the owner; the screen's own `Asked`: Tasks' view and held ids, the Calendar's first day), compared on the main actor
+  and holding no workspace; one reading in flight and one waiting ask; the last index by owner, lent to the next
+  reading; the step off the main actor that compares what is to be read (`ReadFrom`: the workspace, `Asked`, today)
+  with what the shown lists were read from and reads nothing when equal; the return's checks (overtaken, another
+  owner: ask again); `shown` (from, the state, the index); the window gate (`appeared()`, `disappeared()`: off its
+  window it reads nothing); `accountChanged()`; the counters the tests read (`readingsStarted`, `readingsApplied`,
+  `updatesOffWindow`). Each screen keeps what is its own: Tasks its hold, `keptBlocked`, segments, `still` (which reads
+  `shown`) and the hiding of the list until its owner's lists arrive; the Calendar its `from` and its list. The read
+  function stays injected (`read`), so tests hold it. **Proved unchanged** by `TasksScreenTests`, `TasksActionTests`
+  and `TasksListTests`, run before and after with no assertion changed and their counts recorded, then
+  `ListReader`'s own tests (an older reading never applied over a newer; a state with the same workspace reads nothing;
+  off its window nothing, one reading on return; another owner's reading asks again; the index lent only within an
+  owner). Why lift rather than copy: the pipeline is the part 1e.1 got wrong twice (the workspace compare on the main
+  actor, then `still`'s), and a copy would carry its fixes in two places.
+- **Not lifted, written for the Calendar**: the list's in-place apply. `CalendarList.apply` follows `TasksList.apply`'s
+  rule (`TasksList.swift:79-138`: the same items in the same places reconfigure the changed ones on the shown
+  snapshot, and a new today redraws every header; otherwise one new snapshot): twenty lines over item kinds the
+  Calendar has and Tasks has not (header, card, history, row), so a generic over both would cost more than it saves.
+
+`CalendarList`'s items: `.controls`; per day `.header(date)`, `.card(date)`, `.history(date)`, `.row(date, taskId)`
+(a struct whose task id compares by code units, as `TaskLists.ItemID`). Sections: `.controls`, `.day(date)`. Only a
+header and a card highlight and select (selection reported and taken away at once, animated, 1d.3a's rule); a tap's
+day is read from the item, its kind (open or prompt) from the lists shown.
+
+### 16.10 Accessibility, sizes, the Mac and iPad
+
+- **VoiceOver's order**: the title; `Earlier`, `Later`, `Today` (buttons; `Today` absent while not drawn); then per day
+  its header, a heading and a button, `Dec 5, Today, Saturday` (the web's section label is `Dec 5, Saturday`,
+  `calendar-screen.tsx:64`; the app reads the relative word too, the dots as pauses: my words), with no word added for
+  an `unopened` day (the alert says it); the card, a button, `Today, Wrote the plan · Called Lu` (its title, then its
+  preview); the history words; each row, `Buy paint, Due Fri`. On the day screen's later day: the title, the prompt's
+  sentence, `Create page`, `Planned or due this day` (a header), its rows, `Events` (a header), the events rows (§14.7).
+- **The largest text sizes**: headers, cards and words wrap and are never cut; a row's tag goes under its words; the
+  three controls stand in a column; the square keeps its size beside the first line.
+- **Light and dark**: the system's colours; nothing of the Calendar has a colour of its own but the tint of ` · Today`
+  and the red of a passed tag.
+- **iPad and the Mac**: the phone's arrangement at the window's full width inside the list's margins (D11); the web's
+  desktop shows the same column beside a sidebar and its prompt as a popover (`future-day.tsx:89-99`): the app keeps the
+  alert at every width. A click on a header or card opens the day; no pull.
+
+### 16.11 What is built, and how it is checked
+
+**The plan's tasks** (an estimate for the planner, who decides): the web's pull request (`calendar-days.ts`, the cases
+of §16.7); then natively: (1) `ListReader` lifted from Tasks; (2) the Core: `DayWords`, `PagePreview`, `TodoIndex.due`
+and the day page's place, `CalendarTasks`, `CalendarDays`, `EventRows`' optional page, against the cases; (3)
+`CalendarTaskRowView` and `CalendarList`, no screen; (4) the cost measured (§16.7's table), the plan stopping if a bar
+is missed; (5) the Calendar screen and its tab (the reading, the controls, the reselect rule, opening a day, the
+prompt); (6) the day screen's later day (§16.8, the prompt's sizing checked first; `createPage(on:)`); (7) on the
+simulator against a seeded server, and the record; (8) his data.
+
+**Strings and documents**: every string of §16.13 into `docs/design/native-system.md` with where it shows, in the task
+that first shows it; `docs/plan/native-parity.md`'s Calendar row and its row for a future day (its "lists of what is
+planned or due … are absent" goes), and the commands list (`ensure-day` from the Calendar's prompt, by the day screen).
+
+**Two existing tests change**, in the commit that puts the Calendar in its tab: `native/Tests/AppTabBarTests.swift`'s
+loop over places not built (`:52-70`) skips Calendar as it skips Tasks, and a new test says the Calendar tab holds the
+Calendar screen; `native/UITests/DayUITests.swift`'s `test_a_place_not_in_the_app_yet_says_so` (`:99-117`) taps `Pages`
+in place of `Calendar`.
+
+**How it is checked:**
+
+- **The Core, against the web**: the cases of §16.7 (`the_calendar_days_are_the_webs`, `the_preview_is_the_webs` with
+  its one stated difference, the no-page events rows); `TodoIndex.due(on:)` against `getCalendarTasks`' second part on
+  every case's every day; an index built without ancestry answers the same `due` as one with.
+- **The lift**: the three Tasks suites unchanged, counts before and after; `ListReader`'s own tests.
+- **The list** (hosted): each item kind's content and look values; a `CalendarList.apply` of the same rows reconfigures
+  in place and builds no snapshot (a counter, as `snapshotsApplied`); another today redraws the headers; only headers
+  and cards highlight; at an accessibility size the tag under the words and the controls in a column, compared as
+  drawn pixels (1e.1's rule: frames alone passed a cut title).
+- **The screen** (hosted, the test server): `Loading calendar…` alone with no copy; ten days from today and their
+  words; a card and its preview, none for a page with nothing written; both history sentences; rows and their order and
+  tags; an unopened day drawn quiet; `Earlier`, `Later`, `Today` (and `Today` not drawn on today's ten, keeping its
+  place); the top on each; the tab left and back keeps the first day and scroll; tapped again, the top, then today's
+  ten (the test waits for the offset at the top, not for the large title to have grown back: a hosted window on CI does
+  not always grow it back); midnight moves ten days that follow today and not ten set; an account change; a header and
+  a card open their day on the Today tab, which then shows it; an unopened header presents the alert with its title and
+  buttons; `Cancel` sends nothing; `Create page` shows the day and sends `ensure-day` once, the day screen's button
+  spinning while it is out, and a failure says `Couldn't create a page · try again` there; a page made meanwhile sends
+  nothing; another account by the tap sends nothing and says nothing; a reading not applied over a newer; a state with
+  the same workspace reads nothing; off screen nothing is read. **A scripted answer is taken by whichever call arrives
+  first** (`TestServer` answers in arrival order): a test that scripts `ensure-day`'s answer waits until every earlier
+  call (a tick, a save on leaving the Today tab) has been sent and answered.
+- **The day screen** (hosted): on a later day without a page the prompt in the header with the configuration
+  `emptyState` holds (the existing `create_page_on_a_future_day_says_it_could_not_create_when_offline` passes
+  unchanged); `Planned or due this day` with the to-dos due that day and absent with none; the events rows with no
+  page, labelled, their places worded with no "here", a tap going to the line on another day; nothing of these on any
+  other content; the header's height following the prompt's failure line.
+- **The typing budget**, once, after the day screen's task (its header and strip change; no keystroke's path should).
+- **On the simulator** (UI tests, `CalendarUITests`, a seeded server of its own on **port 3748**, seeded in
+  `native/scripts/ui-test.sh` as 3747 is, reached through `TEST_RUNNER_DAYTHREAD_CALENDAR_SERVER_URL`, its today
+  checked equal to 3741's): today's page with `Wrote the plan`, `Called Lu` and a planned `Pack the bag` (card and row);
+  tomorrow's page with a planned `Book the flights` and `Pay the rent` due tomorrow, not planned (the two parts' order),
+  and `Renew the passport` planned tomorrow with a Due date of yesterday (red); a day three days on with no page and
+  `Water the ferns` due on it (unopened, its quiet row) and an event `@<that day> 10:00 Dentist` written on today's page
+  (the later-day screen's events row); a day five days on with no page and nothing, used only by the `Create page`
+  test; yesterday's page with a written line (`Task history not shown yet.`) and no page the day before
+  (`No page for this day · task history not shown yet.`). Seen: the ten days light and dark and at the largest size;
+  `Later`, `Earlier`, `Today`; a header and a card opening their day; the alert, `Cancel`, `Create page` and the made
+  page; the later day's screen with its row and events row. **Each restore throws and stops its class** (1e.1's
+  `SeededServer.require`): the `Create page` test's restore is the server's `delete-page` of the page it made, which
+  must be applied, and leaves that day as the Calendar first drew it (a page in Trash does not hold a day). Screenshots
+  in `tests/evidence/native-phase-1e2/`.
+- **His data and his device**, by him: the Calendar on his phone against the web's phone layout, a later day's prompt,
+  a scroll with no hitch he can see.
+
+### 16.12 What 1e.2 leaves out, recorded
+
+- **A past day's to-do history**: the web does not have the query and says so in words
+  (`calendar-screen.tsx:43, 82-83`).
+- **Acting on a Calendar row** (a tick, a menu): the web's row is read-only.
+- **Events on the Calendar**: the web's Calendar shows none; the day screen does.
+- **A Back from a day to the Calendar** (D30), and the web's desktop popover form of the prompt.
+- **The tab's dot for a page with words not saved** (the web's B40, `navigation.tsx:43`): the app shows held words
+  on the Today tab's status line and held button (D17).
+- **`Reminders are off · Turn on here`** under a later day's events rows (`event-rows.tsx:114`): the app has no
+  reminders (1g).
+- **One index shared by the screens**: Tasks and the Calendar each build their own while shown; only one is shown at a
+  time, so no two are built at once (1c's and 1e.1's leftover stays).
+- **1e.1's four leftovers** (its plan's last Decisions) are not touched.
+- **1e.3** stays as §15.13 outlines it.
+
+### 16.13 Every string 1e.2 shows
+
+The middle dot is U+00B7, the ellipsis U+2026; apostrophes ASCII.
+
+| Words | Where | Source |
+|---|---|---|
+| `Calendar` | the tab (exists) and the screen's large title | `navigation.tsx:21`, `calendar-screen.tsx:26` |
+| `Loading calendar…` | the whole screen with no copy | `calendar-screen.tsx:21` |
+| `Earlier`, `Later`, `Today` | the three controls (`arrow.left`, `arrow.right`) | `calendar-screen.tsx:29-39` |
+| `Dec 5`, ` · Today`, ` · Tomorrow`, ` · Yesterday`, ` · Saturday` | a day's header | `calendar-screen.tsx:52-61` |
+| `Dec 5, Today, Saturday` | a day's header for VoiceOver | my words, from the section's `Dec 5, Saturday` (`:64`) |
+| `Today`, `Tomorrow`, `Yesterday`, `Mon` … `Sun` | a card's title | `calendar-screen.tsx:77` |
+| `Wrote the plan · Called Lu` | a card's preview: two written lines joined, cut at 160 with `…` | `pagePreview`, `page-tree.ts:193-197` |
+| `Task history not shown yet.`, `No page for this day · task history not shown yet.` | a past day, with and without a page | `calendar-screen.tsx:83` |
+| `Due today`, `Due Fri`, `Was due Mon`, `Start tomorrow · Due Sun 12/6`, `Unscheduled`, … | a row's tag, red when passed | `DateTag`, `date-tag.tsx:9`; held by `dates/tags.json` |
+| `Buy paint, Due Fri` | a row for VoiceOver | the words and tag |
+| `Tuesday, Dec 1 hasn't happened yet` | the prompt's title | the day screen's sentence (§6); the web's `Tue, Dec 1 hasn't happened yet`, `future-day.tsx:49` (D29) |
+| `Cancel`, `Create page` | the prompt's buttons | `future-day.tsx:63-68` |
+| `Planned or due this day` | the strip's part on a later day without a page | `future-day.tsx:113` |
+| `Events` | the label row before a later day's events rows (exists) | the web's section heading there, `future-day.tsx:130` |
+| `Couldn't create a page · try again`, `Create page`, `<day> hasn't happened yet` | the day screen's later day (exist) | §6 |
+
+### 16.14 Corrections
+
+The code as built, and the web as it is, win over these documents:
+
+- **§15.13** said a Calendar row is "a read-only square, its words and its date tag" and that the to-dos "need from
+  1e.1 … `ScreenNotice`": the Calendar shows no notice and starts no action (§16.9). It said `pagePreview` gives "its
+  first two written lines": a to-do row's words are a written line for it and a `[[` link reads as nothing
+  (`page-tree.ts:193-197`, `editor-document.ts:44-53`). It said the later-day state "becomes a list of its own, its
+  prompt the first row": it stays the day screen's list, the prompt in its header (§16.8).
+- **§6's table and §12.2, §14.1** left the web's later-day lists and its events out ("come with 1e"; "left out,
+  recorded"): built here (§16.8). `docs/plan/native-parity.md:27` says they are absent: updated by the slice.
+- **§15.6's "one action at a time, for the whole app"** does not cover the day screen's empty-state buttons: `act`
+  (`DayViewController.swift:1759-1779`) checks only its own `running`, never `model.beginAction`. Kept as built: they
+  carry no words and offer no Undo (§16.6).
+- **The two rules for a day's live page**: `Workspace.dayPage` (`Days.swift:4-6`) takes a trash stamp of `""` as in
+  Trash, the web (`!p.trashedAt`, `calendar-screen.tsx:42`; `dayPage`, `workspace.ts:86`) as live; `DayFacts.of`
+  (`DayFacts.swift:53-56`) and `TodoIndex.dayPageId(on:)` follow the web, `DayContent` (`DayContent.swift:16-22`) the
+  Core. So for such a page the Calendar shows a card while the day screen says "No page for …" or "… hasn't happened
+  yet". A server never writes `""`; recorded, not changed.
+- **Numbering**: §15.15 ends at D24 and the 1e.1 plan added D25 (`docs/plan/native-phase-1e1.md:416`), so this
+  section's decisions start at D26.
+
+### 16.15 Decisions the user may want to overrule
+
+Ordered by how much a person would notice. Each says what the web's phone layout does, what the app does, and what it
+costs to change later.
+
+| | The web | The app | Cost to change later |
+|---|---|---|---|
+| D30 | A day opens at `/day/$date`, a place of its own; Back returns to the Calendar | The day opens in the Today tab, in place; the Calendar tab returns to where he left it; no Back | A second day screen pushed in the Calendar's navigation, with two editors of one page possible at once |
+| D32 | `Create page` makes the page with the dialog open and pending, then opens the day; a failure closes the dialog and shows the save line | `Create page` opens the day at once and makes the page there: the day screen's button spins, a failure is its `Couldn't create a page · try again` | A pending state on the Calendar's header row and a notice for the failure |
+| D29 | The prompt is a sheet-like dialog at the bottom of the phone, titled `Tue, Dec 1 hasn't happened yet` | The system's centred alert, titled with the day screen's sentence, `Tuesday, Dec 1 hasn't happened yet` | One string; `.actionSheet` style for the place (iOS 26 draws it as a menu over the row) |
+| D33 | A later day without a page: a dashed box with a centred heading, a primary `Create page`, `Planned or due this day` inside it; then an `Events` heading and the rows | The system's content-unavailable prompt in the header; `Planned or due this day` as a strip `GroupBox` labelled as `Due soon` is; the events rows as the page's guest rows under the quiet `Events` label | A view of the app's own for the box, and a heading guest |
+| D31 | The Calendar tab always shows today's ten days | It keeps its first day and scroll; tapped again, to the top, then today's ten (as D2) | One delegate rule |
+| D28 | The card is a grey rounded box, a bold title over small grey words | A subtitle cell on a configured background (secondary system background, 12-point corners, inset to the margins) | One background configuration |
+| D27 | A day's header is a heading whose words are a link (underlined on hover) | A list row in the system's header text style that highlights when pressed; no chevron | One content configuration |
+| D26 | `Earlier`, `Later`, `Today` are grey outlined pills in one row that does not wrap | System bordered buttons tinted the secondary colour; from the accessibility sizes one under another | One branch and one style |
+| D34 | A row's tag is a grey pill | Words, footnote, secondary (red when passed), under the words from the accessibility sizes, as D15 and D6 rule for Tasks | A view per mark |
