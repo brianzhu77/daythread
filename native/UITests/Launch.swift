@@ -520,6 +520,10 @@ enum Words {
     format(today, adding: days, "yyyy") == format(today, adding: 0, "yyyy")
       ? format(today, adding: days, "MMM d") : format(today, adding: days, "MMM d, yyyy")
   }
+  /// "Saturday", as a Calendar header names the day.
+  static func fullWeekday(_ today: Date, adding days: Int) -> String { format(today, adding: days, "EEEE") }
+  /// "Dec 5", never with the year: a Calendar header shows none, across New Year too (`monthDay` adds it).
+  static func calendarMonthDay(_ today: Date, adding days: Int) -> String { format(today, adding: days, "MMM d") }
   /// "Mon 12/7"
   static func shortLabel(_ today: Date, adding days: Int) -> String { format(today, adding: days, "EEE M/d") }
   /// "Sat, Nov 28"
