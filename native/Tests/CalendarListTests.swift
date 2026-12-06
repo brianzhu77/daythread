@@ -272,6 +272,42 @@ private func rowID(_ value: String, _ taskId: String) -> CalendarList.Item {
     shown.close()
   }
 
+  /// Friday holding `count` to-dos due that day (`t0` … `t<count-1>`), `t0` titled `firstTitle`; from Thursday.
+  private static func crowdedFriday(count: Int, firstTitle: String = "Task 0", leaving: Bool = false) throws
+    -> CalendarDays
+  {
+    let friday = date("2026-11-27")
+    let todos = (0..<count).compactMap { index -> JSONValue? in
+      if leaving, index == count / 2 { return nil }
+      return task("t\(index)", index == 0 ? firstTitle : "Task \(index)", due: friday)
+    }
+    let world = try copy(pages: [page(thursday, [line("l1", "Wrote the plan")])], tasks: todos)
+    return CalendarDays.of(from: thursday, today: thursday, in: world, index: TodoIndex(world, ancestry: true))
+  }
+
+  /// What a new reading costs is linear in the rows: a row changed in place is found by its place, and a row leaving
+  /// by one lookup a row, never by a search of its day from the first (Task 5 measured 2.4 seconds on a day of 2,910).
+  @Test func the_work_of_an_apply_is_linear_in_the_rows() throws {
+    let count = 400
+    let shown = try ShownCalendar(try Self.crowdedFriday(count: count))
+    let applied = shown.list.snapshotsApplied
+
+    let beforeInPlace = shown.list.rowsCompared
+    shown.list.apply(try Self.crowdedFriday(count: count, firstTitle: "Task zero"))
+    #expect(shown.list.snapshotsApplied == applied, "in place")
+    #expect(shown.list.reconfigured == [rowID("2026-11-27", "t0")])
+    let inPlace = shown.list.rowsCompared - beforeInPlace
+    #expect(inPlace <= 3 * count, "a row changed in place took \(inPlace) comparisons for \(count) rows")
+
+    let beforeLeaving = shown.list.rowsCompared
+    shown.list.apply(try Self.crowdedFriday(count: count, firstTitle: "Task zero", leaving: true))
+    #expect(shown.list.snapshotsApplied == applied + 1, "a row left")
+    #expect(shown.list.reconfigured.isEmpty)
+    let leaving = shown.list.rowsCompared - beforeLeaving
+    #expect(leaving <= 3 * count, "a row leaving took \(leaving) comparisons for \(count) rows")
+    shown.close()
+  }
+
   @Test func a_new_first_day_applies_one_snapshot() throws {
     let shown = try ShownCalendar(try fromThursday())
     let applied = shown.list.snapshotsApplied
