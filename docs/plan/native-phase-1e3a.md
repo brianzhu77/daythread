@@ -1518,3 +1518,33 @@ out; the timed-out wait fails the test in every case.
   issue (737 + 3), 28 XCTest with 5 skipped and 0 failures; the Mac Catalyst build succeeds.
 - **Order.** The two doc-comment edits in `AppModel.swift` were made before the red commit (comments only); the reader's
   change after it.
+
+### Task 5
+
+- **`change` keeps `plan`'s order of guards.** His words handed over, then `still()`, then the to-do read in the drawn
+  workspace, then the send; `plan` only builds the command (reading `today` first, as before) and takes `.acted`. If
+  wrong: a to-do typed a moment ago would be refused by a read made before his words are in, and `plan`'s tests (kept
+  byte for byte) would show it.
+- **`Changed` carries `answer.published` as the engine answered it**, not a later state's number: the repeat editor's hold
+  (§17.5) waits for a reading at or past it, so a number taken from whichever state the model holds on resuming could
+  be higher than the answer's and hold the form longer than needed. If wrong: the hold lets go too early or too late by
+  one reading.
+- **`notice` is a non-escaping closure handed `answer.receipt`** (nil for `already-applied`), called once and only for a
+  done answer; `plan` passes `{ _ in notice }`, so its words are unchanged. If wrong: a notice built from a receipt
+  would be built for answers that are not done.
+- **`Changed`'s memberwise initialiser stays internal** (the tests reach it through `@testable`); no caller outside the
+  module builds one. If wrong: a later task in another module needs a public `init`.
+- **The words-first test names today's page as the page not to overtake** (`notOvertaking: day:2026-11-26`) and hosts
+  the Tasks screen as `TasksActionTests` do: with `nil` there is no page for the command to wait behind, so the engine
+  sends the command without saving his words and the test would pass for the wrong reason or fail on a misordered fake
+  server. If wrong: the test no longer proves the order for a caller with a page.
+- **Review round (the published number pinned).** Test 1 and the already-applied test now read `state.published` before the
+  call and assert `number > before` and `number == state.published` (the already-applied answer is the state the whole
+  load publishes, so the same holds); the words-first test compares the whole `.done` (text and operation id); a new
+  test, `still_is_asked_once_his_words_are_handed_over`, reads `wordsOnTheirWay` inside `still` (true before the call,
+  false when asked). Mutations, each alone and put back (source diff empty afterwards):
+  - `published: answer.published - 1`: `AppModelChangeTests.swift:31` (`number > before`) and `:32`
+    (`number == h.model.state.published`) failed; the already-applied test failed at `:83` and `:84`.
+  - `still()` not consulted: `:95` (`still_false_sends_nothing`, a `plan-task` was sent) and `:176` (`waitedWhenAsked == false`).
+  - To-do check removed: `:106` (`a_to_do_not_drawn_sends_nothing`).
+  - Extra: `still()` asked before his words are handed over: `:176` (`waitedWhenAsked == false`).
