@@ -14,6 +14,7 @@ private func tenDays(from first: String) -> [LocalDate] {
 }
 
 /// The Calendar world at `revision`, so a copy of it is a state of its own.
+@MainActor
 private func calendarWorld(revision: Int) throws -> Workspace {
   var object = try #require(try CalendarFixtures.workspace().json().objectValue)
   object["revision"] = .number(String(revision))
