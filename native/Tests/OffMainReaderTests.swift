@@ -259,4 +259,51 @@ struct OffMainReaderTests {
     await probe.gate.releaseAll()
     try await soon { probe.applied.count == 2 }
   }
+
+  // MARK: A reading out across an account change (the reset may run off the window, where no ask follows it)
+
+  /// A reading of `one` started, then the account changed while it is out; the state shows `one` again when it
+  /// returns (the account went one, another, one; the reader sees only the resets).
+  private func aReadingOutAcrossAReset(_ probe: Probe) async throws {
+    probe.reader.appeared()
+    probe.reader.ask(TasksFixtures.today)
+    try await eventually { await probe.gate.waits.requested.count == 1 }
+    probe.reader.accountChanged()
+    await probe.gate.waits.release(0)
+    try await soon { probe.updatesNeeded == 1 || !probe.applied.isEmpty }
+  }
+
+  @Test func a_reading_started_before_an_account_change_is_never_applied() async throws {
+    let probe = try await Probe()
+    try await aReadingOutAcrossAReset(probe)
+
+    #expect(probe.applied.isEmpty)
+    #expect(probe.reader.readingsApplied == 0)
+    #expect(probe.reader.shown == nil)
+    #expect(probe.reader.appliedOwner == nil)
+    #expect(probe.updatesNeeded == 1, "an update is asked for")
+  }
+
+  @Test func a_reading_started_before_an_account_change_lends_its_index_to_none() async throws {
+    let probe = try await Probe()
+    try await aReadingOutAcrossAReset(probe)
+
+    probe.reader.ask(tomorrow)
+    try await eventually { await probe.gate.waits.requested.count == 2 }
+    #expect(await probe.gate.lent == [false, false])
+    await probe.gate.releaseAll()
+  }
+
+  @Test func after_a_reading_dropped_by_an_account_change_the_next_ask_is_read() async throws {
+    let probe = try await Probe()
+    try await aReadingOutAcrossAReset(probe)
+    let started = probe.reader.readingsStarted
+
+    probe.reader.ask(TasksFixtures.today)
+    #expect(probe.reader.readingsStarted == started + 1, "the same ask is read again")
+    try await eventually { await probe.gate.waits.requested.count == 2 }
+    await probe.gate.waits.release(1)
+    try await soon { !probe.applied.isEmpty }
+    #expect(probe.applied == [Applied(lists: 2, owner: "one")], "only the reading started after the change")
+  }
 }
