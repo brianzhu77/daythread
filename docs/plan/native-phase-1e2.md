@@ -36,7 +36,7 @@ says so under Corrections.
 **Branch:** this plan was written on `claude/native-1e2-plan`, cut from `15907ce8` (main after slice 1e.1, `fee236f8`,
 plus the design of slice 1e.2). The slice is built on a branch cut from main once this plan is merged.
 
-**Status (2026-12-05):** planned; no task built.
+**Status (2026-12-06):** Tasks 1 to 9 built; Task 9 saw the slice on the simulator by real touches against a seeded server of its own (3748) and recorded it (`tests/evidence/native-phase-1e2/`); Task 10 (his data) to come.
 
 ## Global Constraints
 
@@ -2073,3 +2073,68 @@ points). At `accessibilityExtraExtraExtraLarge` the alert is 366 by 724 inside t
 lines, `Create page` above `Cancel`, each 125 points tall, nothing cut. After `Create page` the Today tab is selected and
 Thursday, Dec 10 shows; the local server answered before the first screenshot, so the spinner was not caught on screen
 (the hosted test reads it).
+
+### Task 9
+
+**Step 1, the restores moved.** `require`, `requireSoon`, `markSeedChanged(_:page:)`, `seedChangedMark(page:)`,
+`RestoreFailed` and `SeedChanged` are in `native/UITests/Launch.swift`, internal; `TasksUITests` keeps its own
+`seedChangedBy`, `state(of:)` and `taskId(_:)` and passes `page: "tasks-seed-changed"`. `TasksUITests` through
+`ui-test.sh`, alone (03:27 to 03:34): 12 tests, 0 failures, as before the move (12 test methods, unchanged).
+`DraftUITests` keeps a private nested `SeedChanged` of its own, which shadows the shared one inside that class: left as
+it is.
+
+**The seed on 3748** is the brief's, with one choice the brief left open: today's page is saved WHOLE as the six blocks
+listed (the template's own headings and empty rows are not kept), and yesterday's page is saved as the one paragraph
+`Read the news`, so each card reads exactly the lines the tests name. Its today is written to `$work/calendar-today` and
+checked equal to 3741's.
+
+**What the code reads, where the brief's words differ** (the code kept):
+
+- A header is one accessibility element whose label joins its parts with commas (`Dec 6, Today, Sunday`,
+  `CalendarDays.Day.spokenHeader`); the drawn ` · ` words are not in the tree, so the tests match the spoken label.
+- The hidden `Today` control is still listed by UI automation while today's ten are shown (opacity 0, no hit testing,
+  `accessibilityHidden`): `waitForNonExistence` on it failed in the first run. The tests assert it is not
+  (exists and hittable), waited for.
+- A Calendar row is one element (`accessibilityElement(children: .ignore)`), so the tag's frame under the words at the
+  largest size cannot be read by UI automation: the screenshot shows it, and Task 4's hosted drawn test pins it.
+- The tab-tapped-again test runs at `accessibilityMedium` (the app's launch argument): at the default size ten quiet
+  days from ten days on fit above the tab bar, so a swipe bounces back and the title never collapses. The navigation
+  bar measured 112.0 points expanded, collapsed under 92 by the scroll, and 112.0 again after the tab tap.
+- `reveal` reads the element's place at once after each drag: an `XCTNSPredicateExpectation` bounded at one second was
+  never evaluated again within it, so the first run spent 214 s dragging in `test_the_ten_days_show` (it passed).
+
+**Seen to fail against its rule turned** (each a change not committed, applied, run alone through `ui-test.sh`, put back
+by `git checkout` before the next; diffs and logs in the scratch folder):
+
+| Rule turned | Test | Failed at |
+|---|---|---|
+| An unopened day not unopened (`CalendarDays.of`: `unopened: false`) | `test_a_later_days_prompt_and_cancel` | `:117` "the prompt" (the header opened the day) |
+| The prompt's `Create page` not opening the day (`AppTabBarController.createPage` without `openDay`) | `test_create_page_makes_the_page` | `:155` "the Today tab" (its restore landed) |
+| `Earlier` moving by nine | `test_earlier_later_and_today` | `:77` "ten days back, first" |
+| The reselect rule off (the Calendar tab's `reselected()` not called) | `test_the_tab_tapped_again_goes_to_the_top_then_today` | `:224` "at the very top, the title expanded again" |
+| The later day's rows absent (`factsModel.show(laterDay: [])`) | `test_the_later_days_screen` | `:178` "the strip's part" |
+| A card's preview of one line (`PagePreview.of(_, lines: 1, …)`) | `test_the_ten_days_show` | `:33` "today's card, two lines" |
+
+**No defect found in an earlier task's code** (Step 4): nothing fixed.
+
+**The looks, on the real screen** (`tests/evidence/native-phase-1e2/`, all from 3748): see the README and
+`native-system.md`; the simulator did not turn the app to landscape (the window stayed 402 wide; noted by the test).
+
+**Counts.** `CalendarUITests` alone through `ui-test.sh` (03:44 to 03:48, on `e7f3d860` with the tests uncommitted): 8
+tests, 0 failures (a first run, 03:35, failed two on the test's own queries, fixed above; it was not counted). The whole
+`ui-test.sh` with `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`, on the merged head (`a09b2743`, Task 8's review `115a3129`
+merged by id, the tests uncommitted; 04:05 to 04:43, one hold of the lock): every UI test class passed, 93 UI tests,
+3 skipped, 0 failures (`CalendarUITests` 8, `DayUITests` 5, `DraftUITests` 29 with 1 skipped, `MorningUITests` 18 with
+1 skipped, `RowUITests` 11 with 1 skipped, `SignInUITests` 1, `TasksUITests` 12, `TickUITests` 2, `WritingUITests` 7);
+the app's unit suite `Test run with 730 tests in 56 suites passed` with its one known issue, and 28 XCTest tests, 5
+skipped, **1 failure: `TypingFeelTests.test_typing_into_the_5th_line_of_10`, the 10-line median 4.014 ms against
+4.0065** (runs 4.030 3.817 4.014 4.083 3.963), so the run reads `** TEST FAILED **`. The 300-line median 8.855 ms (limit
+10.56) passed. Load average over the minute 8 to 14 while the unit suite ran (04:05 to 04:11; one `xcodebuild`, this
+run's), falling to 4 to 6 for the UI tests. By the coordinator's ruling the 10-line reading, which the base tree reads
+alike on this Mac (3.6 to 4.0, Task 5), is reported and not fixed here; base against head is read at the branch's
+verification. The Calendar's measurements in the same run (not budgeted, a loaded machine): the reading's state 149.0
+ms (93.5 spread), the first apply and layout 30.0, a tag changed in place 7.39, a to-do ticked leaves 35.5.
+
+**Put back.** Inside the lock after the run: `xcrun simctl ui … content_size` read `large` and `appearance` `light`
+before, and were set to `large` and `light` again and read back so. The tests' own appearance and orientation are put
+back in their synchronous teardown blocks.
