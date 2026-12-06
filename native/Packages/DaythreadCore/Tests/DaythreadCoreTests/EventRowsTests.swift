@@ -11,41 +11,72 @@ import Testing
     for entry in cases {
       let name = entry["name"]?.stringValue ?? "?"
       let workspace = try Fixtures.workspace(of: entry, name)
-      // A later day without a page (pageId null): read by rows_of_a_later_day_without_a_page_are_the_webs (slice 1e.2, Task 3).
-      if case .null? = entry["pageId"] { continue }
+      // A later day without a page: no blocks, no page of its own.
+      if case .null? = entry["pageId"] {
+        try Self.checkWithoutAPage(entry, workspace: workspace, name: name)
+        continue
+      }
       let pageId = try #require(entry["pageId"]?.stringValue, "pageId: \(name)")
       let day = try #require(entry["day"]?.stringValue.flatMap(LocalDate.init), "day: \(name)")
       let page = try #require(workspace.pages.first { $0.id == pageId }, "page: \(name)")
       let made = EventRows.of(blocks: Document.blocks(page.document), pageId: pageId, day: day, index: TodoIndex(workspace))
-      guard let anchor = entry["anchor"]?.objectValue else {
-        #expect(made == nil, "no anchor: \(name)")
-        continue
-      }
-      let rows = try #require(made, "rows: \(name)")
-      #expect(rows.anchor.afterId == anchor["afterId"]?.stringValue, "afterId: \(name)")
-      #expect(rows.anchor.labelled == anchor["labelled"]?.boolValue, "labelled: \(name)")
-      let wanted = try #require(entry["rows"]?.arrayValue, "rows: \(name)").compactMap(\.objectValue)
-      #expect(rows.rows.count == wanted.count, "row count: \(name)")
-      for (row, expected) in zip(rows.rows, wanted) {
-        let label = "\(name): \(expected["eventId"]?.stringValue ?? "?")"
-        let time = try #require(expected["time"]?.stringValue)
-        #expect(row.eventId == expected["eventId"]?.stringValue, "eventId: \(label)")
-        #expect(row.time == time, "time: \(label)")
-        #expect(row.timeIsQuiet == (time == "All day"), "quiet: \(label)")
-        #expect(row.title == expected["title"]?.stringValue, "title: \(label)")
-        let ink: EventRows.Row.Ink =
-          expected["here"]?.boolValue == true ? .secondary : expected["untitled"]?.boolValue == true ? .tertiary : .label
-        #expect(row.titleInk == ink, "ink: \(label)")
-        #expect(row.place == expected["place"]?.stringValue, "place: \(label)")
-        if let tap = expected["tap"]?.objectValue {
-          let target = try #require(row.target, "target: \(label)")
-          #expect(target.pageId == tap["pageId"]?.stringValue, "tap page: \(label)")
-          #expect(target.blockId == tap["blockId"]?.stringValue, "tap block: \(label)")
-          #expect(target.day == tap["date"]?.stringValue.flatMap(LocalDate.init), "tap date: \(label)")
-          #expect(target.opensADay, "opens a day: \(label)")
-        } else {
-          #expect(row.target == nil, "no tap: \(label)")
-        }
+      try Self.check(made, against: entry, name: name)
+    }
+  }
+
+  @Test func rows_of_a_later_day_without_a_page_are_the_webs() throws {
+    let file = try Fixtures.object("events/rows.json")
+    let cases = try #require(file["cases"]?.arrayValue).compactMap(\.objectValue).filter {
+      if case .null? = $0["pageId"] { return true }
+      return false
+    }
+    #expect(cases.count == 1)
+    for entry in cases {
+      let name = entry["name"]?.stringValue ?? "?"
+      try Self.checkWithoutAPage(entry, workspace: try Fixtures.workspace(of: entry, name), name: name)
+    }
+  }
+
+  /// `page={null}`: no blocks and no page id; the anchor is a labelled one before the first line.
+  private static func checkWithoutAPage(_ entry: JSONObject, workspace: Workspace, name: String) throws {
+    let day = try #require(entry["day"]?.stringValue.flatMap(LocalDate.init), "day: \(name)")
+    let made = EventRows.of(blocks: [], pageId: nil, day: day, index: TodoIndex(workspace))
+    let anchor = try #require(made?.anchor, "anchor: \(name)")
+    #expect(anchor.afterId == nil, "afterId: \(name)")
+    #expect(anchor.labelled, "labelled: \(name)")
+    try check(made, against: entry, name: name)
+  }
+
+  /// The anchor and every row of a case of `events/rows.json`, its words, inks and tap.
+  private static func check(_ made: EventRows?, against entry: JSONObject, name: String) throws {
+    guard let anchor = entry["anchor"]?.objectValue else {
+      #expect(made == nil, "no anchor: \(name)")
+      return
+    }
+    let shown = try #require(made, "rows: \(name)")
+    #expect(shown.anchor.afterId == anchor["afterId"]?.stringValue, "afterId: \(name)")
+    #expect(shown.anchor.labelled == anchor["labelled"]?.boolValue, "labelled: \(name)")
+    let wanted = try #require(entry["rows"]?.arrayValue, "rows: \(name)").compactMap(\.objectValue)
+    #expect(shown.rows.count == wanted.count, "row count: \(name)")
+    for (row, expected) in zip(shown.rows, wanted) {
+      let label = "\(name): \(expected["eventId"]?.stringValue ?? "?")"
+      let time = try #require(expected["time"]?.stringValue)
+      #expect(row.eventId == expected["eventId"]?.stringValue, "eventId: \(label)")
+      #expect(row.time == time, "time: \(label)")
+      #expect(row.timeIsQuiet == (time == "All day"), "quiet: \(label)")
+      #expect(row.title == expected["title"]?.stringValue, "title: \(label)")
+      let ink: EventRows.Row.Ink =
+        expected["here"]?.boolValue == true ? .secondary : expected["untitled"]?.boolValue == true ? .tertiary : .label
+      #expect(row.titleInk == ink, "ink: \(label)")
+      #expect(row.place == expected["place"]?.stringValue, "place: \(label)")
+      if let tap = expected["tap"]?.objectValue {
+        let target = try #require(row.target, "target: \(label)")
+        #expect(target.pageId == tap["pageId"]?.stringValue, "tap page: \(label)")
+        #expect(target.blockId == tap["blockId"]?.stringValue, "tap block: \(label)")
+        #expect(target.day == tap["date"]?.stringValue.flatMap(LocalDate.init), "tap date: \(label)")
+        #expect(target.opensADay, "opens a day: \(label)")
+      } else {
+        #expect(row.target == nil, "no tap: \(label)")
       }
     }
   }

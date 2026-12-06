@@ -2210,5 +2210,132 @@
         "rows": []
       }
     ]
+  },
+  {
+    "name": "a-card-is-cut-at-160",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 1,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"l1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"styles\":{}}],\"children\":[]}]"
+        }
+      ],
+      "tasks": [],
+      "deletedTasks": [],
+      "receipts": {}
+    },
+    "from": "2026-11-26",
+    "today": "2026-11-26",
+    "days": [
+      {
+        "date": "2026-11-26",
+        "monthDay": "Nov 26",
+        "relative": "Today",
+        "weekday": "Thursday",
+        "unopened": false,
+        "card": {
+          "title": "Today",
+          "preview": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+        },
+        "history": null,
+        "rows": []
+      },
+      {
+        "date": "2026-11-27",
+        "monthDay": "Nov 27",
+        "relative": "Tomorrow",
+        "weekday": "Friday",
+        "unopened": true,
+        "card": null,
+        "history": null,
+        "rows": []
+      },
+      {
+        "date": "2026-11-28",
+        "monthDay": "Nov 28",
+        "relative": null,
+        "weekday": "Saturday",
+        "unopened": true,
+        "card": null,
+        "history": null,
+        "rows": []
+      },
+      {
+        "date": "2026-11-29",
+        "monthDay": "Nov 29",
+        "relative": null,
+        "weekday": "Sunday",
+        "unopened": true,
+        "card": null,
+        "history": null,
+        "rows": []
+      },
+      {
+        "date": "2026-11-30",
+        "monthDay": "Nov 30",
+        "relative": null,
+        "weekday": "Monday",
+        "unopened": true,
+        "card": null,
+        "history": null,
+        "rows": []
+      },
+      {
+        "date": "2026-12-01",
+        "monthDay": "Dec 1",
+        "relative": null,
+        "weekday": "Tuesday",
+        "unopened": true,
+        "card": null,
+        "history": null,
+        "rows": []
+      },
+      {
+        "date": "2026-12-02",
+        "monthDay": "Dec 2",
+        "relative": null,
+        "weekday": "Wednesday",
+        "unopened": true,
+        "card": null,
+        "history": null,
+        "rows": []
+      },
+      {
+        "date": "2026-12-03",
+        "monthDay": "Dec 3",
+        "relative": null,
+        "weekday": "Thursday",
+        "unopened": true,
+        "card": null,
+        "history": null,
+        "rows": []
+      },
+      {
+        "date": "2026-12-04",
+        "monthDay": "Dec 4",
+        "relative": null,
+        "weekday": "Friday",
+        "unopened": true,
+        "card": null,
+        "history": null,
+        "rows": []
+      },
+      {
+        "date": "2026-12-05",
+        "monthDay": "Dec 5",
+        "relative": null,
+        "weekday": "Saturday",
+        "unopened": true,
+        "card": null,
+        "history": null,
+        "rows": []
+      }
+    ]
   }
 ]

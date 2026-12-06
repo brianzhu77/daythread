@@ -1595,3 +1595,52 @@ with 655 tests in 49 suites passed`. After the lift (the same command): the four
 - **`OffMainReaderTests`' harness is `TasksScreen.harness()`** (the Tasks world signed in as `one`, Thursday noon), and
   its gate and recorder are private to the file (`ReadGate` is taken by `TasksScreenTests`). If wrong: a harness of
   its own.
+
+### Task 3
+
+- **The shared cases over the brief's literals.** `DayStateTests` pins `cases.count == 13` (the brief said 8; Task 1's
+  review added `in-trash-later` and `a-later-page-in-trash-with-a-new-live-one`, its follow-up the three empty-stamp
+  cases); `days.json` holds 6 cases, `preview.json` 15. Without ancestry Monday 11-30 is
+  `["Water the plants", "Mend the fence"]` (the brief said `["Water the plants"]`; `Mend the fence`, set aside and due
+  Monday, was added by the review and `paused` is not read). If wrong: two literals.
+- **`CalendarDays.Relative.init?(_:today:)` is internal**, not in the brief's interface: `of` and
+  `CalendarWordsTests` (every `cards` entry, through `@testable`) both need the relative word of a date. If wrong: it is
+  made public when a UI task needs it.
+- **`CalendarDays.of` takes the card's page by `dayPagePosition(on:)`, in range and of `dayPageId(on:)`'s id**: an
+  index built from another workspace reads as no page rather than trapping or drawing another page's card (the `assert`
+  on `hasAncestry` stays a debug check). If wrong: nothing; two comparisons a day.
+- **`PagePreview.of` stops walking once it has `lines` lines** (same answer as the web's filter-then-slice, which reads
+  every block); the cut walks scalars, so a surrogate pair split by the web's unit `max - 1` is dropped whole
+  (`a-surrogate-pair-at-159`'s `app`). If wrong: none known; the case pins the cut.
+- **A day page's trash stamp is read as the web reads it, everywhere in the Core (the coordinator's ruling after
+  review).** The web's `isTrashed` is `Boolean(trashedAt)`, so a page stamped `""` is live: `dayPage` finds it, the
+  server's `ensureDay` makes no second page, and the day screen shows it. `Page.isInTrash` (`Days.swift`) is now the one
+  predicate behind `Workspace.dayPage`, `trashedDayPage`, `writtenDays` and its subpage check; `DayFacts.of` reads
+  `workspace.dayPage` instead of its own copy of the rule. `TodoIndex`, `TaskLists`, `SkippedDays`, `DayDraft` and
+  `LineTarget` already read `""` as live. Pinned by `day-page/cases.json`'s `an-empty-trash-stamp-is-live` and
+  `an-older-page-in-trash-and-an-empty-stamp` (`DaysTests`, its skip removed) and `states.json`'s three
+  `an-empty-trash-stamp-…` cases (`DayStateTests`). Nothing changes for a stamp that is absent or a real date. If
+  wrong: one predicate in `Days.swift`. `writtenDays` and its subpage check follow the rule too, but no
+  `written-days/cases.json` case holds a `""` page, so that part is unpinned (a later web case would pin it).
+- **The sync engine follows the same rule (the coordinator's second ruling).** `Page.isInTrash` is public, and
+  `SyncEngine.standing(of:)` reads it instead of `trashedAt != nil`: once the day screen showed a `""` page as live,
+  a draft typed there would otherwise have been held as "in Trash" forever while the web saves to that page. No
+  server command writes `""` (Restore deletes the field), so this reaches only imported or hand-made data, which the
+  server itself treats as live. Pinned by `SyncEngineDraftTests`' `a_draft_on_a_page_with_an_empty_trash_stamp_is_saved_like_any_live_page`
+  and `a_draft_on_a_page_in_trash_is_kept_and_not_sent`. No other source in `DaythreadSync` or `DaythreadUI` reads
+  a stamp itself: they decide through the Core's `dayPage` / `trashedDayPage`. If wrong: one predicate.
+- **The card's cut at 160 and a page card's own words left out (its children read) are now pinned**, by
+  `days.json`'s `a-card-is-cut-at-160` and `preview.json`'s `a-page-cards-words-left-out-its-children-read`: a cut at
+  120 or none, a card's words read and its children skipped each fail the suite (run once each, not committed).
+- **Differences from the web that remain unpinned:** `due(on:)` keeps the first to-do of each id, as `task(_:)` does,
+  where `getCalendarTasks` filters `state.tasks` and would list a later to-do of a duplicated id; `planRows(onPage:)`
+  gives the first of two pages sharing an id, where the web reads the day page itself; a document with a node the Core
+  cannot read previews as "" where the web previews the nodes it reads; and the surrogate half at the cut, which the
+  app drops (recorded as `app` in `preview.json`, so pinned as a stated difference). If wrong: each a workspace no
+  command makes, or one unit of a preview.
+- **Costs.** `due(on:)`: one dictionary append per to-do with a Due date, in the `tasks` loop `init` already makes, for
+  every index (the day screen's and Tasks' pay it; nothing else changes for them). `dayPagePosition(on:)`: one `Int`
+  stored beside each `dayPages` entry, only with `ancestry` (Tasks pays one dictionary insert per day page; the day
+  screen, built without ancestry, nothing). `CalendarTasks.rows`: the day's plan rows and due ids, each an index lookup;
+  no search. `CalendarDays.of`: per shown day with a live page, one parse of that page's document for the preview (the
+  index does not keep blocks), so at most ten parses a reading, off the main actor.

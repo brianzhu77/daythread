@@ -181,5 +181,18 @@
     "lines": 2,
     "max": 120,
     "preview": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa · bbbbbbbbbbbbbbbb…"
+  },
+  {
+    "name": "a-page-cards-words-left-out-its-children-read",
+    "page": {
+      "id": "day:2026-11-26",
+      "type": "daily",
+      "date": "2026-11-26",
+      "title": "",
+      "document": "[{\"id\":\"c1\",\"type\":\"pageLink\",\"props\":{\"pageId\":\"doc-x\"},\"content\":[{\"type\":\"text\",\"text\":\"Card words\",\"styles\":{}}],\"children\":[{\"id\":\"u1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Under the card\",\"styles\":{}}],\"children\":[]}]},{\"id\":\"p1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"After\",\"styles\":{}}],\"children\":[]}]"
+    },
+    "lines": 2,
+    "max": 160,
+    "preview": "Under the card · After"
   }
 ]

@@ -9,7 +9,7 @@ import Testing
 
   @Test func a_days_page_is_the_live_daily_page_for_the_date() throws {
     let cases = try Fixtures.cases("day-page/cases.json")
-    #expect(!cases.isEmpty)
+    #expect(cases.count == 7)
     for entry in cases {
       let name = entry["name"]?.stringValue ?? ""
       let ws = try workspace(entry["workspace"])

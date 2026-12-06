@@ -38,6 +38,8 @@ public struct TodoIndex: Sendable {
   private var plannedDays: [CodeUnitKey: LocalDate] = [:]
   private var repeatRules: [CodeUnitKey: RepeatRule] = [:]
   private var blockersByTask: [CodeUnitKey: [TodoTask]] = [:]
+  /// By Due date, the ids of the first to-do of each id, in the workspace's order (`due(on:)`).
+  private var dueByDay: [LocalDate: [String]] = [:]
   /// Every draft page not in Trash that reads, in the workspace's order (`takenOver`, `decidedElsewhere`,
   /// `skippedDays` walk them).
   /// `document` is the page's stored text the draft was read from, kept so the next index can tell it unchanged.
@@ -72,7 +74,10 @@ public struct TodoIndex: Sendable {
     // The drafts first, so the walk over the pages knows which lines' places to note.
     for task in workspace.tasks {
       let key = CodeUnitKey(task.id)
-      if tasksById[key] == nil { tasksById[key] = task }
+      if tasksById[key] == nil {
+        tasksById[key] = task
+        if let due = task.deadlineOn { dueByDay[due, default: []].append(task.id) }
+      }
     }
     readDrafts(in: workspace, reusing: previous)
     sources = BlockSources(sought: Set(dayDrafts.lazy.flatMap { $0.draft.items.lazy.compactMap(\.from) }))
@@ -83,7 +88,7 @@ public struct TodoIndex: Sendable {
       guard Self.isLive(page) else {
         // A template's rows are an outline's ancestors, never a to-do's place.
         if notes != nil, page.type == "template", page.trashedAt?.isEmpty ?? true {
-          notes?.beginPage(page, day: nil, live: false)
+          notes?.beginPage(page, at: position, day: nil, live: false)
           Self.noteAncestors(in: Document.blocks(page.document), notes: &notes, trail: &trail)
         }
         continue
@@ -91,7 +96,7 @@ public struct TodoIndex: Sendable {
       // A document that does not parse reads as no blocks (`pageNodes`).
       let day = page.type == "daily" ? page.date : nil
       let blocks = Document.blocks(page.document)
-      notes?.beginPage(page, day: day, live: true)
+      notes?.beginPage(page, at: position, day: day, live: true)
       for (taskId, row) in Self.rows(
         in: blocks, of: page, at: position, day: day, chips: &chips, sources: &sources, notes: &notes, trail: &trail)
       {
@@ -313,6 +318,13 @@ public struct TodoIndex: Sendable {
   /// `ancestry`.
   public func dayPageId(on day: LocalDate) -> String? { ancestryNotes?.dayPages[day] }
 
+  /// The place in the workspace's pages of `dayPageId(on:)`'s page; nil without `ancestry` or with no such page.
+  public func dayPagePosition(on day: LocalDate) -> Int? { ancestryNotes?.dayPositions[day] }
+
+  /// The ids of the to-dos whose Due date is `day`: the first to-do of each id, in the workspace's order, whatever
+  /// their status (the caller reads it); recorded with or without `ancestry`.
+  public func due(on day: LocalDate) -> [String] { dueByDay[day] ?? [] }
+
   /// The to-do ids of the page's plan rows (`role` exactly `plan`), in document order, every row; empty without
   /// `ancestry` or for a page that is not live. Of two pages sharing an id, the first.
   public func planRows(onPage pageId: String) -> [String] { ancestryNotes?.plans[CodeUnitKey(pageId)] ?? [] }
@@ -363,18 +375,23 @@ private struct AncestryNotes: Sendable {
   private(set) var holders: [CodeUnitKey: [Holder]] = [:]
   private(set) var plans: [CodeUnitKey: [String]] = [:]
   private(set) var dayPages: [LocalDate: String] = [:]
+  /// Beside `dayPages`: each of those pages' place in the workspace's pages.
+  private(set) var dayPositions: [LocalDate: Int] = [:]
 
   private var day: LocalDate?
   private var metOnPage = Set<CodeUnitKey>()
   private var plansOn: CodeUnitKey?
   private var pagesMet = Set<CodeUnitKey>()
 
-  mutating func beginPage(_ page: Page, day: LocalDate?, live: Bool) {
+  mutating func beginPage(_ page: Page, at position: Int, day: LocalDate?, live: Bool) {
     self.day = day
     // A fresh set: keeping a huge page's capacity would charge every later page for it.
     metOnPage = []
     plansOn = nil
-    if let day, dayPages[day] == nil { dayPages[day] = page.id }
+    if let day, dayPages[day] == nil {
+      dayPages[day] = page.id
+      dayPositions[day] = position
+    }
     let key = CodeUnitKey(page.id)
     if live, pagesMet.insert(key).inserted { plansOn = key }
   }
