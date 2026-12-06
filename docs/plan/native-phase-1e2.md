@@ -1669,16 +1669,31 @@ the Core's unchanged, 493 in 61; the Mac Catalyst build succeeds.
 **Decisions the brief left open:**
 
 - **The square's place: the glyph at the row's leading edge, then the web's 10-point gap** (`.calendar-task`'s
-  `gap: 10px`), named `CalendarTaskRowLook.squareGap` and `squareTarget(glyph:)` (`glyph + 10`), which the view draws
-  and the drawn test reads; not Tasks' 44-point target with the circle centred. The square is no control, so it needs
+  `gap: 10px`), named `CalendarTaskRowLook.squareGap`, which the view draws and the drawn test adds to the glyph's
+  width (a `squareTarget(glyph:)` that only the test called was removed in review); not Tasks' 44-point target with the circle centred. The square is no control, so it needs
   no target, and the web's square stands where its header starts. The words start about 32 points in at the default
   size (Tasks' 44). If wrong: one constant and one function.
 - **The header's font is `header()`'s own text style resolved at the list's text size** (measured: the emphasized body,
   drawn `.SFUI-Semibold`, 17 points at the default size, 53 at AX5); a semibold part takes that font's descriptor with
-  the semibold weight. Since the header's own weight already is semibold, the weekday is drawn semibold too, where the
-  web's `.weekday` is regular (`styles.css:842`): `CalendarDayLook.Part` holds only `semibold`, and the brief gives the
-  date and the weekday both `semibold: false` (the date "at the header's own weight"), so the two cannot differ. If
-  wrong: a third weight in `Part` (or `regular: Bool`) and the weekday drawn at the body's regular weight.
+  the semibold weight. As first built the weekday was drawn at that semibold font too, where the web's `.weekday` is
+  regular (`styles.css:842`), since `Part`'s `semibold: Bool` could not say "lighter than the header".
+- **Review round (the coordinator's rulings):**
+  - **A. The weekday at the regular weight.** `CalendarDayLook.Part` has a `weight` of three values (`Weight.header`,
+    the header's own; `.semibold`; `.regular`) in place of `semibold`: the date `.header`, the relative word
+    `.semibold`, the weekday `.regular`, drawn from the body style's own font for the list's traits (not a weight trait
+    added to the emphasized header font, which its text style may override). If wrong: one font.
+  - **B. The history sentence at the subheadline** (the web's `.day-empty`, 15 pixels) in the secondary colour. If
+    wrong: one font.
+  - **C. In the controls' column a hidden `Today` takes no room**; in the row it keeps its place (so `ViewThatFits`
+    measures the row as before). The drawn test reads the controls' cell shorter with `Today` hidden than shown at
+    AX5. If wrong: one condition.
+  - **The controls' buttons are about 33 points tall at the default size**, the bordered style's own (D26: "default
+    shape and size"), under the 44-point guidance; left as the design has it, listed for his eye.
+  - A text size change is recorded in `reconfiguredForTraits`, apart from `reconfigured` (as `TasksList`), so a list's
+    first layout in a window no longer reads as an apply's redraw; a header or card cell whose day is gone clears its
+    accessibility label and traits; `CalendarFixtures` takes `due:` (a to-do planned today and due on a later shown
+    day is a row on each, pinning `RowID`'s date); the drawn test reads its side-bearing letters from the strings it
+    draws and says what its height estimate assumes.
 - **The card is a list cell subclass of its own, `CalendarCardCell`**, which sets its subtitle content and its
   background in `updateConfiguration(using:)` from its own layout margins (and again when they change). Measured: a
   plain list's cell has 16-point horizontal margins on the 402-point phone while the collection view's own
@@ -1695,19 +1710,31 @@ the Core's unchanged, 493 in 61; the Mac Catalyst build succeeds.
   when its `Row` or its day's `unopened` changed. `reconfigured` is in the list's order. If wrong: an item redrawn
   more or less often; the tests pin the brief's three cases.
 - **Test changes after the red commit** (in the `feat` commit): the tag's start under the words is compared as laid
-  out, each ink start less its glyph's left side bearing (`D` in the footnote, `w` in the body, by Core Text): the
+  out, each ink start less its glyph's left side bearing (the tag's and the words' first letters, by Core Text): the
   ink alone read the tag at 90 and the words at 88 at AX5, 2 points apart from the bearings only; and the tag's rows
   are clamped so that a row shorter than its words fails the check instead of trapping (seen under the `lineLimit`
-  mutation). `Ink` is a copy of `TasksListTests`' private reader (that file is not this task's to edit). If wrong:
-  about fifty lines held twice.
+  mutation). `Ink`, first a copy of `TasksListTests`' private reader, was moved in review, unchanged but for its
+  neutral message (`a cell draws outside itself`), beside `ListDrawing` in `TasksFixtures.swift`; both copies went.
+- **A defect, found by Task 5's builder and fixed here.** Measured by Task 5 (Debug, simulator, the year-sized fixture
+  with 2,910 rows on one day): one row's tag changed in place cost 2,404 to 2,516 ms on the main actor (bar 16 ms), a
+  to-do ticked away the same; `changedItems(from:to:)` took 2,371.5 of the apply's 2,373.2 ms, its row loop alone
+  2,371.4, because each row found its old row by `was.rows.first { … }`, a search from the first (about n²/2
+  comparisons). The fix, in `changedItems` and what it calls (`comparedRows(from:to:rowsCompared:)`): when the two
+  days hold the same to-dos in the same places the rows are compared pairwise by place, with no lookup; otherwise the
+  old rows go into one dictionary per day, then one lookup a row. The answers are unchanged (every earlier
+  `CalendarListTests` expectation stands). `CalendarList.rowsCompared` counts each pair compared, each row put in
+  the dictionary and each lookup; `the_work_of_an_apply_is_linear_in_the_rows` (400 rows due one day) asks at most
+  three a row for one row changed in place and for one row leaving. On the code before the fix it read 80,200 and
+  79,999 (red, the counter alone added, uncommitted); after, the counter's rules give 400 (pairwise) and 799 (400
+  put in the dictionary, 399 lookups), which the test bounds at 1,200. No time was measured here; Task 5 re-measures.
 - **`CalendarLookTests` builds its `CalendarTasks.Row` values directly** (`@testable import DaythreadCore`): the world
   has no `Buy paint`, and the brief's `Due Fri` would need another today. The header and card cases read the world.
 - **`CalendarListRenders`** (a render class like `TasksListRenders`, skipped unless
   `TEST_RUNNER_CALENDAR_LIST_RENDERS=<folder>`) is committed so a reviewer and Task 9 can draw the list again. If wrong:
   one file to delete.
 - **Mutation-checked, not committed**: the row's words given `.lineLimit(2)` failed the drawn test ("the row is 198.0
-  tall, its words need 3473"); the controls' `ViewThatFits` column removed failed it too (the row alone at AX5 wraps each title: six bands of ink
-with `Today` drawn, not three).
+  tall, its words need 3473"); the controls' `ViewThatFits` column removed failed it too (the row alone at AX5 wraps
+  each title: six bands of ink with `Today` drawn, not three).
 
 ### Task 7
 
