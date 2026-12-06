@@ -84,9 +84,18 @@ public struct CalendarDays: Hashable, Sendable {
     return CalendarDays(from: from, today: today, days: days)
   }
 
+  /// The index's day page, taken by its place. An index of another workspace is the caller's mistake: a place out of
+  /// range, or one holding a page of another id, reads as no page rather than a crash or another page's card.
+  private static func livePage(on date: LocalDate, in workspace: Workspace, index: TodoIndex) -> Page? {
+    guard let position = index.dayPagePosition(on: date), let id = index.dayPageId(on: date),
+      workspace.pages.indices.contains(position)
+    else { return nil }
+    let page = workspace.pages[position]
+    return page.id.hasSameCodeUnits(as: id) ? page : nil
+  }
+
   private static func day(_ date: LocalDate, today: LocalDate, in workspace: Workspace, index: TodoIndex) -> Day {
-    // An index of another workspace is the caller's mistake; it reads as no page rather than a crash.
-    let page = index.dayPagePosition(on: date).flatMap { workspace.pages.indices.contains($0) ? workspace.pages[$0] : nil }
+    let page = Self.livePage(on: date, in: workspace, index: index)
     let preview = page.map { PagePreview.of($0, lines: 2, max: 160) } ?? ""
     let relative = Relative(date, today: today)
     let past = date < today
