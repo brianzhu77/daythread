@@ -1520,11 +1520,186 @@ to make. Nothing in Tasks 1 to 9 runs against production.
 
 ### Task 5, the Calendar at a year's size
 
-(Written by Task 5.)
+**Conditions (2026-12-05, 23:16 to 23:46 MST).** Apple M4, 10 cores, 24 GB; Xcode 27.2; the iPhone 17 simulator on iOS
+26.5; Debug builds; every run in the lock, each sampled every 20 seconds for another running `xcodebuild` (by process
+name): none was seen during any counted run; the other builders' shells waited for the lock meanwhile. Load average
+21 at the sitting's start, falling to 5 to 9; 7 to 9 for Steps 2 and 3. Trees: base `fee236f8` (main after 1e.1, the
+commit this slice branched from), head `bc5d111c` (Task 4's head `f895c8be` plus this task's test commit; no code of
+the app differs). Each tree built once (`build-for-testing`, its own derived data), then run with
+`test-without-building`. Medians of five runs, ms. Every run made is below, counted or not.
+
+**What was found, what fixed it, the bars now.** The first measurement (below, kept as it was) met two bars and
+**missed the third by about 2.4 seconds**: a row's tag changed in place took 2,404 to 2,516 ms on the brief's fixture
+against 16 (met on the spread variant, 9.8 to 10.8). The cause, measured by stages: `CalendarList.apply`'s
+`changedItems` searched the old day's rows from the first, once per row, quadratic in a day's rows (2,371 of 2,373 ms).
+**Fixed by Task 4's fix round, `3a18fdb5`** (red `a3029d01`), merged here by id as `9f5b242b`: a day's rows are compared
+pairwise by place when the same to-dos sit in the same places, otherwise through one dictionary a day keyed by `RowID`,
+one lookup a row. **The bars after the fix** (Debug, simulator; "After the fix" at the end): off-main reading, 150 ms:
+**met** (98.3 to 99.7); first `apply` and layout, 100 ms: **met** (29.1 to 30.3); a row's tag changed in place, 16 ms:
+**met** (7.5 to 8.0 on the brief's fixture, about half the bar; 2.35 to 2.38 spread); a to-do ticked leaves (no bar):
+34.9 to 37.0 ms, beside 1e.1's accepted 34 to 40.
+
+*Step 1, the day screen, old fixture, budgeted* (`TypingFeelTests`: the two typing tests,
+`test_the_strips_facts_on_a_large_workspace` and `test_the_tasks_reading_on_a_large_workspace`; events `few`, moves
+`none`; one hold of the lock, 23:23:58 to 23:34:07, base then head, back to back; typing ms per keystroke, then the
+state drawn, the first state drawn, and the strip's index, not budgeted):
+
+| Run | 300 lines | 10 lines | state drawn, 300 / 10 | first state drawn, 300 / 10 | strip's index |
+|---|---|---|---|---|---|
+| base 1 placed | 8.737 | 3.973 | 175.5 / 98.7 | 812.1 / 341.0 | 62.5 |
+| base 2 off | 8.685 | 3.779 | 143.8 / 76.7 | 344.5 / 184.7 | 58.5 |
+| base 3 placed | 8.689 | 3.990 | 176.0 / 98.9 | 530.5 / 345.6 | 60.1 |
+| base 4 off | 8.728 | 3.837 | 145.5 / 77.1 | 353.2 / 182.1 | 61.5 |
+| head 1 placed | 8.690 | 3.963 | 170.4 / 99.2 | 831.1 / 351.3 | 59.1 |
+| head 2 off | 8.748 | 3.994 | 145.1 / 78.0 | 575.8 / 187.6 | 61.0 |
+| head 3 placed | 8.679 | 3.981 | 170.3 / 99.0 | 536.0 / 342.5 | 60.8 |
+| head 4 off | 8.808 | 3.873 | 145.3 / 77.2 | 390.4 / 186.6 | 61.2 |
+
+All eight passed the budget (10.56 / 4.01). Head against base, by variant: placed 8.690 and 8.679 against 8.737 and
+8.689, 3.963 and 3.981 against 3.973 and 3.990; off 8.748 and 8.808 against 8.685 and 8.728, 3.994 and 3.873 against
+3.779 and 3.837. No difference beyond the runs' own spread (within a run, 0.1 to 0.8 ms at 300 lines and 0.5 to 0.85 at
+10). **The 10-line medians read 3.96 to 3.99 with the draft placed, on both trees: within 1 percent of the limit**
+(1e.1's last verification read 3.44 and 3.46, its Task 8 3.75 to 3.93); the cause is not measured, and base and head
+read alike. The state drawn reads the same on both trees, as do the strip's index (58.5 to 62.5) and the first state
+drawn, which is one sample per run (head 2 off's 575.8 against 344.5 to 390.4 for the other three `off` runs is a single
+reading, not repeated). The tasks reading, index reusing / `Open` / `Upcoming` / the two state sums, brief's fixture:
+base 78.1 / 47.6 / 88.2 / 125.8, 167.2; 77.0 / 46.6 / 86.4 / 123.9, 163.4; 78.7 / 47.3 / 87.0 / 128.2, 167.3; 78.7 /
+47.1 / 87.2 / 125.9, 165.3; head 79.0 / 47.9 / 88.7 / 126.9, 167.4; 78.2 / 46.5 / 87.9 / 124.7, 166.1; 78.1 / 47.0 /
+88.7 / 124.9, 165.2; 78.1 / 47.2 / 88.4 / 125.9, 166.4; the index whole 197.3 to 201.9 (base), 198.2 to 203.1 (head).
+Spread, state sums `Open`, `Upcoming`: base 127.5, 165.8; 127.2, 162.5; 130.4, 167.0; 128.6, 165.7; head 131.2,
+167.5; 129.3, 168.7; 130.6, 167.8; 137.3, 185.5 (the last run high in every stage). So `due(on:)`'s append is not seen
+in any of these within the runs' spread; that it is one dictionary append per to-do with a Due date is read from the
+code, not timed alone.
+
+*The fixture's days* (`largeWorkspace(tasks: true)`, ten days from 2026-11-25; measured on the first run, then pinned
+in the test): rows by day 10, **2,910**, 5, 5, 5, 5, 5, 5, 5, 5; a card on all ten days. **Tomorrow's count is
+`Upcoming`'s 2,910**, not another number as the brief expected: every to-do but the 100 due yesterday is due tomorrow
+(`todo(…)`'s default), so the to-dos that only start tomorrow are due tomorrow too. A throwaway check (below) read the
+two sets of ids as the same: none of the Calendar's 2,910 missing from `Upcoming`'s first date and none the other way;
+the 100 set aside are among them (the Calendar does not read `paused`); tomorrow's page plans 5 of them. The spread
+variant (`spreadingDueDates`): 10, 54, 54, 53, 54, 54, 54, 54, 54, 54; a card on all ten.
+
+*Step 2, the off-main reading* (`test_the_calendar_reading_on_a_large_workspace`, on a detached task; four
+invocations, 23:43:35 to 23:45:50, each its own hold of the lock, the other builders waiting; medians of five, ms):
+
+| Invocation | index whole | index reusing | days (`CalendarDays.of`) | **state (reusing + days)** (runs) | spread: reusing / days / **state** |
+|---|---|---|---|---|---|
+| 1 | 196.1 | 77.7 | 21.4 | **99.1** (99.9 99.1 99.6 97.6 96.8) | 77.5 / 4.8 / **82.2** |
+| 2 | 214.3 | 84.4 | 22.7 | **107.0** (110.8 105.4 106.7 108.8 107.0) | 85.1 / 4.8 / **90.1** |
+| 3 | 215.1 | 84.7 | 22.1 | **106.7** (107.4 104.7 105.4 110.9 106.7) | 84.7 / 5.2 / **89.9** |
+| 4 | 226.9 | 92.4 | 23.0 | **115.4** (116.5 110.4 131.6 113.6 115.4) | 86.1 / 5.4 / **91.5** |
+
+Two earlier runs, not counted (the first, at 23:16, failed its row assertion before the counts were pinned; the second
+ran beside the throwaway test below): states 100.0 and 98.5, spread 83.7 and 82.6. **Bar 150 ms: met**, 99.1 to 115.4
+(23 to 34 percent under; within 30 percent of it, hence four invocations). Beside 1e.1: the index reusing 77.7 to 92.4
+against 72 to 82 then (invocations 2 to 4 read about 7 to 15 ms higher than the first in every stage, the index whole
+too, on the spread variant as well: the machine, not the Calendar; not measured further). The days cost 21 to 23 ms
+with tomorrow's 2,910 rows (a tag and `deadlinePassed` per row), 4.8 to 5.4 with 54 a day.
+
+*Step 3, the main actor* (`test_the_calendar_list_on_a_large_workspace`, `CalendarList` in `testWindow(width: 402)`,
+each run a new list; the same four invocations; medians of five, ms). The brief's fixture: 2,981 items, tomorrow 2,910
+rows. The tag: tomorrow's first planned to-do given the Due date 2026-12-20, after the ten days (it stays listed by
+tomorrow's plan, with another tag); the test asserts no new snapshot and that its row alone is reconfigured. The tick:
+the last past to-do due tomorrow and not planned there, ticked; one new snapshot.
+
+| Invocation | first apply and layout | **a tag changed: apply + layout** (runs) | a to-do ticked leaves | spread: first / **tag** / tick |
+|---|---|---|---|---|
+| 1 | 30.4 | **2,404.0** (2,404.0 2,412.8 2,363.3 2,486.2 2,364.4) | 2,422.3 | 19.1 / **9.8** / 12.3 |
+| 2 | 35.8 | **2,442.8** (2,401.5 2,442.8 2,394.3 2,536.7 2,491.9) | 2,423.0 | 23.8 / **10.7** / 12.9 |
+| 3 | 37.6 | **2,515.0** (2,518.9 2,515.0 2,484.2 2,735.7 2,509.3) | 2,495.4 | 24.7 / **10.7** / 12.9 |
+| 4 | 38.1 | **2,515.9** (2,552.0 2,515.9 2,513.2 2,506.4 2,516.9) | 2,503.8 | 25.7 / **10.8** / 13.1 |
+
+The layout after the tag's `apply` is 0.04 to 0.07 ms; the tag's cost is `apply`. The run at 23:16 (not counted, above):
+first 29.8, tag 2,394.9, tick 2,423.8; spread 18.3, 9.9, 12.1. The first run of each process's first list reads 59 to
+217 ms (the first cells of the process), as in 1e.1. **Bar 100 ms, the first layout: met** (30.4 to 38.1; spread 19.1
+to 25.7). **Bar 16 ms, a tag changed in place: MISSED on the brief's fixture** (2,404 to 2,516 ms); **met on the spread
+variant** (9.8 to 10.8, 32 to 39 percent under: four invocations). **A to-do ticked leaves** (stated, no bar): 2,422 to
+2,504 ms on the brief's fixture, 12.3 to 13.1 spread; 1e.1's accepted membership change was 34 to 40 ms.
+
+*The cause, measured by a throwaway test* (not committed, kept out of the repository: `CalendarList.items(of:)` and
+`changedItems(from:to:)` copied from `f895c8be`, the row loop timed alone, then the data source's calls made on a list
+applied as the test does; one invocation at 23:20, five runs, the same fixtures, medians ms):
+
+| Stage of `apply` | brief's fixture, tag (in place) | brief's fixture, tick (snapshot) | spread, tag | spread, tick |
+|---|---|---|---|---|
+| the items of the new days | 0.38 | 0.37 | 0.07 | 0.07 |
+| `changedItems` | **2,371.5** | **2,374.7** | **7.9** | **7.7** |
+| of it, the rows' loop | 2,371.4 | (not split) | 7.8 | (not split) |
+| the shown snapshot taken, compared with the items | 2.5 | | 0.4 | |
+| reconfigure and the data source's apply | 1.8 | | 1.4 | |
+| a new snapshot built / the kept set / the data source's apply | | 9.2 / 3.4 / 10.8 | | 1.4 / 0.3 / 2.7 |
+| the whole `apply` (the real one, same runs) | 2,373.2 | 2,393.9 | 10.1 | 13.0 |
+
+For each row of a day, `changedItems` finds the old day's row of the same id with `was.rows.first { … }`, a linear search
+from the first, comparing `RowID`s by their code units: with the rows in the same order, row *i* is found after *i*
+comparisons, so a day of *n* rows costs about *n*²/2 of them. 2,910 rows: about 4.2 million, 2,371 ms (0.56 µs each);
+the spread's ten days of 54: about 14,600, 7.8 ms (0.53 µs each); the same cost per comparison, as a quadratic gives.
+Both paths pay it (the snapshot path computes the changed items too). Without it the tag's `apply` would be the
+items, the compare and the reconfigure, about 4.7 ms, plus whatever replaces the search. As a diagnostic only, the same
+answer with the old day's rows put in a dictionary by `RowID` first read 11.8 ms (spread 1.8): `RowID`'s hash combines
+every code unit of the id, one `Hasher` call each, in Debug. The tick's snapshot path without the search is about 24 ms
+(build, kept set, data source), under 1e.1's 34 to 40. Neither remedy is built: one is what 1e.1's Task 8 part B built for
+`TasksList` (when the new days hold the same items in the same places, compare each day's rows pairwise, no
+lookup), the other a dictionary for days whose rows changed; their figures are estimates from these stages, not
+measured as a whole.
+
+*The app's unit suite* (`test-without-building -only-testing:DaythreadTests`, each alone in the lock): Task 4's head
+`f895c8be`, 23:49 to 23:57: `Test run with 685 tests in 53 suites passed` (with `SoonTests`' one known issue) and 26
+XCTest tests, 5 skipped; this head `bc5d111c`, 23:57 to 00:06: 685 in 53 and 28 XCTest tests, 5 skipped (the two new
+measurements). The two new tests fail only on counts of work: a day's rows or the days with a card other than pinned,
+a tag that did not change, the tick not leaving, or another `apply` path (`snapshotsApplied`) or another set of items
+redrawn than the retagged row; never on a time.
+
+**After the fix (2026-12-06, 01:37 to 01:50; head `9f5b242b`, this branch with `3a18fdb5` merged by id; same machine;
+one build, then each run its own hold of the lock, no other `xcodebuild` running in any; load average 19 falling to 7,
+the first three invocations right after the build; VS Code's plugin helper seen at 100% of one core at 01:41).** Three
+invocations of the two Calendar measurements, medians of five, ms:
+
+| Invocation | reading: state (reusing + days), spread | first apply and layout, spread | **a tag changed in place: apply + layout** (runs) | spread: **tag** | a to-do ticked leaves, spread |
+|---|---|---|---|---|---|
+| 1 | 99.7, 83.2 | 30.3, 19.6 | **7.96** (8.26 8.00 7.96 7.36 7.61) | **2.38** | 37.0, 5.0 |
+| 2 | 98.7, 83.9 | 29.2, 18.2 | **7.70** (7.88 7.70 7.72 7.62 7.42) | **2.35** | 35.2, 5.0 |
+| 3 | 98.3, 83.8 | 29.1, 18.6 | **7.53** (7.99 7.96 7.40 7.28 7.53) | **2.38** | 34.9, 4.9 |
+
+The reading's parts: index reusing 77.7 to 78.9, days 20.6 to 21.2 (spread 4.7 to 5.0), as before the fix (the fix
+touched only the list). **A tag changed in place: met**, 7.5 to 8.0 ms against 16 (from 2,404 to 2,516 before), about
+half the bar, so three invocations; spread 2.35 to 2.38 (from 9.8 to 10.8). **A to-do ticked leaves**: 34.9 to 37.0 ms
+(from 2,422 to 2,504), the snapshot path; 1e.1's accepted 34 to 40 for a change of the listed rows, and about what the
+stages above put it at without the search (24) plus the dictionary path's lookups, which were not timed alone here
+(the day's rows are 2,910 then 2,909, so not in the same places). Spread 4.9 to 5.0 (from 12.3 to 13.1). The tests'
+path assertions held in every run (no snapshot for the tag, the retagged row alone redrawn; one snapshot for the tick).
+
+*The typing budget on the merged head* (budgeted, `placed`, events `few`; ms per keystroke 300 / 10 lines, limits 10.56
+/ 4.0065): **merged run 1 (01:38, right after the three Calendar invocations, load 14 falling to 8): 8.727 / 4.008,
+the 10-line median OVER its limit by 0.0012 ms, the test failed**; merged run 2 (01:40): 8.639 / 4.002, passed. Then,
+to tell the tree from the machine, base `fee236f8` and the merged head interleaved, each alone: base 8.816 / 3.989,
+merged 8.655 / 3.720, base 8.023 / 3.620, merged 8.069 / 3.718; all passed. Base and head read alike pair by pair; the
+10-line medians move by 0.3 ms between runs of the same tree as the load falls. The merged code changes nothing on the
+day screen's keystroke path (`CalendarList` only), read from the diff. So the one failed run is put down to the
+machine's state, not the change; but the 10-line budget has little headroom on this Mac today (3.6 to 4.0 against
+4.0065 on both trees), and that is not explained by measurement.
+
+*Not proven:* Release builds; a device; the Calendar on the screen's own reader (a detached task here); a real year's
+spread of due dates (the brief's fixture puts 2,910 rows on one day, the spread variant 54 a day); why the 10-line
+typing medians read within 1 percent of their limit on both trees today.
 
 ### Task 7, the typing budget
 
-(Written by Task 7.)
+2026-12-06, on `a966f8bd` (Task 7's `feat`), `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`, two runs back to back inside one
+taking of the simulator's lock (01:41 to 01:45), no other `ui-test.sh` or test run of another builder in it; the
+machine's other processes were not stopped (6 to 8 command lines naming `xcodebuild` were counted during the runs, my
+own run's processes among them, so "alone" is the lock's, not proven idle). Both `** TEST SUCCEEDED **`:
+
+| Medians, ms per keystroke to the list laid out | Run 1 | Run 2 | Limit | 1e.1's last |
+|---|---|---|---|---|
+| 300 lines | 8.599 | 8.419 | 10.56 | 7.853, 8.004 |
+| 10 lines | 3.917 | 3.776 | 4.01 | 3.438, 3.456 |
+
+Under both limits; the 10-line figure is 0.09 and 0.23 under, about 0.3 to 0.5 above 1e.1's. Read from the code, not
+measured: this task adds nothing on a keystroke's path (the prompt, `Planned or due this day` and the later day's events
+rows are set when a state is drawn; `document.onTyped` and the list's own path are unchanged, and the measured page is
+today's, where `laterDay` is empty and the prompt hidden), so the rise is taken as the machine's, not this task's; a
+base run in the same sitting was not made.
 
 ## Decisions made while building
 
@@ -1751,3 +1926,78 @@ and 26 XCTest tests (5 skipped). After the `feat` commit: `700 tests in 54 suite
 - **Mutation-checked, not committed**: `accountChanged()` without `list.apply(CalendarDays.none)` failed
   `an_account_change_holds_no_day_of_the_last_account` (the last account's items held while hidden); the hiding rule
   turned to "always shown" failed it and `before_the_first_reading_the_title_shows_alone`.
+
+### Task 7
+
+**Step 1, the sizing check: the header form is built** (§16.8 1.; all four readings hold). The scratch change
+(`laterDayPromptView` inserted by `DayHeaderView.hold(prompt:)`, shown on `.notYet`, nothing else) and two scratch tests,
+none committed:
+
+- **(a) and (c), on the simulator's real screen**, a scratch UI test through `ui-test.sh` against 3743, the Today tab's
+  title picker to T+4 (`Wed, Dec 9` on 2026-12-05; the seed makes pages for T-1, T and T+2 only, and dates no chip or Due
+  date T+4), screenshots by `XCUIScreen.main.screenshot()`, frames from the app's accessibility tree. Default size,
+  light and dark alike: the title 124 to 164.7, the sentence `Wednesday, Dec 9 hasn't happened yet` 188.7 to 243 (two
+  lines, 262.7 wide, centred), `Create page` 258 to 286, nothing below them; seen: the sentence and the button whole under
+  the title, the page empty below. Largest size (`accessibilityExtraExtraExtraLarge`), light and dark alike: the title
+  124 to 186.3 (its own cap), the sentence 210.3 to 475.3 (four lines, 333.3 wide, inside the 402-point window), `Create
+  page` 490.3 to 559; seen: every word whole, wrapped at word breaks, nothing cut or overlapping, the tab bar clear. The
+  day has no guest row in the scratch (no events code yet), so the first row's place was read in (b).
+- **(b) and (d), hosted** (the scratch hosted test, offline as
+  `create_page_on_a_future_day_says_it_could_not_create_when_offline` makes it): before the tap the prompt is 124.3 tall
+  and the list's header slot (`layoutAttributesForSupplementaryElement`) ends at 217.0, where the header view does; after
+  the failure line, the prompt is 145.3 (grown by its line) and the slot and the header both end at 257.7 (the status
+  line `Offline · …` also came), `headerLayouts` 1 → 3. The activity indicator on: `headerLayouts` 1 → 2; off (with the
+  failure line): 2 → 3. So the list lays its rows from the header's real bottom at every change. The first guest row's
+  place under the header is pinned by `the_headers_height_follows_the_prompts_failure_line` with the events rows built.
+
+**Decisions the brief left open:**
+
+- **The prompt is laid out again only when what it draws changes.** Each draw makes its buttons' actions anew (a new
+  `UIAction`), so `showPrompt` takes the configuration at every draw and calls `stripHeightChanged()` only when it was
+  hidden or shown, or its text, failure line, button title, activity indicator or enabled state changed
+  (`PromptLook`). If wrong: a header layout per state drawn on a later day.
+- **`createPage(on:)` checks `running == nil` itself** before `act`, which checks it again; it reads `model.workspace`
+  and sends nothing with no copy. If wrong: none (the same guard twice).
+- **`Due soon`'s label and `Planned or due this day`'s are one helper** (`DayFactsView.groupLabel`), the same four
+  modifiers as before; only the new one adds `.isHeader`. If wrong: the label written out twice.
+- **`EventRowsScreenTests.none_on_a_day_without_a_page_on_a_page_in_trash_or_on_todays_page_being_made` changed its
+  day in Trash** from Monday 11-30 (after its Thursday) to Monday 11-23: a later day whose page is in Trash is now a later
+  day without a page and draws its events rows (this task's change), so the test's "none on a page in Trash" reads an
+  earlier day's, which keeps the Trash state. No other existing assertion changed; none read the later day's prompt in
+  the background (Step 4's grep: `DayNavigationTests`, `DayFactsViewTests`, `DayHeaderViewTests`,
+  `EventRowsScreenTests` hold no `.notYet` reading of `emptyView`).
+- **`LaterDayTests`' world adds** filler lines around `Notes` on today's page (so the jump to `Dentist` can stand a third
+  of the way down) and, for `nothing_of_these_on_any_other_content` only, two chips dated Wednesday and Tuesday and a
+  page of Tuesday in Trash (so "no `Events` label" on `.noPage` and `.inTrash` is read on days that have events). The
+  `Trip notes` line is `Flight to Lisbon`. If wrong: a world with fewer lines.
+- **The trait tests pin what VoiceOver hears, not where the trait comes from (the coordinator's ruling).**
+  `LaterDayVoiceOverTests` (on request) reads the strip: on the later day `[("Planned or due this day", header: true),
+  ("Water the ferns, Due Sun", header: false)]`, on today `[("Due soon", header: true), ("File the taxes, Due today",
+  header: false)]`. The label is matched case-blind (drawn in capitals by `.textCase`; handed in its own case). With
+  `.accessibilityAddTraits(.isHeader)` removed (uncommitted) the label still read `header: true`: the system's
+  `GroupBox` hands its label as a header with or without our modifier, so no test can see the modifier. It stays, with a
+  line saying it states the intent. `Due soon`'s label is a header too, against §16.10's "no such trait":
+  `native-system.md` now says so; `Due soon`'s drawing is unchanged. If wrong: one redundant line.
+- **The strip's walker is held once** (`accessibilityElements(in:)`, beside `AppAccessibility` in
+  `native/Tests/AppAccessibility.swift`), called by `TasksVoiceOverTests` and `LaterDayVoiceOverTests` (the review's
+  round; a move).
+- **With no copy shown the prompt is hidden** (the review's round): the draw's no-copy branch returned before the
+  prompt was worked out, so after a sign-out on a later day the header kept the last account's sentence with
+  `Create page` enabled. `with_no_copy_shown_the_prompt_is_hidden` was seen to fail (`laterDayPromptView.isHidden`
+  false), then `showPrompt(nil)` in that branch.
+- **`DayContent.content`'s callers**: `showDay` (the one whose drawing changes, for a later day whose page is in Trash
+  only); `TasksViewController.pageNamed` takes `.page` only, and `.notYet` and `.inTrash` name no page: unchanged; the
+  day screen's other four calls ask about today, never after today: unchanged; `createPage(on:)` is new. The strip's
+  `DayFacts.of` does not call it; `updateStripEnabled` compares with `.askingForToday` only.
+- **`Create page` is not gated by the app's one action at a time** (`model.beginAction`), as the day screen's
+  empty-state buttons never were (§16.6, Corrections): `createPage(on:)` and the prompt's button go through `act`, which
+  checks only `running`.
+
+**Counts.** Before any edit (`f895c8be` with this task's red test of `DayContentTests` and no `LaterDay*` file): the app
+unit suite `Test run with 686 tests in 53 suites` with the one expected failure (`a_later_day_whose_page_is_in_trash_has_not_happened`)
+and one known issue, so 685 at the base as Task 4 recorded; 26 XCTest tests, 5 skipped. The Core's `swift test` 493
+tests in 61 suites. After (`a966f8bd`): `Test run with 696 tests in 55 suites passed` with the same known issue (686 +
+`LaterDayTests` 9 + `LaterDayVoiceOverTests` 1, skipped unless asked); 26 XCTest tests, 5 skipped; the Core unchanged,
+493 in 61; the Mac Catalyst build succeeds; `DayUITests` and `MorningUITests` through `ui-test.sh`: 23 tests, 1
+skipped, 0 failures. On request (`TEST_RUNNER_TASKS_VOICEOVER_ORDER=1`): `LaterDayVoiceOverTests` and
+`TasksVoiceOverTests` pass, the app's accessibility read `false` before and put back to `false`.

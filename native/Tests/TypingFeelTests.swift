@@ -638,6 +638,191 @@ final class TypingFeelTests: XCTestCase {
     return copy
   }
 
+  /// `workspace` with the to-do `id` ticked.
+  private static func ticking(_ id: String, in workspace: Workspace) throws -> Workspace {
+    var copy = workspace
+    let place = try XCTUnwrap(copy.tasks.firstIndex { $0.id == id })
+    var raw = copy.tasks[place].raw
+    raw["status"] = .string("done")
+    copy.tasks[place] = try XCTUnwrap(TodoTask(.object(raw)))
+    return copy
+  }
+
+  // MARK: Calendar
+
+  /// The Calendar's reading on a year's workspace (`native-phase-1e2.md`, Task 5): the Tasks screen's workspace
+  /// (`largeWorkspace(tasks: true)`), its ten days shown from the fixture's today. Each run, on a thread off the main
+  /// one as the screen's reader runs: the index with ancestry built whole (not part of a state), then reusing that one
+  /// (every state after the first), then `CalendarDays.of` read from it; per run and their medians, and the sum a state
+  /// costs (the index reusing plus the days). Not budgeted: the bar (150 ms a sum) is read from the printed medians.
+  /// Then the same on the variant whose due dates are spread over 60 days (`spreadingDueDates`), printed as `spread`.
+  /// Each fixture's days are asserted first, as measured: tomorrow holds 2,910 rows, the same to-dos as `Upcoming`'s
+  /// first date. A to-do that only starts or is planned tomorrow would be no Calendar row unless tomorrow's page plans
+  /// it or it is due then, but here every to-do but the 100 due yesterday is due tomorrow, so the two sets meet.
+  func test_the_calendar_reading_on_a_large_workspace() async throws {
+    let workspace = try Self.largeWorkspace(tasks: true)
+    let spread = try Self.spreadingDueDates(of: workspace)
+    // Measured on the first run, then pinned. Tomorrow's 2,910 are its page's 5 plan rows and the 2,905 other to-dos
+    // due tomorrow: every to-do but the 100 due yesterday is due tomorrow (`todo(…)`'s default), so the Calendar's
+    // count meets `Upcoming`'s here although a to-do that only starts tomorrow is no Calendar row; the other days list
+    // their pages' 5 plan rows.
+    try Self.expectTheCalendarDays(
+      of: workspace, named: "", rows: [10, 2_910, 5, 5, 5, 5, 5, 5, 5, 5], cards: 10)
+    try Self.expectTheCalendarDays(
+      of: spread, named: " spread", rows: [10, 54, 54, 53, 54, 54, 54, 54, 54, 54], cards: 10)
+    await Self.reportTheCalendarReading(named: "", of: workspace)
+    await Self.reportTheCalendarReading(named: " spread", of: spread)
+  }
+
+  /// One fixture's Calendar reading, timed off the main thread and printed; a function of its own for CI's compiler,
+  /// as `reportTheTasksReading`.
+  private static func reportTheCalendarReading(named name: String, of fixture: Workspace) async {
+    let today = Self.today
+    let count = Self.runs
+    let runs = await Task.detached { Self.timeTheCalendarReading(of: fixture, today: today, runs: count) }.value
+    for run in runs {
+      print(
+        "TypingFeel: calendar reading\(name), index whole \(Self.shown([run.whole])) ms, index reusing",
+        "\(Self.shown([run.reusing])) ms, days \(Self.shown([run.days])) ms")
+    }
+    let sums = runs.map { $0.reusing + $0.days }
+    print(
+      "TypingFeel: calendar reading\(name) medians, index whole \(Self.shown([Self.median(runs.map(\.whole))])) ms,",
+      "index reusing \(Self.shown([Self.median(runs.map(\.reusing))])) ms, days",
+      "\(Self.shown([Self.median(runs.map(\.days))])) ms; a state (index reusing plus the days): runs",
+      "\(Self.shown(sums)), median \(Self.shown([Self.median(sums)])) ms")
+  }
+
+  /// Each run of the Calendar's reading, in milliseconds: the index whole, the index reusing it, then the ten days from
+  /// today read from the second. Off the main actor, as the screen's reader is.
+  nonisolated private static func timeTheCalendarReading(of workspace: Workspace, today: LocalDate, runs: Int)
+    -> [(whole: Double, reusing: Double, days: Double)]
+  {
+    let clock = ContinuousClock()
+    func timed<Value>(_ work: () -> Value) -> (Value, Double) {
+      var value: Value?
+      let duration = clock.measure { value = work() }
+      return (value!, duration / .milliseconds(1))
+    }
+    return (0..<runs).map { _ in
+      let (whole, wholeTime) = timed { TodoIndex(workspace, ancestry: true) }
+      let (reusing, reusingTime) = timed { TodoIndex(workspace, reusing: whole, ancestry: true) }
+      let (_, daysTime) = timed { CalendarDays.of(from: today, today: today, in: workspace, index: reusing) }
+      return (wholeTime, reusingTime, daysTime)
+    }
+  }
+
+  /// The fixture's ten Calendar days from today, printed and asserted as measured: each day's rows, and how many days
+  /// have a card.
+  private static func expectTheCalendarDays(of workspace: Workspace, named name: String, rows: [Int], cards: Int) throws
+  {
+    let shownDays = CalendarDays.of(
+      from: today, today: today, in: workspace, index: TodoIndex(workspace, ancestry: true))
+    let rowCounts = shownDays.days.map(\.rows.count)
+    let carded = shownDays.days.filter { $0.card != nil }.map(\.date.value)
+    print(
+      "TypingFeel: calendar fixture\(name), \(shownDays.days.count) days from \(today.value); rows by day",
+      "\(rowCounts), tomorrow \(rowCounts.dropFirst().first ?? 0); days with a card \(carded.count): \(carded)")
+    XCTAssertEqual(shownDays.days.count, CalendarDays.daysShown)
+    XCTAssertEqual(rowCounts, rows, "each day's rows")
+    XCTAssertEqual(carded.count, cards, "the days with a card")
+  }
+
+  /// The Calendar list on the main actor (`CalendarList` in a phone-wide window), on the Calendar reading's two
+  /// fixtures, each run a new list: the first `apply` of the ten days and the layout after it; then days in which one
+  /// to-do planned on tomorrow's page has another Due date, after the ten days, so it stays listed with another tag
+  /// (`apply` and the layout, each timed, and their sum: the same items, so in place); then days in which a to-do due
+  /// tomorrow is ticked and leaves (`apply` and the layout: the listed rows change, so a new snapshot). Per run and
+  /// medians; not budgeted (the bars, 100 ms the first and 16 ms a row changed in place, are read from the printed
+  /// medians). It asserts which path each change takes (`snapshotsApplied`) and that the retagged row alone is redrawn.
+  func test_the_calendar_list_on_a_large_workspace() throws {
+    let workspace = try Self.largeWorkspace(tasks: true)
+    try measureTheCalendarList(named: "", of: workspace)
+    try measureTheCalendarList(named: " spread", of: try Self.spreadingDueDates(of: workspace))
+  }
+
+  private func measureTheCalendarList(named name: String, of workspace: Workspace) throws {
+    let today = Self.today
+    let tomorrow = try XCTUnwrap(today.adding(days: 1))
+    let index = TodoIndex(workspace, ancestry: true)
+    let before = CalendarDays.of(from: today, today: today, in: workspace, index: index)
+    let tomorrowPage = try XCTUnwrap(index.dayPageId(on: tomorrow))
+    let plannedTomorrow = index.planRows(onPage: tomorrowPage)
+    let retaggedId = try XCTUnwrap(plannedTomorrow.first)
+    // After the ten days shown, so no other day lists it: tomorrow's page still plans it, with another tag.
+    let laterDue = try XCTUnwrap(LocalDate("2026-12-20"))
+    let retagged = try Self.changingDueDate(of: retaggedId, to: laterDue, in: workspace)
+    let retaggedIndex = TodoIndex(retagged, reusing: index, ancestry: true)
+    let afterRetag = CalendarDays.of(from: today, today: today, in: retagged, index: retaggedIndex)
+    let tickedId = try XCTUnwrap(
+      index.due(on: tomorrow).last { $0.hasPrefix("past-") && !plannedTomorrow.contains($0) })
+    let ticked = try Self.ticking(tickedId, in: retagged)
+    let tickedIndex = TodoIndex(ticked, reusing: retaggedIndex, ancestry: true)
+    let afterTick = CalendarDays.of(from: today, today: today, in: ticked, index: tickedIndex)
+    func tomorrowRows(_ days: CalendarDays) -> [CalendarTasks.Row] { days.days[1].rows }
+    XCTAssertEqual(tomorrowRows(afterRetag).map(\.taskId), tomorrowRows(before).map(\.taskId), "the same rows")
+    XCTAssertNotEqual(
+      tomorrowRows(afterRetag).first { $0.taskId == retaggedId }?.tag,
+      tomorrowRows(before).first { $0.taskId == retaggedId }?.tag, "the retagged row's tag changed")
+    XCTAssertEqual(
+      tomorrowRows(afterTick).map(\.taskId), tomorrowRows(afterRetag).map(\.taskId).filter { $0 != tickedId },
+      "the ticked to-do leaves tomorrow")
+    let itemCount = before.days.reduce(1) {
+      $0 + 1 + ($1.card == nil ? 0 : 1) + ($1.history == nil ? 0 : 1) + $1.rows.count
+    }
+
+    let clock = ContinuousClock()
+    var firstRuns: [Double] = []
+    var applyRuns: [Double] = []
+    var layoutRuns: [Double] = []
+    var tickRuns: [Double] = []
+    for _ in 0..<Self.runs {
+      let window = try testWindow(width: 402)
+      let root = UIViewController()
+      window.rootViewController = root
+      window.makeKeyAndVisible()
+      defer { window.isHidden = true }
+      let list = CalendarList()
+      list.collectionView.frame = root.view.bounds
+      root.view.addSubview(list.collectionView)
+      window.layoutIfNeeded()
+      let first = clock.measure {
+        list.apply(before)
+        window.layoutIfNeeded()
+      }
+      XCTAssertEqual(list.snapshotsApplied, 1, "the first apply builds a snapshot")
+      XCTAssertEqual(list.dataSource.snapshot().numberOfItems, itemCount, "every item of the ten days")
+      XCTAssertGreaterThan(list.collectionView.visibleCells.count, 10, "a screen of items is drawn")
+      let applied = clock.measure { list.apply(afterRetag) }
+      let laidOut = clock.measure { window.layoutIfNeeded() }
+      XCTAssertEqual(list.snapshotsApplied, 1, "another tag: in place, no snapshot")
+      XCTAssertEqual(
+        list.reconfigured, [.row(CalendarList.RowID(date: tomorrow, taskId: retaggedId))],
+        "the retagged row alone is redrawn")
+      let leaving = clock.measure {
+        list.apply(afterTick)
+        window.layoutIfNeeded()
+      }
+      XCTAssertEqual(list.snapshotsApplied, 2, "a to-do ticked leaves: one new snapshot")
+      firstRuns.append(first / .milliseconds(1))
+      applyRuns.append(applied / .milliseconds(1))
+      layoutRuns.append(laidOut / .milliseconds(1))
+      tickRuns.append(leaving / .milliseconds(1))
+    }
+    let sums = (0..<Self.runs).map { applyRuns[$0] + layoutRuns[$0] }
+    print(
+      "TypingFeel: calendar list\(name), \(itemCount) items, tomorrow \(tomorrowRows(before).count) rows; first apply",
+      "and layout runs \(Self.shown(firstRuns)), median \(Self.shown([Self.median(firstRuns)])) ms")
+    print(
+      "TypingFeel: calendar list\(name), a row's tag changed: apply runs \(Self.shown(applyRuns)), median",
+      "\(Self.shown([Self.median(applyRuns)])) ms; layout runs \(Self.shown(layoutRuns)), median",
+      "\(Self.shown([Self.median(layoutRuns)])) ms; their sum runs \(Self.shown(sums)), median",
+      "\(Self.shown([Self.median(sums)])) ms")
+    print(
+      "TypingFeel: calendar list\(name), a to-do ticked leaves: apply and layout runs \(Self.shown(tickRuns)), median",
+      "\(Self.shown([Self.median(tickRuns)])) ms")
+  }
+
   /// What the draft adds to a state on the typing tests' two pages, with a year of stored drafts: the index built
   /// whole and reusing the one before it (as every state after the first does, with the typed page changed or not), the
   /// draft view, and the guests placed on the page (which parses the page's words once). Each beside the same

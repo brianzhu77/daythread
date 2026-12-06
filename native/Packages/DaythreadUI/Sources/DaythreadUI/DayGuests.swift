@@ -62,11 +62,21 @@ struct DayGuests {
     let workspace: Workspace
     /// Compared through `workspace` only: the index is of it.
     let index: TodoIndex
-    let pageId: String
+    /// Nil: a later day with no page (the web's `page={null}`), so no event is on this page.
+    let pageId: String?
     let day: LocalDate
 
     static func == (a: EventSource, b: EventSource) -> Bool {
-      a.day == b.day && a.pageId.utf8.elementsEqual(b.pageId.utf8) && a.workspace == b.workspace
+      a.day == b.day && samePage(a.pageId, b.pageId) && a.workspace == b.workspace
+    }
+
+    /// Two nils are the same; a nil and an id are not.
+    private static func samePage(_ a: String?, _ b: String?) -> Bool {
+      switch (a, b) {
+      case (nil, nil): true
+      case (let a?, let b?): a.utf8.elementsEqual(b.utf8)
+      default: false
+      }
     }
   }
 

@@ -238,8 +238,27 @@ whose due dates are spread over `Upcoming`'s 60 days (the fixture itself puts 2,
 with its layout; for a state with one due date changed, the key compare of two equal workspaces, the `apply` and the
 layout, and their sum; and for a to-do set aside, the `apply` and the layout. It asserts which path each change takes
 (`snapshotsApplied`): in `Open` the due date's change is in place and the set-aside to-do leaves the list; in `Upcoming`
-the due date's change moves the to-do to another date and the set-aside row changes in place. Neither is budgeted; the bars are in `docs/plan/native-phase-1e1.md` ("Cost, measured"). A median is
-the middle of five runs; read the runs beside it, since a run that overlaps other work
+the due date's change moves the to-do to another date and the set-aside row changes in place. Neither is budgeted; the bars are in `docs/plan/native-phase-1e1.md` ("Cost, measured"). Two more
+measure the Calendar on the same workspace, its ten days shown from the fixture's today, and on the spread variant
+(each asserts and prints the rows of each day and the days with a card first: tomorrow holds 2,910 rows on the
+fixture, 54 spread): `test_the_calendar_reading_on_a_large_workspace` prints, off the main thread, the index with
+ancestry built whole and reusing the one before, the ten days (`CalendarDays.of`) read from it, and their sum for a
+state; `test_the_calendar_list_on_a_large_workspace` prints, on the main thread, the first `apply` of the ten days into
+a `CalendarList` with its layout; for one to-do planned on tomorrow's page given a Due date after the ten days (its tag
+changes, it stays listed), the `apply`, the layout and their sum; and for a to-do due tomorrow ticked (it leaves), the
+`apply` and the layout. It asserts which path each change takes (`snapshotsApplied`: none for the tag, one for the
+tick) and that the retagged row alone is redrawn. Neither is budgeted; the bars are in `docs/plan/native-phase-1e2.md`
+("Cost, measured"). Both also run with the default suite, where they assert those counts and paths and never a time;
+the times they print are only worth quoting from a run with the machine quiet. To run the two alone:
+
+```sh
+xcodebuild test -project native/Daythread.xcodeproj -scheme Daythread \
+  -only-testing:DaythreadTests/TypingFeelTests/test_the_calendar_reading_on_a_large_workspace \
+  -only-testing:DaythreadTests/TypingFeelTests/test_the_calendar_list_on_a_large_workspace \
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' -derivedDataPath native/DerivedData
+```
+
+A median is the middle of five runs; read the runs beside it, since a run that overlaps other work
 on the machine (another build, a simulator in use) reads high. The measurement must be run alone: check `pgrep -fl
 xcodebuild` first, and discard and repeat a run that overlapped another. The medians measured are written at the end of
 `docs/plan/native-phase-1d.md` and `docs/plan/native-phase-1d2a.md` ("Cost, measured"); in short, on an M4 Mac: the

@@ -42,6 +42,13 @@ private func workspace(_ pages: String...) throws -> Workspace {
     #expect(DayContent.content(for: yesterday, today: today, in: w) == .inTrash(try #require(w.page("day:2026-11-24"))))
   }
 
+  /// The web's order (`dayScreenState`): a day after today with no live page has not happened, its page in Trash or
+  /// not.
+  @Test func a_later_day_whose_page_is_in_trash_has_not_happened() throws {
+    let w = try workspace(page("day:2026-11-26", date: tomorrow, trashedAt: "2026-11-25T10:00:00.000Z"))
+    #expect(DayContent.content(for: tomorrow, today: today, in: w) == .notYet)
+  }
+
   @Test func today_with_its_page_in_trash_is_in_trash_and_never_asked_for() throws {
     let w = try workspace(page("day:2026-11-25", date: today, trashedAt: "2026-11-25T08:00:00.000Z"))
     #expect(DayContent.content(for: today, today: today, in: w) == .inTrash(try #require(w.page("day:2026-11-25"))))
