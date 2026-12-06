@@ -425,13 +425,16 @@ only; it acts on nothing.
 - **The controls:** `Earlier` (the `arrow.left` symbol before its word), `Later` (`arrow.right` after), `Today`, in the
   web's order: SwiftUI's bordered buttons at their default shape and size in a `UIHostingConfiguration`, tinted the
   secondary label colour (the web's quiet pills), at the list's leading margin, 4 points apart and 8 before `Today`.
-  `Today` keeps its place while the first day shown is today, with no ink, no touch and nothing for VoiceOver, so
-  `Earlier` and `Later` never move. In a row while the three fit the width; from the accessibility text sizes, where
-  they do not fit a phone, one under another at the leading edge (`ViewThatFits`).
+  In the row `Today` keeps its place while the first day shown is today, with no ink, no touch and nothing for
+  VoiceOver, so `Earlier` and `Later` never move. In a row while the three fit the width; from the accessibility text
+  sizes, where they do not fit a phone, one under another at the leading edge (`ViewThatFits`), where a hidden `Today`
+  takes no room (nothing above it moves). The buttons are the bordered style's own height, about 33 points at the
+  default size, under the 44-point guidance (D26: the default shape and size).
 - **A day's header:** the system's `UIListContentConfiguration.header()` in a list cell (an item, not a supplementary
   header, so it takes the list's press highlight), its text attributed: the month and day in the label colour at the
-  header's own font, ` · Today` in the tint or ` · Tomorrow` / ` · Yesterday` in the secondary colour, both semibold,
-  then the weekday in full (` · Saturday`) in the secondary colour. A later day with no page is drawn wholly in the
+  header's own font (semibold), ` · Today` in the tint or ` · Tomorrow` / ` · Yesterday` in the secondary colour, both
+  semibold, then the weekday in full (` · Saturday`) in the secondary colour at the body's regular weight, as the
+  web's. A later day with no page is drawn wholly in the
   secondary colour. No chevron. Wraps, never cut. VoiceOver: one element, a heading and a button, `Dec 5, Today,
   Saturday`.
 - **A day's card** (when its page has written lines): the system's `UIListContentConfiguration.subtitleCell()`, the
@@ -441,7 +444,8 @@ only; it acts on nothing.
   card, without its 1-pixel inset line); pressed, the system's highlight colour. VoiceOver: one button, `Today, Wrote
   the plan · Called Lu`.
 - **A past day's history row:** the system's `UIListContentConfiguration.cell()` with `Task history not shown yet.` or
-  `No page for this day · task history not shown yet.` in the secondary colour, wrapping; no highlight, no tap.
+  `No page for this day · task history not shown yet.` in subheadline (the web's 15 pixels) in the secondary colour,
+  wrapping; no highlight, no tap.
 - **A Calendar row** (`CalendarTaskRowView` in a `UIHostingConfiguration`, at least 44 points tall), lighter than a
   Tasks row and read only: no tick, no `⋯`, no swipe, no context menu, no highlight. One line: the `square` symbol at
   the body style at the row's leading edge, then 10 points (the web's gap), then the words (body, wrapping by word and

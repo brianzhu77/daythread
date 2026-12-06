@@ -51,18 +51,18 @@ import Testing
     typealias Part = CalendarDayLook.Part
     #expect(
       CalendarDayLook.header(of: try shownDay("2026-11-26")) == [
-        Part(text: "Nov 26", ink: .label, semibold: false), Part(text: " \u{00B7} Today", ink: .tint, semibold: true),
-        Part(text: " \u{00B7} Thursday", ink: .secondary, semibold: false),
+        Part(text: "Nov 26", ink: .label, weight: .header), Part(text: " \u{00B7} Today", ink: .tint, weight: .semibold),
+        Part(text: " \u{00B7} Thursday", ink: .secondary, weight: .regular),
       ])
     #expect(
       CalendarDayLook.header(of: try shownDay("2026-11-27"))[1]
-        == Part(text: " \u{00B7} Tomorrow", ink: .secondary, semibold: true))
+        == Part(text: " \u{00B7} Tomorrow", ink: .secondary, weight: .semibold))
     let saturday = try shownDay("2026-11-28")
     #expect(saturday.unopened)
     #expect(
       CalendarDayLook.header(of: saturday) == [
-        Part(text: "Nov 28", ink: .secondary, semibold: false),
-        Part(text: " \u{00B7} Saturday", ink: .secondary, semibold: false),
+        Part(text: "Nov 28", ink: .secondary, weight: .header),
+        Part(text: " \u{00B7} Saturday", ink: .secondary, weight: .regular),
       ])
   }
 
