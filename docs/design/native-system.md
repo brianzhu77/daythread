@@ -158,6 +158,7 @@
 | Earlier, Later, Today | The Calendar list's first row (slice 1e.2), the web's order: `Earlier` ten days back and `Later` ten days on from the first day shown, `Today` back to today's ten; each shows its ten days from the list's top. `Today` is drawn only while the first day shown is not today, and keeps its place when it is not. `Earlier` or `Later` is disabled only where no date can be made |
 | Nov 26 · Today · Thursday (· Tomorrow, · Yesterday) | A Calendar day's header (slice 1e.2): the month and day, the relative word when there is one (`Today` in the tint), the weekday in full. VoiceOver `Nov 26, Today, Thursday`, a heading and a button. A tap opens the day on the Today tab; on a later day with no page (drawn wholly in the secondary colour) it shows the prompt below instead |
 | Today, Tomorrow, Yesterday, Mon … Sun; Wrote the plan · Called Lu | A Calendar day's card (slice 1e.2), when its page has written lines: the relative word, else the short weekday, over the page's first two lines (cut at 160 with `…`). VoiceOver `Today, Wrote the plan · Called Lu`, a button. A tap opens the day on the Today tab |
+| Due today, Due Fri, Due tomorrow, Was due Mon, Start tomorrow · Due Sun 12/6 | A Calendar row's tag (slice 1e.2, §16.4), the web's `DateTag` with its page date today (`taskDateTag`, held by `dates/tags.json`): footnote, one line, at the row's end (under its words from the accessibility text sizes), the system's red when the Due date has passed; none for a to-do planned there with no date of its own; never `Unscheduled` (every row is planned or due that day). VoiceOver reads the row as one element, `Renew the passport, Was due Sat`. Seen on the simulator (`CalendarUITests`, 3748): `Was due Sat` red, `Due tomorrow`, `Due Wed` |
 | Task history not shown yet., No page for this day · task history not shown yet. | A past day's row on the Calendar (slice 1e.2): the first when the day has a live page, the second when it has none; not tappable |
 | Tuesday, Dec 1 hasn't happened yet; Cancel, Create page | The Calendar's prompt (slice 1e.2, §16.6), on a tap on the header of a later day with no page: the system's centred alert (`UIAlertController`, `.alert` style, no message), presented by the Calendar screen. Its title is the day screen's own sentence for that day, in the reader's language (`DayTitle.text`); the web's is `Tue, Dec 1 hasn't happened yet` in `en-US` (D29). `Cancel` (the cancel style) writes nothing; `Create page` (the default style, the alert's preferred action, drawn by iOS 26 as the filled capsule in the tint beside `Cancel`'s grey one, and above it at the accessibility text sizes) opens the day on the Today tab at once and makes the page there, its `Create page` showing the system's activity indicator, a failure its `Couldn't create a page · try again` (D32). A tap outside does not dismiss it (the web's dialog closes on its backdrop): only its buttons do. Another account shown dismisses it, and a `Create page` reached as the account changed does nothing |
 | Today, Upcoming, Open, Not today | The Tasks list's first row (slice 1e.1): the four lists' segmented control, in the web's order; from the accessibility text sizes the pop-up button's title (the selected list) and its menu |
@@ -472,6 +473,20 @@ happened yet`, `Cancel`, `Create page`); `Create page` opens the day on the Toda
 day screen's own `Create page`, which decides from the day's content at that moment (a page made meanwhile is only
 opened). **The tab tapped again (D31):** while shown, to the top with
 the large title expanded; at that top, back to today's ten.
+
+**Seen on the simulator (1e.2, Task 9)**, by real touches against a seeded server of its own (`native/UITests/
+CalendarUITests.swift`, port 3748; screenshots in `tests/evidence/native-phase-1e2/`): the ten days light and dark,
+`Earlier`, `Later` and `Today`, a header and a card opening their day, the prompt with `Cancel` and `Create page` and
+the page made, the day screen's later day with `Planned or due this day` and its events row, the tab tapped again (the
+navigation bar 112 points tall expanded, collapsed by the scroll, and 112 again at the top, at
+`accessibilityMedium`, where ten quiet days are taller than the screen), and the largest text size. Drawn as designed:
+the header's date semibold in the label colour, ` · Today` in the tint, ` · Tomorrow` and ` · Yesterday` semibold in
+the secondary colour, the weekday regular in the secondary colour; a later day with no page wholly secondary, its rows'
+words secondary and squares fainter. At `accessibilityExtraExtraExtraLarge` the controls stand in a column at the
+leading edge (with `Today` hidden it takes no room), a header wraps after its relative word with the weekday's ` · `
+starting the next line, a card's preview wraps whole, and a row's tag goes under its words, the square level with the
+first line; nothing is cut. iOS 26 dims the tint of the screen under the alert (` · Today` reads grey there), the
+system's own.
 
 ## Not decided yet
 

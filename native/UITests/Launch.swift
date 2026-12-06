@@ -427,6 +427,78 @@ struct SeededServer {
   }
 }
 
+/// A class's tests stopped because a restore did not land: every later test would meet a seed that is not the seed.
+struct SeedChanged: Error, CustomStringConvertible {
+  let first: String
+  var description: String {
+    "not run against a changed seed: \(first). Run native/scripts/ui-test.sh again: it seeds the servers afresh"
+  }
+}
+
+/// A restore that did not verifiably land: the server refused it, or did not hold its result in time.
+struct RestoreFailed: Error, CustomStringConvertible {
+  let description: String
+  init(_ description: String) { self.description = description }
+}
+
+/// Forms of the seeded server's helpers whose every outcome throws, for the UI tests' restores: `send` and the
+/// `waitFor…` helpers record a failure and return, which a restore could not tell from a success.
+extension SeededServer {
+  /// Writes why on the server, once: a document page of its own (`page`, one per class), which no list reads; its
+  /// first line is why.
+  func markSeedChanged(_ why: String, page: String) async throws {
+    guard try await seedChangedMark(page: page) == nil else { return }
+    try await require([
+      "type": "create-document", "title": "Seed changed", "body": why, "pageId": page,
+    ])
+  }
+
+  /// Why the seed was changed, when a restore said so on the server in `page`; nil while it is the seed.
+  func seedChangedMark(page: String) async throws -> String? {
+    let held = try await workspace().workspace
+    let pages = held["pages"] as? [[String: Any]] ?? []
+    guard pages.contains(where: { $0["id"] as? String == page }) else { return nil }
+    let written = try await lines(of: page)
+    return written.first { !$0.words.isEmpty }?.words ?? "a restore did not land"
+  }
+
+  /// Sends `action` as a command on the workspace as the server has it now; throws unless it is applied.
+  func require(_ action: [String: Any]) async throws {
+    let (held, owner) = try await workspace()
+    guard let revision = held["revision"] as? Int, let url = URL(string: "\(base)/api/v1/commands") else {
+      throw RestoreFailed("no revision or address")
+    }
+    let body: [String: Any] = [
+      "operationId": "ui-test-restore-\(UUID().uuidString.lowercased())",
+      "expectedRevision": revision,
+      "expectedOwner": owner,
+      "action": action,
+      "basis": ["baseRevision": revision, "ownRevisions": [Int](), "readsBeyond": false],
+    ]
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "content-type")
+    request.httpBody = try JSONSerialization.data(withJSONObject: body)
+    let (data, _) = try await URLSession.shared.data(for: request)
+    let reply = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    guard reply?["status"] as? String == "applied" else {
+      throw RestoreFailed("\(action["type"] ?? "") not applied: \(String(decoding: data, as: UTF8.self))")
+    }
+  }
+
+  /// Reads `holds` every 200 ms for up to `timeout` seconds; throws when it never held.
+  func requireSoon(
+    _ what: String, timeout: TimeInterval = 10, _ holds: @Sendable () async throws -> Bool
+  ) async throws {
+    let deadline = Date().addingTimeInterval(timeout)
+    repeat {
+      if try await holds() { return }
+      try await Task.sleep(nanoseconds: 200_000_000)
+    } while Date() < deadline
+    throw RestoreFailed("the server does not hold \(what) after \(timeout) s")
+  }
+}
+
 /// The web's date words (`dates.ts`, `en-US`) for days counted from the seeded today, written with an `en_US_POSIX`
 /// formatter in UTC, so the tests do not read them from the app's own code.
 enum Words {
@@ -448,6 +520,10 @@ enum Words {
     format(today, adding: days, "yyyy") == format(today, adding: 0, "yyyy")
       ? format(today, adding: days, "MMM d") : format(today, adding: days, "MMM d, yyyy")
   }
+  /// "Saturday", as a Calendar header names the day.
+  static func fullWeekday(_ today: Date, adding days: Int) -> String { format(today, adding: days, "EEEE") }
+  /// "Dec 5", never with the year: a Calendar header shows none, across New Year too (`monthDay` adds it).
+  static func calendarMonthDay(_ today: Date, adding days: Int) -> String { format(today, adding: days, "MMM d") }
   /// "Mon 12/7"
   static func shortLabel(_ today: Date, adding days: Int) -> String { format(today, adding: days, "EEE M/d") }
   /// "Sat, Nov 28"
