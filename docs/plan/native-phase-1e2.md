@@ -1701,6 +1701,18 @@ the Core's unchanged, 493 in 61; the Mac Catalyst build succeeds.
   are clamped so that a row shorter than its words fails the check instead of trapping (seen under the `lineLimit`
   mutation). `Ink`, first a copy of `TasksListTests`' private reader, was moved in review, unchanged but for its
   neutral message (`a cell draws outside itself`), beside `ListDrawing` in `TasksFixtures.swift`; both copies went.
+- **A defect, found by Task 5's builder and fixed here.** Measured by Task 5 (Debug, simulator, the year-sized fixture
+  with 2,910 rows on one day): one row's tag changed in place cost 2,404 to 2,516 ms on the main actor (bar 16 ms), a
+  to-do ticked away the same; `changedItems(from:to:)` took 2,371.5 of the apply's 2,373.2 ms, its row loop alone
+  2,371.4, because each row found its old row by `was.rows.first { … }`, a search from the first (about n²/2
+  comparisons). The fix, in `changedItems` and what it calls (`comparedRows(from:to:rowsCompared:)`): when the two
+  days hold the same to-dos in the same places the rows are compared pairwise by place, with no lookup; otherwise the
+  old rows go into one dictionary per day, then one lookup a row. The answers are unchanged (every earlier
+  `CalendarListTests` expectation stands). `CalendarList.rowsCompared` counts each pair compared, each row put in
+  the dictionary and each lookup; `the_work_of_an_apply_is_linear_in_the_rows` (400 rows due one day) asks at most
+  three a row for one row changed in place and for one row leaving. On the code before the fix it read 80,200 and
+  79,999 (red, the counter alone added, uncommitted); after, the counter's rules give 400 (pairwise) and 799 (400
+  put in the dictionary, 399 lookups), which the test bounds at 1,200. No time was measured here; Task 5 re-measures.
 - **`CalendarLookTests` builds its `CalendarTasks.Row` values directly** (`@testable import DaythreadCore`): the world
   has no `Buy paint`, and the brief's `Due Fri` would need another today. The header and card cases read the world.
 - **`CalendarListRenders`** (a render class like `TasksListRenders`, skipped unless

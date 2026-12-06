@@ -46,6 +46,8 @@
     private(set) var reconfiguredForTraits: [Item] = []
     /// How many times `apply` built and applied a new snapshot (tests).
     private(set) var snapshotsApplied = 0
+    /// How many row comparisons and row lookups `apply` has made, all told (tests: its work is linear in the rows).
+    private(set) var rowsCompared = 0
     var onEarlier: (() -> Void)?
     var onLater: (() -> Void)?
     var onToday: (() -> Void)?
@@ -90,7 +92,7 @@
       self.days = days
       let items = Self.items(of: days)
       let shown = dataSource.snapshot()
-      let changed = previous.map { Self.changedItems(from: $0, to: days) } ?? []
+      let changed = previous.map { Self.changedItems(from: $0, to: days, rowsCompared: &rowsCompared) } ?? []
       // The same items in the same places: no new snapshot is built; the shown one redraws the changed items alone.
       // UIKit refuses the collection view's own `reconfigureItems(at:)` under a diffable data source.
       if previous != nil, shown.sectionIdentifiers == items.map(\.section),
@@ -127,7 +129,7 @@
     /// The items of `new` whose day's part differs from `old`'s day of the same date: the header (every header when
     /// the days are of another today, §16.9), the card, the history row, and each row whose `Row` or quietness
     /// changed. A day that `old` did not hold has nothing to redraw (its items are new). In the list's order.
-    private static func changedItems(from old: CalendarDays, to new: CalendarDays) -> [Item] {
+    private static func changedItems(from old: CalendarDays, to new: CalendarDays, rowsCompared: inout Int) -> [Item] {
       let anotherToday = old.today != new.today
       var before: [LocalDate: CalendarDays.Day] = [:]
       for day in old.days { before[day.date] = day }
@@ -141,13 +143,51 @@
         }
         if day.card != nil, was.card != day.card { changed.append(.card(day.date)) }
         if day.history != nil, was.history != day.history { changed.append(.history(day.date)) }
-        for row in day.rows {
-          let id = RowID(date: day.date, taskId: row.taskId)
-          let old = was.rows.first { RowID(date: was.date, taskId: $0.taskId) == id }
-          if old != row || was.unopened != day.unopened { changed.append(.row(id)) }
+        let quietnessChanged = was.unopened != day.unopened
+        for compared in comparedRows(from: was, to: day, rowsCompared: &rowsCompared)
+        where quietnessChanged || compared.changed {
+          changed.append(.row(compared.id))
         }
       }
       return changed
+    }
+
+    /// Each row of `day`, in its order, and whether it differs from the row of its to-do on `was` (the same date), a
+    /// row `was` did not hold counting as changed. Linear in the rows (Task 5 measured 2.4 seconds on the main actor
+    /// for a search from the first per row on a day of 2,910): when the two hold the same to-dos in the same places
+    /// (the in-place apply) the rows are compared pairwise by place; otherwise `was`'s rows are looked up through one
+    /// dictionary built for the day. `rowsCompared` counts each pair compared, each row put in the dictionary and each
+    /// lookup.
+    private static func comparedRows(
+      from was: CalendarDays.Day, to day: CalendarDays.Day, rowsCompared: inout Int
+    ) -> [(id: RowID, changed: Bool)] {
+      if was.rows.count == day.rows.count {
+        var compared: [(id: RowID, changed: Bool)] = []
+        compared.reserveCapacity(day.rows.count)
+        var inPlace = true
+        for (before, after) in zip(was.rows, day.rows) {
+          rowsCompared += 1
+          guard before.taskId.utf8.elementsEqual(after.taskId.utf8) else {
+            inPlace = false
+            break
+          }
+          compared.append((RowID(date: day.date, taskId: after.taskId), before != after))
+        }
+        if inPlace { return compared }
+      }
+      var before: [RowID: CalendarTasks.Row] = [:]
+      before.reserveCapacity(was.rows.count)
+      for row in was.rows {
+        rowsCompared += 1
+        // The first row of a to-do, as the search from the first found it.
+        let id = RowID(date: day.date, taskId: row.taskId)
+        if before[id] == nil { before[id] = row }
+      }
+      return day.rows.map { row in
+        rowsCompared += 1
+        let id = RowID(date: day.date, taskId: row.taskId)
+        return (id, before[id] != row)
+      }
     }
 
     /// Redraws `items` that are in the shown snapshot, in place.
