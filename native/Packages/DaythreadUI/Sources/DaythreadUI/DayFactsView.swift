@@ -159,6 +159,7 @@
             }
             .frame(maxWidth: .infinity, alignment: .leading)
           } label: {
+            // States the intent (§16.10); the system's GroupBox already hands its label as a header, so no test sees it.
             Self.groupLabel("Planned or due this day")
               .accessibilityAddTraits(.isHeader)
           }

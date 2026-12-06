@@ -1779,13 +1779,21 @@ none committed:
   of the way down) and, for `nothing_of_these_on_any_other_content` only, two chips dated Wednesday and Tuesday and a
   page of Tuesday in Trash (so "no `Events` label" on `.noPage` and `.inTrash` is read on days that have events). The
   `Trip notes` line is `Flight to Lisbon`. If wrong: a world with fewer lines.
-- **The trait test reads the label case-blind** (`Planned or due this day` is drawn in capitals by `.textCase`; the
-  label handed is `Planned or due this day`, printed by the test: `[("Planned or due this day", header: true), ("Water
-  the ferns, Due Sun", header: false)]`). **It does not bite on our modifier:** with `.accessibilityAddTraits(.isHeader)`
-  removed (uncommitted) the label still read `header: true`, so the system's `GroupBox` hands its label as a header
-  itself. The modifier is kept as the brief asks (harmless, and it holds should the system stop). By the same reading
-  `Due soon`'s label is probably a header too, against §16.10's "no such trait"; not measured. If wrong: nothing he
-  hears changes; the test pins the trait, not where it comes from.
+- **The trait tests pin what VoiceOver hears, not where the trait comes from (the coordinator's ruling).**
+  `LaterDayVoiceOverTests` (on request) reads the strip: on the later day `[("Planned or due this day", header: true),
+  ("Water the ferns, Due Sun", header: false)]`, on today `[("Due soon", header: true), ("File the taxes, Due today",
+  header: false)]`. The label is matched case-blind (drawn in capitals by `.textCase`; handed in its own case). With
+  `.accessibilityAddTraits(.isHeader)` removed (uncommitted) the label still read `header: true`: the system's
+  `GroupBox` hands its label as a header with or without our modifier, so no test can see the modifier. It stays, with a
+  line saying it states the intent. `Due soon`'s label is a header too, against §16.10's "no such trait":
+  `native-system.md` now says so; `Due soon`'s drawing is unchanged. If wrong: one redundant line.
+- **The strip's walker is held once** (`accessibilityElements(in:)`, beside `AppAccessibility` in
+  `native/Tests/AppAccessibility.swift`), called by `TasksVoiceOverTests` and `LaterDayVoiceOverTests` (the review's
+  round; a move).
+- **With no copy shown the prompt is hidden** (the review's round): the draw's no-copy branch returned before the
+  prompt was worked out, so after a sign-out on a later day the header kept the last account's sentence with
+  `Create page` enabled. `with_no_copy_shown_the_prompt_is_hidden` was seen to fail (`laterDayPromptView.isHidden`
+  false), then `showPrompt(nil)` in that branch.
 - **`DayContent.content`'s callers**: `showDay` (the one whose drawing changes, for a later day whose page is in Trash
   only); `TasksViewController.pageNamed` takes `.page` only, and `.notYet` and `.inTrash` name no page: unchanged; the
   day screen's other four calls ask about today, never after today: unchanged; `createPage(on:)` is new. The strip's

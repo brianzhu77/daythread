@@ -48,7 +48,7 @@ import UIKit
     var read: [String] = []
     try await soon {
       guard let cell = list.collectionView.cellForItem(at: path) else { return false }
-      read = Self.elements(in: cell).map { element in
+      read = accessibilityElements(in: cell).map { element in
         let actions = (element.accessibilityCustomActions ?? []).map(\.name).joined(separator: ";")
         return "\(element.accessibilityLabel ?? "")=\(element.accessibilityValue ?? ""){\(actions)}"
       }
@@ -60,24 +60,5 @@ import UIKit
         "Pack the bag={Not today;Tomorrow · Fri 11/27;This weekend · Sat 11/28;Next week · Mon 11/30;Pick date…}",
         "Actions for Pack the bag={}",
       ])
-  }
-
-  /// An element ends the walk; a container's listed elements, its counted ones, or a view's subviews, in order.
-  private static func elements(in object: NSObject) -> [NSObject] {
-    if let view = object as? UIView, view.isHidden { return [] }
-    if object.accessibilityElementsHidden { return [] }
-    if object.isAccessibilityElement { return [object] }
-    var children: [NSObject] = []
-    if let listed = object.accessibilityElements as? [NSObject] {
-      children = listed
-    } else {
-      let count = object.accessibilityElementCount()
-      if count != NSNotFound, count > 0 {
-        children = (0..<count).compactMap { object.accessibilityElement(at: $0) as? NSObject }
-      } else if let view = object as? UIView {
-        children = view.subviews
-      }
-    }
-    return children.flatMap { elements(in: $0) }
   }
 }

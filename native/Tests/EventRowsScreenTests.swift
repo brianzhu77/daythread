@@ -238,6 +238,9 @@ private func pageHolding(_ document: String) -> JSONValue {
 
     day.screen.open(monday)
     try await settled(day)
+    #expect(
+      day.screen.content == h.model.workspace?.page("day:2026-11-23").map(DayContent.inTrash),
+      "Monday shows its page in Trash")
     #expect(eventGuests(day).isEmpty, "none on a page in Trash")
     day.close()
   }

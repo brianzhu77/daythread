@@ -249,6 +249,9 @@ extension String {
     #expect(ui.screen.content == .notYet)
     let shown = try #require(shownPrompt(ui))
     #expect(shown.text == "Sunday, Nov 29 hasn't happened yet", "not \"The page for … is in Trash.\"")
+    #expect(
+      ui.screen.handedGuests.map(\.id) == [eventsLabel, DayGuests.eventRowID("e2"), DayGuests.eventRowID("e1")],
+      "its events rows, as any later day without a page")
 
     await h.server.add([applied(try changes(from: 1, to: 2, pages: [dayPage("day:2026-11-29:2", on: sunday)]))])
     try tapCreatePage(ui)
