@@ -1528,10 +1528,16 @@ commit this slice branched from), head `bc5d111c` (Task 4's head `f895c8be` plus
 the app differs). Each tree built once (`build-for-testing`, its own derived data), then run with
 `test-without-building`. Medians of five runs, ms. Every run made is below, counted or not.
 
-**The bars.** Off-main reading, 150 ms: **met** (99 to 115). First `apply` and layout, 100 ms: **met** (30 to 38).
-A row's tag changed in place, 16 ms: **MISSED on the brief's fixture, by about 2.4 seconds** (2,404 to 2,516 ms, 150
-to 157 times the bar); met on the spread variant (9.8 to 10.8). The cause is measured below: `CalendarList.apply`'s
-search of the old day's rows, once per row, quadratic in a day's rows. Not fixed here; the controller rules.
+**What was found, what fixed it, the bars now.** The first measurement (below, kept as it was) met two bars and
+**missed the third by about 2.4 seconds**: a row's tag changed in place took 2,404 to 2,516 ms on the brief's fixture
+against 16 (met on the spread variant, 9.8 to 10.8). The cause, measured by stages: `CalendarList.apply`'s
+`changedItems` searched the old day's rows from the first, once per row, quadratic in a day's rows (2,371 of 2,373 ms).
+**Fixed by Task 4's fix round, `3a18fdb5`** (red `a3029d01`), merged here by id as `9f5b242b`: a day's rows are compared
+pairwise by place when the same to-dos sit in the same places, otherwise through one dictionary a day keyed by `RowID`,
+one lookup a row. **The bars after the fix** (Debug, simulator; "After the fix" at the end): off-main reading, 150 ms:
+**met** (98.3 to 99.7); first `apply` and layout, 100 ms: **met** (29.1 to 30.3); a row's tag changed in place, 16 ms:
+**met** (7.5 to 8.0 on the brief's fixture, about half the bar; 2.35 to 2.38 spread); a to-do ticked leaves (no bar):
+34.9 to 37.0 ms, beside 1e.1's accepted 34 to 40.
 
 *Step 1, the day screen, old fixture, budgeted* (`TypingFeelTests`: the two typing tests,
 `test_the_strips_facts_on_a_large_workspace` and `test_the_tasks_reading_on_a_large_workspace`; events `few`, moves
@@ -1643,6 +1649,35 @@ XCTest tests, 5 skipped; this head `bc5d111c`, 23:57 to 00:06: 685 in 53 and 28 
 measurements). The two new tests fail only on counts of work: a day's rows or the days with a card other than pinned,
 a tag that did not change, the tick not leaving, or another `apply` path (`snapshotsApplied`) or another set of items
 redrawn than the retagged row; never on a time.
+
+**After the fix (2026-12-06, 01:37 to 01:50; head `9f5b242b`, this branch with `3a18fdb5` merged by id; same machine;
+one build, then each run its own hold of the lock, no other `xcodebuild` running in any; load average 19 falling to 7,
+the first three invocations right after the build; VS Code's plugin helper seen at 100% of one core at 01:41).** Three
+invocations of the two Calendar measurements, medians of five, ms:
+
+| Invocation | reading: state (reusing + days), spread | first apply and layout, spread | **a tag changed in place: apply + layout** (runs) | spread: **tag** | a to-do ticked leaves, spread |
+|---|---|---|---|---|---|
+| 1 | 99.7, 83.2 | 30.3, 19.6 | **7.96** (8.26 8.00 7.96 7.36 7.61) | **2.38** | 37.0, 5.0 |
+| 2 | 98.7, 83.9 | 29.2, 18.2 | **7.70** (7.88 7.70 7.72 7.62 7.42) | **2.35** | 35.2, 5.0 |
+| 3 | 98.3, 83.8 | 29.1, 18.6 | **7.53** (7.99 7.96 7.40 7.28 7.53) | **2.38** | 34.9, 4.9 |
+
+The reading's parts: index reusing 77.7 to 78.9, days 20.6 to 21.2 (spread 4.7 to 5.0), as before the fix (the fix
+touched only the list). **A tag changed in place: met**, 7.5 to 8.0 ms against 16 (from 2,404 to 2,516 before), about
+half the bar, so three invocations; spread 2.35 to 2.38 (from 9.8 to 10.8). **A to-do ticked leaves**: 34.9 to 37.0 ms
+(from 2,422 to 2,504), the snapshot path; 1e.1's accepted 34 to 40 for a change of the listed rows, and about what the
+stages above put it at without the search (24) plus the dictionary path's lookups, which were not timed alone here
+(the day's rows are 2,910 then 2,909, so not in the same places). Spread 4.9 to 5.0 (from 12.3 to 13.1). The tests'
+path assertions held in every run (no snapshot for the tag, the retagged row alone redrawn; one snapshot for the tick).
+
+*The typing budget on the merged head* (budgeted, `placed`, events `few`; ms per keystroke 300 / 10 lines, limits 10.56
+/ 4.0065): **merged run 1 (01:38, right after the three Calendar invocations, load 14 falling to 8): 8.727 / 4.008,
+the 10-line median OVER its limit by 0.0012 ms, the test failed**; merged run 2 (01:40): 8.639 / 4.002, passed. Then,
+to tell the tree from the machine, base `fee236f8` and the merged head interleaved, each alone: base 8.816 / 3.989,
+merged 8.655 / 3.720, base 8.023 / 3.620, merged 8.069 / 3.718; all passed. Base and head read alike pair by pair; the
+10-line medians move by 0.3 ms between runs of the same tree as the load falls. The merged code changes nothing on the
+day screen's keystroke path (`CalendarList` only), read from the diff. So the one failed run is put down to the
+machine's state, not the change; but the 10-line budget has little headroom on this Mac today (3.6 to 4.0 against
+4.0065 on both trees), and that is not explained by measurement.
 
 *Not proven:* Release builds; a device; the Calendar on the screen's own reader (a detached task here); a real year's
 spread of due dates (the brief's fixture puts 2,910 rows on one day, the spread variant 54 a day); why the 10-line
