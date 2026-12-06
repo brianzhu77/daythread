@@ -29,6 +29,17 @@ public enum Command {
     return .object(action)
   }
 
+  /// `{ type, taskId, repeat, today, at }` (`todo-repeat.tsx:73`); `repeat` is `null` for off; `at` as `isoTime`.
+  public static func setTodoRepeat(taskId: String, repeat: RepeatEditor.Sent, today: LocalDate, at: Date) -> JSONValue {
+    var action = JSONObject()
+    action["type"] = .string("set-todo-repeat")
+    action["taskId"] = .string(taskId)
+    action["repeat"] = `repeat`.json
+    action["today"] = .string(today.value)
+    action["at"] = .string(isoTime(at))
+    return .object(action)
+  }
+
   private static func isoTime(_ date: Date) -> String {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

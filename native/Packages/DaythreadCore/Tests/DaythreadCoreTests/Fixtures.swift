@@ -412,3 +412,40 @@ extension Fixtures {
       addToday: try #require(object["addToday"]?.stringValue, "addToday"))
   }
 }
+
+/// A shared case of `repeats/actions/`: one `set-todo-repeat` and what the server answered, or refused.
+struct RepeatActionCase {
+  var name: String
+  var before: Workspace
+  var taskId: String
+  var today: LocalDate
+  var at: String
+  var action: JSONValue
+  /// Nil when refused.
+  var receipt: JSONObject?
+  var refusal: String?
+  var after: Workspace
+}
+
+extension Fixtures {
+  static func repeatActionNames() throws -> [String] {
+    try FileManager.default.contentsOfDirectory(atPath: core.appending(path: "repeats/actions").path)
+      .filter { $0.hasSuffix(".json") }
+      .map { String($0.dropLast(".json".count)) }
+      .sorted()
+  }
+
+  static func repeatActionCase(_ name: String) throws -> RepeatActionCase {
+    let object = try #require(try json("repeats/actions/\(name).json").objectValue)
+    return RepeatActionCase(
+      name: name,
+      before: try #require(object["before"].flatMap(Workspace.init), "before: \(name)"),
+      taskId: try #require(object["taskId"]?.stringValue, "taskId: \(name)"),
+      today: try #require(object["today"]?.stringValue.flatMap(LocalDate.init), "today: \(name)"),
+      at: try #require(object["at"]?.stringValue, "at: \(name)"),
+      action: try #require(object["action"], "action: \(name)"),
+      receipt: object["receipt"]?.objectValue,
+      refusal: object["refusal"]?.stringValue,
+      after: try #require(object["after"].flatMap(Workspace.init), "after: \(name)"))
+  }
+}

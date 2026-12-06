@@ -11,6 +11,9 @@ import Testing
       let rule = try #require(entry.objectValue?["rule"].flatMap(RepeatRule.init), "rule: \(name)")
       #expect(rule.words == entry.objectValue?["words"]?.stringValue, "words: \(name)")
       #expect(rule.markName == entry.objectValue?["markName"]?.stringValue, "markName: \(name)")
+      #expect(
+        RepeatEditor.menuLabel(rule: rule, title: "x") == entry.objectValue?["menuLabel"]?.stringValue,
+        "menuLabel: \(name)")
     }
   }
 
