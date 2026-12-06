@@ -13,17 +13,12 @@ final class TasksUITests: XCTestCase {
   /// (`SeededServer.markSeedChanged`): the test runner is restarted after a failure in an async test, which forgets this.
   private static let seedChangedBy = Mutex<String?>(nil)
 
-  private struct SeedChanged: Error, CustomStringConvertible {
-    let first: String
-    var description: String {
-      "not run against a changed seed: \(first). Run native/scripts/ui-test.sh again: it seeds the servers afresh"
-    }
-  }
-
   override func setUp() async throws {
     continueAfterFailure = false
     if let first = Self.seedChangedBy.withLock({ $0 }) { throw SeedChanged(first: first) }
-    if let first = try await tasksServer().seedChangedMark() { throw SeedChanged(first: first) }
+    if let first = try await tasksServer().seedChangedMark(page: "tasks-seed-changed") {
+      throw SeedChanged(first: first)
+    }
   }
 
   override func tearDown() {
@@ -624,8 +619,8 @@ final class TasksUITests: XCTestCase {
         let said = "\(testName) could not put \(what) back (\(error))"
         Self.seedChangedBy.withLock { if $0 == nil { $0 = said } }
         // Once more if the first try fails: a server blip would let the class run on a changed seed after a restart.
-        var marked = (try? await server?.markSeedChanged(said)) != nil
-        if !marked { marked = (try? await server?.markSeedChanged(said)) != nil }
+        var marked = (try? await server?.markSeedChanged(said, page: "tasks-seed-changed")) != nil
+        if !marked { marked = (try? await server?.markSeedChanged(said, page: "tasks-seed-changed")) != nil }
         XCTFail("\(said); the seed is changed for the rest of this run\(marked ? "" : " (the server was not told)")")
       }
     }
@@ -705,75 +700,11 @@ extension SeededServer {
   }
 }
 
-/// A restore that did not verifiably land: the server refused it, or did not hold its result in time.
-private struct RestoreFailed: Error, CustomStringConvertible {
-  let description: String
-  init(_ description: String) { self.description = description }
-}
-
-/// Forms of the seeded server's helpers whose every outcome throws, for the Tasks tests' restores: `send` and the
-/// `waitFor…` helpers record a failure and return, which a restore could not tell from a success.
 extension SeededServer {
-  /// The page that says the seed was changed by a restore that did not land; its first line is why.
-  private static let seedChangedPage = "tasks-seed-changed"
-
-  /// Writes why on the server, once: a document page of its own, which no list reads.
-  fileprivate func markSeedChanged(_ why: String) async throws {
-    guard try await seedChangedMark() == nil else { return }
-    try await require([
-      "type": "create-document", "title": "Seed changed", "body": why, "pageId": Self.seedChangedPage,
-    ])
-  }
-
-  /// Why the seed was changed, when a restore said so on the server; nil while it is the seed.
-  fileprivate func seedChangedMark() async throws -> String? {
-    let held = try await workspace().workspace
-    let pages = held["pages"] as? [[String: Any]] ?? []
-    guard pages.contains(where: { $0["id"] as? String == Self.seedChangedPage }) else { return nil }
-    let written = try await lines(of: Self.seedChangedPage)
-    return written.first { !$0.words.isEmpty }?.words ?? "a restore did not land"
-  }
-
   /// The id of the to-do with these words.
   fileprivate func taskId(_ title: String) async throws -> String {
     let found = try await task(title)
     guard let id = found["id"] as? String else { throw RestoreFailed("\(title) has no id") }
     return id
-  }
-
-  /// Sends `action` as a command on the workspace as the server has it now; throws unless it is applied.
-  fileprivate func require(_ action: [String: Any]) async throws {
-    let (held, owner) = try await workspace()
-    guard let revision = held["revision"] as? Int, let url = URL(string: "\(base)/api/v1/commands") else {
-      throw RestoreFailed("no revision or address")
-    }
-    let body: [String: Any] = [
-      "operationId": "ui-test-restore-\(UUID().uuidString.lowercased())",
-      "expectedRevision": revision,
-      "expectedOwner": owner,
-      "action": action,
-      "basis": ["baseRevision": revision, "ownRevisions": [Int](), "readsBeyond": false],
-    ]
-    var request = URLRequest(url: url)
-    request.httpMethod = "POST"
-    request.setValue("application/json", forHTTPHeaderField: "content-type")
-    request.httpBody = try JSONSerialization.data(withJSONObject: body)
-    let (data, _) = try await URLSession.shared.data(for: request)
-    let reply = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-    guard reply?["status"] as? String == "applied" else {
-      throw RestoreFailed("\(action["type"] ?? "") not applied: \(String(decoding: data, as: UTF8.self))")
-    }
-  }
-
-  /// Reads `holds` every 200 ms for up to `timeout` seconds; throws when it never held.
-  fileprivate func requireSoon(
-    _ what: String, timeout: TimeInterval = 10, _ holds: @Sendable () async throws -> Bool
-  ) async throws {
-    let deadline = Date().addingTimeInterval(timeout)
-    repeat {
-      if try await holds() { return }
-      try await Task.sleep(nanoseconds: 200_000_000)
-    } while Date() < deadline
-    throw RestoreFailed("the server does not hold \(what) after \(timeout) s")
   }
 }
