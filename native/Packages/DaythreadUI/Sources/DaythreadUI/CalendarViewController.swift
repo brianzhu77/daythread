@@ -5,7 +5,8 @@
 
   /// The Calendar screen (§16.3): ten days of the workspace drawn from a first day, worked out off the main actor while
   /// the screen is on screen (`OffMainReader`, §16.9), and the three controls that move them. A header or a card opens
-  /// its day on the Today tab (§16.5, D30); the screen keeps its first day and its scroll meanwhile (D31).
+  /// its day on the Today tab (§16.5, D30); the screen keeps its first day and its scroll meanwhile (D31). A later day
+  /// without a page asks first (§16.6, `presentPrompt(for:)`).
   ///
   /// A state whose workspace, today, first day or account differ from the last reading asked brings a new one and its
   /// days are applied; a state that changes only the phase, the offline flag or the counts may start a reading, which
@@ -40,6 +41,10 @@
     var firstDay: LocalDate { from ?? model.today }
     /// A header or card of a day tapped: the tab bar's `openDay`. Set by the tab bar.
     var onOpenDay: ((LocalDate) -> Void)?
+    /// `Create page` chosen in a later day's prompt: the tab bar's `createPage`. Set by the tab bar.
+    var onCreatePage: ((LocalDate) -> Void)?
+    /// The prompt this screen presents, while it does.
+    private weak var prompt: UIAlertController?
     /// The account last drawn: another, or none, is an account change.
     private var drawnOwner: String?
 
@@ -166,9 +171,9 @@
     private func selected(_ item: CalendarList.Item) {
       switch item {
       case .header(let date):
-        // A later day without a page asks before anything is made (§16.6): the prompt is not built yet, so the tap
-        // opens nothing.
-        guard list.day(of: date)?.unopened == false else { return }
+        guard let shown = list.day(of: date) else { return }
+        // A later day without a page asks before anything is made (§16.6).
+        guard !shown.unopened else { return presentPrompt(for: date) }
         onOpenDay?(date)
       case .card(let date):
         onOpenDay?(date)
@@ -177,10 +182,33 @@
       }
     }
 
+    /// The prompt of an unopened day (§16.6, D29): the system's alert, titled with the day screen's own sentence for
+    /// the day, `Cancel` and `Create page` (preferred). A tap outside does not dismiss a system alert; only `Cancel`
+    /// does. `Create page` hands the day on only while the account the prompt was made under is still the one shown.
+    /// One prompt at a time, and none from a screen that is not in its window.
+    func presentPrompt(for day: LocalDate) {
+      guard viewIfLoaded?.window != nil, presentedViewController == nil else { return }
+      let owner = model.state.owner
+      let alert = UIAlertController(
+        title: "\(DayTitle.text(for: day)) hasn't happened yet", message: nil, preferredStyle: .alert)
+      alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+      let create = UIAlertAction(title: "Create page", style: .default) { [weak self] _ in
+        // A tap that reached the button as the account changed: its ids are not the account shown now.
+        guard let self, owner != nil, self.model.state.owner == owner else { return }
+        self.onCreatePage?(day)
+      }
+      alert.addAction(create)
+      alert.preferredAction = create
+      prompt = alert
+      present(alert, animated: true)
+    }
+
     // MARK: The account
 
-    /// Another account, or none: today's ten from the top, and nothing of the last account's held while hidden.
+    /// Another account, or none: today's ten from the top, nothing of the last account's held while hidden, and its
+    /// prompt dismissed.
     private func accountChanged() {
+      if let prompt, prompt.presentingViewController != nil { prompt.dismiss(animated: true) }
       from = nil
       list.collectionView.isHidden = true
       list.apply(CalendarDays.none)

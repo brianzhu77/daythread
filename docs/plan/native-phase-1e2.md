@@ -2014,3 +2014,62 @@ tests in 61 suites. After (`a966f8bd`): `Test run with 696 tests in 55 suites pa
 493 in 61; the Mac Catalyst build succeeds; `DayUITests` and `MorningUITests` through `ui-test.sh`: 23 tests, 1
 skipped, 0 failures. On request (`TEST_RUNNER_TASKS_VOICEOVER_ORDER=1`): `LaterDayVoiceOverTests` and
 `TasksVoiceOverTests` pass, the app's accessibility read `false` before and put back to `false`.
+
+### Task 8
+
+**Counts.** At the base (`0c8eee6b`) the app unit suite was not run alone; after the `feat` commit: `Test run with 728
+tests in 56 suites passed` with the one known issue (`SoonTests`' own), so 722 before this task's 6 (`CalendarScreenTests`
+3, `AppTabBarTests` 3); 28 XCTest tests, 5 skipped; the Mac Catalyst build succeeds. After the review's round (tests
+only): `Test run with 730 tests in 56 suites passed` with the same known issue (`AppTabBarTests` 2 more); 28 XCTest
+tests, 5 skipped.
+
+**Decisions the brief left open:**
+
+- **The day screen's prompt is read where Task 7 put it.** The brief's "the prompt's button `showsActivityIndicator`"
+  reads `laterDayPromptView.configuration` (as `LaterDayTests` does); `dayScreen.emptyState?.secondaryText` still
+  exists and is read as the brief writes. If wrong: none; both are the same configuration.
+- **Only a cancel action may have no handler in the tests' helper** (`alertAction(_:on:)` beside `select` in
+  `CalendarScreenTests.swift`, used by the tab bar's tests too; the review's round): `Cancel` is made with no handler,
+  so it writes nothing by construction, and the helper runs nothing for it; any other action without one fails the test
+  (`"\(title) has no handler"`), so the account test cannot pass by running nothing. If wrong: `Cancel` given an empty
+  handler only so a test can read one.
+- **The prompt is held weakly (`prompt`) and only it is dismissed on an account change**, and only while it is
+  presented (`presentingViewController != nil`), animated, as the system dismisses an alert; another screen's alert is
+  never touched. If wrong: the brief's wording, "a presented `UIAlertController`", would also dismiss one this screen did
+  not present, which cannot be over the Calendar while it is in its window.
+- **The owner check at the tap also refuses no account** (`owner != nil`): a prompt made with no copy shown cannot
+  happen (no days are drawn then), so this is belt and braces. If wrong: none.
+- **One prompt at a time is `presentedViewController == nil`**, and none from a screen off its window
+  (`viewIfLoaded?.window`): the coordinator's rulings. If wrong: a second tap during the alert's presentation does
+  nothing, which the system's dimming already makes unreachable.
+- **`createPage` in the tab bar is `openDay` then `dayScreen.createPage(on:)`**, the second running while the day
+  screen may still be off its window (Task 7's `create_page_with_the_screen_off_its_window_draws_the_day_as_it_appears`
+  covers it). No second guard in the Calendar for a page made meanwhile (the coordinator's ruling).
+- **"Every earlier call sent and answered" is `engine.settled()` then `server.sent` empty** in every test that scripts
+  after leaving Today with nothing written (no save is sent then: `saveNow` passes with an empty outbox), and in the
+  account test before its load; a save added there later fails them loudly instead of taking the scripted answer.
+  The brief's save on leaving Today is its own test (the review's round): `create_page_after_a_save_on_leaving_today_
+  sends_the_save_and_ensure_day_once` types on today's page, holds the save, answers it with the document it carried,
+  waits for revision 2 and the engine to settle, then scripts `ensure-day`: `["save-editor", "ensure-day"]`. It passed
+  at once (coverage).
+- **§16.6's "anything else only opens the day"** with an empty-state action out (the review's round):
+  `create_page_while_another_empty_state_action_is_out_only_opens_the_day` holds Tuesday's `Add page` (the harness's
+  `holdCommands`, no new machinery), then the Calendar's `Create page` for Saturday: the Today tab shows Saturday, its
+  prompt's button disabled, no `ensure-day` for Saturday; once Tuesday's is answered the button is enabled. It passed at
+  once (coverage).
+- **Mutation-checked, not committed** (each run against `another_account_by_the_tap_sends_nothing_and_says_nothing`
+  alone): the owner guard removed, it failed on `created.isEmpty`; `Create page` built without a handler, it failed in
+  the helper (`CalendarScreenTests.swift:40`, `action.style == .cancel`); the dismissal in `accountChanged()` removed, it
+  failed at `:486` (the `soon` for `presentedViewController == nil`, timed out) and `:496`.
+- **No UIKit presentation warning** ("while a presentation or dismiss is in progress", "Attempt to present", "Unbalanced
+  calls") in the focused runs of `CalendarScreenTests` and `AppTabBarTests`; the whole suite's "Unbalanced calls to
+  begin/end appearance transitions" lines come from other suites. `CalendarScreen.close()`'s `dismiss(animated: false)`
+  is left as it is.
+
+**On the simulator's real screen** (scratch UI test through `ui-test.sh` on 3743, not committed; the day four on,
+Thursday Dec 10 on 2026-12-06): the alert centred over the Calendar, its title `Thursday, Dec 10 hasn't happened yet` on
+two lines, `Cancel` (grey capsule) and `Create page` (filled, tint) side by side, light and dark alike (320 by 148
+points). At `accessibilityExtraExtraExtraLarge` the alert is 366 by 724 inside the 402 by 874 window, the title on five
+lines, `Create page` above `Cancel`, each 125 points tall, nothing cut. After `Create page` the Today tab is selected and
+Thursday, Dec 10 shows; the local server answered before the first screenshot, so the spinner was not caught on screen
+(the hosted test reads it).

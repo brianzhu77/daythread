@@ -28,6 +28,31 @@ func select(_ item: CalendarList.Item, in list: CalendarList) throws {
   list.collectionView(list.collectionView, didSelectItemAt: itemPath)
 }
 
+/// The handler of the action titled `title` in the alert `screen` shows, to run later, as the system runs it on a tap.
+/// UIKit gives a test no other way to run it than reading it by key. Only a cancel action may have no handler (it runs
+/// nothing); any other without one fails the test, so a test that runs it never passes by running nothing.
+@MainActor
+func alertAction(_ title: String, on screen: UIViewController) throws -> () -> Void {
+  typealias Handler = @convention(block) (UIAlertAction) -> Void
+  let alert = try #require(screen.presentedViewController as? UIAlertController, "no alert")
+  let action = try #require(alert.actions.first { $0.title == title }, "no \(title)")
+  guard let handler = action.value(forKey: "handler") as AnyObject? else {
+    try #require(action.style == .cancel, "\(title) has no handler")
+    return {}
+  }
+  return { unsafeBitCast(handler, to: Handler.self)(action) }
+}
+
+/// Chooses `title` in the alert `screen` shows: the alert goes, and once it has gone its action's handler runs, as the
+/// system does on a tap (the handler is called from the dismissal's completion).
+@MainActor
+func chooseInAlert(_ title: String, on screen: UIViewController) async throws {
+  let chosen = try alertAction(title, on: screen)
+  screen.presentedViewController?.dismiss(animated: false)
+  try await soon { screen.presentedViewController == nil }
+  chosen()
+}
+
 /// Readings that each wait for the test: number `n` (counted from zero, in the order asked) runs once `release(n)` has
 /// been called, before or after it was asked. It records the first day each was asked for.
 actor HeldReadings {
@@ -396,10 +421,79 @@ actor HeldReadings {
     #expect(opened == [date("2026-11-27")])
     try select(.card(date("2026-11-26")), in: list)
     #expect(opened == [date("2026-11-27"), date("2026-11-26")])
-    // A later day without a page: its prompt is the next task's; nothing opens.
+    // A later day without a page asks first (the prompt's tests below); nothing opens.
     #expect(list.day(of: date("2026-11-28"))?.unopened == true)
     try select(.header(date("2026-11-28")), in: list)
     #expect(opened == [date("2026-11-27"), date("2026-11-26")])
+    calendar.close()
+  }
+
+  // MARK: The prompt of a later day without a page
+
+  @Test func an_unopened_header_presents_the_prompt() async throws {
+    let calendar = try CalendarScreen(try await CalendarScreen.harness())
+    try await soon { !calendar.dates().isEmpty }
+    let saturday = date("2026-11-28")
+
+    try select(.header(saturday), in: calendar.screen.list)
+
+    try await soon { calendar.screen.presentedViewController is UIAlertController }
+    let alert = try #require(calendar.screen.presentedViewController as? UIAlertController)
+    #expect(alert.preferredStyle == .alert)
+    #expect(alert.title == "\(DayTitle.text(for: saturday)) hasn't happened yet")
+    #expect(alert.message == nil)
+    #expect(alert.actions.map(\.title) == ["Cancel", "Create page"])
+    #expect(alert.actions.map(\.style) == [.cancel, .default])
+    #expect(alert.preferredAction?.title == "Create page")
+    calendar.close()
+  }
+
+  @Test func cancel_sends_nothing() async throws {
+    let h = try await CalendarScreen.harness()
+    let calendar = try CalendarScreen(h)
+    try await soon { !calendar.dates().isEmpty }
+    var created: [LocalDate] = []
+    calendar.screen.onCreatePage = { created.append($0) }
+    let sentBefore = await h.server.sent
+    try select(.header(date("2026-11-28")), in: calendar.screen.list)
+    try await soon { calendar.screen.presentedViewController is UIAlertController }
+
+    try await chooseInAlert("Cancel", on: calendar.screen)
+
+    try await soon { calendar.screen.presentedViewController == nil }
+    try await turns()
+    #expect(await h.server.sent == sentBefore)
+    #expect(created.isEmpty)
+    calendar.close()
+  }
+
+  @Test func another_account_by_the_tap_sends_nothing_and_says_nothing() async throws {
+    let h = try await CalendarScreen.harness()
+    let calendar = try CalendarScreen(h)
+    try await soon { !calendar.dates().isEmpty }
+    var created: [LocalDate] = []
+    calendar.screen.onCreatePage = { created.append($0) }
+    try select(.header(date("2026-11-28")), in: calendar.screen.list)
+    try await soon { calendar.screen.presentedViewController is UIAlertController }
+    let createPage = try alertAction("Create page", on: calendar.screen)
+
+    // Every earlier call sent and answered before the load is scripted.
+    await h.engine.settled()
+    #expect(await h.server.sent.isEmpty)
+    await h.server.add([.workspace(.full(try calendarWorld(revision: 7), owner: "two"))])
+    await h.model.refresh()
+    try await soon { h.model.state.owner == "two" }
+    try await soon {
+      calendar.drawn()
+      return calendar.screen.presentedViewController == nil
+    }
+
+    // A tap that reached `Create page` as the account changed: its handler runs after the alert has gone.
+    createPage()
+    try await turns()
+    #expect(created.isEmpty)
+    #expect(await h.server.sent.isEmpty)
+    #expect(calendar.screen.presentedViewController == nil, "nothing said")
     calendar.close()
   }
 
