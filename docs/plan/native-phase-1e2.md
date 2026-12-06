@@ -1524,7 +1524,21 @@ to make. Nothing in Tasks 1 to 9 runs against production.
 
 ### Task 7, the typing budget
 
-(Written by Task 7.)
+2026-12-06, on `a966f8bd` (Task 7's `feat`), `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`, two runs back to back inside one
+taking of the simulator's lock (01:41 to 01:45), no other `ui-test.sh` or test run of another builder in it; the
+machine's other processes were not stopped (6 to 8 command lines naming `xcodebuild` were counted during the runs, my
+own run's processes among them, so "alone" is the lock's, not proven idle). Both `** TEST SUCCEEDED **`:
+
+| Medians, ms per keystroke to the list laid out | Run 1 | Run 2 | Limit | 1e.1's last |
+|---|---|---|---|---|
+| 300 lines | 8.599 | 8.419 | 10.56 | 7.853, 8.004 |
+| 10 lines | 3.917 | 3.776 | 4.01 | 3.438, 3.456 |
+
+Under both limits; the 10-line figure is 0.09 and 0.23 under, about 0.3 to 0.5 above 1e.1's. Read from the code, not
+measured: this task adds nothing on a keystroke's path (the prompt, `Planned or due this day` and the later day's events
+rows are set when a state is drawn; `document.onTyped` and the list's own path are unchanged, and the measured page is
+today's, where `laterDay` is empty and the prompt hidden), so the rise is taken as the machine's, not this task's; a
+base run in the same sitting was not made.
 
 ## Decisions made while building
 
@@ -1756,4 +1770,8 @@ none committed:
 **Counts.** Before any edit (`f895c8be` with this task's red test of `DayContentTests` and no `LaterDay*` file): the app
 unit suite `Test run with 686 tests in 53 suites` with the one expected failure (`a_later_day_whose_page_is_in_trash_has_not_happened`)
 and one known issue, so 685 at the base as Task 4 recorded; 26 XCTest tests, 5 skipped. The Core's `swift test` 493
-tests in 61 suites.
+tests in 61 suites. After (`a966f8bd`): `Test run with 696 tests in 55 suites passed` with the same known issue (686 +
+`LaterDayTests` 9 + `LaterDayVoiceOverTests` 1, skipped unless asked); 26 XCTest tests, 5 skipped; the Core unchanged,
+493 in 61; the Mac Catalyst build succeeds; `DayUITests` and `MorningUITests` through `ui-test.sh`: 23 tests, 1
+skipped, 0 failures. On request (`TEST_RUNNER_TASKS_VOICEOVER_ORDER=1`): `LaterDayVoiceOverTests` and
+`TasksVoiceOverTests` pass, the app's accessibility read `false` before and put back to `false`.
