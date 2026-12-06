@@ -29,13 +29,13 @@ func select(_ item: CalendarList.Item, in list: CalendarList) throws {
 }
 
 /// The handler of the action titled `title` in the alert `screen` shows, to run later, as the system runs it on a tap.
-/// UIKit gives a test no other way to run it than reading it by key.
+/// UIKit gives a test no other way to run it than reading it by key. An action made with no handler runs nothing.
 @MainActor
 func alertAction(_ title: String, on screen: UIViewController) throws -> () -> Void {
   typealias Handler = @convention(block) (UIAlertAction) -> Void
   let alert = try #require(screen.presentedViewController as? UIAlertController, "no alert")
   let action = try #require(alert.actions.first { $0.title == title }, "no \(title)")
-  let handler = try #require(action.value(forKey: "handler") as AnyObject?)
+  guard let handler = action.value(forKey: "handler") as AnyObject? else { return {} }
   return { unsafeBitCast(handler, to: Handler.self)(action) }
 }
 

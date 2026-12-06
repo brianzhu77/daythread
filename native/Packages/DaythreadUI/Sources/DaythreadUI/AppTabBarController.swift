@@ -53,6 +53,7 @@
       delegate = self
       // Set here, not in the screen's init: the closure names the tab bar, which exists only from `super.init`.
       calendarScreen.onOpenDay = { [weak self] day in self?.openDay(day) }
+      calendarScreen.onCreatePage = { [weak self] day in self?.createPage(day) }
     }
 
     @available(*, unavailable)
@@ -70,6 +71,14 @@
     func openDay(_ day: LocalDate) {
       selectedTab = todayTab
       dayScreen.open(day == model.today ? nil : day)
+    }
+
+    /// `Create page` in the Calendar's prompt (D32): the day opens at once and its page is made there, by the day
+    /// screen's own `Create page` path; the day screen decides from the day's content now, so a page made meanwhile
+    /// is only opened.
+    func createPage(_ day: LocalDate) {
+      openDay(day)
+      dayScreen.createPage(on: day)
     }
 
     // MARK: UITabBarControllerDelegate
