@@ -1,0 +1,219 @@
+import DaythreadCore
+import DaythreadSync
+import Foundation
+import Testing
+import UIKit
+
+@testable import DaythreadUI
+
+/// What the reader reported once: `applied`'s two arguments (a tuple is not `Equatable`).
+private struct Applied: Equatable {
+  let lists: Int
+  let owner: String?
+}
+
+/// A reader whose every call waits for the test to release it (`waits`, in the order called). It counts its calls,
+/// records per call whether it was lent an index, and answers the workspace's index and the number of calls so far.
+private actor CountedGate {
+  let waits = Waits()
+  private(set) var calls = 0
+  private(set) var lent: [Bool] = []
+
+  func called(lent previous: Bool) -> Int {
+    calls += 1
+    lent.append(previous)
+    return calls
+  }
+
+  /// Lets every call made so far run.
+  func releaseAll() async {
+    for index in 0..<(await waits.requested.count) { await waits.release(index) }
+  }
+
+  nonisolated var read: OffMainReader<LocalDate, Int>.Read {
+    { [self] from, previous in
+      let number = await called(lent: previous != nil)
+      try? await waits.wait(.zero)
+      return (TodoIndex(from.workspace), number)
+    }
+  }
+}
+
+/// The Tasks world at `revision`, so a copy of it is a state of its own.
+private func tasksWorld(revision: Int) throws -> Workspace {
+  var object = try #require(try TasksFixtures.workspace().json().objectValue)
+  object["revision"] = .number(String(revision))
+  return try #require(Workspace(.object(object)))
+}
+
+/// A reader of the Tasks world signed in as `one` at Thursday noon, asking for a day; what it reports is recorded.
+@MainActor
+private final class Probe {
+  let harness: Harness
+  let gate = CountedGate()
+  var applied: [Applied] = []
+  var updatesNeeded = 0
+
+  lazy var reader = OffMainReader<LocalDate, Int>(
+    model: harness.model, read: gate.read,
+    applied: { [weak self] lists, owner in self?.applied.append(Applied(lists: lists, owner: owner)) },
+    needsUpdate: { [weak self] in self?.updatesNeeded += 1 })
+
+  init() async throws {
+    harness = try await TasksScreen.harness()
+  }
+
+  var model: AppModel { harness.model }
+
+  /// The account `two` drawn, its copy at `revision`.
+  func signedInAsTwo(revision: Int) async throws {
+    await harness.server.add([.workspace(.full(try tasksWorld(revision: revision), owner: "two"))])
+    await harness.model.refresh()
+    await harness.engine.settled()
+    try await soon { self.model.state.owner == "two" && self.model.state.workspace != nil }
+  }
+
+  /// Asked, read and applied: the reading `number` (counted from zero) released once asked.
+  func readAndApplied(_ asked: LocalDate, number: Int) async throws {
+    let before = applied.count
+    reader.ask(asked)
+    try await eventually { await self.gate.waits.requested.count == number + 1 }
+    await gate.waits.release(number)
+    try await soon { self.applied.count == before + 1 }
+  }
+}
+
+private let tomorrow = LocalDate("2026-11-27")!
+
+@MainActor
+struct OffMainReaderTests {
+  @Test func nothing_is_read_before_it_appears() async throws {
+    let probe = try await Probe()
+    let today = probe.model.today
+    probe.reader.ask(today)
+    #expect(probe.reader.readingsStarted == 0)
+
+    probe.reader.appeared()
+    probe.reader.ask(today)
+    #expect(probe.reader.readingsStarted == 1)
+    try await eventually { await probe.gate.waits.requested.count == 1 }
+    await probe.gate.releaseAll()
+    try await soon { probe.applied.count == 1 }
+  }
+
+  @Test func an_older_reading_is_never_applied_over_a_newer() async throws {
+    let probe = try await Probe()
+    probe.reader.appeared()
+    probe.reader.ask(TasksFixtures.today)
+    try await eventually { await probe.gate.waits.requested.count == 1 }
+    probe.reader.ask(tomorrow)
+    #expect(probe.reader.readingsStarted == 1, "one reading in flight")
+
+    await probe.gate.waits.release(0)
+    try await eventually { await probe.gate.waits.requested.count == 2 }
+    #expect(probe.reader.readingsStarted == 2)
+    #expect(probe.applied.isEmpty, "the first, overtaken, is not applied")
+
+    await probe.gate.waits.release(1)
+    try await soon { !probe.applied.isEmpty }
+    #expect(probe.applied == [Applied(lists: 2, owner: "one")])
+    #expect(probe.reader.readingsApplied == 1)
+  }
+
+  @Test func the_same_ask_reads_nothing() async throws {
+    let probe = try await Probe()
+    probe.reader.appeared()
+    try await probe.readAndApplied(TasksFixtures.today, number: 0)
+    let started = probe.reader.readingsStarted
+
+    probe.reader.ask(TasksFixtures.today)
+    #expect(probe.reader.readingsStarted == started)
+  }
+
+  @Test func a_state_with_the_same_workspace_reports_nothing() async throws {
+    let probe = try await Probe()
+    probe.reader.appeared()
+    try await probe.readAndApplied(TasksFixtures.today, number: 0)
+    let started = probe.reader.readingsStarted
+
+    // A state that changes only the offline flag: the server, asked, does not answer.
+    await probe.harness.model.refresh()
+    try await soon { probe.model.state.offline }
+    probe.reader.ask(TasksFixtures.today)
+
+    // The key holds the published number, so it is read; off the main actor its workspace is found to be the shown one.
+    #expect(probe.reader.readingsStarted == started + 1)
+    try await soon { probe.reader.shown?.readAt == probe.reader.readAtNow }
+    #expect(await probe.gate.calls == 1, "the reader is not called")
+    #expect(probe.applied.count == 1)
+    #expect(probe.reader.readingsApplied == 1)
+  }
+
+  @Test func off_its_window_it_admits_no_update() async throws {
+    let probe = try await Probe()
+    probe.reader.appeared()
+    #expect(probe.reader.admitsUpdate())
+    probe.reader.disappeared()
+    let away = probe.reader.updatesOffWindow
+
+    #expect(!probe.reader.admitsUpdate())
+    #expect(probe.reader.updatesOffWindow == away + 1)
+    probe.reader.ask(TasksFixtures.today)
+    #expect(probe.reader.readingsStarted == 0)
+
+    probe.reader.appeared()
+    probe.reader.ask(TasksFixtures.today)
+    #expect(probe.reader.readingsStarted == 1)
+    try await eventually { await probe.gate.waits.requested.count == 1 }
+    await probe.gate.releaseAll()
+    try await soon { probe.applied.count == 1 }
+  }
+
+  @Test func a_reading_back_under_another_owner_asks_again() async throws {
+    let probe = try await Probe()
+    probe.reader.appeared()
+    probe.reader.ask(TasksFixtures.today)
+    try await eventually { await probe.gate.waits.requested.count == 1 }
+
+    try await probe.signedInAsTwo(revision: 2)
+    await probe.gate.waits.release(0)
+
+    try await soon { probe.updatesNeeded == 1 }
+    #expect(probe.applied.isEmpty)
+    #expect(probe.reader.readingsApplied == 0)
+    #expect(probe.reader.appliedOwner == nil)
+  }
+
+  @Test func the_index_is_lent_only_within_an_owner() async throws {
+    let probe = try await Probe()
+    probe.reader.appeared()
+    try await probe.readAndApplied(TasksFixtures.today, number: 0)
+    try await probe.readAndApplied(tomorrow, number: 1)
+    #expect(await probe.gate.lent == [false, true], "the second reading under one is lent the first's index")
+
+    probe.reader.accountChanged()
+    try await probe.signedInAsTwo(revision: 2)
+    try await probe.readAndApplied(TasksFixtures.today, number: 2)
+    #expect(await probe.gate.lent == [false, true, false])
+    #expect(probe.applied.last == Applied(lists: 3, owner: "two"))
+  }
+
+  @Test func account_changed_forgets_shown_and_the_applied_owner() async throws {
+    let probe = try await Probe()
+    probe.reader.appeared()
+    try await probe.readAndApplied(TasksFixtures.today, number: 0)
+    #expect(probe.reader.shown != nil)
+    #expect(probe.reader.appliedOwner == "one")
+
+    probe.reader.accountChanged()
+    #expect(probe.reader.shown == nil)
+    #expect(probe.reader.appliedOwner == nil)
+
+    let started = probe.reader.readingsStarted
+    probe.reader.ask(TasksFixtures.today)
+    #expect(probe.reader.readingsStarted == started + 1, "the same ask is read again")
+    try await eventually { await probe.gate.waits.requested.count == 2 }
+    await probe.gate.releaseAll()
+    try await soon { probe.applied.count == 2 }
+  }
+}
