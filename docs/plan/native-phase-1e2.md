@@ -1923,6 +1923,12 @@ and 26 XCTest tests (5 skipped). After the `feat` commit: `700 tests in 54 suite
 - **`earlier()` and `later()` do nothing where `LocalDate.adding` gives no day** (the controls are disabled there),
   rather than setting `from` to nil. If wrong: none reachable.
 - **`openDay` passes `nil` for today**, as the brief writes, though `DayViewController.open` maps today to nil itself.
+- **The controls are of the days applied (the review's ruling)**, set in `applied(_:)` from `days.from` and
+  `days.today`, and cleared with the days on an account change; `Earlier` and `Later` still step from `firstDay` (the
+  day asked), so quick taps are unaffected, and the list goes to its top at the tap. Before, they were set from the
+  day asked in `updateProperties`, so for one reading's time `Today` showed over today's ten after `Later`, and went
+  before the other ten were replaced after `Today` (`the_controls_change_with_the_days_applied_not_at_the_tap`, red
+  first). If wrong: the pill follows a tap by one reading's time.
 - **Mutation-checked, not committed**: `accountChanged()` without `list.apply(CalendarDays.none)` failed
   `an_account_change_holds_no_day_of_the_last_account` (the last account's items held while hidden); the hiding rule
   turned to "always shown" failed it and `before_the_first_reading_the_title_shows_alone`.

@@ -7,8 +7,9 @@
   /// the screen is on screen (`OffMainReader`, §16.9), and the three controls that move them. A header or a card opens
   /// its day on the Today tab (§16.5, D30); the screen keeps its first day and its scroll meanwhile (D31).
   ///
-  /// A state whose workspace, today, first day or account differ from the last reading asked brings a new one; a state
-  /// that changes only the phase, the offline flag or the counts brings none.
+  /// A state whose workspace, today, first day or account differ from the last reading asked brings a new one and its
+  /// days are applied; a state that changes only the phase, the offline flag or the counts may start a reading, which
+  /// finds the workspace unchanged off the main actor and applies nothing.
   @MainActor
   final class CalendarViewController: UIViewController {
     typealias Reader = OffMainReader<LocalDate, CalendarDays>
@@ -103,11 +104,7 @@
       navigationItem.title = "Calendar"
       // Until days of this account arrive the list has nothing of its to show, not even its controls.
       list.collectionView.isHidden = reader.appliedOwner == nil || reader.appliedOwner != owner
-      let first = firstDay
-      list.controls = CalendarList.Controls(
-        showsToday: first != model.today, canGoEarlier: first.adding(days: -CalendarDays.daysShown) != nil,
-        canGoLater: first.adding(days: CalendarDays.daysShown) != nil)
-      reader.ask(first)
+      reader.ask(firstDay)
     }
 
     // MARK: Readings
@@ -116,7 +113,16 @@
     /// `appliedOwner` are still the last reading's here; nothing below reads them.
     private func applied(_ days: CalendarDays) {
       list.apply(days)
+      list.controls = Self.controls(of: days)
       list.collectionView.isHidden = false
+    }
+
+    /// The controls of the days shown: `Today` while they are not today's ten. They change with the days, not at a tap,
+    /// so `Today` never shows over today's ten while another ten are being read, nor goes before they are replaced.
+    private static func controls(of days: CalendarDays) -> CalendarList.Controls {
+      CalendarList.Controls(
+        showsToday: days.from != days.today, canGoEarlier: days.from.adding(days: -CalendarDays.daysShown) != nil,
+        canGoLater: days.from.adding(days: CalendarDays.daysShown) != nil)
     }
 
     // MARK: Earlier, Later, Today
@@ -179,6 +185,7 @@
       from = nil
       list.collectionView.isHidden = true
       list.apply(CalendarDays.none)
+      list.controls = Self.controls(of: CalendarDays.none)
       toTop(animated: false)
       // The reader's part: the lent index, `shown`, the last ask and `appliedOwner`.
       reader.accountChanged()

@@ -181,12 +181,13 @@ actor HeldReadings {
     calendar.close()
   }
 
-  @Test func a_state_with_the_same_workspace_brings_no_reading() async throws {
+  @Test func a_state_with_the_same_workspace_applies_nothing() async throws {
     let h = try await CalendarScreen.harness()
     let calendar = try CalendarScreen(h)
     try await soon { calendar.screen.reader.readingsApplied == 1 }
 
-    // A state that changes only the offline flag: the server, asked, does not answer.
+    // A state that changes only the offline flag: the server, asked, does not answer. Its published number may start
+    // a reading, which finds the workspace unchanged off the main actor and applies nothing.
     await h.model.refresh()
     try await soon { h.model.state.offline }
     calendar.drawn()
