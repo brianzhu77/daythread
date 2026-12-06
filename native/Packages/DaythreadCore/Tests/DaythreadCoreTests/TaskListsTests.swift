@@ -49,7 +49,7 @@ import Testing
 
   @Test func the_lists_are_the_webs() throws {
     let cases = try Self.listCases()
-    #expect(cases.count == 12)
+    #expect(cases.count == 13)  // the-third-group (slice 1e.3a, Task 1)
     for found in cases {
       let lists = found.made()
       let wantedSections = (found.entry["sections"]?.arrayValue ?? []).compactMap(\.objectValue)

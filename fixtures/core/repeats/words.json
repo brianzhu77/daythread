@@ -6,7 +6,8 @@
       "from": "schedule"
     },
     "words": "every day",
-    "markName": "Repeats every day"
+    "markName": "Repeats every day",
+    "menuLabel": "Repeat · Every day…"
   },
   {
     "rule": {
@@ -15,7 +16,8 @@
       "from": "schedule"
     },
     "words": "every 3 days",
-    "markName": "Repeats every 3 days"
+    "markName": "Repeats every 3 days",
+    "menuLabel": "Repeat · Every 3 days…"
   },
   {
     "rule": {
@@ -24,7 +26,8 @@
       "from": "schedule"
     },
     "words": "every week",
-    "markName": "Repeats every week"
+    "markName": "Repeats every week",
+    "menuLabel": "Repeat · Every week…"
   },
   {
     "rule": {
@@ -37,7 +40,8 @@
       "from": "schedule"
     },
     "words": "every 2 weeks on Mon, Thu",
-    "markName": "Repeats every 2 weeks on Mon, Thu"
+    "markName": "Repeats every 2 weeks on Mon, Thu",
+    "menuLabel": "Repeat · Every 2 weeks on Mon, Thu…"
   },
   {
     "rule": {
@@ -46,7 +50,8 @@
       "from": "schedule"
     },
     "words": "every month",
-    "markName": "Repeats every month"
+    "markName": "Repeats every month",
+    "menuLabel": "Repeat · Every month…"
   },
   {
     "rule": {
@@ -55,7 +60,8 @@
       "from": "schedule"
     },
     "words": "every year",
-    "markName": "Repeats every year"
+    "markName": "Repeats every year",
+    "menuLabel": "Repeat · Every year…"
   },
   {
     "rule": {
@@ -64,7 +70,8 @@
       "from": "done"
     },
     "words": "every 5 days, from when it's done",
-    "markName": "Repeats every 5 days, from when it's done"
+    "markName": "Repeats every 5 days, from when it's done",
+    "menuLabel": "Repeat · Every 5 days, from when it's done…"
   },
   {
     "rule": {
@@ -74,6 +81,7 @@
       "until": "2026-12-31"
     },
     "words": "every week",
-    "markName": "Repeats every week"
+    "markName": "Repeats every week",
+    "menuLabel": "Repeat · Every week…"
   }
 ]

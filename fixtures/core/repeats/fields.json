@@ -1,0 +1,226 @@
+[
+  {
+    "repeat": null,
+    "weekStart": 0,
+    "fields": {
+      "every": "off",
+      "interval": 1,
+      "showWeekdays": false,
+      "from": "schedule",
+      "ends": "never",
+      "until": ""
+    },
+    "weekOrder": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  {
+    "repeat": null,
+    "weekStart": 1,
+    "fields": {
+      "every": "off",
+      "interval": 1,
+      "showWeekdays": false,
+      "from": "schedule",
+      "ends": "never",
+      "until": ""
+    },
+    "weekOrder": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      0
+    ]
+  },
+  {
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "weekStart": 0,
+    "fields": {
+      "every": "week",
+      "interval": 1,
+      "showWeekdays": true,
+      "from": "schedule",
+      "ends": "never",
+      "until": ""
+    },
+    "weekOrder": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  {
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "weekStart": 1,
+    "fields": {
+      "every": "week",
+      "interval": 1,
+      "showWeekdays": true,
+      "from": "schedule",
+      "ends": "never",
+      "until": ""
+    },
+    "weekOrder": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      0
+    ]
+  },
+  {
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "done",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "weekStart": 0,
+    "fields": {
+      "every": "week",
+      "interval": 1,
+      "showWeekdays": false,
+      "from": "done",
+      "ends": "never",
+      "until": ""
+    },
+    "weekOrder": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  {
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "done",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "weekStart": 1,
+    "fields": {
+      "every": "week",
+      "interval": 1,
+      "showWeekdays": false,
+      "from": "done",
+      "ends": "never",
+      "until": ""
+    },
+    "weekOrder": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      0
+    ]
+  },
+  {
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "month",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z",
+      "until": "2027-01-31"
+    },
+    "weekStart": 0,
+    "fields": {
+      "every": "month",
+      "interval": 1,
+      "showWeekdays": false,
+      "from": "schedule",
+      "ends": "date",
+      "until": "2027-01-31"
+    },
+    "weekOrder": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  {
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "month",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z",
+      "until": "2027-01-31"
+    },
+    "weekStart": 1,
+    "fields": {
+      "every": "month",
+      "interval": 1,
+      "showWeekdays": false,
+      "from": "schedule",
+      "ends": "date",
+      "until": "2027-01-31"
+    },
+    "weekOrder": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      0
+    ]
+  }
+]

@@ -6,6 +6,7 @@ import { dueTodoRepeats, nextDay, repeatWords, type DueTodoRepeat, type TodoRepe
 import type { Action, LocalDate, Receipt, WeekStart, Workspace } from '../domain/types.ts'
 import { taskRows } from '../domain/workspace.ts'
 import { fromIso } from './dates.ts'
+import type { everyNames } from './repeat-words.ts'
 
 const none: ReadonlyMap<string, TodoRepeat> = new Map()
 const worked = new WeakMap<Workspace, ReadonlyMap<string, TodoRepeat>>()
@@ -49,6 +50,15 @@ export function nextLine(repeat: TodoRepeat, today: LocalDate, weekStart?: WeekS
   if (!on) return 'Ends after this one'
   return `Next ${nextDayLabel(on, today)}${repeat.from === 'done' ? ' if done today' : ''}`
 }
+
+/** The editor's words: its rows' names, the From and Ends values, and the controls' accessible names. */
+export const repeatEditorWords = {
+  title: 'Repeat', every: 'Every', from: 'From', ends: 'Ends', off: 'Off', endsOn: 'Ends on',
+  onTheseDays: 'On these days', everyHowMany: 'Every how many',
+  fromNames: { schedule: 'Its day', done: "When it's done" }, endsNames: { never: 'Never', date: 'On a date' },
+} as const
+/** The unit after `Every`'s number: `week`, or `weeks` for any interval but 1. */
+export const unitOf = (every: keyof typeof everyNames, interval: number): string => `${every}${interval === 1 ? '' : 's'}`
 
 export interface RepeatFields {
   every: 'off' | TodoRepeat['every']; interval: number; showWeekdays: boolean

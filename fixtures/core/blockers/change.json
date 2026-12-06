@@ -1,0 +1,87 @@
+[
+  {
+    "linked": [],
+    "picked": [],
+    "add": [],
+    "remove": []
+  },
+  {
+    "linked": [
+      "a"
+    ],
+    "picked": [
+      "a"
+    ],
+    "add": [],
+    "remove": []
+  },
+  {
+    "linked": [
+      "a",
+      "b"
+    ],
+    "picked": [
+      "b",
+      "a"
+    ],
+    "add": [],
+    "remove": []
+  },
+  {
+    "linked": [],
+    "picked": [
+      "c",
+      "b"
+    ],
+    "add": [
+      "c",
+      "b"
+    ],
+    "remove": []
+  },
+  {
+    "linked": [
+      "a",
+      "b"
+    ],
+    "picked": [],
+    "add": [],
+    "remove": [
+      "a",
+      "b"
+    ]
+  },
+  {
+    "linked": [
+      "a",
+      "b",
+      "c"
+    ],
+    "picked": [
+      "b"
+    ],
+    "add": [],
+    "remove": [
+      "a",
+      "c"
+    ]
+  },
+  {
+    "linked": [
+      "a",
+      "b"
+    ],
+    "picked": [
+      "c",
+      "a",
+      "d"
+    ],
+    "add": [
+      "c",
+      "d"
+    ],
+    "remove": [
+      "b"
+    ]
+  }
+]
