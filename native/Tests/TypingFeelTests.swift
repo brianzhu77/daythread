@@ -423,25 +423,31 @@ final class TypingFeelTests: XCTestCase {
     XCTAssertEqual(upcoming.sections.count, 60, "Upcoming's dates are the same 60")
     XCTAssertLessThan(upcomingRows.max() ?? 0, 100, "no date holds most of the to-dos")
     XCTAssertEqual(upcomingRows.reduce(0, +), 3_358, "Upcoming's rows, spread")
+    await Self.reportTheTasksReading(named: "", of: workspace)
+    await Self.reportTheTasksReading(named: " spread", of: spread)
+  }
+
+  /// One fixture's reading, timed off the main thread and printed. A function of its own, called once per fixture:
+  /// CI's compiler (Xcode 26.6) refuses a detached task that takes a value bound by a loop's tuple pattern ("pattern
+  /// that the region-based isolation checker does not understand how to check").
+  private static func reportTheTasksReading(named name: String, of fixture: Workspace) async {
     let today = Self.today
     let count = Self.runs
-    for (name, fixture) in [("", workspace), (" spread", spread)] {
-      let runs = await Task.detached { Self.timeTheTasksReading(of: fixture, today: today, runs: count) }.value
-      for run in runs {
-        print(
-          "TypingFeel: tasks reading\(name), index whole \(Self.shown([run.whole])) ms, index reusing",
-          "\(Self.shown([run.reusing])) ms, Open \(Self.shown([run.open])) ms, Upcoming \(Self.shown([run.upcoming])) ms")
-      }
-      let openSums = runs.map { $0.reusing + $0.open }
-      let upcomingSums = runs.map { $0.reusing + $0.upcoming }
+    let runs = await Task.detached { Self.timeTheTasksReading(of: fixture, today: today, runs: count) }.value
+    for run in runs {
       print(
-        "TypingFeel: tasks reading\(name) medians, index whole \(Self.shown([Self.median(runs.map(\.whole))])) ms,",
-        "index reusing \(Self.shown([Self.median(runs.map(\.reusing))])) ms, Open",
-        "\(Self.shown([Self.median(runs.map(\.open))])) ms, Upcoming \(Self.shown([Self.median(runs.map(\.upcoming))]))",
-        "ms; a state (index reusing plus the list): Open runs \(Self.shown(openSums)), median",
-        "\(Self.shown([Self.median(openSums)])) ms; Upcoming runs \(Self.shown(upcomingSums)), median",
-        "\(Self.shown([Self.median(upcomingSums)])) ms")
+        "TypingFeel: tasks reading\(name), index whole \(Self.shown([run.whole])) ms, index reusing",
+        "\(Self.shown([run.reusing])) ms, Open \(Self.shown([run.open])) ms, Upcoming \(Self.shown([run.upcoming])) ms")
     }
+    let openSums = runs.map { $0.reusing + $0.open }
+    let upcomingSums = runs.map { $0.reusing + $0.upcoming }
+    print(
+      "TypingFeel: tasks reading\(name) medians, index whole \(Self.shown([Self.median(runs.map(\.whole))])) ms,",
+      "index reusing \(Self.shown([Self.median(runs.map(\.reusing))])) ms, Open",
+      "\(Self.shown([Self.median(runs.map(\.open))])) ms, Upcoming \(Self.shown([Self.median(runs.map(\.upcoming))]))",
+      "ms; a state (index reusing plus the list): Open runs \(Self.shown(openSums)), median",
+      "\(Self.shown([Self.median(openSums)])) ms; Upcoming runs \(Self.shown(upcomingSums)), median",
+      "\(Self.shown([Self.median(upcomingSums)])) ms")
   }
 
   /// The Tasks list on the main actor with the same workspace (`TasksList` in a phone-wide window): the first `apply`
