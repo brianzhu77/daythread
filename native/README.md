@@ -193,6 +193,8 @@ where nothing listens. A full run takes a few minutes; `-only-testing:` runs one
 
 The UI tests read the server the way any client does (`GET /api/v1/workspace` on 3741, where sign-in is off). Offline
 is a launch with `-DaythreadServerURL http://127.0.0.1:9` and the same `-DaythreadStoreName` as the launch before it.
+A test picks a day in the system calendar only through `calendarDay(_:adding:in:)` (`UITests/Launch.swift`): it matches
+the day button's whole label ("Friday, January 1", no year even in the next year) and turns the month forward to it.
 The landscape row test (`RowUITests`) is skipped when the simulator does not turn the app; the editor's unit test
 `plan_for_today_ends_at_the_rows_trailing_margin` holds the same margin.
 

@@ -2185,10 +2185,14 @@ tests and words, fixed with them.
   visible, read or actable meanwhile; its workspace, index and days stay in memory until then. Follow-up: an observed
   `shownOwner` on the model that changes only with the account, and the tab bar calling `accountChanged()` on both
   screens from its own update, leaving the per-state window gate alone.
-- The UI tests' match of the system calendar's day button (`label ENDSWITH ", <MMMM d>"` through
-  `Words.calendarLabel`, used by the Calendar, Tasks, Draft, Morning and Row classes) is unverified across New Year: a
-  run on December 29, 30 or 31 reaches into January. To be checked and made year-proof in one shared helper before
-  December 29.
+- Done after the merge (`c006b05f`): the UI tests' match of the system calendar's day button. Read on the simulator
+  on 2026-12-06 with the picker turned to January 2027, a day button reads "Friday, January 1" ("Thursday, December
+  31" before it; "Today, Sunday, December 6" for the system's today): no year in the next year either, and only the
+  shown month's days are in the tree. One helper, `calendarDay(_:adding:in:)` in `UITests/Launch.swift`, matches the
+  whole label (`Words.calendarDayLabel`, `EEEE, MMMM d`, with or without ", <year>"), so "January 1" never takes
+  "January 10"; it turns the month forward and throws when the day never shows. The Calendar, Day, Draft, Morning,
+  Row and Tasks classes pick a day through it (the Day class had a sixth copy). A scratch run picked January 1, 5
+  and 10 of 2027 through it and reached each day's screen.
 - Seven inline copies of the trash-stamp rule in the Core (`LineTarget`, `SkippedDays`, `DayDraft`, `TaskLists`,
   `TodoIndex` three times): each is the same non-empty rule as `Page.isInTrash` today; fold them into it when those
   files are next touched.
@@ -2209,3 +2213,9 @@ tests and words, fixed with them.
 56 suites passed` with 1 known issue; 28 XCTest, 5 skipped, 0 failures. `CalendarUITests` through `ui-test.sh` (05:00 to
 05:04): 8 tests, 0 failures. The Mac Catalyst build succeeded. The simulator read `light` and `large` after, and was
 set so again.
+
+**The merged branch, verified.** On `8dad4294` (the head merged as `cb9b35ba`), 2026-12-06, in one sitting: Core 493
+tests in 61 suites, Sync 279 in 23, Editor 32 in 4 and 321 on screen in 20 suites; the app's unit tests 731 in 56
+suites with one known issue; UI tests 93 with 3 landscape skips and no failure; the Mac Catalyst build succeeded; the
+budgeted typing test alone, twice: 300 lines 8.097 and 8.364 ms (limit 10.56), 10 lines 3.621 and 3.597 ms (limit
+4.0065). CI green on the same commit.
