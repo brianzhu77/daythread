@@ -69,6 +69,7 @@ import Testing
           #expect(shown.setAside == expected["setAside"]?.boolValue, "\(which)")
           #expect(shown.repeatName == expected["repeat"]?.stringValue, "\(which)")
           #expect(shown.blockedBy == expected["blockedBy"]?.stringValue, "\(which)")
+          #expect(shown.repeatLabel == expected["repeatLabel"]?.stringValue, "\(which)")
         }
       }
       #expect(lists.empty == found.entry["empty"]?.stringValue, "\(found.name)")

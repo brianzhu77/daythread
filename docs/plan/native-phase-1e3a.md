@@ -1576,6 +1576,47 @@ skipped and 0 failures (the brief's 740 plus Task 5's 8 `AppModelChangeTests`); 
   compiler had inferred the optional and warned the require was redundant). No expectation changed.
 - **The trash-stamp fold** (`TodoIndex.swift`, the template walk, `isLive`, the draft walk) is exempt from red as the
   plan says; `an_empty_trash_stamp_is_live_at_each_of_the_three_reads` pins each read with `""` and with a real stamp.
+- **`Every` against the web's number field** (`RepeatEditor.interval(from:)` against `Number(text)` behind
+  `type=number`), as the review found them: `1e2` is 100 on the web and nothing here; `2.0` and `5.00` are 2 and 5 on
+  the web and nothing here; a value with spaces around it is nothing on the web and the number here; digits of another
+  numbering system (`٣`) cannot be held by the web's field and are read here. Both send nothing for a sign (`-1`,
+  `+1`), a trailing point (`2.`), a thousands separator (`1,000`), `0` and `1000` (the range is `ruleAfter`'s).
+
+**The review's round** (approved; small things before the merge):
+
+- **The mark and the menu label stand on the rule alone, as the web's.** This reverses the plan's Correction "A repeat
+  record without a `slot` or `start` that reads as a date is no longer in force" (and Question 6): the web's
+  `repeatsIn` keeps any record of an open to-do, so its row draws the mark and `Repeat · Every week…`. The index now
+  keeps `repeatRules` (the rule, as before this task: of two naming one open to-do the later whose rule reads wins) and
+  beside it `repeatRecords` (the same record read whole, absent when its `slot`, `start` or `until` does not read);
+  `repeatRule(of:)` answers from the first, `todoRepeat(of:)` from the second. Per record the index reads the rule once
+  and hands it to `TodoRepeat.init?(_:rule:)`, so the work per record is what it was plus one dictionary write; no
+  typing run was taken for this round. **The editor's value for such a record shows Off** (its `repeat` nil): the design
+  says nothing of a record the editor cannot walk, and Off is what the form shows for no record; a choice there sends a
+  fresh rule, which the server writes over the record it finds by to-do (`existing`, keeping its slot). If wrong: the
+  form offers Off for a to-do whose row shows a mark, for hand-made data only.
+- **`until: ""` is no end** (falsy on the web) in `TodoRepeat` and in `RepeatEditor.Sent`, through one reader
+  (`TodoRepeat.end`).
+- **The walk is checked to the end of `Int` on every path.** The weekday walk's `weeks * 7 + offset` was unchecked and
+  trapped for a weekly record with weekdays and an interval of `Int.max / 2`. Now every multiply and add is checked,
+  and no step wider than 3,700,000 days (more than years 0 to 9999 hold) reaches `LocalDate.adding(days:)`, whose
+  sum after its first is not checked; `LocalDate` itself is unchanged. "Nil when an `Int` would overflow" now holds on
+  every path (day, week, weekday walk, month, year; from its day and from when it's done).
+- **Red, then green.** `a_record_whose_days_do_not_read_keeps_its_rule_and_has_no_whole_record` (renamed from
+  `a_record_without_its_days_is_not_in_force`; its `repeatRule` expectation inverted, an unreadable `until` and a later
+  rule-only record added) failed on `built.repeatRule(of: "bins") == RepeatRule(written)` for each of five records and
+  on the later record's two expectations; `an_empty_end_is_no_end` failed on `TodoRepeat(written)`;
+  `an_interval_past_any_date_ends_the_walk_without_a_trap` trapped the test process (`signal code 5`; the crash report:
+  `Swift runtime failure: arithmetic overflow` in `RepeatSchedule.firstOccurrence` at `TodoRepeat.swift:90`, from
+  `TodoRepeat.nextDay`). `the_record_is_read_whole`'s "a later one that does not read" now uses a rule that does not
+  read (`every: "decade"`), since a later record with a readable rule is now in force.
+- **Coverage read from the web's functions, not from a shared case** (each passed at once): a schedule repeat and a
+  from-when-done repeat finished late; monthly from the 29th and the 30th across February in 2027 and 2028 and back to
+  the start's day in March; a rule with both `weekdays` and `until`, written in `every, interval, from, weekdays,
+  until` order.
+- **Counts.** Core `Test run with 515 tests in 65 suites passed` (510 + 5); Sync 279 in 23, passed; the app's unit
+  suite in full `Test run with 748 tests in 57 suites passed` with 1 known issue, 28 XCTest with 5 skipped and 0
+  failures.
 
 ### Task 5
 
@@ -1606,3 +1647,17 @@ skipped and 0 failures (the brief's 740 plus Task 5's 8 `AppModelChangeTests`); 
   - `still()` not consulted: `:95` (`still_false_sends_nothing`, a `plan-task` was sent) and `:176` (`waitedWhenAsked == false`).
   - To-do check removed: `:106` (`a_to_do_not_drawn_sends_nothing`).
   - Extra: `still()` asked before his words are handed over: `:176` (`waitedWhenAsked == false`).
+
+### Task 4
+
+- **`menu(of:)` builds the third group when asked** from `menus[row.menuKey]` (or `RowMenu.tasks` for that key when
+  these lists have none), so the four menus by key stay as the web's two groups and nothing is stored per row. If wrong:
+  a menu opened for a row would show the first two groups alone.
+- **`repeatLabel` is `RepeatEditor.menuLabel(rule: index.repeatRule(of:), title:)`** and is the only new field read from
+  `tasks/lists.json`'s rows; `blockedByLabel` and `blockers` are left to the slice that builds `Blocked by…`. If wrong:
+  the label would be worded a second way.
+- **`Row.spoken` is unchanged** (the plan moved that change to Task 8, so VoiceOver keeps hearing the repeat's name
+  until the mark becomes a control); the brief's mention of it was not followed.
+- **`TasksViewController+Actions.swift`'s `case .editRepeat` does nothing yet** (a bare `break`, commented as wired in
+  Task 7/8), the smallest edit that keeps the `switch` exhaustive. The menu's own guard already refuses an item that is
+  not in `menus[row.menuKey]`, which `Repeat…` never is; Task 7 changes that where it wires the case.

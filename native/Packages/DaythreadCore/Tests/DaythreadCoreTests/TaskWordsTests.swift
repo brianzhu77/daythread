@@ -87,7 +87,7 @@ extension TaskLists.Row {
   fileprivate static func sample(words: String) -> TaskLists.Row {
     TaskLists.Row(
       id: TaskLists.ItemID(view: .open, date: nil, taskId: "t"), taskId: "t", words: words, depth: 0,
-      parentWords: nil, tag: nil, tagPassed: false, setAside: false, repeatName: nil, blockedBy: nil,
+      parentWords: nil, tag: nil, tagPassed: false, setAside: false, repeatName: nil, repeatLabel: nil, blockedBy: nil,
       menuKey: TaskLists.MenuKey(setAside: false, plannedToday: false))
   }
 }

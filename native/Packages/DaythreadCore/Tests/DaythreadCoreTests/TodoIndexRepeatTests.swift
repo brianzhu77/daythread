@@ -44,8 +44,8 @@ import Testing
     let later = try Self.index([daily, monthly])
     #expect(later.todoRepeat(of: "bins")?.id == "b")
     #expect(later.repeatRule(of: "bins")?.every == .month)
-    // A later one that does not read is not in force, and leaves the earlier.
-    let unreadable = Self.record(id: "c", changing: [("until", .string("someday"))])
+    // A later one whose rule does not read is not in force, and leaves the earlier.
+    let unreadable = Self.record(id: "c", every: "decade")
     let kept = try Self.index([daily, unreadable])
     #expect(kept.todoRepeat(of: "bins")?.id == "a")
     #expect(kept.repeatRule(of: "bins")?.every == .day)
@@ -55,12 +55,15 @@ import Testing
     #expect(bare.todoRepeat(of: "bins")?.until == nil)
   }
 
-  @Test func a_record_without_its_days_is_not_in_force() throws {
+  /// The web's `repeatsIn` keeps any record of an open to-do, so its mark and menu label stand on the rule alone; only
+  /// the editor needs the record whole.
+  @Test func a_record_whose_days_do_not_read_keeps_its_rule_and_has_no_whole_record() throws {
     let records = [
       Self.record(id: "a", changing: [("slot", nil)]),
       Self.record(id: "b", changing: [("start", nil)]),
       Self.record(id: "c", changing: [("slot", .string("2026-02-30"))]),
       Self.record(id: "d", changing: [("start", .number("20261126"))]),
+      Self.record(id: "e", until: .string("someday")),
     ]
     for written in records {
       // The rule alone reads; the record does not.
@@ -68,8 +71,30 @@ import Testing
       #expect(TodoRepeat(written) == nil, "record: \(written)")
       let built = try Self.index([written])
       #expect(built.todoRepeat(of: "bins") == nil, "todoRepeat: \(written)")
-      #expect(built.repeatRule(of: "bins") == nil, "repeatRule: \(written)")
+      #expect(built.repeatRule(of: "bins") == RepeatRule(written), "repeatRule: \(written)")
+      // The editor shows Off for it: the design says nothing of a record it cannot walk.
+      let shown = RepeatEditor.Value.of(
+        taskId: "bins", index: built, today: try Self.day("2026-11-26"), weekStartsOnMonday: false)
+      #expect(shown?.fields.every == nil, "editor: \(written)")
     }
+    // A later record whose rule reads but whose days do not is the one in force: its rule, and no whole record.
+    let both = try Self.index([Self.record(id: "x", every: "day"), Self.record(id: "y", changing: [("slot", nil)])])
+    #expect(both.repeatRule(of: "bins")?.every == .week)
+    #expect(both.todoRepeat(of: "bins") == nil)
+  }
+
+  /// `until: ""` is falsy on the web: no end.
+  @Test func an_empty_end_is_no_end() throws {
+    let written = Self.record(id: "r", until: .string(""))
+    let found = try #require(TodoRepeat(written))
+    #expect(found.until == nil)
+    #expect(try Self.index([written]).todoRepeat(of: "bins")?.until == nil)
+    #expect(RepeatEditor.Fields.of(found).ends == .never)
+    var object = try #require(RepeatEditor.Rule(every: .week, interval: 1, from: .schedule, weekdays: nil, until: nil)
+      .json.objectValue)
+    object["until"] = .string("")
+    #expect(RepeatEditor.Sent(.object(object)) == .rule(
+      RepeatEditor.Rule(every: .week, interval: 1, from: .schedule, weekdays: nil, until: nil)))
   }
 
   /// `Page.isInTrash` at each of the index's three reads: an empty stamp is none (`Boolean(p.trashedAt)`).
