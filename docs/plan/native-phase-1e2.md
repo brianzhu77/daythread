@@ -1655,8 +1655,8 @@ the Core's unchanged, 493 in 61; the Mac Catalyst build succeeds.
 **Decisions the brief left open:**
 
 - **The square's place: the glyph at the row's leading edge, then the web's 10-point gap** (`.calendar-task`'s
-  `gap: 10px`), named `CalendarTaskRowLook.squareGap` and `squareTarget(glyph:)` (`glyph + 10`), which the view draws
-  and the drawn test reads; not Tasks' 44-point target with the circle centred. The square is no control, so it needs
+  `gap: 10px`), named `CalendarTaskRowLook.squareGap`, which the view draws and the drawn test adds to the glyph's
+  width (a `squareTarget(glyph:)` that only the test called was removed in review); not Tasks' 44-point target with the circle centred. The square is no control, so it needs
   no target, and the web's square stands where its header starts. The words start about 32 points in at the default
   size (Tasks' 44). If wrong: one constant and one function.
 - **The header's font is `header()`'s own text style resolved at the list's text size** (measured: the emphasized body,
@@ -1684,8 +1684,8 @@ the Core's unchanged, 493 in 61; the Mac Catalyst build succeeds.
   out, each ink start less its glyph's left side bearing (`D` in the footnote, `w` in the body, by Core Text): the
   ink alone read the tag at 90 and the words at 88 at AX5, 2 points apart from the bearings only; and the tag's rows
   are clamped so that a row shorter than its words fails the check instead of trapping (seen under the `lineLimit`
-  mutation). `Ink` is a copy of `TasksListTests`' private reader (that file is not this task's to edit). If wrong:
-  about fifty lines held twice.
+  mutation). `Ink`, first a copy of `TasksListTests`' private reader, was moved in review, unchanged but for its
+  neutral message (`a cell draws outside itself`), beside `ListDrawing` in `TasksFixtures.swift`; both copies went.
 - **`CalendarLookTests` builds its `CalendarTasks.Row` values directly** (`@testable import DaythreadCore`): the world
   has no `Buy paint`, and the brief's `Due Fri` would need another today. The header and card cases read the world.
 - **`CalendarListRenders`** (a render class like `TasksListRenders`, skipped unless

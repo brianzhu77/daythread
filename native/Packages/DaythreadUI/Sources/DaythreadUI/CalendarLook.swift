@@ -28,12 +28,9 @@ struct CalendarTaskRowLook: Equatable, Sendable {
   /// `Buy paint, Due Fri`: the words, then the tag; the square is not read.
   var spoken: String { row.spoken }
 
-  /// The web's gap between the square and the words (`.calendar-task`'s `gap: 10px`, `styles.css:846`).
+  /// The web's gap between the square and the words (`.calendar-task`'s `gap: 10px`, `styles.css:846`). The square
+  /// stands at the row's leading edge, where the day's header starts, as the web's.
   static let squareGap: CGFloat = 10
-
-  /// The square's place in a row: the `square` glyph's width at the body style, then the gap before the words. The
-  /// glyph stands at the row's leading edge, where the day's header starts, as the web's.
-  static func squareTarget(glyph: CGFloat) -> CGFloat { glyph + squareGap }
 }
 
 /// How a day's header and card are drawn (§16.3): no UIKit.
