@@ -1439,3 +1439,51 @@ his to make. Nothing in Tasks 1 to 9 runs against production.
 Each with its reason and what it costs if it is wrong.
 
 (Written by the builders, each task its own entry, in task order.)
+
+### Task 2
+
+**Counts.** Before (Step 1): not run on the base; the figure of the base's tree is 1e.2's fix wave's (`Test run with
+731 tests in 56 suites passed` with 1 known issue; 28 XCTest, 5 skipped), trusted rather than taking the lock twice for
+it. The suites by their `@Test` count on the base (none parameterised): `TasksScreenTests` 21, `CalendarScreenTests` 17,
+`AppTabBarTests` 18, `TasksActionTests` 34, `OffMainReaderTests` 10. After the `feat` commit: `AppTabBarTests` alone 24
+(18 + 6), passed; the app's unit suite in full `Test run with 737 tests in 56 suites passed` with 1 known issue (731 + 6),
+28 XCTest with 5 skipped and 0 failures; the Mac Catalyst build succeeds. `TasksScreenTests.swift`,
+`CalendarScreenTests.swift`, `TasksActionTests.swift` and `OffMainReaderTests.swift`: `git diff --stat 622b4c88` empty.
+
+**Decisions the brief left open:**
+
+- **`drawnOwner` is set in `receive(_:)` right after `state`**, in the same turn, compared before it is written. If
+  wrong: none; an observer reading both in one update sees them agree.
+- **The tests' account change** (`changeAccount(_:to:)`): the world at revision 7 under `two`, scripted after
+  `engine.settled()` and `#expect(server.sent.isEmpty)`; each test then waits for its own flag (`accountResets`), not for
+  the owner, so the turn asserted is the first in which the reset is seen. If wrong: one helper.
+- **The Tasks and Calendar tests also expect the list hidden** (beside the brief's expectations), and the Tasks test
+  expects its notice still shown before the change, so the notice's expectation cannot pass because its 6 seconds ran
+  out. If wrong: two expectations more than asked.
+- **Selecting a tab before the change is waited for with `soon { !reader.inWindow }`, nothing forced**; the selection
+  helper (`selectTasks`, as `selectCalendar`) still lays the window out while it waits for the first lists, as the
+  suite's existing helpers do: that is before the change, never in the reset's wait.
+- **`the_first_copy_resets_nothing` builds its root by hand** (`appShown` requires the tab bar, which a model not
+  started does not show) and finds the tab bar in the wait once the copy is drawn.
+- **`one_change_resets_once` also expects the Tasks screen in its window**, so both resets' callers did see the change.
+- **`OffMainReader`'s doc comment gains two sentences** (no behaviour change): `accountChanged()` may come while the screen
+  is off its window; a reading out across it was made under the last owner and is applied only if the state shows that
+  owner again when it returns; `lastAsked` being cleared, the next update in the window asks again. Read from the code:
+  `returned` checks the reading's owner against the state's, and `start()` off the window clears `lastAsked`. Two things
+  left as they are: an A, B, A change while a reading of A is out applies that older reading of A off the window (the
+  next appearance asks again, as for any reading out when a screen leaves); and `returned` stores that reading's index
+  as `lastIndex` with its owner after the reset, reused only under that owner and replaced by the next reading. If wrong:
+  the reader's own change, not this task's.
+
+**Mutation (not committed, put back):** the tab bar's two `accountShown` calls removed (the read of
+`model.drawnOwner` kept). `AppTabBarTests`: 6 of 24 failed, 19 issues:
+`an_account_changed_while_another_tab_shows_empties_the_calendar_before_it_is_selected_again` (the wait for
+`accountResets == 1` timed out, `:209`; `offWindowThen`, `hiddenBefore`, `itemsBefore == [.controls]`, `:218-220`);
+`an_account_change_resets_tasks_at_once_while_the_calendar_shows` (`:331` timed out; `offWindowThen`, `shownWasNil`,
+`viewThen == .today`, `emptyThen`, `hiddenThen`, `:342-348`); `an_account_change_resets_the_calendar_at_once_while_tasks_shows`
+(`:372`; `offWindowThen`, `itemsThen == [.controls]`, `hiddenThen`, `:381-385`);
+`a_screen_never_shown_is_reset_without_loading_its_view` (the waits for both screens' `drawnOwner == "one"`, `:394`, and
+for both resets, `:400`, timed out); `the_first_copy_resets_nothing` (its wait for both `drawnOwner == "one"`, `:419`,
+timed out); `one_change_resets_once` (`:441` timed out; `calendarScreen.accountResets == 1`, `:444`). The
+expectations whose captured value starts as nil (`from`, `appliedOwner`, the notice) pass vacuously when the wait times
+out; the timed-out wait fails the test in every case.

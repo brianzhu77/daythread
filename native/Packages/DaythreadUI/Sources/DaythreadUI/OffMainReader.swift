@@ -12,8 +12,11 @@
   /// through `applied`; one found equal to the shown lists' source is not reported.
   ///
   /// What the screen owes it:
-  /// - It calls `accountChanged()` whenever the owner it shows changes. `ReadFrom` holds no owner, so without it an
-  ///   equal workspace under another account would come back unchanged, and `appliedOwner` would stay the last one's.
+  /// - It calls `accountChanged()` whenever the owner it shows changes, in its window or not (the tab bar resets a
+  ///   screen off its window). `ReadFrom` holds no owner, so without it an equal workspace under another account would
+  ///   come back unchanged, and `appliedOwner` would stay the last one's. A reading out across the change was made under
+  ///   the last owner and is applied only if the state shows that owner again when it returns; the last ask being
+  ///   forgotten, the screen's next update in its window asks again in any case.
   /// - `appeared()` asks for no update: the screen calls `setNeedsUpdateProperties()` itself on appearing, as Tasks
   ///   does in `viewIsAppearing`, so what changed while it was away is asked for once.
   /// - `Asked` is compared on the main actor with every published state: it must be cheap to compare and hold no
