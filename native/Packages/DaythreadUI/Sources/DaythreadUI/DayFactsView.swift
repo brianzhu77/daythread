@@ -41,8 +41,19 @@
     /// tests read them, since a hosted SwiftUI view gives a unit test no frames of its own.
     @ObservationIgnored private(set) var lineFrames: [DraftLinePart: CGRect] = [:]
 
-    /// Nothing to draw: no facts and no line.
-    var isEmpty: Bool { facts.isEmpty && line == nil }
+    /// `Planned or due this day` (§16.8): the to-dos of a later day without a page; empty on every other day. Set only
+    /// through `show(laterDay:)`.
+    private(set) var laterDay: [CalendarTasks.Row] = []
+
+    /// Nothing to draw: no facts, no line and no later day's rows.
+    var isEmpty: Bool { facts.isEmpty && line == nil && laterDay.isEmpty }
+
+    /// Takes `rows` when they differ from those shown; returns whether they did.
+    @discardableResult func show(laterDay rows: [CalendarTasks.Row]) -> Bool {
+      guard rows != laterDay else { return false }
+      laterDay = rows
+      return true
+    }
 
     /// Takes `line` when it differs from the one shown; returns whether it did.
     @discardableResult func show(line: DraftLine?) -> Bool {
@@ -120,6 +131,7 @@
   /// are its own, so it adds no horizontal padding.
   struct DayFactsView: View {
     let model: DayFactsModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The space the menu buttons' frames are read in: the hosting view's.
     nonisolated static let space = "DayFactsView"
@@ -135,6 +147,22 @@
         if let events = facts.events {
           EventsLineView(events: events, isButton: model.eventsGo, model: model)
         }
+        if !model.laterDay.isEmpty {
+          // §16.8: the web's `Planned or due this day` under a later day's prompt, its rows the Calendar's.
+          GroupBox {
+            VStack(alignment: .leading, spacing: 0) {
+              ForEach(model.laterDay, id: \.taskId) { row in
+                CalendarTaskRowView(
+                  look: CalendarTaskRowLook(
+                    row: row, quiet: false, accessibilitySize: dynamicTypeSize.isAccessibilitySize))
+              }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+          } label: {
+            Self.groupLabel("Planned or due this day")
+              .accessibilityAddTraits(.isHeader)
+          }
+        }
         if !facts.dueSoon.isEmpty {
           GroupBox {
             VStack(alignment: .leading, spacing: 0) {
@@ -144,11 +172,7 @@
             }
             .frame(maxWidth: .infinity, alignment: .leading)
           } label: {
-            // The web's small `DUE SOON` label: it does not compete with the page's headings.
-            Text("Due soon")
-              .font(.footnote.weight(.semibold))
-              .foregroundStyle(.secondary)
-              .textCase(.uppercase)
+            Self.groupLabel("Due soon")
           }
         }
         if let notToday = facts.notToday {
@@ -169,6 +193,14 @@
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .coordinateSpace(.named(Self.space))
+    }
+
+    /// A group's small label, as the web's `DUE SOON`: it does not compete with the page's headings.
+    private static func groupLabel(_ words: String) -> some View {
+      Text(words)
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .textCase(.uppercase)
     }
   }
 

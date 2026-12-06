@@ -255,6 +255,7 @@ extension String {
     try await soon { eventsUnderTheHeader(ui) }
     let before = ui.screen.laterDayPromptView.bounds.height
     #expect(before > 0)
+    let layouts = ui.screen.headerLayouts
 
     // No answer scripted: the call fails for lack of network.
     try tapCreatePage(ui)
@@ -262,7 +263,6 @@ extension String {
       ui.drawn()
       return ui.screen.emptyState?.secondaryText == "Couldn't create a page · try again"
     }
-    let layouts = ui.screen.headerLayouts
     try await soon { ui.screen.headerLayouts > layouts }
     try await soon {
       ui.drawn()

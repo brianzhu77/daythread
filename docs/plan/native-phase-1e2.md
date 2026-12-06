@@ -1694,3 +1694,66 @@ the Core's unchanged, 493 in 61; the Mac Catalyst build succeeds.
 - **Mutation-checked, not committed**: the row's words given `.lineLimit(2)` failed the drawn test ("the row is 198.0
   tall, its words need 3473"); the controls' `ViewThatFits` column removed failed it too (the row alone at AX5 wraps each title: six bands of ink
 with `Today` drawn, not three).
+
+### Task 7
+
+**Step 1, the sizing check: the header form is built** (§16.8 1.; all four readings hold). The scratch change
+(`laterDayPromptView` inserted by `DayHeaderView.hold(prompt:)`, shown on `.notYet`, nothing else) and two scratch tests,
+none committed:
+
+- **(a) and (c), on the simulator's real screen**, a scratch UI test through `ui-test.sh` against 3743, the Today tab's
+  title picker to T+4 (`Wed, Dec 9` on 2026-12-05; the seed makes pages for T-1, T and T+2 only, and dates no chip or Due
+  date T+4), screenshots by `XCUIScreen.main.screenshot()`, frames from the app's accessibility tree. Default size,
+  light and dark alike: the title 124 to 164.7, the sentence `Wednesday, Dec 9 hasn't happened yet` 188.7 to 243 (two
+  lines, 262.7 wide, centred), `Create page` 258 to 286, nothing below them; seen: the sentence and the button whole under
+  the title, the page empty below. Largest size (`accessibilityExtraExtraExtraLarge`), light and dark alike: the title
+  124 to 186.3 (its own cap), the sentence 210.3 to 475.3 (four lines, 333.3 wide, inside the 402-point window), `Create
+  page` 490.3 to 559; seen: every word whole, wrapped at word breaks, nothing cut or overlapping, the tab bar clear. The
+  day has no guest row in the scratch (no events code yet), so the first row's place was read in (b).
+- **(b) and (d), hosted** (the scratch hosted test, offline as
+  `create_page_on_a_future_day_says_it_could_not_create_when_offline` makes it): before the tap the prompt is 124.3 tall
+  and the list's header slot (`layoutAttributesForSupplementaryElement`) ends at 217.0, where the header view does; after
+  the failure line, the prompt is 145.3 (grown by its line) and the slot and the header both end at 257.7 (the status
+  line `Offline · …` also came), `headerLayouts` 1 → 3. The activity indicator on: `headerLayouts` 1 → 2; off (with the
+  failure line): 2 → 3. So the list lays its rows from the header's real bottom at every change. The first guest row's
+  place under the header is pinned by `the_headers_height_follows_the_prompts_failure_line` with the events rows built.
+
+**Decisions the brief left open:**
+
+- **The prompt is laid out again only when what it draws changes.** Each draw makes its buttons' actions anew (a new
+  `UIAction`), so `showPrompt` takes the configuration at every draw and calls `stripHeightChanged()` only when it was
+  hidden or shown, or its text, failure line, button title, activity indicator or enabled state changed
+  (`PromptLook`). If wrong: a header layout per state drawn on a later day.
+- **`createPage(on:)` checks `running == nil` itself** before `act`, which checks it again; it reads `model.workspace`
+  and sends nothing with no copy. If wrong: none (the same guard twice).
+- **`Due soon`'s label and `Planned or due this day`'s are one helper** (`DayFactsView.groupLabel`), the same four
+  modifiers as before; only the new one adds `.isHeader`. If wrong: the label written out twice.
+- **`EventRowsScreenTests.none_on_a_day_without_a_page_on_a_page_in_trash_or_on_todays_page_being_made` changed its
+  day in Trash** from Monday 11-30 (after its Thursday) to Monday 11-23: a later day whose page is in Trash is now a later
+  day without a page and draws its events rows (this task's change), so the test's "none on a page in Trash" reads an
+  earlier day's, which keeps the Trash state. No other existing assertion changed; none read the later day's prompt in
+  the background (Step 4's grep: `DayNavigationTests`, `DayFactsViewTests`, `DayHeaderViewTests`,
+  `EventRowsScreenTests` hold no `.notYet` reading of `emptyView`).
+- **`LaterDayTests`' world adds** filler lines around `Notes` on today's page (so the jump to `Dentist` can stand a third
+  of the way down) and, for `nothing_of_these_on_any_other_content` only, two chips dated Wednesday and Tuesday and a
+  page of Tuesday in Trash (so "no `Events` label" on `.noPage` and `.inTrash` is read on days that have events). The
+  `Trip notes` line is `Flight to Lisbon`. If wrong: a world with fewer lines.
+- **The trait test reads the label case-blind** (`Planned or due this day` is drawn in capitals by `.textCase`; the
+  label handed is `Planned or due this day`, printed by the test: `[("Planned or due this day", header: true), ("Water
+  the ferns, Due Sun", header: false)]`). **It does not bite on our modifier:** with `.accessibilityAddTraits(.isHeader)`
+  removed (uncommitted) the label still read `header: true`, so the system's `GroupBox` hands its label as a header
+  itself. The modifier is kept as the brief asks (harmless, and it holds should the system stop). By the same reading
+  `Due soon`'s label is probably a header too, against §16.10's "no such trait"; not measured. If wrong: nothing he
+  hears changes; the test pins the trait, not where it comes from.
+- **`DayContent.content`'s callers**: `showDay` (the one whose drawing changes, for a later day whose page is in Trash
+  only); `TasksViewController.pageNamed` takes `.page` only, and `.notYet` and `.inTrash` name no page: unchanged; the
+  day screen's other four calls ask about today, never after today: unchanged; `createPage(on:)` is new. The strip's
+  `DayFacts.of` does not call it; `updateStripEnabled` compares with `.askingForToday` only.
+- **`Create page` is not gated by the app's one action at a time** (`model.beginAction`), as the day screen's
+  empty-state buttons never were (§16.6, Corrections): `createPage(on:)` and the prompt's button go through `act`, which
+  checks only `running`.
+
+**Counts.** Before any edit (`f895c8be` with this task's red test of `DayContentTests` and no `LaterDay*` file): the app
+unit suite `Test run with 686 tests in 53 suites` with the one expected failure (`a_later_day_whose_page_is_in_trash_has_not_happened`)
+and one known issue, so 685 at the base as Task 4 recorded; 26 XCTest tests, 5 skipped. The Core's `swift test` 493
+tests in 61 suites.

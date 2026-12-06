@@ -49,6 +49,7 @@ private let thursdayNoon = Date(timeIntervalSince1970: 1_795_694_400)
       }
       return read.contains { $0.label.lowercased() == "planned or due this day" }
     }
+    print("LaterDayVoiceOverTests: the strip reads \(read)")
     let title = try #require(read.firstIndex { $0.label.lowercased() == "planned or due this day" }, "\(read)")
     #expect(read[title].header, "a header: \(read)")
     #expect(read.dropFirst(title + 1).first?.label == "Water the ferns, Due Sun", "its row next: \(read)")
