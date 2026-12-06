@@ -1606,3 +1606,17 @@ skipped and 0 failures (the brief's 740 plus Task 5's 8 `AppModelChangeTests`); 
   - `still()` not consulted: `:95` (`still_false_sends_nothing`, a `plan-task` was sent) and `:176` (`waitedWhenAsked == false`).
   - To-do check removed: `:106` (`a_to_do_not_drawn_sends_nothing`).
   - Extra: `still()` asked before his words are handed over: `:176` (`waitedWhenAsked == false`).
+
+### Task 4
+
+- **`menu(of:)` builds the third group when asked** from `menus[row.menuKey]` (or `RowMenu.tasks` for that key when
+  these lists have none), so the four menus by key stay as the web's two groups and nothing is stored per row. If wrong:
+  a menu opened for a row would show the first two groups alone.
+- **`repeatLabel` is `RepeatEditor.menuLabel(rule: index.repeatRule(of:), title:)`** and is the only new field read from
+  `tasks/lists.json`'s rows; `blockedByLabel` and `blockers` are left to the slice that builds `Blocked by…`. If wrong:
+  the label would be worded a second way.
+- **`Row.spoken` is unchanged** (the plan moved that change to Task 8, so VoiceOver keeps hearing the repeat's name
+  until the mark becomes a control); the brief's mention of it was not followed.
+- **`TasksViewController+Actions.swift`'s `case .editRepeat` does nothing yet** (a bare `break`, commented as wired in
+  Task 7/8), the smallest edit that keeps the `switch` exhaustive. The menu's own guard already refuses an item that is
+  not in `menus[row.menuKey]`, which `Repeat…` never is; Task 7 changes that where it wires the case.

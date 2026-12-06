@@ -1,8 +1,9 @@
 /// What a row can be asked to do. `bringToToday` is `Bring to today` on a past day and `Plan for today` in a reference
 /// row's swipe and menu (notice `On today`); `planForTodayButton` is only the reference row's own button
-/// (notice `Planned for today`). `pickDate` is never sent: the screen turns it into `move` once he picks a day.
+/// (notice `Planned for today`). `pickDate` is never sent: the screen turns it into `move` once he picks a day;
+/// `editRepeat` (`Repeat…`) is never sent either: the screen presents the repeat editor.
 public enum RowAction: Hashable, Sendable {
-  case move(LocalDate), pickDate, bringToToday, planForTodayButton, notToday, cancel, restore
+  case move(LocalDate), pickDate, bringToToday, planForTodayButton, notToday, cancel, restore, editRepeat
 }
 
 /// What a to-do's row on a day page offers (`rowMenu` in `src/components/row-menu-model.ts`), as the web words it.

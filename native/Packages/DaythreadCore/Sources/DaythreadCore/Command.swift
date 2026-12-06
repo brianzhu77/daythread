@@ -150,7 +150,7 @@ public enum Command {
     return .object(action)
   }
 
-  /// `rowAction`: what a row action sends, from the day of the page the row is on. Nil for `pickDate`, which the
+  /// `rowAction`: what a row action sends, from the day of the page the row is on. Nil for `pickDate` and `editRepeat`, which the
   /// screen turns into `move` once a day is picked.
   public static func forRow(_ action: RowAction, taskId: String, pageDate: LocalDate, today: LocalDate) -> JSONValue? {
     switch action {
@@ -159,7 +159,7 @@ public enum Command {
     case .notToday: notToday(taskId: taskId, date: pageDate)
     case .cancel: taskStatus(taskId: taskId, status: .cancelled, today: today)
     case .restore: taskStatus(taskId: taskId, status: .open, today: today)
-    case .pickDate: nil
+    case .pickDate, .editRepeat: nil
     }
   }
 
