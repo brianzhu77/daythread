@@ -1,9 +1,10 @@
 // The Tasks screen's words and rules (docs/design/native-phase-1.md §15). Today is Thu 2026-11-26.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { actionsLabel, emptySentences, listRowMenu, loadingWords, markDoneLabel, parentLine, taskListSections, taskViews, upcomingLabel, viewLabels, type TaskView } from '../src/components/task-lists.ts'
+import { actionsLabel, emptySentences, listRowMenu, listRowThirdGroup, loadingWords, markDoneLabel, parentLine, taskListSections, taskViews, upcomingLabel, viewLabels, type TaskView } from '../src/components/task-lists.ts'
 import { planOnAction } from '../src/components/plan-on.ts'
-import { dayId, harness, todo } from './v2-helpers.ts'
+import { repeatsIn } from '../src/components/todo-repeat-view.ts'
+import { dayId, harness, text, todo } from './v2-helpers.ts'
 
 const today = '2026-11-26', tomorrow = '2026-11-27'
 const at = '2026-11-26T09:01:00.000Z'
@@ -152,4 +153,38 @@ test('a repeating to-do held after it is done shows no repeat mark; held and ope
   assert.equal(mark(), 'Repeats every week')
   h.run({ type: 'task-status', taskId: bank, status: 'done', today })
   assert.equal(mark(), null)
+})
+
+test("a list row's third group: Blocked by… first, then Repeat… when it has a label", () => {
+  assert.deepEqual(listRowThirdGroup({ blockedByLabel: 'Blocked by 2…', repeatLabel: 'Repeat · Every day…' }), {
+    items: [{ label: 'Blocked by 2…', intent: 'blockers' }, { label: 'Repeat · Every day…', intent: 'repeat' }],
+  })
+  assert.deepEqual(listRowThirdGroup({ blockedByLabel: 'Blocked by…', repeatLabel: null }), { items: [{ label: 'Blocked by…', intent: 'blockers' }] })
+})
+
+test("a row carries its third group's labels and its blockers in link order, each with its line", () => {
+  const h = small()
+  h.run({ type: 'create-document', title: 'Errands', body: '', pageId: 'errands' })
+  h.save('errands', d => [...d, todo('p', 'Buy paint', 'plan', '')], { today, at })
+  const bank = h.task('Call the bank').id, bag = h.task('Pack the bag').id, paint = h.task('Buy paint').id
+  h.run({ type: 'set-todo-repeat', taskId: bank, repeat: { every: 'day', interval: 1, from: 'schedule' }, today, at })
+  h.run({ type: 'link-tasks', taskId: bank, add: [paint, bag], remove: [], at })
+  const r = row(h, 'today', 'Call the bank')
+  assert.deepEqual([r.repeatLabel, r.blockedByLabel], ['Repeat · Every day…', 'Blocked by 2…'])
+  assert.deepEqual(r.blockers, [
+    { taskId: paint, words: 'Buy paint', line: { pageId: 'errands', lineId: 'p' } },
+    { taskId: bag, words: 'Pack the bag', line: { pageId: dayId(today), lineId: 'a' } },
+  ])
+  const plain = row(h, 'today', 'Pack the bag')
+  assert.deepEqual([plain.repeatLabel, plain.blockedByLabel, plain.blockers], ['Repeat…', 'Blocked by…', []])
+})
+
+test('a to-do with no words is in no list, even when it repeats', () => {
+  const h = small()
+  const bank = h.task('Call the bank').id
+  h.run({ type: 'set-todo-repeat', taskId: bank, repeat: { every: 'day', interval: 1, from: 'schedule' }, today, at })
+  h.save(dayId(today), d => d.map(n => (n.id === 'c' ? { ...n, content: [text('  ')] } : n)), { today, at })
+  assert.equal(h.task('  ').id, bank)
+  assert.ok(repeatsIn(h.ws).has(bank))
+  for (const view of taskViews) assert.ok(!taskListSections(h.ws, today, view, []).sections.some(s => s.rows.some(r => r.taskId === bank)), view)
 })

@@ -1,0 +1,511 @@
+[
+  {
+    "name": "off-to-daily",
+    "repeat": null,
+    "edit": {
+      "field": "every",
+      "value": "day"
+    },
+    "today": "2026-11-26",
+    "rule": {
+      "every": "day",
+      "interval": 1,
+      "from": "schedule"
+    }
+  },
+  {
+    "name": "off-and-an-interval",
+    "repeat": null,
+    "edit": {
+      "field": "interval",
+      "value": 2
+    },
+    "today": "2026-11-26"
+  },
+  {
+    "name": "to-off",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "every",
+      "value": "off"
+    },
+    "today": "2026-11-26",
+    "rule": null
+  },
+  {
+    "name": "to-monthly-drops-weekdays",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z",
+      "weekdays": [
+        1,
+        4
+      ]
+    },
+    "edit": {
+      "field": "every",
+      "value": "month"
+    },
+    "today": "2026-11-26",
+    "rule": {
+      "every": "month",
+      "interval": 1,
+      "from": "schedule"
+    }
+  },
+  {
+    "name": "the-same-every",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "every",
+      "value": "week"
+    },
+    "today": "2026-11-26"
+  },
+  {
+    "name": "interval-2",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "interval",
+      "value": 2
+    },
+    "today": "2026-11-26",
+    "rule": {
+      "every": "week",
+      "interval": 2,
+      "from": "schedule"
+    }
+  },
+  {
+    "name": "interval-999",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "interval",
+      "value": 999
+    },
+    "today": "2026-11-26",
+    "rule": {
+      "every": "week",
+      "interval": 999,
+      "from": "schedule"
+    }
+  },
+  {
+    "name": "interval-0",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "interval",
+      "value": 0
+    },
+    "today": "2026-11-26"
+  },
+  {
+    "name": "interval-1000",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "interval",
+      "value": 1000
+    },
+    "today": "2026-11-26"
+  },
+  {
+    "name": "interval-2.5",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "interval",
+      "value": 2.5
+    },
+    "today": "2026-11-26"
+  },
+  {
+    "name": "weekdays-mon-thu",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "weekdays",
+      "value": [
+        4,
+        1,
+        1
+      ]
+    },
+    "today": "2026-11-26",
+    "rule": {
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "weekdays": [
+        1,
+        4
+      ]
+    }
+  },
+  {
+    "name": "weekdays-the-slots-own-alone",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z",
+      "weekdays": [
+        1,
+        4
+      ]
+    },
+    "edit": {
+      "field": "weekdays",
+      "value": [
+        4
+      ]
+    },
+    "today": "2026-11-26",
+    "rule": {
+      "every": "week",
+      "interval": 1,
+      "from": "schedule"
+    }
+  },
+  {
+    "name": "weekdays-none",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "weekdays",
+      "value": []
+    },
+    "today": "2026-11-26"
+  },
+  {
+    "name": "weekdays-on-a-daily",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "day",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "weekdays",
+      "value": [
+        1,
+        4
+      ]
+    },
+    "today": "2026-11-26"
+  },
+  {
+    "name": "weekdays-from-when-done",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "done",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "weekdays",
+      "value": [
+        1,
+        4
+      ]
+    },
+    "today": "2026-11-26"
+  },
+  {
+    "name": "from-done-drops-weekdays",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z",
+      "weekdays": [
+        1,
+        4
+      ]
+    },
+    "edit": {
+      "field": "from",
+      "value": "done"
+    },
+    "today": "2026-11-26",
+    "rule": {
+      "every": "week",
+      "interval": 1,
+      "from": "done"
+    }
+  },
+  {
+    "name": "ends-on-a-date",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "ends",
+      "value": "date"
+    },
+    "today": "2026-11-26",
+    "rule": {
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "until": "2026-12-24"
+    }
+  },
+  {
+    "name": "ends-on-a-date-slot-after-today",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-12-10",
+      "start": "2026-12-10",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "ends",
+      "value": "date"
+    },
+    "today": "2026-11-26",
+    "rule": {
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "until": "2027-01-07"
+    }
+  },
+  {
+    "name": "ends-on-a-date-keeps-a-stored-end",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z",
+      "until": "2027-02-01"
+    },
+    "edit": {
+      "field": "ends",
+      "value": "date"
+    },
+    "today": "2026-11-26"
+  },
+  {
+    "name": "ends-never",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z",
+      "until": "2027-02-01"
+    },
+    "edit": {
+      "field": "ends",
+      "value": "never"
+    },
+    "today": "2026-11-26",
+    "rule": {
+      "every": "week",
+      "interval": 1,
+      "from": "schedule"
+    }
+  },
+  {
+    "name": "until-a-day",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-26",
+      "start": "2026-11-26",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "until",
+      "value": "2027-01-15"
+    },
+    "today": "2026-11-26",
+    "rule": {
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "until": "2027-01-15"
+    }
+  },
+  {
+    "name": "until-before-a-later-slot",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-12-10",
+      "start": "2026-12-10",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "until",
+      "value": "2026-12-01"
+    },
+    "today": "2026-11-26"
+  },
+  {
+    "name": "until-before-today",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-20",
+      "start": "2026-11-20",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "until",
+      "value": "2026-11-25"
+    },
+    "today": "2026-11-26"
+  },
+  {
+    "name": "until-today",
+    "repeat": {
+      "id": "r1",
+      "taskId": "t1",
+      "slot": "2026-11-20",
+      "start": "2026-11-20",
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "createdAt": "2026-11-20T09:00:00.000Z"
+    },
+    "edit": {
+      "field": "until",
+      "value": "2026-11-26"
+    },
+    "today": "2026-11-26",
+    "rule": {
+      "every": "week",
+      "interval": 1,
+      "from": "schedule",
+      "until": "2026-11-26"
+    }
+  }
+]

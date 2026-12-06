@@ -6,7 +6,7 @@ import { addDays, longLabel } from './dates'
 import { RowMenu } from './row-menu'
 import { pickDate } from './row-actions'
 import { useTaskActions } from './task-row'
-import { actionsLabel, emptySentences, listRowMenu, loadingWords, markDoneLabel, taskViews, upcomingLabel, viewLabels, type TaskMenuIntent, type TaskView } from './task-lists'
+import { actionsLabel, emptySentences, listRowMenu, listRowThirdGroup, loadingWords, markDoneLabel, taskViews, upcomingLabel, viewLabels, type TaskMenuIntent, type TaskView } from './task-lists'
 import { useHeldWorkspace, useTaskTick, useWorkspace } from './use-day'
 import { getDayView, plannedOn } from '../domain/workspace'
 import { useMemo, useRef } from 'react'
@@ -120,11 +120,14 @@ function ListTaskRow({ task, today, paused, label, parentId = null }: { task: Ta
             ...group,
             items: group.items.map(item => ({ label: item.label, onSelect: () => choose(item.intent) })),
           })),
-          ...(workspace ? [{ items: [
-            { label: blockedByLabel(workspace, task.id), onSelect: () => openBlockerPicker(task.id, row.current) },
+          ...(workspace ? [{ items: listRowThirdGroup({
+            blockedByLabel: blockedByLabel(workspace, task.id),
             // A to-do with no words can't repeat.
-            ...(repeat || task.title.trim() ? [{ label: repeatMenuLabel(repeat), onSelect: () => openRepeatEditor(task.id, row.current) }] : []),
-          ] }] : []),
+            repeatLabel: repeat || task.title.trim() ? repeatMenuLabel(repeat) : null,
+          }).items.map(item => ({
+            label: item.label,
+            onSelect: item.intent === 'blockers' ? () => openBlockerPicker(task.id, row.current) : () => openRepeatEditor(task.id, row.current),
+          })) }] : []),
         ]}
       />
     </div>
