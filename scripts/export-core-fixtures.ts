@@ -16,7 +16,7 @@ import { applyCommand, createEmptyWorkspace, DomainError, getDayView, localDayIn
 import { asTaskTree, taskAncestry } from '../src/domain/task-tree.ts'
 import { rowTemplateTarget } from '../src/domain/day-template.ts'
 import { dayEvents } from '../src/domain/chip-events.ts'
-import { writtenDays } from '../src/domain/page-tree.ts'
+import { pagePreview, writtenDays } from '../src/domain/page-tree.ts'
 import { DRAFT_RECIPE, draftOf, draftPageId, draftSettled, draftStale, draftView, moreOpenAfterIndex, planningEndIndex, planningRange, sameWords, skippedDays, type DraftItem, type DraftItemView } from '../src/domain/day-draft.ts'
 import { buildDayDraftRequest, itemsFromModel, withSkippedPlan, type ModelSuggestion } from '../src/server/model/day-draft.ts'
 import { addOpenLabel, appliedNotice, draftLineState, draftLineWords, draftWords, moreOpenWords, moveAnotherDayLabel, moveDayLabel, moveDays, moveLabel, movedNotice, pickerFirstDay, skippedLabel, skippedNotice, type DraftAskSummary } from '../src/components/draft-words.ts'
@@ -35,6 +35,8 @@ import { resolveLine } from '../src/domain/page-refs.ts'
 import { dayFacts } from '../src/components/day-facts.ts'
 import { planOnAction, planOnNotice } from '../src/components/plan-on.ts'
 import { actionsLabel, emptySentences, listRowMenu, loadingWords, markDoneLabel, parentLine, taskListSections, taskViews, upcomingLabel, viewLabels, type TaskView } from '../src/components/task-lists.ts'
+import { calendarDays, cardTitle, DAYS_SHOWN, fullWeekday, historyWords, loadingWords as calendarLoadingWords, monthDay } from '../src/components/calendar-days.ts'
+import { dayScreenState } from '../src/components/day-state.ts'
 import type { Action, Command, Page, Task, Workspace } from '../src/domain/types.ts'
 
 // dates.ts words a date in the device's zone; the cases are the same wherever the script runs only if it is fixed.
@@ -284,6 +286,37 @@ const plain = (name: string, h: ReturnType<typeof harness>, action: Action, rows
   if (byName.get('trashed-and-new')!.live !== `${dayPageId}:2`) throw new Error('trashed-and-new: the new page must be day:<date>:2')
   if (byName.get('two-in-trash')!.trashed !== `${dayPageId}:2`) throw new Error('two-in-trash: the later trashedAt must be day:<date>:2')
   put('day-page/cases.json', cases)
+
+  // day-page/states.json: `dayScreenState`, the day screen's branch, on the area's day as today (Thu 2026-10-22).
+  const states: unknown[] = []
+  const stateCase = (name: string, h: ReturnType<typeof harness>, date: string, wanted: string) => {
+    const ws = forBrowser(h.ws)
+    // The two live-page rules (`!trashedAt` and the domain's) part on an empty stamp (§16.14); no case may hold one.
+    if (ws.pages.some(p => p.trashedAt === '')) throw new Error(`day-page/states ${name}: a page with an empty trash stamp`)
+    const state = dayScreenState(ws, date, day)
+    // Not `expect`: it is declared further down the script, after this area runs.
+    if (state !== wanted) throw new Error(`day-page/states ${name}: expected ${wanted}, got ${state}`)
+    states.push({ name, workspace: ws, date, today: day, state })
+  }
+  const madeOn = (date: string) => { const h = fresh(); h.run({ type: 'ensure-day', date }, `make-${date}`); return h }
+  const trashedOn = (date: string) => { const h = madeOn(date); h.run({ type: 'delete-page', pageId: dayId(date), at: stamp(10) }, 'trash-10'); return h }
+  const before = addDays(day, -1), after = addDays(day, 1)
+  stateCase('a-live-page', madeOn(day), day, 'page')
+  stateCase('a-live-page-earlier', madeOn(before), before, 'page')
+  stateCase('a-live-page-later', madeOn(after), after, 'page')
+  stateCase('none-later', fresh(), after, 'future')
+  stateCase('none-earlier', fresh(), before, 'make')
+  stateCase('none-today', fresh(), day, 'make')
+  stateCase('in-trash-earlier', trashedOn(before), before, 'trash')
+  stateCase('in-trash-today', trashedOn(day), day, 'trash')
+  stateCase('in-trash-later', trashedOn(after), after, 'future')
+  {
+    const h = trashedOn(after); h.run({ type: 'ensure-day', date: after }, 'make-again')
+    if (!h.ws.pages.some(p => p.date === after && p.trashedAt)) throw new Error('day-page/states: the later page must still be in Trash')
+    stateCase('a-later-page-in-trash-with-a-new-live-one', h, after, 'page')
+  }
+  if (states.length !== 10) throw new Error(`day-page/states: the cases: expected 10, got ${states.length}`)
+  put('day-page/states.json', states)
 }
 
 // ---- written days ------------------------------------------------------------------------------------------------------
@@ -1297,6 +1330,23 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
     setPage(h, dayId(TODAY), [heading('h1', 'Events')])
     rowsCase('a day with no events', h, dayId(TODAY), TODAY, [], null)
   }
+  { // a later day without a page: every event of the day, none left out, each placed from no page (`pageId` null)
+    const h = rowsWorld(), date = '2026-11-29'
+    setPage(h, dayId(TODAY), [notes('n1'), line('t1', text('Dentist '), chip('e1', date, '10:00'))])
+    h.run({ type: 'create-document', title: 'Trip notes', body: '', pageId: 'doc-trip' }, 'make-trip')
+    setDocument(h, 'doc-trip', () => [line('d1', text('Flight '), chip('e2', date))])
+    const ws = forBrowser(h.ws)
+    if (ws.pages.some(p => p.type === 'daily' && p.date === date)) throw new Error('events/rows a-later-day-without-a-page: the day must have no page')
+    const rows = dayEvents(ws, date).map(e => ({
+      eventId: e.id, time: rowTime(e.time), title: e.title || 'Untitled event', here: false, untitled: !e.title,
+      place: backLabel(ws, null, e.line!), taskId: e.taskId ?? null, tap: tapOf(ws, e.line!),
+    }))
+    expect('events/rows a-later-day-without-a-page', rows.map(r => [r.time, r.title, r.place, r.tap && `${r.tap.date}/${r.tap.blockId}`]), [['All day', 'Flight', 'Trip notes', null], ['10:00 AM', 'Dentist', 'Thu, Nov 26 · Notes', `${TODAY}/t1`]])
+    if (rows.some(r => r.place.startsWith('in ') || r.place === 'on this page')) throw new Error('events/rows a-later-day-without-a-page: no place is on this page')
+    const anchor = eventsAnchor([], new Set(ws.tasks.map(t => t.id)))
+    expect('events/rows a-later-day-without-a-page: the anchor', anchor, { afterId: null, labelled: true })
+    rowCases.push({ name: 'a-later-day-without-a-page', workspace: ws, pageId: null, day: date, anchor, rows })
+  }
   put('events/rows.json', { times, cases: rowCases })
 
   // events/targets.json
@@ -1539,13 +1589,13 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
 // (src/components/task-lists.ts) and the server's own commands. Today is Thu 2026-11-26. Every value is the web's answer,
 // held to the words its case's name gives; the few that are "whatever the web answers" are recorded as computed.
 // tasks/lists.json, tasks/tree.json, tasks/menus.json, tasks/words.json, tasks/collation.json, tasks/actions/<name>.json
+/** A to-do row of a to-do that already exists, or (a task id of `editor-task:<id>`) one the save makes. */
+const taskRow = (id: string, taskId: string, title: string, role: 'plan' | 'reference', planDate: string, children: EditorNode[] = []): EditorNode =>
+  ({ id, type: 'task', props: { taskId, role, planDate }, content: [text(title)], children })
+const idOf = (h: World, title: string) => h.task(title).id
 {
-  /** A to-do row of a to-do that already exists, or (a task id of `editor-task:<id>`) one the save makes. */
-  const taskRow = (id: string, taskId: string, title: string, role: 'plan' | 'reference', planDate: string, children: EditorNode[] = []): EditorNode =>
-    ({ id, type: 'task', props: { taskId, role, planDate }, content: [text(title)], children })
   const TOMORROW = '2026-11-27'
   const at = (n: number) => ({ today: TODAY, at: stamped(n) })
-  const idOf = (h: World, title: string) => h.task(title).id
   const handMadeTask = (h: World, over: Partial<Task>) => { h.ws = { ...h.ws, tasks: [...h.ws.tasks, aTask({ sourcePageId: 'p', ...over })] } }
 
   /** The world of lists.json, made in this order: yesterday, today, tomorrow, Errands, set aside, by hand, by commands. */
@@ -1900,6 +1950,194 @@ const factsOf = (ws: Workspace, date: string, today = TODAY) => dayFacts(getDayV
       expect('tasks/actions another-day: in Upcoming under the day', upcoming?.rows.filter(r => r.words === 'Pack the bag').map(r => r.tag), ['Do'])
       expect('tasks/actions another-day: the notice', planOnNotice(later, TODAY), 'Moved to Mon 11/30')
     }
+  }
+}
+
+// ---- the Calendar ------------------------------------------------------------------------------------------------------
+// What the Calendar screen says (docs/design/native-phase-1.md §16), made by running the web's own functions
+// (src/components/calendar-days.ts, pagePreview) and the server's own commands. Today is Thu 2026-11-26. Every value is
+// the web's answer, held to the words its case's name gives.
+// calendar/days.json, calendar/preview.json, calendar/words.json
+{
+  const at = (n: number) => ({ today: TODAY, at: stamped(n) })
+  /** The world of days.json, made in the order the plan gives; what no command makes is written into the workspace by hand. */
+  const calendarWorld = (): World => {
+    const h = harness()
+    h.day(YESTERDAY)
+    setDocument(h, dayId(YESTERDAY), () => [para('y1', text('Wrote the notes'))])
+    h.day(TODAY)
+    h.save(dayId(TODAY), d => [...d,
+      todo('pb', 'Pack the bag', 'plan', TODAY, [todo('bs', 'Buy sunscreen', 'plan', TODAY)]), todo('cb', 'Call the bank', 'plan', TODAY), todo('fr', 'Finish the report', 'plan', TODAY),
+      todo('blank1', '', 'plan', TODAY), todo('blank2', '  ', 'plan', TODAY), todo('cg', 'Cancel the gym', 'plan', TODAY), todo('sp', 'Sort the post', 'plan', TODAY)], at(1))
+    datesOf(h, 'cb', { deadlineOn: TODAY })
+    h.run({ type: 'task-status', taskId: taskOf('fr'), status: 'done', today: TODAY })
+    h.run({ type: 'task-status', taskId: taskOf('cg'), status: 'cancelled', today: TODAY })
+    // Water the ferns as tasksWorld makes it: planned today, set aside, then a plan row of it saved onto today's page.
+    h.run({ type: 'add-task', pageId: dayId(TODAY), title: 'Water the ferns', plannedOn: TODAY }, 'add-ferns')
+    const ferns = idOf(h, 'Water the ferns')
+    setAside(h, ferns)
+    h.save(dayId(TODAY), d => [...d, taskRow('wf', ferns, 'Water the ferns', 'plan', TODAY)], at(2))
+    h.save(dayId(TODAY), d => [...d, taskRow('pb2', taskOf('pb'), 'Pack the bag', 'plan', TODAY)], at(3))
+    setDocument(h, dayId(TODAY), d => [heading('n0', 'Notes'), para('w1', text('Wrote the plan')), para('w2', text('Called Lu')), heading('p0', 'Plan'), ...d.filter(n => n.type === 'task')])
+    // By hand: to-dos due on a day with no row anywhere.
+    h.ws = { ...h.ws, tasks: [...h.ws.tasks,
+      aTask({ id: taskOf('rent'), title: 'Pay the rent', deadlineOn: TODAY }),
+      aTask({ id: taskOf('taxes'), title: 'File the taxes', status: 'done', deadlineOn: TODAY }),
+      aTask({ id: taskOf('gas'), title: 'Pay the gas', deadlineOn: '2026-11-27' }),
+      aTask({ id: taskOf('plants'), title: 'Water the plants', deadlineOn: '2026-11-30' }),
+      // A save makes no to-do for a blank row: these give today's two blank rows real blank to-dos, and a third is due today.
+      aTask({ id: taskOf('blank1'), title: '' }),
+      aTask({ id: taskOf('blank2'), title: '  ' }),
+      aTask({ id: taskOf('blank3'), title: ' ', deadlineOn: TODAY }),
+      aTask({ id: taskOf('class'), title: 'Cancel the class', status: 'cancelled', deadlineOn: TODAY }),
+      // Set aside, due on a day with no plan row of it: the due part does not look at `paused`.
+      aTask({ id: taskOf('fence'), title: 'Mend the fence', paused: true, deadlineOn: '2026-11-30' }),
+    ] }
+    h.day('2026-11-27')
+    h.save(dayId('2026-11-27'), d => [...d, todo('bf', 'Book the flights', 'plan', '2026-11-27'), todo('rp', 'Renew the passport', 'plan', '2026-11-27')], at(4))
+    datesOf(h, 'rp', { deadlineOn: YESTERDAY })
+    h.day('2026-11-28')
+    // Sort the post keeps its plan row on today's page and is now planned on Saturday too (plannedOn is the latest day).
+    h.save(dayId('2026-11-28'), d => [...d, todo('ff', 'File the form', 'plan', '2026-11-28'), taskRow('sp2', taskOf('sp'), 'Sort the post', 'plan', '2026-11-28')], at(5))
+    expect('calendar: Sort the post is planned on Saturday', plannedOn(h.ws, taskOf('sp')), '2026-11-28')
+    datesOf(h, 'ff', { deadlineOn: '2026-11-27' })
+    h.day('2026-11-29')
+    setDocument(h, dayId('2026-11-29'), () => [heading('h9', 'Ideas')])
+    h.day('2026-12-01')
+    h.run({ type: 'delete-page', pageId: dayId('2026-12-01'), at: stamped(6) }, 'trash-dec-1')
+    // By hand: no command leaves an empty trash stamp, which reads as live.
+    h.ws = { ...h.ws, pages: [...h.ws.pages, { id: 'day:2026-12-02', type: 'daily', date: '2026-12-02', title: '', trashedAt: '', document: JSON.stringify([para('e1', text('Empty stamp'))]) }] }
+    // A page of Dec 3 in Trash, then a newer live one of the same date: the live one is the card's.
+    h.day('2026-12-03')
+    setDocument(h, dayId('2026-12-03'), () => [para('o1', text('The old page'))])
+    h.run({ type: 'delete-page', pageId: dayId('2026-12-03'), at: stamped(7) }, 'trash-dec-3')
+    h.day('2026-12-03')
+    setDocument(h, `${dayId('2026-12-03')}:2`, () => [para('n1', text('The new page'))])
+    // A reference row on today's page: not a plan row, so not in today's planned part.
+    setDocument(h, dayId(TODAY), d => [...d, reference('rf', taskOf('bf'), 'Book the flights')])
+    // The first is the template's own empty to-do row.
+    expect('calendar: the to-do rows of today, in order', flatNodes(pageNodes(h.page(dayId(TODAY)))).filter(n => n.type === 'task').map(n => inlineText(n.content)),
+      ['', 'Pack the bag', 'Buy sunscreen', 'Call the bank', 'Finish the report', '', '  ', 'Cancel the gym', 'Sort the post', 'Water the ferns', 'Pack the bag', 'Book the flights'])
+    if (!h.ws.pages.some(p => p.date === '2026-12-03' && p.trashedAt)) throw new Error('calendar: the old page of Dec 3 must be in Trash')
+    expect('calendar: the blank to-dos', h.ws.tasks.filter(t => !t.title.trim()).map(t => [t.id, t.status]), [[taskOf('blank1'), 'open'], [taskOf('blank2'), 'open'], [taskOf('blank3'), 'open']])
+    return h
+  }
+
+  // ---- days.json
+  {
+    const cases: unknown[] = []
+    const world = forBrowser(calendarWorld().ws)
+    type Days = ReturnType<typeof calendarDays>
+    const daysCase = (name: string, from: string, check: (days: Days) => void) => {
+      const days = calendarDays(world, from, TODAY)
+      check(days)
+      cases.push({ name, workspace: world, from, today: TODAY, days })
+    }
+    const on = (days: Days, date: string) => days.find(d => d.date === date)!
+    const rows = (days: Days, date: string) => on(days, date).rows.map(r => [r.words, r.tag, r.passed])
+    const header = (days: Days, date: string) => { const d = on(days, date); return [d.monthDay, d.relative, d.weekday, d.unopened, d.card, d.history] }
+
+    daysCase('from-today', TODAY, days => {
+      expect('calendar/days from-today: the dates', days.map(d => d.date), ['2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'])
+      expect('calendar/days from-today: today', header(days, TODAY), ['Nov 26', 'Today', 'Thursday', false, { title: 'Today', preview: 'Wrote the plan · Called Lu' }, null])
+      expect("calendar/days from-today: today's rows", rows(days, TODAY), [['Pack the bag', null, false], ['Buy sunscreen', null, false], ['Call the bank', 'Due today', false], ['Sort the post', null, false], ['Water the ferns', null, false], ['Pay the rent', 'Due today', false]])
+      // Left out of today: done (Finish the report, File the taxes), cancelled (Cancel the gym planned, Cancel the class due),
+      // blank (two plan rows and one due), the reference row of Book the flights; Pack the bag and Call the bank once.
+      for (const title of ['Finish the report', 'File the taxes', 'Cancel the gym', 'Cancel the class', 'Book the flights']) if (rows(days, TODAY).some(r => r[0] === title)) throw new Error(`calendar/days from-today: ${title} is listed today`)
+      if (on(days, TODAY).rows.some(r => !r.words.trim())) throw new Error('calendar/days from-today: a blank to-do is listed today')
+      // Sort the post: its plan row stays on today's page though it is now planned Saturday, so it is listed on both days.
+      expect('calendar/days from-today: tomorrow', header(days, '2026-11-27'), ['Nov 27', 'Tomorrow', 'Friday', false, { title: 'Tomorrow', preview: 'Book the flights · Renew the passport' }, null])
+      // The due part is in workspace order: Pay the gas was made before File the form.
+      expect("calendar/days from-today: tomorrow's rows", rows(days, '2026-11-27'), [['Book the flights', null, false], ['Renew the passport', 'Was due Wed', true], ['Pay the gas', 'Due tomorrow', false], ['File the form', 'Due tomorrow', false]])
+      expect('calendar/days from-today: Saturday', header(days, '2026-11-28'), ['Nov 28', null, 'Saturday', false, { title: 'Sat', preview: 'File the form · Sort the post' }, null])
+      expect("calendar/days from-today: Saturday's rows", rows(days, '2026-11-28'), [['File the form', 'Due tomorrow', false], ['Sort the post', null, false]])
+      expect('calendar/days from-today: headings only', [header(days, '2026-11-29'), rows(days, '2026-11-29')], [['Nov 29', null, 'Sunday', false, null, null], []])
+      expect('calendar/days from-today: no page, a to-do due', [header(days, '2026-11-30'), rows(days, '2026-11-30')], [['Nov 30', null, 'Monday', true, null, null], [['Water the plants', 'Due Mon', false], ['Mend the fence', 'Due Mon', false]]])
+      expect('calendar/days from-today: the page in Trash', [header(days, '2026-12-01'), rows(days, '2026-12-01')], [['Dec 1', null, 'Tuesday', true, null, null], []])
+      expect('calendar/days from-today: an empty stamp is live', [header(days, '2026-12-02'), rows(days, '2026-12-02')], [['Dec 2', null, 'Wednesday', false, { title: 'Wed', preview: 'Empty stamp' }, null], []])
+      expect('calendar/days from-today: a page in Trash and a newer live one', [header(days, '2026-12-03'), rows(days, '2026-12-03')], [['Dec 3', null, 'Thursday', false, { title: 'Thu', preview: 'The new page' }, null], []])
+      expect('calendar/days from-today: the last two', days.slice(8).map(d => [d.unopened, d.card, d.history, d.rows]), [[true, null, null, []], [true, null, null, []]])
+    })
+    daysCase('from-yesterday', YESTERDAY, days => {
+      expect('calendar/days from-yesterday: yesterday', [header(days, YESTERDAY), rows(days, YESTERDAY)], [['Nov 25', 'Yesterday', 'Wednesday', false, { title: 'Yesterday', preview: 'Wrote the notes' }, 'Task history not shown yet.'], []])
+    })
+    daysCase('from-ten-days-back', '2026-11-16', days => {
+      expect('calendar/days from-ten-days-back: no page', days.slice(0, 9).map(d => [d.history, d.rows, d.card]), Array.from({ length: 9 }, () => ['No page for this day · task history not shown yet.', [], null]))
+      expect('calendar/days from-ten-days-back: yesterday', header(days, YESTERDAY), ['Nov 25', 'Yesterday', 'Wednesday', false, { title: 'Yesterday', preview: 'Wrote the notes' }, 'Task history not shown yet.'])
+      expect('calendar/days from-ten-days-back: none unopened', days.some(d => d.unopened), false)
+    })
+    daysCase('from-ten-days-on', '2026-12-06', days => {
+      expect('calendar/days from-ten-days-on', days.map(d => [d.unopened, d.card, d.history, d.rows]), Array.from({ length: 10 }, () => [true, null, null, []]))
+    })
+    daysCase('a-year-boundary', '2026-12-28', days => {
+      expect('calendar/days a-year-boundary', days.map(d => [d.date, d.monthDay, d.weekday]), [
+        ['2026-12-28', 'Dec 28', 'Monday'], ['2026-12-29', 'Dec 29', 'Tuesday'], ['2026-12-30', 'Dec 30', 'Wednesday'], ['2026-12-31', 'Dec 31', 'Thursday'],
+        ['2027-01-01', 'Jan 1', 'Friday'], ['2027-01-02', 'Jan 2', 'Saturday'], ['2027-01-03', 'Jan 3', 'Sunday'], ['2027-01-04', 'Jan 4', 'Monday'], ['2027-01-05', 'Jan 5', 'Tuesday'], ['2027-01-06', 'Jan 6', 'Wednesday'],
+      ])
+    })
+    expect('calendar/days: the cases', cases.length, 5)
+    put('calendar/days.json', cases)
+  }
+
+  // ---- preview.json: pagePreview over documents written by hand, each a day page of today.
+  {
+    const cases: unknown[] = []
+    const dayPageOf = (document: string): Page => ({ id: dayId(TODAY), type: 'daily', date: TODAY, title: '', document })
+    const previewCase = (name: string, nodes: EditorNode[] | string, wanted: string, o: { max?: number; defaults?: boolean; app?: string } = {}) => {
+      const page = dayPageOf(typeof nodes === 'string' ? nodes : JSON.stringify(nodes))
+      const lines = 2, max = o.max ?? 160
+      const preview = o.defaults ? pagePreview(page) : pagePreview(page, lines, max)
+      expect(`calendar/preview ${name}`, preview, wanted)
+      cases.push({ name, page, lines, max, preview, ...(o.app === undefined ? {} : { app: o.app }) })
+    }
+    const a = (n: number) => 'a'.repeat(n)
+    previewCase('headings-and-a-card-left-out', [heading('h1', 'Notes'), card('c1', 'doc-x'), para('p1', text('One'))], 'One')
+    previewCase('a-to-do-rows-words-count', [todo('r1', 'Buy paint', 'plan', TODAY), para('p1', text('Two'))], 'Buy paint · Two')
+    previewCase('depth-first', [under(para('p1', text('A')), bullet('b1', text('B'))), para('p2', text('C'))], 'A · B')
+    previewCase('a-link-reads-as-nothing', [para('p1', pageRef('doc-x', 'ref1')), para('p2', text('After'))], 'After')
+    {
+      const nodes = [para('p1', text('Call '), chip('e1', '2026-11-20', '15:00'), text(' and '), chip('e2', '2027-01-02'))]
+      const words = pagePreview(dayPageOf(JSON.stringify(nodes)), 2, 160)
+      if (!words.includes('@Nov 20 3pm')) throw new Error(`calendar/preview a-chip-of-the-pages-year-and-of-another: ${words}`)
+      previewCase('a-chip-of-the-pages-year-and-of-another', nodes, words)
+    }
+    previewCase('a-links-words', [para('p1', link('https://example.com', 'Read this'))], 'Read this')
+    {
+      // Two spaces, a tab and a no-break space (U+00A0): \s matches each.
+      const words = 'a  b\tc\u00a0d'
+      if (!words.includes('\u00a0') || !words.includes('\t')) throw new Error('calendar/preview runs-of-space: the source must hold a tab and a no-break space')
+      previewCase('runs-of-space', [para('p1', text(words))], 'a b c d')
+    }
+    previewCase('empty-and-whitespace-lines', [para('p1'), para('p2', text('   ')), para('p3', text('X'))], 'X')
+    previewCase('three-written-lines', [para('p1', text('1')), para('p2', text('2')), para('p3', text('3'))], '1 · 2')
+    previewCase('exactly-160', [para('p1', text(a(160)))], a(160))
+    previewCase('161', [para('p1', text(a(161)))], `${a(159)}…`)
+    // The web cuts between the halves of a surrogate pair; the app drops the lone half (the plan's Question 17).
+    previewCase('a-surrogate-pair-at-159', [para('p1', text(`${a(158)}😀b`))], `${a(158)}\ud83d…`, { app: `${a(158)}…` })
+    previewCase('a-document-that-does-not-parse', 'not json', '')
+    previewCase('the-defaults-two-lines-max-120', [para('p1', text(a(100))), para('p2', text('b'.repeat(100))), para('p3', text('c'))], `${a(100)} · ${'b'.repeat(16)}…`, { max: 120, defaults: true })
+    expect('calendar/preview: the cases', cases.length, 14)
+    put('calendar/preview.json', cases)
+  }
+
+  // ---- words.json
+  {
+    const week = ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29']
+    const words = {
+      daysShown: DAYS_SHOWN,
+      loading: calendarLoadingWords,
+      history: { withPage: historyWords(true), withoutPage: historyWords(false) },
+      cards: week.map(date => [date, TODAY, cardTitle(date, TODAY)]),
+      headers: [...week, '2026-12-31', '2027-01-01', '2028-02-29'].map(date => [date, monthDay(date), fullWeekday(date)]),
+    }
+    expect('calendar/words: the days shown and the loading words', [words.daysShown, words.loading], [10, 'Loading calendar…'])
+    expect('calendar/words: history', words.history, { withPage: 'Task history not shown yet.', withoutPage: 'No page for this day · task history not shown yet.' })
+    expect('calendar/words: cards', words.cards.map(c => c[2]), ['Mon', 'Tue', 'Yesterday', 'Today', 'Tomorrow', 'Sat', 'Sun'])
+    expect('calendar/words: headers', words.headers.map(h => [h[1], h[2]]), [
+      ['Nov 23', 'Monday'], ['Nov 24', 'Tuesday'], ['Nov 25', 'Wednesday'], ['Nov 26', 'Thursday'], ['Nov 27', 'Friday'], ['Nov 28', 'Saturday'], ['Nov 29', 'Sunday'],
+      ['Dec 31', 'Thursday'], ['Jan 1', 'Friday'], ['Feb 29', 'Tuesday'],
+    ])
+    put('calendar/words.json', words)
   }
 }
 
@@ -2856,6 +3094,7 @@ The cases the native app (\`native/\`) is held to, made from the TypeScript doma
 - \`changes/\`: \`{ before, changes, after }\`, a workspace, the changes a command made, and the workspace they give (\`null\` when \`changes.from\` is not \`before.revision\`).
 - \`commands/\`: \`{ before, action, rows: { tasks }, after }\`, a workspace, a command, the tasks it is predicted to change, and the workspace after it (\`after\` is \`before\` when the server refuses it).
 - \`day-page/cases.json\`: \`{ name, workspace, date, live, trashed }\`, the id of a date's live day page and of its latest page in Trash (\`null\` for none).
+- \`day-page/states.json\`: \`{ name, workspace, date, today, state }\`, the day screen's branch (\`dayScreenState\`): \`page\` (a live page), \`future\` (none, a day after today), \`trash\` (none, a page of the date in Trash), \`make\` (none). Its today is the area's day, Thu 2026-10-22; no case holds a page whose \`trashedAt\` is \`""\`.
 - \`written-days/cases.json\`: \`{ name, workspace, days }\`, the days \`writtenDays\` counts, sorted.
 - \`labels/cases.json\`: \`{ name, workspace, action, label }\`, what the outbox's \`labelFor\` says of a change.
 - \`content-key/cases.json\`: \`{ name, document, key }\`, a page's stored string and its \`pageContentKey\` (a synced block is stored without its lines, and the key is of that form).
@@ -2882,7 +3121,7 @@ The morning: the strip above a day's page. Today is Thu 2026-11-26 here too.
 - \`events/times.json\`: \`{ time, text }\`, \`shortTime\`, the strip's time.
 - \`events/lines.json\`: \`{ name, events, line }\`, the strip's events line (\`eventsLine\`: \`{ text, more }\`, \`null\` for no events).
 - \`events/headings.json\`: \`{ name, document, headingId }\`, the page's top-level heading titled Events (\`eventsHeading\`; \`null\` for none).
-- \`events/rows.json\`: \`{ times: [{ time, text }], cases: [{ name, workspace, pageId, day, anchor, rows }] }\`. \`times\` is \`rowTime\` (\`null\` for all day). In a case, \`rows\` is \`rowsFor(page, dayEvents(workspace, day))\`, each \`{ eventId, time, title, here, untitled, place, taskId, tap }\` (\`title\` is \`Untitled event\` for none, \`here\` is the chip being on this page, \`place\` is \`backLabel\`); \`anchor\` is \`eventsAnchor\` when there are rows, else \`null\`. \`tap\` is the app's rule over \`resolveLine\`: \`{ pageId, blockId, date }\` when the line is now (\`live\` or \`moved\`) on a day page not in Trash, else \`null\`.
+- \`events/rows.json\`: \`{ times: [{ time, text }], cases: [{ name, workspace, pageId, day, anchor, rows }] }\`. \`times\` is \`rowTime\` (\`null\` for all day). In a case, \`rows\` is \`rowsFor(page, dayEvents(workspace, day))\`, each \`{ eventId, time, title, here, untitled, place, taskId, tap }\` (\`title\` is \`Untitled event\` for none, \`here\` is the chip being on this page, \`place\` is \`backLabel\`); \`anchor\` is \`eventsAnchor\` when there are rows, else \`null\`. \`tap\` is the app's rule over \`resolveLine\`: \`{ pageId, blockId, date }\` when the line is now (\`live\` or \`moved\`) on a day page not in Trash, else \`null\`. A case whose \`pageId\` is \`null\` (\`a-later-day-without-a-page\`) is a later day with no page: \`rows\` is every event of \`dayEvents\`, none left out, \`here\` false, \`place\` \`backLabel\` with no page, and \`anchor\` \`eventsAnchor\` of an empty document.
 - \`events/targets.json\`: \`{ name, workspace, target: { pageId, lineId, taskId? }, resolved: { state, pageId, blockId, day } }\`, \`resolveLine\` (\`blockId\` \`null\` when absent; \`day\` the resolved page's date when it is a day page, else \`null\`).
 - \`facts/cases.json\`: \`{ name, workspace, date, today, facts }\`, what \`dayFacts\` says of a day (\`null\`: no strip): \`{ events, dueSoon, notToday }\`, each row \`{ taskId, words, tag, setAside }\` with \`tag\` \`""\` for none.
 - \`notices/strip.json\`: \`{ date, today, text }\`, the notice \`planOnNotice\` gives Bring back and Another day.
@@ -2896,6 +3135,12 @@ The Tasks screen (\`task-lists.ts\`). Today is Thu 2026-11-26 here too.
 - \`tasks/words.json\`: \`{ views, empty, loading, upcoming, markDone, actions, parentLine }\`: \`[view, label]\`, \`[view, sentence]\`, the loading words, \`[kinds, deadlineOn, today, text]\` (\`upcomingLabel\`), \`[title, text]\` for \`markDoneLabel\` and \`actionsLabel\`, and \`[title, text]\` for \`parentLine\` (\`null\` for a blank title).
 - \`tasks/collation.json\`: \`{ order, pairs }\`, the 95 printable ASCII characters sorted by \`localeCompare(…, 'en-US')\`, and \`[a, b, sign]\` for each ordered pair of some id and date forms, which is how \`getUpcomingByDate\` orders them.
 - \`tasks/actions/\`: one file per Tasks command. \`{ before, taskId, today, action, receipt, after, notice }\` as \`facts-actions/\`'s, \`action\` the web's \`planOnAction\` with no \`from\`: a to-do planned today and moved to another day keeps its row on today's page, so the web's Today still lists it.
+
+The Calendar (\`calendar-days.ts\`). Today is Thu 2026-11-26 here too.
+
+- \`calendar/days.json\`: \`{ name, workspace, from, today, days }\`, \`calendarDays\`: the ten days from \`from\` as the screen draws them, each \`{ date, monthDay, relative, weekday, unopened, card, history, rows }\`. \`relative\` is \`Today\`, \`Tomorrow\`, \`Yesterday\` or \`null\`; \`unopened\` a day after today without a live page (\`!trashedAt\`, so an empty stamp is live); \`card\` \`{ title, preview }\` when the live page's preview is not empty, else \`null\`; \`history\` the sentence of a day before today, else \`null\`; \`rows\` \`getCalendarTasks\` for today and later (none before), each \`{ taskId, words, tag, passed }\` with \`tag\` \`taskDateTag\` on today's page with the planned day (\`null\` for none) and \`passed\` \`deadlinePassed\`. Written by hand in its world: yesterday's, Sunday's and both Dec 3 pages' documents, today's document after its saves (and a reference row of Book the flights), the to-dos with no row (due, done, cancelled, set aside) and the three blank to-dos (a save makes none for a blank row), and the page of 2026-12-02 with an empty trash stamp. Pinned there: blank, done and cancelled to-dos are never listed; a set-aside to-do due on a day is; a reference row is not a plan row; a to-do whose plan row stays on today's page after it was planned on a later day is listed on both days; a date with a page in Trash and a newer live one shows the live one's card.
+- \`calendar/preview.json\`: \`{ name, page, lines, max, preview, app? }\`, \`pagePreview(page, lines, max)\` (\`the-defaults-two-lines-max-120\` calls it with its defaults, which \`lines\` and \`max\` state). \`app\`, where present, is what the app gives instead: the web cuts between the halves of a surrogate pair, and the app drops the lone half.
+- \`calendar/words.json\`: \`{ daysShown, loading, history: { withPage, withoutPage }, cards, headers }\`: the days shown, the loading words, a past day's two sentences, \`[date, today, title]\` (\`cardTitle\`) and \`[date, monthDay, fullWeekday]\`.
 
 The day draft. A case that mirrors a web test names it as \`test\` and is built on that test's days (its today is Thu 2026-10-22); the others are on Thu 2026-11-26. Every input is made by the server's commands except these, written by hand because no command makes them: in \`documents.json\`, "an item with no state is not open, so the draft is settled", "ready with no items", "not json" and "the written-days draft: ready, no items, moreOpen empty"; in \`views.json\`, "a draft whose document does not parse", "rows applied before rows were kept" (its items' \`row\` removed), "the draft in Trash" and "a carried to-do with no createdOn has no since".
 
