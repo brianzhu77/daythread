@@ -1558,6 +1558,11 @@ with 655 tests in 49 suites passed`. After the lift (the same command): the four
 - **No workspace.** The screen still returns before asking while the state has no workspace (`:213-220`); the reader's
   own guard on `model.workspace` (forget the ask, `:244-247`) is kept as it was, and is also what an ask off the window
   meets.
+- **Found by the review, each unobservable**: the ask key's owner now comes from a second read of `model.state` inside
+  `reader.ask` (the screen's `updateProperties` reads it once for its own owner; both in the same turn, so the same
+  value); the reader is created lazily, at its first use (an update, the appearance or a forward read; its state was the
+  screen's own stored properties before); and
+  `needsUpdate` reaches `setNeedsUpdateProperties()` through a closure that holds the screen weakly.
 
 **Decisions the brief left open:**
 
@@ -1566,7 +1571,17 @@ with 655 tests in 49 suites passed`. After the lift (the same command): the four
   `accountChanged()` drops the index anyway. The test now first reads under `two` with no `accountChanged()` (lent
   none: the owner rule), then again under `two` (lent: within an owner), then after `accountChanged()` (lent none).
   Each half was seen to fail against its rule turned (the index always lent; `accountChanged()` keeping it); the
-  change is in the `feat` commit, after the red one. If wrong: two readings more in one test.
+  change is in the `feat` commit, after the red one: its new parts were seen failing against their rules (uncommitted)
+  but were never committed red. If wrong: two readings more in one test.
+- **The review's round (tests and comments only).** `LargeTitleTopTests` now checks that the 300-point scroll really
+  collapsed the title (the expanded top exceeds the inset as it is, in the hosted window) and, in the scroll's own turn,
+  that the offset was sent past `-expected`: with the growth term dropped from `scrollToLargeTitleTop` it fails.
+  `of_several_asks_while_one_is_out_only_the_latest_is_read` (the waiting slot reads the latest ask, one reading more)
+  fails when a second waiting ask is dropped; `a_reading_back_after_it_disappeared_is_applied` pins the rule as it is
+  (the window gates a start, not an apply) and fails with a window guard before `applied`. Each is green on the code
+  as built, so they were committed green, with these runs (uncommitted mutations) standing for the red. The seam's
+  contract is written on the type (`accountChanged()` on every owner change, `appeared()` asking no update, a cheap
+  `Asked` with no workspace, `shown` and `appliedOwner` still the previous ones inside `applied`).
 - **Every other reader rule was seen to fail against its rule turned**, uncommitted, in one run: `work` never finding
   `.unchanged` failed `a_state_with_the_same_workspace_reports_nothing`; the owner check removed failed
   `a_reading_back_under_another_owner_asks_again`; `accountChanged()` keeping `shown` and `appliedOwner` failed

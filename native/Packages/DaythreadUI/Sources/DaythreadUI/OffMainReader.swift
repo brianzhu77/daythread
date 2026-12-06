@@ -10,6 +10,18 @@
   /// The screen calls `admitsUpdate()` first in its `updateProperties` and `ask(_:)` last, `appeared()` and
   /// `disappeared()` from its appearance, and `accountChanged()` from its own reset. A reading read is reported once
   /// through `applied`; one found equal to the shown lists' source is not reported.
+  ///
+  /// What the screen owes it:
+  /// - It calls `accountChanged()` whenever the owner it shows changes. `ReadFrom` holds no owner, so without it an
+  ///   equal workspace under another account would come back unchanged, and `appliedOwner` would stay the last one's.
+  /// - `appeared()` asks for no update: the screen calls `setNeedsUpdateProperties()` itself on appearing, as Tasks
+  ///   does in `viewIsAppearing`, so what changed while it was away is asked for once.
+  /// - `Asked` is compared on the main actor with every published state: it must be cheap to compare and hold no
+  ///   workspace.
+  /// - Inside `applied`, `shown` and `appliedOwner` are still the previous reading's; they are recorded after it
+  ///   returns.
+  /// - The window gates starting a reading, not applying one: a reading out when the screen disappears is still
+  ///   applied when it returns.
   @MainActor
   final class OffMainReader<Asked: Equatable & Sendable, Lists: Sendable> {
     /// The state a workspace drawn is of, by two cheap values: `SyncState.published` (every state) and the model's
