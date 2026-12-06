@@ -2417,3 +2417,19 @@ Each with its reason and what it costs if it is wrong.
     measured and fixed in the fix wave, `more-sheet.png` retaken with the arrow at `⋯`); the swipe's two buttons are pale grey with white words (the system's `.normal` style, or the capture caught their
     fade-in); at the largest size `Buy sunscreen` breaks as `Buy` / `sun-` / `screen` (the system's hyphenation in a
     narrow column) and the list button's menu draws its checkmark touching `Today`.
+
+- **Left after the fix wave (the controller, 2026-12-05).** The fix wave's last review was clean; these four small
+  things were found by it and are not built, each for a later slice:
+  - `More`'s anchor takes its x from the list's own width. Where a row is inset from the list's edges (a notched phone
+    in landscape, an iPad's readable width) the menu's arrow sits about that inset off the row's `⋯`. Only the arrow.
+  - When an Undo is given up as it is said (its screen not shown, VoiceOver keeping it open), `ScreenNotice.say` still
+    answers the offer, so the day screen records an Undo that is no longer offered. Nothing reads that record: the
+    button is gone and `undo` needs it. The slot is noted held and then free within the one turn.
+  - `the_source_rect_is_the_rows_resting_place_while_its_swipe_is_open` moves only the cell, not the layout's
+    attributes, so it would pass on the code before the fix: the proof of the anchor is `more-sheet.png`.
+  - `ScreenNotice`'s knowing whether its screen is shown has no unit test of its own; two `DraftAskTests` cover it.
+- **The whole verification of the merged branch (the controller, 33e20819, 2026-12-05, one sitting inside the lock).**
+  The editor's on-screen tests: 321 in 20 suites. Mac Catalyst builds. `native/scripts/ui-test.sh`: the app's unit
+  tests, 655 in 49 suites with the one known issue, and 85 UI tests with no failure and 3 skipped (the landscape tests
+  of three classes: this simulator does not turn the app). The budgeted typing test twice, alone: 7.853 and 8.004 ms on
+  300 lines, 3.438 and 3.456 ms on 10 lines, against 10.56 and 4.01. The simulator read `light` and `large` afterwards.
