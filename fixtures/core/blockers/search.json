@@ -1,0 +1,158 @@
+[
+  {
+    "names": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ],
+    "query": "",
+    "matches": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ]
+  },
+  {
+    "names": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ],
+    "query": "   ",
+    "matches": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ]
+  },
+  {
+    "names": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ],
+    "query": "PAINT",
+    "matches": [
+      "Buy paint",
+      "Paint the fence"
+    ]
+  },
+  {
+    "names": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ],
+    "query": "  tiles  ",
+    "matches": [
+      "Order tiles"
+    ]
+  },
+  {
+    "names": [
+      "Café run",
+      "Cafe run"
+    ],
+    "query": "CAFÉ",
+    "matches": [
+      "Café run"
+    ]
+  },
+  {
+    "names": [
+      "Straße",
+      "STRASSE"
+    ],
+    "query": "ß",
+    "matches": [
+      "Straße"
+    ]
+  },
+  {
+    "names": [
+      "İzmir trip",
+      "Izmir trip"
+    ],
+    "query": "İzmir",
+    "matches": [
+      "İzmir trip"
+    ]
+  },
+  {
+    "names": [
+      "İzmir trip",
+      "Izmir trip"
+    ],
+    "query": "i",
+    "matches": [
+      "İzmir trip",
+      "Izmir trip"
+    ]
+  },
+  {
+    "names": [
+      "İzmir trip",
+      "Izmir trip"
+    ],
+    "query": "izmir",
+    "matches": [
+      "Izmir trip"
+    ]
+  },
+  {
+    "names": [
+      "İpek scarf",
+      "Ipek scarf"
+    ],
+    "query": "i",
+    "matches": [
+      "İpek scarf",
+      "Ipek scarf"
+    ]
+  },
+  {
+    "names": [
+      "İpek scarf",
+      "Ipek scarf"
+    ],
+    "query": "̇",
+    "matches": [
+      "İpek scarf"
+    ]
+  },
+  {
+    "names": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ],
+    "query": "﻿tiles",
+    "matches": [
+      "Order tiles"
+    ]
+  },
+  {
+    "names": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ],
+    "query": "tiles\u2028",
+    "matches": [
+      "Order tiles"
+    ]
+  },
+  {
+    "names": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ],
+    "query": "﻿\u2028",
+    "matches": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ]
+  }
+]

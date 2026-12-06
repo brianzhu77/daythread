@@ -2,7 +2,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Database, DatabaseChange, DependencyMode } from '../src/domain/database.ts'
-import { harness } from './v2-helpers.ts'
+import { blockedByLabel, blockerChange, blockerOptions, blockerPicker, linkedBlockers, loopsFor } from '../src/components/blockers-view.ts'
+import { todoRowId } from '../src/domain/todos-source.ts'
+import { liveTaskIds } from '../src/domain/workspace.ts'
+import type { Workspace } from '../src/domain/types.ts'
+import { dayId, harness, todo } from './v2-helpers.ts'
 
 const at = '2026-10-22T18:00:00.000Z'
 // Mon 2026-03-02 is a Monday. A → B → C → D → E, each running two days, a day apart.
@@ -108,4 +112,57 @@ test('Undo after a shift, with another tab\'s edit since, says so and overwrites
   s.h.run({ type: 'set-values', pageId: 'c', values: { when: { start: '2026-04-01', end: '2026-04-02' } }, expected: {}, at })
   assert.throws(() => s.h.run({ type: 'undo', targetOperationId: r.receipt.operationId }), /Cannot undo/)
   assert.equal(s.span('c'), '04-01..04-02')
+})
+
+// The to-do blocker picker (blockers.tsx's BlockerPickerHost), its rules as pure functions.
+const pickerDay = '2026-11-26'
+/** Today's page: Hang the shelf under Fix up the hall, over Find the drill; Order tiles; Call the plumber done; Old list's Sand the door and Measure the wall in Trash, the second linked. */
+function pickerWorld() {
+  const h = harness()
+  h.day(pickerDay)
+  h.save(dayId(pickerDay), d => [...d,
+    todo('hall', 'Fix up the hall', 'plan', pickerDay, [todo('shelf', 'Hang the shelf', 'plan', pickerDay, [todo('drill', 'Find the drill', 'plan', pickerDay)])]),
+    todo('tiles', 'Order tiles', 'plan', pickerDay), todo('plumber', 'Call the plumber', 'plan', pickerDay)], { today: pickerDay, at })
+  h.run({ type: 'create-document', title: 'Old list', body: '', pageId: 'old' })
+  h.save('old', d => [...d, todo('sand', 'Sand the door', 'plan', ''), todo('wall', 'Measure the wall', 'plan', '')], { today: pickerDay, at })
+  const id = (title: string) => h.task(title).id
+  h.run({ type: 'task-status', taskId: id('Call the plumber'), status: 'done', today: pickerDay })
+  h.run({ type: 'link-tasks', taskId: id('Hang the shelf'), add: [id('Measure the wall'), id('Call the plumber')], remove: [], at })
+  h.run({ type: 'link-tasks', taskId: id('Order tiles'), add: [id('Hang the shelf')], remove: [], at })
+  h.run({ type: 'delete-page', pageId: 'old', at })
+  return { h, id }
+}
+/** BlockerPickerHost's inline offer rule, as it stood before blockerOptions. */
+const offeredInline = (ws: Workspace, taskId: string) => {
+  const live = liveTaskIds(ws), linked = linkedBlockers(ws, taskId).map(t => t.id)
+  return ws.tasks.filter(t => t.id !== taskId && t.title.trim() && (live.has(t.id) || linked.includes(t.id)))
+}
+
+test("the picker offers what BlockerPickerHost offered: not itself, any status, one in Trash only while it's linked", () => {
+  const { h, id } = pickerWorld()
+  const shelf = id('Hang the shelf')
+  assert.deepEqual(blockerOptions(h.ws, shelf), offeredInline(h.ws, shelf))
+  assert.deepEqual(blockerOptions(h.ws, shelf).map(t => t.title), ['Fix up the hall', 'Find the drill', 'Order tiles', 'Call the plumber', 'Measure the wall'])
+  for (const t of h.ws.tasks) assert.deepEqual(blockerOptions(h.ws, t.id), offeredInline(h.ws, t.id), t.title)
+})
+
+test('closing the picker sends the picked not linked in picked order, and the linked not picked in link order', () => {
+  /** BlockerPickerHost's inline diff, as it stood before blockerChange. */
+  const inline = (linked: string[], ids: string[]) => ({ add: ids.filter(x => !linked.includes(x)), remove: linked.filter(x => !ids.includes(x)) })
+  const cases: [string[], string[]][] = [[[], []], [['a'], ['a']], [['a', 'b'], ['b', 'a']], [[], ['c', 'b']], [['a', 'b', 'c'], ['b']], [['a', 'b'], ['c', 'a', 'd']]]
+  for (const [linked, picked] of cases) assert.deepEqual(blockerChange(linked, picked), inline(linked, picked), JSON.stringify([linked, picked]))
+  assert.deepEqual(blockerChange(['a', 'b'], ['c', 'a', 'd']), { add: ['c', 'd'], remove: ['b'] })
+})
+
+test("the picker's case: the to-do's words, its menu label, what is ticked, and each option with why it can't be picked", () => {
+  const { h, id } = pickerWorld()
+  const shelf = id('Hang the shelf')
+  const picker = blockerPicker(h.ws, shelf)
+  assert.ok(picker)
+  const loops = loopsFor(h.ws, shelf)
+  assert.deepEqual([picker.title, picker.label, picker.linked], ['Hang the shelf', blockedByLabel(h.ws, shelf), [id('Measure the wall'), id('Call the plumber')]])
+  assert.equal(picker.label, 'Blocked by 2…')
+  assert.deepEqual(picker.options, offeredInline(h.ws, shelf).map(t => ({ taskId: t.id, words: t.title, why: loops.get(todoRowId(t.id)) ?? null })))
+  assert.equal(picker.options.find(o => o.words === 'Order tiles')?.why, 'Waits on this one')
+  assert.equal(blockerPicker(h.ws, 'no-such-to-do'), null)
 })

@@ -11,7 +11,7 @@ import Testing
 
   @Test func without_ancestry_nothing_is_recorded_and_the_answers_are_the_same() throws {
     let entries = try Fixtures.cases("tasks/tree.json") + Fixtures.cases("tasks/lists.json")
-    #expect(entries.count == 23)
+    #expect(entries.count == 24)  // tasks/lists.json gained the-third-group (slice 1e.3a, Task 1)
     for entry in entries {
       let name = entry["name"]?.stringValue ?? "?"
       let workspace = try Fixtures.workspace(of: entry, name)

@@ -1,0 +1,1026 @@
+[
+  {
+    "name": "itself-left-out",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 2,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"hs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:hs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Hang the shelf\",\"styles\":{}}],\"children\":[]},{\"id\":\"ot\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:ot\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Order tiles\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:hs",
+          "title": "Hang the shelf",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:ot",
+          "title": "Order tiles",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        }
+      ],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "op-2",
+        "revision": 2
+      }
+    },
+    "taskId": "editor-task:hs",
+    "title": "Hang the shelf",
+    "label": "Blocked by…",
+    "linked": [],
+    "options": [
+      {
+        "taskId": "editor-task:ot",
+        "words": "Order tiles",
+        "why": null
+      }
+    ]
+  },
+  {
+    "name": "blank-and-whitespace-titles-left-out",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 4,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"hs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:hs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Hang the shelf\",\"styles\":{}}],\"children\":[]},{\"id\":\"ot\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:ot\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Order tiles\",\"styles\":{}}],\"children\":[]},{\"id\":\"b1\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:b1\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"\",\"styles\":{}}],\"children\":[]},{\"id\":\"b2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:b2\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"  \",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:07:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:hs",
+          "title": "Hang the shelf",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:ot",
+          "title": "Order tiles",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:b1",
+          "title": "",
+          "status": "open",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:b2",
+          "title": "  ",
+          "status": "open",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        }
+      ],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "op-4",
+        "revision": 4
+      }
+    },
+    "taskId": "editor-task:hs",
+    "title": "Hang the shelf",
+    "label": "Blocked by…",
+    "linked": [],
+    "options": [
+      {
+        "taskId": "editor-task:ot",
+        "words": "Order tiles",
+        "why": null
+      }
+    ]
+  },
+  {
+    "name": "a-to-do-only-in-trash-left-out",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 5,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"hs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:hs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Hang the shelf\",\"styles\":{}}],\"children\":[]},{\"id\":\"ot\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:ot\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Order tiles\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        },
+        {
+          "id": "old-list",
+          "type": "document",
+          "date": null,
+          "title": "Old list",
+          "document": "[{\"id\":\"ac02b839-9615-439c-b276-68d8b9d99c34\",\"type\":\"paragraph\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"sd\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:sd\",\"role\":\"plan\",\"planDate\":\"\"},\"content\":[{\"type\":\"text\",\"text\":\"Sand the door\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:02:00.000Z",
+          "trashedAt": "2026-11-26T09:08:00.000Z",
+          "trashId": "trash-old-list"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:hs",
+          "title": "Hang the shelf",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:ot",
+          "title": "Order tiles",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:sd",
+          "title": "Sand the door",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "old-list"
+        }
+      ],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "trash-old-list",
+        "revision": 5
+      }
+    },
+    "taskId": "editor-task:hs",
+    "title": "Hang the shelf",
+    "label": "Blocked by…",
+    "linked": [],
+    "options": [
+      {
+        "taskId": "editor-task:ot",
+        "words": "Order tiles",
+        "why": null
+      }
+    ]
+  },
+  {
+    "name": "a-to-do-in-trash-but-linked-offered",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 6,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"hs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:hs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Hang the shelf\",\"styles\":{}}],\"children\":[]},{\"id\":\"ot\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:ot\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Order tiles\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        },
+        {
+          "id": "old-list",
+          "type": "document",
+          "date": null,
+          "title": "Old list",
+          "document": "[{\"id\":\"ac02b839-9615-439c-b276-68d8b9d99c34\",\"type\":\"paragraph\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"mw\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:mw\",\"role\":\"plan\",\"planDate\":\"\"},\"content\":[{\"type\":\"text\",\"text\":\"Measure the wall\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:02:00.000Z",
+          "trashedAt": "2026-11-26T09:08:00.000Z",
+          "trashId": "trash-old-list"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:hs",
+          "title": "Hang the shelf",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:ot",
+          "title": "Order tiles",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:mw",
+          "title": "Measure the wall",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "old-list"
+        }
+      ],
+      "deletedTasks": [],
+      "links": [
+        {
+          "blockedId": "editor-task:hs",
+          "blockerId": "editor-task:mw",
+          "createdAt": "2026-11-26T09:05:00.000Z"
+        }
+      ],
+      "receipts": {},
+      "undo": {
+        "operationId": "trash-old-list",
+        "revision": 6
+      }
+    },
+    "taskId": "editor-task:hs",
+    "title": "Hang the shelf",
+    "label": "Blocked by 1…",
+    "linked": [
+      "editor-task:mw"
+    ],
+    "options": [
+      {
+        "taskId": "editor-task:ot",
+        "words": "Order tiles",
+        "why": null
+      },
+      {
+        "taskId": "editor-task:mw",
+        "words": "Measure the wall",
+        "why": null
+      }
+    ]
+  },
+  {
+    "name": "done-cancelled-and-set-aside-offered",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 6,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"hs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:hs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Hang the shelf\",\"styles\":{}}],\"children\":[]},{\"id\":\"ot\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:ot\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Order tiles\",\"styles\":{}}],\"children\":[]},{\"id\":\"cp\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:cp\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Call the plumber\",\"styles\":{}}],\"children\":[]},{\"id\":\"rr\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:rr\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Return the rug\",\"styles\":{}}],\"children\":[]},{\"id\":\"wf2\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:wf\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Water the ferns\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:03:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:hs",
+          "title": "Hang the shelf",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:ot",
+          "title": "Order tiles",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:cp",
+          "title": "Call the plumber",
+          "status": "done",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26",
+          "doneOn": "2026-11-26"
+        },
+        {
+          "id": "editor-task:rr",
+          "title": "Return the rug",
+          "status": "cancelled",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26",
+          "doneOn": null
+        },
+        {
+          "id": "editor-task:wf",
+          "title": "Water the ferns",
+          "status": "open",
+          "version": 2,
+          "paused": true,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        }
+      ],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "op-6",
+        "revision": 6
+      }
+    },
+    "taskId": "editor-task:hs",
+    "title": "Hang the shelf",
+    "label": "Blocked by…",
+    "linked": [],
+    "options": [
+      {
+        "taskId": "editor-task:ot",
+        "words": "Order tiles",
+        "why": null
+      },
+      {
+        "taskId": "editor-task:cp",
+        "words": "Call the plumber",
+        "why": null
+      },
+      {
+        "taskId": "editor-task:rr",
+        "words": "Return the rug",
+        "why": null
+      },
+      {
+        "taskId": "editor-task:wf",
+        "words": "Water the ferns",
+        "why": null
+      }
+    ]
+  },
+  {
+    "name": "a-sub-task-and-a-parent-offered",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 2,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"fh\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:fh\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Fix up the hall\",\"styles\":{}}],\"children\":[{\"id\":\"hs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:hs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Hang the shelf\",\"styles\":{}}],\"children\":[{\"id\":\"fd\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:fd\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Find the drill\",\"styles\":{}}],\"children\":[]}]}]},{\"id\":\"ot\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:ot\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Order tiles\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:fh",
+          "title": "Fix up the hall",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:hs",
+          "title": "Hang the shelf",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:fd",
+          "title": "Find the drill",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:ot",
+          "title": "Order tiles",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        }
+      ],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "op-2",
+        "revision": 2
+      }
+    },
+    "taskId": "editor-task:hs",
+    "title": "Hang the shelf",
+    "label": "Blocked by…",
+    "linked": [],
+    "options": [
+      {
+        "taskId": "editor-task:fh",
+        "words": "Fix up the hall",
+        "why": null
+      },
+      {
+        "taskId": "editor-task:fd",
+        "words": "Find the drill",
+        "why": null
+      },
+      {
+        "taskId": "editor-task:ot",
+        "words": "Order tiles",
+        "why": null
+      }
+    ]
+  },
+  {
+    "name": "a-blocker-done",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 4,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"hs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:hs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Hang the shelf\",\"styles\":{}}],\"children\":[]},{\"id\":\"ot\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:ot\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Order tiles\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:hs",
+          "title": "Hang the shelf",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:ot",
+          "title": "Order tiles",
+          "status": "done",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26",
+          "doneOn": "2026-11-26"
+        }
+      ],
+      "deletedTasks": [],
+      "links": [
+        {
+          "blockedId": "editor-task:hs",
+          "blockerId": "editor-task:ot",
+          "createdAt": "2026-11-26T09:05:00.000Z"
+        }
+      ],
+      "receipts": {},
+      "undo": {
+        "operationId": "op-4",
+        "revision": 4
+      }
+    },
+    "taskId": "editor-task:hs",
+    "title": "Hang the shelf",
+    "label": "Blocked by 1…",
+    "linked": [
+      "editor-task:ot"
+    ],
+    "options": [
+      {
+        "taskId": "editor-task:ot",
+        "words": "Order tiles",
+        "why": null
+      }
+    ]
+  },
+  {
+    "name": "a-direct-loop",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 3,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"hs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:hs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Hang the shelf\",\"styles\":{}}],\"children\":[]},{\"id\":\"ot\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:ot\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Order tiles\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:hs",
+          "title": "Hang the shelf",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:ot",
+          "title": "Order tiles",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        }
+      ],
+      "deletedTasks": [],
+      "links": [
+        {
+          "blockedId": "editor-task:ot",
+          "blockerId": "editor-task:hs",
+          "createdAt": "2026-11-26T09:05:00.000Z"
+        }
+      ],
+      "receipts": {},
+      "undo": {
+        "operationId": "op-3",
+        "revision": 3
+      }
+    },
+    "taskId": "editor-task:hs",
+    "title": "Hang the shelf",
+    "label": "Blocked by…",
+    "linked": [],
+    "options": [
+      {
+        "taskId": "editor-task:ot",
+        "words": "Order tiles",
+        "why": "Waits on this one"
+      }
+    ]
+  },
+  {
+    "name": "a-loop-through-a-deleted-to-do",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 5,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"hs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:hs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Hang the shelf\",\"styles\":{}}],\"children\":[]},{\"id\":\"ot\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:ot\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Order tiles\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:06:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:hs",
+          "title": "Hang the shelf",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:ot",
+          "title": "Order tiles",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        }
+      ],
+      "deletedTasks": [
+        {
+          "id": "editor-task:mw",
+          "title": "Measure the wall",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        }
+      ],
+      "links": [
+        {
+          "blockedId": "editor-task:mw",
+          "blockerId": "editor-task:hs",
+          "createdAt": "2026-11-26T09:05:00.000Z"
+        },
+        {
+          "blockedId": "editor-task:ot",
+          "blockerId": "editor-task:mw",
+          "createdAt": "2026-11-26T09:05:00.000Z"
+        }
+      ],
+      "receipts": {},
+      "undo": {
+        "operationId": "op-5",
+        "revision": 5
+      }
+    },
+    "taskId": "editor-task:hs",
+    "title": "Hang the shelf",
+    "label": "Blocked by…",
+    "linked": [],
+    "options": [
+      {
+        "taskId": "editor-task:ot",
+        "words": "Order tiles",
+        "why": "Would make a loop through Measure the wall (deleted)"
+      }
+    ]
+  },
+  {
+    "name": "a-loop-through-a-deleted-to-do-with-a-blank-title",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 6,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"hs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:hs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Hang the shelf\",\"styles\":{}}],\"children\":[]},{\"id\":\"ot\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:ot\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Order tiles\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:06:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:hs",
+          "title": "Hang the shelf",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:ot",
+          "title": "Order tiles",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        }
+      ],
+      "deletedTasks": [
+        {
+          "id": "editor-task:mw",
+          "title": "  ",
+          "status": "open",
+          "version": 2,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        }
+      ],
+      "links": [
+        {
+          "blockedId": "editor-task:mw",
+          "blockerId": "editor-task:hs",
+          "createdAt": "2026-11-26T09:05:00.000Z"
+        },
+        {
+          "blockedId": "editor-task:ot",
+          "blockerId": "editor-task:mw",
+          "createdAt": "2026-11-26T09:05:00.000Z"
+        }
+      ],
+      "receipts": {},
+      "undo": {
+        "operationId": "op-6",
+        "revision": 6
+      }
+    },
+    "taskId": "editor-task:hs",
+    "title": "Hang the shelf",
+    "label": "Blocked by…",
+    "linked": [],
+    "options": [
+      {
+        "taskId": "editor-task:ot",
+        "words": "Order tiles",
+        "why": "Would make a loop through a to-do (deleted)"
+      }
+    ]
+  },
+  {
+    "name": "a-link-to-a-deleted-to-do-kept-not-counted",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 4,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"hs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:hs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Hang the shelf\",\"styles\":{}}],\"children\":[]},{\"id\":\"ot\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:ot\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Order tiles\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:06:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:hs",
+          "title": "Hang the shelf",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:ot",
+          "title": "Order tiles",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        }
+      ],
+      "deletedTasks": [
+        {
+          "id": "editor-task:mw",
+          "title": "Measure the wall",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        }
+      ],
+      "links": [
+        {
+          "blockedId": "editor-task:hs",
+          "blockerId": "editor-task:mw",
+          "createdAt": "2026-11-26T09:05:00.000Z"
+        },
+        {
+          "blockedId": "editor-task:hs",
+          "blockerId": "editor-task:ot",
+          "createdAt": "2026-11-26T09:05:00.000Z"
+        }
+      ],
+      "receipts": {},
+      "undo": {
+        "operationId": "op-4",
+        "revision": 4
+      }
+    },
+    "taskId": "editor-task:hs",
+    "title": "Hang the shelf",
+    "label": "Blocked by 1…",
+    "linked": [
+      "editor-task:ot"
+    ],
+    "options": [
+      {
+        "taskId": "editor-task:ot",
+        "words": "Order tiles",
+        "why": null
+      }
+    ]
+  },
+  {
+    "name": "two-to-dos-of-one-id",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 2,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"hs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:hs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Hang the shelf\",\"styles\":{}}],\"children\":[]},{\"id\":\"ot\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:ot\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Order tiles\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:hs",
+          "title": "Hang the shelf",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:ot",
+          "title": "Order tiles",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        },
+        {
+          "id": "editor-task:ot",
+          "title": "Order more tiles",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        }
+      ],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "op-2",
+        "revision": 2
+      }
+    },
+    "taskId": "editor-task:hs",
+    "title": "Hang the shelf",
+    "label": "Blocked by…",
+    "linked": [],
+    "options": [
+      {
+        "taskId": "editor-task:ot",
+        "words": "Order tiles",
+        "why": null
+      },
+      {
+        "taskId": "editor-task:ot",
+        "words": "Order more tiles",
+        "why": null
+      }
+    ],
+    "app": [
+      {
+        "taskId": "editor-task:ot",
+        "words": "Order tiles",
+        "why": null
+      }
+    ]
+  },
+  {
+    "name": "nothing-to-offer",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 2,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "day:2026-11-26",
+          "type": "daily",
+          "date": "2026-11-26",
+          "title": "2026-11-26",
+          "document": "[{\"id\":\"day:2026-11-26:h0\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"TODO\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r0\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:day:2026-11-26:r0\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h1\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Events\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r1\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h2\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Good Stuffs\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r2\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"day:2026-11-26:h3\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"day:2026-11-26:r3\",\"type\":\"bulletListItem\",\"props\":{},\"content\":[],\"children\":[]},{\"id\":\"hs\",\"type\":\"task\",\"props\":{\"taskId\":\"editor-task:hs\",\"role\":\"plan\",\"planDate\":\"2026-11-26\"},\"content\":[{\"type\":\"text\",\"text\":\"Hang the shelf\",\"styles\":{}}],\"children\":[]}]",
+          "editedAt": "2026-11-26T09:01:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "editor-task:hs",
+          "title": "Hang the shelf",
+          "status": "open",
+          "version": 1,
+          "paused": false,
+          "deadlineOn": null,
+          "attentionOn": null,
+          "createdOn": "2026-11-26",
+          "sourcePageId": "day:2026-11-26"
+        }
+      ],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "op-2",
+        "revision": 2
+      }
+    },
+    "taskId": "editor-task:hs",
+    "title": "Hang the shelf",
+    "label": "Blocked by…",
+    "linked": [],
+    "options": []
+  }
+]

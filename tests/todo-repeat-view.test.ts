@@ -2,7 +2,7 @@
 // the icon and what a command must hold, as pure functions. The copy and the dates are the design's.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mendKey, nextDayLabel, nextLine, noticeWithNext, repeatFields, repeatMarkName, repeatMenuLabel, repeatPages, repeatsIn, ruleAfter, undoHoldPages, type RepeatEdit } from '../src/components/todo-repeat-view.ts'
+import { mendKey, nextDayLabel, nextLine, noticeWithNext, repeatEditorWords, repeatFields, repeatMarkName, repeatMenuLabel, repeatPages, repeatsIn, ruleAfter, undoHoldPages, unitOf, type RepeatEdit } from '../src/components/todo-repeat-view.ts'
 import { dueTodoRepeats, type TodoRepeat, type TodoRepeatRule } from '../src/domain/todo-repeats.ts'
 import type { Action, Workspace } from '../src/domain/types.ts'
 import { dayId, harness, todo } from './v2-helpers.ts'
@@ -53,6 +53,21 @@ test("the editor's last line: the next day, 'if done today' when it counts from 
   assert.equal(nextLine(repeat({ every: 'day', interval: 5, from: 'done', slot: tue, start: tue }), tue), 'Next Sun, Nov 29 if done today')
   assert.equal(nextLine(repeat({ until: '2026-11-29' }), tue), 'Ends after this one')
   assert.equal(nextLine(repeat({ every: 'year', slot: tue, start: tue }), tue), 'Next Wed, Nov 24, 2027')
+})
+
+test("the unit after Every's number: singular for 1, plural otherwise", () => {
+  assert.equal(unitOf('week', 1), 'week')
+  assert.equal(unitOf('week', 2), 'weeks')
+  assert.equal(unitOf('day', 999), 'days')
+  assert.equal(unitOf('year', 1), 'year')
+})
+
+test("the editor's words: its rows, the From and Ends values, and the controls' names", () => {
+  assert.deepEqual(repeatEditorWords, {
+    title: 'Repeat', every: 'Every', from: 'From', ends: 'Ends', off: 'Off', endsOn: 'Ends on',
+    onTheseDays: 'On these days', everyHowMany: 'Every how many',
+    fromNames: { schedule: 'Its day', done: "When it's done" }, endsNames: { never: 'Never', date: 'On a date' },
+  })
 })
 
 test('the fields the editor shows, for a repeat and for none', () => {
