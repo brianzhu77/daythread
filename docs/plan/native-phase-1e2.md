@@ -36,7 +36,7 @@ says so under Corrections.
 **Branch:** this plan was written on `claude/native-1e2-plan`, cut from `15907ce8` (main after slice 1e.1, `fee236f8`,
 plus the design of slice 1e.2). The slice is built on a branch cut from main once this plan is merged.
 
-**Status (2026-12-06):** Tasks 1 to 9 built; Task 9 saw the slice on the simulator by real touches against a seeded server of its own (3748) and recorded it (`tests/evidence/native-phase-1e2/`); Task 10 (his data) to come.
+**Status (2026-12-06):** Tasks 1 to 9 built; Task 9 saw the slice on the simulator by real touches against a seeded server of its own (3748) and recorded it (`tests/evidence/native-phase-1e2/`); the whole-branch review and its fix wave are done; Task 10 (his data, the hand checks) to come.
 
 ## Global Constraints
 
@@ -1196,7 +1196,8 @@ extension DayHeaderView {
 //   var isEmpty: Bool { facts.isEmpty && line == nil && laterDay.isEmpty }
 // DayFactsView: after the events line and before `Due soon`'s group, when `!laterDay.isEmpty`, a `GroupBox` labelled
 // `Planned or due this day` as `Due soon` is labelled, plus `.accessibilityAddTraits(.isHeader)` (§16.10: a header for
-// VoiceOver; `Due soon`'s label has no such trait and is not changed here), its rows `CalendarTaskRowView(look: CalendarTaskRowLook(row:,
+// VoiceOver; `Due soon`'s drawing is not changed here, and its label reads as a header already, the system GroupBox's
+// doing: see "Decisions made while building", the trait tests), its rows `CalendarTaskRowView(look: CalendarTaskRowLook(row:,
 // quiet: false, accessibilitySize: dynamicTypeSize.isAccessibilitySize))`.
 
 // DayViewController:
@@ -1701,6 +1702,20 @@ rows are set when a state is drawn; `document.onTyped` and the list's own path a
 today's, where `laterDay` is empty and the prompt hidden), so the rise is taken as the machine's, not this task's; a
 base run in the same sitting was not made.
 
+### The typing budget on the whole branch
+
+- Task 9's whole `ui-test.sh` run on `a09b2743` read the 10-line median at 4.014 ms against 4.0065 (`TEST FAILED` for
+  that one test), inside the run, with the unit suite's build load beside it.
+- Task 5's builder read base (main, `fee236f8`) against the merged head interleaved, each alone: base 8.816 / 3.989,
+  head 8.655 / 3.720, base 8.023 / 3.620, head 8.069 / 3.718 (300 lines / 10 lines, ms): alike pair by pair.
+- The coordinator's reading on the integration head `48c51a28`, 2026-12-06 04:50 to 04:54, alone inside the lock,
+  budgeted, twice, with a standing load average of 4.6 to 8.8 from other applications on the Mac: 300 lines 8.268 and
+  8.071 ms (limit 10.56); 10 lines 3.629 and 3.709 ms (limit 4.0065); both runs `TEST SUCCEEDED`.
+- The reading of it: no regression; the 10-line figure has less room on this Mac than in 1e.1 (3.44 and 3.46 then)
+  under the standing load, and a run with another build beside it can read over the limit. Nothing new is on a
+  keystroke's path: on a day with a page the day screen's new per-state work is an empty-array compare and hiding a
+  hidden view.
+
 ## Decisions made while building
 
 Each with its reason and what it costs if it is wrong.
@@ -2138,3 +2153,59 @@ ms (93.5 spread), the first apply and layout 30.0, a tag changed in place 7.39, 
 **Put back.** Inside the lock after the run: `xcrun simctl ui … content_size` read `large` and `appearance` `light`
 before, and were set to `large` and `light` again and read back so. The tests' own appearance and orientation are put
 back in their synchronous teardown blocks.
+
+### The fix wave after the whole-branch review
+
+**What the review found.** No Critical. Important: the typing reading left open by Task 9, settled by "The typing
+budget on the whole branch" under "Cost, measured". Minor, fixed here: `CalendarList.look(of:)` searched its day's rows
+from the first for every cell configured; `a_reading_of_the_last_account_back_after_the_change_is_not_applied` did not
+say which branch it proves; `native-system.md` said another account "empties the list at once". Smaller points of
+tests and words, fixed with them.
+
+**What this wave did** (branch `claude/native-1e2-fix`, from `48c51a28`):
+
+- **A1, a row's look in one lookup.** `1de1ffe2` (red: the counter `rowsExaminedForLooks` missing; with the counter
+  alone added to the old search, uncommitted, five looks on a 400-row day examined 1,401 rows, the last row 400),
+  `946abc3b`: `apply` builds `[RowID: (row, quiet)]` in the pass it already makes over the days (the first row of a
+  to-do, as the search found it) and replaces it on every `apply`, the account reset's `CalendarDays.none` included.
+  After: one row examined a look. `CalendarListTests` and `CalendarScreenTests` unchanged and passing.
+- **B1 to B3, tests.** `a7656618`: `create_page_while_another_empty_state_action_is_out_only_opens_the_day` turns before
+  its last "nothing more is sent"; the overtaken reading's test says it proves a reading overtaken by the new account's
+  ask, the owner check pinned by `OffMainReaderTests.a_reading_back_under_another_owner_asks_again`;
+  `test_a_header_and_a_card_open_their_day` keeps its header tap on today's ten (the seed has no page from ten days on,
+  so no header there opens a day) and adds a leg: `Later`, ten days on first, the Today tab by the tab bar, back,
+  ten days on still first.
+- **C1 to C6, words.** This commit: `TasksViewController`'s class comment as `CalendarViewController`'s; Task 7's
+  step text on `Due soon`'s label; `native-system.md` on the account reset; the README on `day:<date>:2`; the typing
+  record; this entry and the Status line.
+
+**Left after the fix wave:**
+
+- The account reset runs when a screen is next in its window (Tasks and the Calendar). Nothing of the last account is
+  visible, read or actable meanwhile; its workspace, index and days stay in memory until then. Follow-up: an observed
+  `shownOwner` on the model that changes only with the account, and the tab bar calling `accountChanged()` on both
+  screens from its own update, leaving the per-state window gate alone.
+- The UI tests' match of the system calendar's day button (`label ENDSWITH ", <MMMM d>"` through
+  `Words.calendarLabel`, used by the Calendar, Tasks, Draft, Morning and Row classes) is unverified across New Year: a
+  run on December 29, 30 or 31 reaches into January. To be checked and made year-proof in one shared helper before
+  December 29.
+- Seven inline copies of the trash-stamp rule in the Core (`LineTarget`, `SkippedDays`, `DayDraft`, `TaskLists`,
+  `TodoIndex` three times): each is the same non-empty rule as `Page.isInTrash` today; fold them into it when those
+  files are next touched.
+- `CalendarDays.livePage`'s guard has no test of its own; `DayStateTests.shownPages` tolerates a stale key;
+  `servedWithNotes`' parameter shadows a helper in `SyncEngineDraftTests`; the counted apply test does not exercise a
+  late break followed by the dictionary path (3n-1, inside its bound); no test covers the later day's prompt coming
+  back when the copy returns; the create-page restore reads at once after the app ends (a late `ensure-day` could only
+  change T+5, which nothing else reads); the hidden `Today` control drawn visible with touches off is a screenshot
+  matter.
+- The web side: `CalendarScreen` composing from `calendarDays` itself, and shared cases for `writtenDays` /
+  `hasSubpage` with an empty trash stamp.
+- Not judged, as the design has them: `Create page` is not held by the app-wide action gate (a later command withdraws
+  a showing Undo; the server serialises writes); a first day set by `Earlier` then `Later` to today's date does not
+  follow the next midnight (D31); the alert's title goes stale if midnight passes with it up (`Create page` then only
+  opens today).
+
+**Counts.** The app's unit suite on `a7656618`'s tree (05:05 to 05:13, alone in the lock): `Test run with 731 tests in
+56 suites passed` with 1 known issue; 28 XCTest, 5 skipped, 0 failures. `CalendarUITests` through `ui-test.sh` (05:00 to
+05:04): 8 tests, 0 failures. The Mac Catalyst build succeeded. The simulator read `light` and `large` after, and was
+set so again.

@@ -165,8 +165,8 @@ with a chip three days on at 10:00 (the later day's events row, its place `<toda
 "Pack the bag"'s row as the page held it; yesterday's page holds "Read the news". Nothing on three or five days on and
 no page before yesterday, so the Calendar shows a quiet later day with a row, both history sentences, and a day for
 `Create page`. Its today is checked equal to 3741's. Only `test_create_page_makes_the_page` writes: its restore puts the
-page it made in Trash (`delete-page`) and waits until no live page of that day is held, so a second run makes
-`day:<date>:2`, which the test accepts. The later day's screen is reached by the day title's calendar, so no page is
+page it made in Trash (`delete-page`) and waits until no live page of that day is held, so a re-run against the
+same server (`--serve`) makes `day:<date>:2`, which the test accepts. The later day's screen is reached by the day title's calendar, so no page is
 made to see it. The tab-tapped-again test runs at `accessibilityMedium` (the app's launch argument): at the default
 size ten quiet days fit the screen and nothing scrolls. The
 order of VoiceOver's custom actions on a row is checked only when asked, by a hosted unit test

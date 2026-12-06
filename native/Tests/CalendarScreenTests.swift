@@ -375,7 +375,10 @@ actor HeldReadings {
   }
 
   /// A reading of the last account out across the change, back after it: nothing of it is applied, and the list stays
-  /// hidden until the new account's days are.
+  /// hidden until the new account's days are. When the old reading returns the new account's ask is already waiting,
+  /// so the reader starts the new reading and never reaches its owner check: this proves that a reading overtaken by
+  /// the new account's ask is not applied, not the owner check itself, which
+  /// `OffMainReaderTests.a_reading_back_under_another_owner_asks_again` pins.
   @Test func a_reading_of_the_last_account_back_after_the_change_is_not_applied() async throws {
     let held = HeldReadings()
     let h = try await CalendarScreen.harness()

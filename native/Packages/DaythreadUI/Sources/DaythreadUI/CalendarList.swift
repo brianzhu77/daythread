@@ -36,6 +36,9 @@
 
     let collectionView: UICollectionView
     private(set) var days: CalendarDays?
+    /// Each row of `days` by its identity, with its day's quietness: a cell finds its row in one lookup. Replaced with
+    /// `days` on every `apply`, so no cell is drawn from a row of days no longer held.
+    private var shownRows: [RowID: (row: CalendarTasks.Row, quiet: Bool)] = [:]
     /// A change reconfigures the controls' item alone.
     var controls = Controls(showsToday: false, canGoEarlier: true, canGoLater: true) {
       didSet { if controls != oldValue { reconfigure([.controls]) } }
@@ -48,6 +51,8 @@
     private(set) var snapshotsApplied = 0
     /// How many row comparisons and row lookups `apply` has made, all told (tests: its work is linear in the rows).
     private(set) var rowsCompared = 0
+    /// How many rows `look(of:)` has examined to find the rows it was asked for, all told (tests: one a look).
+    private(set) var rowsExaminedForLooks = 0
     var onEarlier: (() -> Void)?
     var onLater: (() -> Void)?
     var onToday: (() -> Void)?
@@ -90,7 +95,8 @@
     func apply(_ days: CalendarDays) {
       let previous = self.days
       self.days = days
-      let items = Self.items(of: days)
+      let (items, rows) = Self.items(of: days)
+      shownRows = rows
       let shown = dataSource.snapshot()
       let changed = previous.map { Self.changedItems(from: $0, to: days, rowsCompared: &rowsCompared) } ?? []
       // The same items in the same places: no new snapshot is built; the shown one redraws the changed items alone.
@@ -114,16 +120,26 @@
       dataSource.apply(snapshot, animatingDifferences: false)
     }
 
-    /// The sections and their items, in the list's order.
-    private static func items(of days: CalendarDays) -> [(section: Section, items: [Item])] {
-      [(.controls, [.controls])]
+    /// The sections and their items, in the list's order; and each row by its identity, with its day's quietness.
+    private static func items(
+      of days: CalendarDays
+    ) -> (items: [(section: Section, items: [Item])], rows: [RowID: (row: CalendarTasks.Row, quiet: Bool)]) {
+      var rows: [RowID: (row: CalendarTasks.Row, quiet: Bool)] = [:]
+      let items =
+        [(section: Section.controls, items: [Item.controls])]
         + days.days.map { day in
           var items: [Item] = [.header(day.date)]
           if day.card != nil { items.append(.card(day.date)) }
           if day.history != nil { items.append(.history(day.date)) }
-          items += day.rows.map { .row(RowID(date: day.date, taskId: $0.taskId)) }
-          return (.day(day.date), items)
+          for row in day.rows {
+            let id = RowID(date: day.date, taskId: row.taskId)
+            items.append(.row(id))
+            // The first row of a to-do, as a search of its day from the first would find it.
+            if rows[id] == nil { rows[id] = (row, day.unopened) }
+          }
+          return (section: Section.day(day.date), items: items)
         }
+      return (items, rows)
     }
 
     /// The items of `new` whose day's part differs from `old`'s day of the same date: the header (every header when
@@ -207,11 +223,10 @@
     }
 
     func look(of row: RowID) -> CalendarTaskRowLook? {
-      guard let day = day(of: row.date),
-        let shown = day.rows.first(where: { RowID(date: day.date, taskId: $0.taskId) == row })
-      else { return nil }
+      rowsExaminedForLooks += 1
+      guard let shown = shownRows[row] else { return nil }
       return CalendarTaskRowLook(
-        row: shown, quiet: day.unopened,
+        row: shown.row, quiet: shown.quiet,
         accessibilitySize: collectionView.traitCollection.preferredContentSizeCategory.isAccessibilityCategory)
     }
 

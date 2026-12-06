@@ -94,10 +94,21 @@ final class CalendarUITests: XCTestCase {
     XCTAssertTrue(app.buttons[dayHeader(today, adding: 1)].waitForExistence(timeout: 30), "tomorrow on the day screen")
 
     app.tabBars.buttons["Calendar"].tap()
-    XCTAssertTrue(waitForFirstHeader(header(today, adding: 0), in: app), "the Calendar kept its first day")
+    XCTAssertTrue(waitForFirstHeader(header(today, adding: 0), in: app), "back on the Calendar, today's ten")
     element("Today, Wrote the plan · Called Lu", in: app).tap()
     XCTAssertTrue(waitUntilSelected(app.tabBars.buttons["Today"]), "the Today tab")
     XCTAssertTrue(app.buttons[dayHeader(today)].waitForExistence(timeout: 30), "today on the day screen")
+
+    // The seed has no page from ten days on, so no header there opens a day: the tab is left by the tab bar instead.
+    // A first day other than today proves the tab is as he left it (D30, D31); a reset would give today's.
+    app.tabBars.buttons["Calendar"].tap()
+    XCTAssertTrue(waitUntilSelected(app.tabBars.buttons["Calendar"]), "the Calendar tab")
+    control("Later", in: app).tap()
+    XCTAssertTrue(waitForFirstHeader(header(today, adding: 10), in: app), "ten days on, first")
+    app.tabBars.buttons["Today"].tap()
+    XCTAssertTrue(waitUntilSelected(app.tabBars.buttons["Today"]), "the Today tab again")
+    app.tabBars.buttons["Calendar"].tap()
+    XCTAssertTrue(waitForFirstHeader(header(today, adding: 10), in: app), "the Calendar kept its first day")
     app.terminate()
   }
 
