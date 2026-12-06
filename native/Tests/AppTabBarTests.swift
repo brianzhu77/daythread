@@ -100,7 +100,11 @@ private func copy() throws -> Workspace {
     list.setContentOffset(CGPoint(x: 0, y: 300), animated: false)
 
     #expect(tabBar.delegate?.tabBarController?(tabBar, shouldSelectTab: tasksTab) == true)
-    try await soon { abs(list.contentOffset.y + list.adjustedContentInset.top) < 0.5 }
+    // At the top or past it: the screen goes to the top the bar will have once its large title is out again. Whether
+    // the bar has grown back by now is UIKit's, and in a hosted window on CI it had not after ten seconds (the offset
+    // rested past the inset, and the second tap below still went to `Today`); the real screen's bar is read by
+    // `TasksUITests.test_the_tab_tapped_again_goes_to_the_top_then_today`.
+    try await soon { list.contentOffset.y <= -list.adjustedContentInset.top + 0.5 }
     #expect(screen.selectedView == .open, "first the top")
 
     #expect(tabBar.delegate?.tabBarController?(tabBar, shouldSelectTab: tasksTab) == true)
