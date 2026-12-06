@@ -511,6 +511,7 @@ private func copy() throws -> Workspace {
       return dayPrompt(dayScreen)?.buttonProperties.isEnabled == true
     }
     #expect(dayScreen.date == saturday)
+    try await turns()
     #expect(await h.server.sent == [Command.ensureDay(tuesday)])
     window.isHidden = true
   }
