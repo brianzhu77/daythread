@@ -14,6 +14,12 @@
       return inset + max(0, expanded - bar.frame.height)
     }
 
+    /// Whether the scroll view is at that top or past it: what a tab tapped again reads to choose between going to the
+    /// top and its second step.
+    func isAtLargeTitleTop(_ scrollView: UIScrollView) -> Bool {
+      scrollView.contentOffset.y <= -largeTitleTop(of: scrollView) + 0.5
+    }
+
     /// To the scroll view's top, the large title expanded.
     func scrollToLargeTitleTop(_ scrollView: UIScrollView, animated: Bool) {
       scrollView.setContentOffset(CGPoint(x: 0, y: -largeTitleTop(of: scrollView)), animated: animated)

@@ -103,8 +103,9 @@ private func copy() throws -> Workspace {
     // At the top or past it: the screen goes to the top the bar will have once its large title is out again. Whether
     // the bar has grown back by now is UIKit's, and in a hosted window on CI it had not after ten seconds (the offset
     // rested past the inset, and the second tap below still went to `Today`); the real screen's bar is read by
-    // `TasksUITests.test_the_tab_tapped_again_goes_to_the_top_then_today`.
-    try await soon { list.contentOffset.y <= -list.adjustedContentInset.top + 0.5 }
+    // `TasksUITests.test_the_tab_tapped_again_goes_to_the_top_then_today`. The wait is the very predicate the second
+    // tap reads, so an animated scroll still crossing the inset does not end it.
+    try await soon { screen.isAtLargeTitleTop(list) }
     #expect(screen.selectedView == .open, "first the top")
 
     #expect(tabBar.delegate?.tabBarController?(tabBar, shouldSelectTab: tasksTab) == true)
@@ -147,8 +148,9 @@ private func copy() throws -> Workspace {
     list.setContentOffset(CGPoint(x: 0, y: 300), animated: false)
 
     #expect(tabBar.delegate?.tabBarController?(tabBar, shouldSelectTab: calendarTab) == true)
-    // At the top or past it (the rule `the_tasks_tab_tapped_again_goes_to_the_top_then_today` states).
-    try await soon { list.contentOffset.y <= -list.adjustedContentInset.top + 0.5 }
+    // At the top or past it, read by the very predicate the second tap reads (the rule
+    // `the_tasks_tab_tapped_again_goes_to_the_top_then_today` states).
+    try await soon { screen.isAtLargeTitleTop(list) }
     #expect(screen.from == LocalDate("2026-12-06"), "first the top")
 
     #expect(tabBar.delegate?.tabBarController?(tabBar, shouldSelectTab: calendarTab) == true)

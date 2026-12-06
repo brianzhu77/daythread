@@ -148,8 +148,7 @@
 
     /// The tab tapped again while shown: to the large title's top; at that top, `backToToday()`.
     func reselected() {
-      let collectionView = list.collectionView
-      if collectionView.contentOffset.y <= -largeTitleTop(of: collectionView) + 0.5 {
+      if isAtLargeTitleTop(list.collectionView) {
         backToToday()
       } else {
         toTop(animated: true)
