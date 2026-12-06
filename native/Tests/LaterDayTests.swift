@@ -226,6 +226,19 @@ extension String {
     ui.close()
   }
 
+  @Test func with_no_copy_shown_the_prompt_is_hidden() async throws {
+    let h = try await harness()
+    let ui = try await screen(h, on: sunday)
+    #expect(shownPrompt(ui)?.button.title == "Create page")
+
+    await h.server.add([.done])
+    #expect(await h.model.signOut(discardingUnsent: true) == .signedOut)
+    try await soon { h.model.workspace == nil }
+    ui.drawn()
+    #expect(ui.screen.laterDayPromptView.isHidden, "no sentence or Create page of the last account's")
+    ui.close()
+  }
+
   @Test func a_later_page_in_trash_shows_the_later_day_and_create_page_makes_a_new_one() async throws {
     let h = try await harness([
       page(thursday, todayLines()), trip, EventFixtures.trashed(dayPage("day:2026-11-29", on: sunday)),
