@@ -503,6 +503,7 @@
         if factsModel.eventsGo { factsModel.eventsGo = false }
         showFacts(.none)
         factsModel.show(laterDay: [])
+        showPrompt(nil)
         showDraft(of: nil, in: nil)
         handGuests(.none)
         updateStripEnabled()
