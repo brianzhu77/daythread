@@ -37,6 +37,13 @@ public struct RepeatRule: Hashable, Sendable {
     self.from = from
   }
 
+  init(every: Every, interval: Int, weekdays: [Int]?, from: From) {
+    self.every = every
+    self.interval = interval
+    self.weekdays = weekdays
+    self.from = from
+  }
+
   private static let dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
   /// `repeatWords`: "every week", "every 2 weeks on Mon, Thu", "every 5 days, from when it's done".

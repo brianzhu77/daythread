@@ -16,7 +16,8 @@ import Testing
     case "every":
       let word = try #require(given?.stringValue, "every: \(name)")
       if word == "off" { return .every(nil) }
-      return .every(try #require(RepeatRule.Every(rawValue: word), "every: \(name)"))
+      let every: RepeatRule.Every = try #require(RepeatRule.Every(rawValue: word), "every: \(name)")
+      return .every(every)
     case "interval":
       guard case .number(let token)? = given else { throw Fixtures.Missing(path: "interval: \(name)") }
       guard let whole = given?.intValue else {
@@ -46,7 +47,8 @@ import Testing
   private static func stored(_ json: JSONValue?, _ name: String) throws -> TodoRepeat? {
     let given = try #require(json, "repeat: \(name)")
     if given == .null { return nil }
-    return try #require(TodoRepeat(given), "repeat reads: \(name)")
+    let record: TodoRepeat = try #require(TodoRepeat(given), "repeat reads: \(name)")
+    return record
   }
 
   @Test func the_rule_after_each_edit_is_the_webs() throws {
@@ -136,7 +138,8 @@ import Testing
     #expect(shown.repeat?.every == .week)
     #expect(shown.fields.every == .week)
     #expect(shown.weekdays.map(\.letter) == ["S", "M", "T", "W", "T", "F", "S"])
-    #expect(shown.weekdays.map(\.name) == ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"])
+    #expect(
+      shown.weekdays.map(\.name) == ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"])
     #expect(shown.weekdays.filter(\.isOn).map(\.day) == [4])
     #expect(shown.weekdays.filter { !$0.isEnabled }.map(\.day) == [4])
     #expect(shown.untilFrom == today)
@@ -165,7 +168,7 @@ import Testing
         taskId: "bins", index: try Self.world(weekdays: .array([.number("1"), .number("4")])), today: today,
         weekStartsOnMonday: false))
     #expect(twoDays.weekdays.filter(\.isOn).map(\.day) == [1, 4])
-    #expect(twoDays.weekdays.allSatisfy(\.isEnabled))
+    #expect(twoDays.weekdays.allSatisfy { $0.isEnabled })
     #expect(twoDays.weekdays(toggling: 4) == [1])
   }
 
