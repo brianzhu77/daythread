@@ -42,6 +42,8 @@
     }
     /// The items the last `apply` (or a change of `controls`) reconfigured in place (tests).
     private(set) var reconfigured: [Item] = []
+    /// The items the last text size or Bold Text change redrew (tests).
+    private(set) var reconfiguredForTraits: [Item] = []
     /// How many times `apply` built and applied a new snapshot (tests).
     private(set) var snapshotsApplied = 0
     var onEarlier: (() -> Void)?
@@ -64,9 +66,18 @@
       collectionView.registerForTraitChanges([
         UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self,
       ]) { [weak self] (_: UICollectionView, _: UITraitCollection) in
-        guard let self else { return }
-        reconfigure(dataSource.snapshot().itemIdentifiers)
+        self?.reconfigureForTraits()
       }
+    }
+
+    /// Every item, in place; recorded apart from `apply`'s redraws (the first layout in a window is one).
+    private func reconfigureForTraits() {
+      var snapshot = dataSource.snapshot()
+      let items = snapshot.itemIdentifiers
+      reconfiguredForTraits = items
+      guard !items.isEmpty else { return }
+      snapshot.reconfigureItems(items)
+      dataSource.apply(snapshot, animatingDifferences: false)
     }
 
     // MARK: Applying
@@ -195,6 +206,7 @@
         [weak self] cell, _, date in
         guard let self, let shown = day(of: date) else {
           cell.contentConfiguration = nil
+          Self.clearAccessibility(of: cell)
           return
         }
         cell.contentConfiguration = Self.header(of: shown, traits: collectionView.traitCollection)
@@ -206,6 +218,7 @@
         [weak self] cell, _, date in
         guard let self, let card = day(of: date)?.card else {
           cell.content = nil
+          Self.clearAccessibility(of: cell)
           return
         }
         let traits = collectionView.traitCollection
@@ -226,6 +239,9 @@
         [weak self] cell, _, date in
         var content = UIListContentConfiguration.cell()
         content.text = self?.day(of: date)?.history
+        // The web's `.day-empty` is 15 pixels (`--text-ui`): the subheadline, not the cell's body.
+        content.textProperties.font = UIFont.preferredFont(
+          forTextStyle: .subheadline, compatibleWith: self?.collectionView.traitCollection)
         content.textProperties.color = .secondaryLabel
         content.textProperties.numberOfLines = 0
         cell.contentConfiguration = content
@@ -251,7 +267,7 @@
     }
 
     /// The system's header content, its text the day's parts: the date at the header's own weight, the relative word
-    /// semibold, each in its ink. Wraps, never cut.
+    /// semibold, the weekday at the body's regular weight, each in its ink. Wraps, never cut.
     private static func header(of day: CalendarDays.Day, traits: UITraitCollection) -> UIListContentConfiguration {
       var content = UIListContentConfiguration.header()
       // The header's own text style (measured: the emphasized body, already semibold), at the list's text size.
@@ -260,16 +276,32 @@
         (ownFont.fontDescriptor.object(forKey: .textStyle) as? UIFont.TextStyle).map {
           UIFont.preferredFont(forTextStyle: $0, compatibleWith: traits)
         } ?? ownFont
+      // The regular weight is the body style's own font, not a weight trait added to the emphasized header font, which
+      // its text style may override.
+      func partFont(_ weight: CalendarDayLook.Weight) -> UIFont {
+        switch weight {
+        case .header: font
+        case .semibold: semibold(font)
+        case .regular: UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
+        }
+      }
       let text = NSMutableAttributedString()
       for part in CalendarDayLook.header(of: day) {
         text.append(
           NSAttributedString(
             string: part.text,
-            attributes: [.font: part.semibold ? semibold(font) : font, .foregroundColor: color(part.ink)]))
+            attributes: [.font: partFont(part.weight), .foregroundColor: color(part.ink)]))
       }
       content.attributedText = text
       content.textProperties.numberOfLines = 0
       return content
+    }
+
+    /// A reused cell whose day is gone says nothing of the day it last showed.
+    private static func clearAccessibility(of cell: UICollectionViewCell) {
+      cell.isAccessibilityElement = false
+      cell.accessibilityLabel = nil
+      cell.accessibilityTraits = []
     }
 
     private static func color(_ ink: CalendarDayLook.Ink) -> UIColor {

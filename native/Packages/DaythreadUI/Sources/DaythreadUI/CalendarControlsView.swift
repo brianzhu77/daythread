@@ -20,10 +20,11 @@
           laterButton
           todayButton.padding(.leading, 4)
         }
+        // One under another nothing moves when `Today` goes, so a hidden one takes no room here.
         VStack(alignment: .leading, spacing: 8) {
           earlierButton
           laterButton
-          todayButton
+          if controls.showsToday { todayButton }
         }
       }
       .buttonStyle(.bordered)

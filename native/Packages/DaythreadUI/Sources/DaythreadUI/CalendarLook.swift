@@ -37,22 +37,26 @@ struct CalendarTaskRowLook: Equatable, Sendable {
 enum CalendarDayLook {
   enum Ink: Equatable, Sendable { case label, tint, secondary }
 
+  /// The system header's own weight (semibold, measured), semibold whatever the header's, or the body's regular weight,
+  /// lighter than the header: the web's `.day-header`, `.relative` and `.weekday` (`styles.css:831, 840, 842`).
+  enum Weight: Equatable, Sendable { case header, semibold, regular }
+
   struct Part: Equatable, Sendable {
     let text: String
     let ink: Ink
-    let semibold: Bool
+    let weight: Weight
   }
 
-  /// `Dec 5` (label, the header's own weight: semibold false), then ` · Today` (tint, semibold) or ` · Tomorrow` /
-  /// ` · Yesterday` (secondary, semibold), then ` · Saturday` (secondary, not semibold). Unopened: every part secondary.
+  /// `Dec 5` (label, the header's own weight), then ` · Today` (tint, semibold) or ` · Tomorrow` / ` · Yesterday`
+  /// (secondary, semibold), then ` · Saturday` (secondary, regular). Unopened: every part secondary.
   static func header(of day: CalendarDays.Day) -> [Part] {
     let quiet = day.unopened
-    var parts = [Part(text: day.monthDay, ink: quiet ? .secondary : .label, semibold: false)]
+    var parts = [Part(text: day.monthDay, ink: quiet ? .secondary : .label, weight: .header)]
     if let relative = day.relative {
       let ink: Ink = quiet ? .secondary : (relative == .today ? .tint : .secondary)
-      parts.append(Part(text: " \u{00B7} \(relative.word)", ink: ink, semibold: true))
+      parts.append(Part(text: " \u{00B7} \(relative.word)", ink: ink, weight: .semibold))
     }
-    parts.append(Part(text: " \u{00B7} \(day.weekday)", ink: .secondary, semibold: false))
+    parts.append(Part(text: " \u{00B7} \(day.weekday)", ink: .secondary, weight: .regular))
     return parts
   }
 
