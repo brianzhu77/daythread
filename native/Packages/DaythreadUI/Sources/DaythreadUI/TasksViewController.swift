@@ -121,7 +121,9 @@
     /// The account whose lists the list holds (and `shown` is of); nil before the first.
     var appliedOwner: String? { reader.appliedOwner }
     /// The account last drawn: another, or none, is an account change.
-    private var drawnOwner: String?
+    private(set) var drawnOwner: String?
+    /// How many times `accountChanged()` ran (tests).
+    private(set) var accountResets = 0
 
     init(
       model: AppModel, noticeSleep: @escaping @Sendable (Duration) async throws -> Void = SyncEngine.sleep,
@@ -187,8 +189,7 @@
       guard reader.admitsUpdate() else { return }
       let state = model.state
       let owner = state.workspace == nil ? nil : state.owner
-      if let drawnOwner, owner != drawnOwner { accountChanged() }
-      drawnOwner = owner
+      accountShown(owner)
       let actionsEnabled = !model.actionIsOut
       if list.state.actionsEnabled != actionsEnabled { drawState() }
 
@@ -312,8 +313,17 @@
     private static let nothing = Workspace(
       .object(["revision": .number("0"), "timezone": .string("UTC"), "pages": .array([]), "tasks": .array([])]))
 
-    /// Another account, or none: `Today` from the top, nothing of the last account's held, kept or said.
+    /// Another owner than the one last drawn, or none, resets the screen (`accountChanged()`); then it is recorded.
+    /// Called by the screen's own `updateProperties` and by the tab bar's; the second to see a change finds it recorded.
+    func accountShown(_ owner: String?) {
+      if let drawnOwner, owner != drawnOwner { accountChanged() }
+      drawnOwner = owner
+    }
+
+    /// Another account, or none: `Today` from the top, nothing of the last account's held, kept or said. It may run
+    /// while the screen is off its window, its view not even loaded (the tab bar's reset).
     private func accountChanged() {
+      accountResets += 1
       for timer in holdTimers.values { timer.wait.cancel() }
       holdTimers = [:]
       held = [:]

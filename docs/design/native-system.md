@@ -464,16 +464,15 @@ The Calendar screen (`CalendarViewController`, slice 1e.2) holds that list in th
 under the large title `Calendar`, the list pulled to refresh as Tasks' is. It opens on today's ten days; its days are
 worked out off the main actor, only while it is on screen and only when the workspace drawn, today, the first day or
 the account changed. Until the first days of the account shown are worked out the screen shows the title alone; another
-account hides and empties the list before the Calendar is next drawn (the reset runs in the first update after the
-screen is next in its window), back to today's ten from the top. At the account's midnight today's ten move with it,
-and a first day set by `Earlier` or `Later` stays, its days read again. **A day opened (D30):** a tap on a header or a
-card selects the Today tab and shows that day there, by the day screen's own change of day (his words on the day he
-leaves saved, its notice dismissed); there is no Back, and the Calendar tab, tapped, is as he left it, its first day and
-its scroll kept. **A later day with no page (D29, D32):** its header asks first, in the system's alert (`… hasn't
-happened yet`, `Cancel`, `Create page`); `Create page` opens the day on the Today tab and makes the page there, by the
-day screen's own `Create page`, which decides from the day's content at that moment (a page made meanwhile is only
-opened). **The tab tapped again (D31):** while shown, to the top with
-the large title expanded; at that top, back to today's ten.
+account hides and empties the list at once, whichever tab is shown, by the tab bar, back to today's ten from the top. At
+the account's midnight today's ten move with it, and a first day set by `Earlier` or `Later` stays, its days read again.
+**A day opened (D30):** a tap on a header or a card selects the Today tab and shows that day there, by the day screen's
+own change of day (his words on the day he leaves saved, its notice dismissed); there is no Back, and the Calendar tab,
+tapped, is as he left it, its first day and its scroll kept. **A later day with no page (D29, D32):** its header asks
+first, in the system's alert (`… hasn't happened yet`, `Cancel`, `Create page`); `Create page` opens the day on the
+Today tab and makes the page there, by the day screen's own `Create page`, which decides from the day's content at that
+moment (a page made meanwhile is only opened). **The tab tapped again (D31):** while shown, to the top with the large
+title expanded; at that top, back to today's ten.
 
 **Seen on the simulator (1e.2, Task 9)**, by real touches against a seeded server of its own (`native/UITests/
 CalendarUITests.swift`, port 3748; screenshots in `tests/evidence/native-phase-1e2/`): the ten days light and dark,

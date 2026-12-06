@@ -46,7 +46,9 @@
     /// The prompt this screen presents, while it does.
     private weak var prompt: UIAlertController?
     /// The account last drawn: another, or none, is an account change.
-    private var drawnOwner: String?
+    private(set) var drawnOwner: String?
+    /// How many times `accountChanged()` ran (tests).
+    private(set) var accountResets = 0
 
     init(model: AppModel, read: @escaping Reader.Read = CalendarViewController.readOffMain) {
       self.model = model
@@ -93,9 +95,8 @@
       guard reader.admitsUpdate() else { return }
       let state = model.state
       let owner = state.workspace == nil ? nil : state.owner
-      // The reader's `ReadFrom` holds no owner: every change of the account shown is told to it here.
-      if let drawnOwner, owner != drawnOwner { accountChanged() }
-      drawnOwner = owner
+      // The reader's `ReadFrom` holds no owner: every change of the account shown is told to it through the reset.
+      accountShown(owner)
 
       guard state.workspace != nil else {
         var loading = UIContentUnavailableConfiguration.empty()
@@ -205,9 +206,17 @@
 
     // MARK: The account
 
+    /// Another owner than the one last drawn, or none, resets the screen (`accountChanged()`); then it is recorded.
+    /// Called by the screen's own `updateProperties` and by the tab bar's; the second to see a change finds it recorded.
+    func accountShown(_ owner: String?) {
+      if let drawnOwner, owner != drawnOwner { accountChanged() }
+      drawnOwner = owner
+    }
+
     /// Another account, or none: today's ten from the top, nothing of the last account's held while hidden, and its
-    /// prompt dismissed.
+    /// prompt dismissed. It may run while the screen is off its window, its view not even loaded (the tab bar's reset).
     private func accountChanged() {
+      accountResets += 1
       if let prompt, prompt.presentingViewController != nil { prompt.dismiss(animated: true) }
       from = nil
       list.collectionView.isHidden = true

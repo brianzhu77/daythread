@@ -1,6 +1,8 @@
 import DaythreadCore
 import DaythreadSync
 import Foundation
+import Observation
+import Synchronization
 import Testing
 import UIKit
 
@@ -158,11 +160,12 @@ private func copy() throws -> Workspace {
     window.isHidden = true
   }
 
-  /// The account changed while the Today tab is shown: in the first turn the Calendar is in its window again it is
-  /// hidden and holds nothing of the last account's, until the new account's days are applied. The test only waits, so
-  /// it proves that turn; that no frame is drawn before it rests on UIKit's order (`viewIsAppearing` asks the update,
-  /// which runs before that pass's layout and commit).
-  @Test func an_account_changed_while_another_tab_shows_holds_no_day_of_the_last_on_return() async throws {
+  /// The account changed while the Today tab is shown: the Calendar is reset by the tab bar's update, off its window,
+  /// before it is selected again; and in the first turn it is in its window again it is hidden and holds nothing of the
+  /// last account's, until the new account's days are applied. The test only waits, turn by turn, forcing nothing.
+  @Test func an_account_changed_while_another_tab_shows_empties_the_calendar_before_it_is_selected_again()
+    async throws
+  {
     let h = try await CalendarScreen.harness()
     let root = RootViewController(model: h.model)
     let window = try testWindow(width: 402)
@@ -197,6 +200,26 @@ private func copy() throws -> Workspace {
     await h.server.add([.workspace(.full(twosCopy, owner: "two"))])
     await h.model.refresh()
     try await soon { h.model.state.owner == "two" }
+    // Off its window, before the tab is selected again: the first turn the reset is seen is the one asserted.
+    var offWindowThen = false
+    var hiddenBefore = false
+    var itemsBefore: [CalendarList.Item] = []
+    var fromBefore: LocalDate?
+    var ownerBefore: String?
+    try await soon {
+      guard screen.accountResets == 1 else { return false }
+      offWindowThen = !screen.reader.inWindow
+      hiddenBefore = screen.list.collectionView.isHidden
+      itemsBefore = screen.list.dataSource.snapshot().itemIdentifiers
+      fromBefore = screen.from
+      ownerBefore = screen.reader.appliedOwner
+      return true
+    }
+    #expect(offWindowThen)
+    #expect(hiddenBefore)
+    #expect(itemsBefore == [.controls])
+    #expect(fromBefore == nil)
+    #expect(ownerBefore == nil)
 
     tabBar.selectedTab = calendarTab
     // Waited for turn by turn, nothing forced: the first turn it is in its window is the one asserted.
@@ -223,6 +246,203 @@ private func copy() throws -> Workspace {
     try await soon { screen.reader.appliedOwner == "two" && !screen.list.collectionView.isHidden }
     #expect(screen.list.days?.from == LocalDate("2026-11-26"))
     #expect(screen.from == nil)
+    window.isHidden = true
+  }
+
+  // MARK: The account reset, from the tab bar (§17.3)
+
+  /// The account changed to `two`, whose copy is `world` at revision 7: its load scripted once every earlier call was
+  /// sent and answered.
+  private func changeAccount(_ h: Harness, to world: Workspace) async throws {
+    await h.engine.settled()
+    #expect(await h.server.sent.isEmpty)
+    var object = try #require(world.json().objectValue)
+    object["revision"] = .number("7")
+    let twosCopy = try #require(Workspace(.object(object)))
+    await h.server.add([.workspace(.full(twosCopy, owner: "two"))])
+    await h.model.refresh()
+  }
+
+  /// The Tasks tab selected, its lists applied.
+  private func selectTasks(_ tabBar: AppTabBarController, in window: UIWindow) async throws {
+    tabBar.selectedTab = tabBar.tabs[1]
+    window.layoutIfNeeded()
+    let screen = tabBar.tasksScreen
+    try await soon {
+      window.layoutIfNeeded()
+      return screen.reader.readingsApplied >= 1 && !screen.list.collectionView.isHidden
+    }
+  }
+
+  @Test func the_models_drawn_owner_changes_only_with_the_account() async throws {
+    let h = try await Harness(copy: try copy())
+    #expect(h.model.drawnOwner == "one")
+    let fired = Fired()
+    withObservationTracking {
+      _ = h.model.drawnOwner
+    } onChange: {
+      fired.value.withLock { $0 = true }
+    }
+
+    // A state that changes only the offline flag: the server, asked, does not answer.
+    await h.model.refresh()
+    try await soon { h.model.state.offline }
+    let firedOffline = fired.value.withLock { $0 }
+    #expect(!firedOffline)
+    #expect(h.model.drawnOwner == "one")
+
+    withObservationTracking {
+      _ = h.model.drawnOwner
+    } onChange: {
+      fired.value.withLock { $0 = true }
+    }
+    try await changeAccount(h, to: try copy())
+    try await soon { h.model.state.owner == "two" }
+    let firedOnTheChange = fired.value.withLock { $0 }
+    #expect(firedOnTheChange)
+    #expect(h.model.drawnOwner == "two")
+  }
+
+  @Test func an_account_change_resets_tasks_at_once_while_the_calendar_shows() async throws {
+    let h = try await TasksScreen.harness()
+    let (tabBar, window) = try appShown(h)
+    try await selectTasks(tabBar, in: window)
+    let screen = tabBar.tasksScreen
+    screen.select(.open)
+    try await soon {
+      window.layoutIfNeeded()
+      return screen.list.lists?.view == .open
+    }
+    screen.screenNotice.say(.notDone)
+    tabBar.selectedTab = tabBar.tabs[2]
+    try await soon { !screen.reader.inWindow }
+    #expect(screen.screenNotice.notice.shown != nil, "the notice still shows as the account changes")
+
+    try await changeAccount(h, to: try TasksFixtures.workspace())
+
+    // Waited for turn by turn, nothing forced: the first turn the reset is seen is the one asserted.
+    var offWindowThen = false
+    var noticeThen: Notice?
+    var shownWasNil = false
+    var ownerThen: String?
+    var viewThen: TaskLists.View?
+    var emptyThen = false
+    var hiddenThen = false
+    try await soon {
+      guard screen.accountResets == 1 else { return false }
+      offWindowThen = !screen.reader.inWindow
+      noticeThen = screen.screenNotice.notice.shown
+      shownWasNil = screen.reader.shown == nil
+      ownerThen = screen.appliedOwner
+      viewThen = screen.selectedView
+      emptyThen = screen.list.lists?.sections.isEmpty == true
+      hiddenThen = screen.list.collectionView.isHidden
+      return true
+    }
+    #expect(offWindowThen)
+    #expect(noticeThen == nil)
+    #expect(shownWasNil)
+    #expect(ownerThen == nil)
+    #expect(viewThen == .today)
+    #expect(emptyThen)
+    #expect(hiddenThen)
+    window.isHidden = true
+  }
+
+  @Test func an_account_change_resets_the_calendar_at_once_while_tasks_shows() async throws {
+    let h = try await CalendarScreen.harness()
+    let (tabBar, window) = try await calendarShown(h)
+    let screen = tabBar.calendarScreen
+    screen.later()
+    try await soon {
+      window.layoutIfNeeded()
+      return screen.list.days?.from == LocalDate("2026-12-06")
+    }
+    tabBar.selectedTab = tabBar.tabs[1]
+    try await soon { !screen.reader.inWindow }
+
+    try await changeAccount(h, to: try CalendarFixtures.workspace())
+
+    // Waited for turn by turn, nothing forced: the first turn the reset is seen is the one asserted.
+    var offWindowThen = false
+    var fromThen: LocalDate?
+    var itemsThen: [CalendarList.Item] = []
+    var ownerThen: String?
+    var hiddenThen = false
+    try await soon {
+      guard screen.accountResets == 1 else { return false }
+      offWindowThen = !screen.reader.inWindow
+      fromThen = screen.from
+      itemsThen = screen.list.dataSource.snapshot().itemIdentifiers
+      ownerThen = screen.reader.appliedOwner
+      hiddenThen = screen.list.collectionView.isHidden
+      return true
+    }
+    #expect(offWindowThen)
+    #expect(fromThen == nil)
+    #expect(itemsThen == [.controls])
+    #expect(ownerThen == nil)
+    #expect(hiddenThen)
+    window.isHidden = true
+  }
+
+  @Test func a_screen_never_shown_is_reset_without_loading_its_view() async throws {
+    let h = try await TasksScreen.harness()
+    let (tabBar, window) = try appShown(h)
+    let tasksScreen = tabBar.tasksScreen
+    let calendarScreen = tabBar.calendarScreen
+    try await soon { tasksScreen.drawnOwner == "one" && calendarScreen.drawnOwner == "one" }
+    #expect(!tasksScreen.isViewLoaded)
+    #expect(!calendarScreen.isViewLoaded)
+
+    try await changeAccount(h, to: try TasksFixtures.workspace())
+
+    try await soon { tasksScreen.accountResets == 1 && calendarScreen.accountResets == 1 }
+    #expect(!tasksScreen.isViewLoaded)
+    #expect(!calendarScreen.isViewLoaded)
+    #expect(tabBar.selectedTab === tabBar.tabs.first)
+    window.isHidden = true
+  }
+
+  @Test func the_first_copy_resets_nothing() async throws {
+    let h = try await TasksScreen.harness(starts: false)
+    let root = RootViewController(model: h.model)
+    let window = try testWindow(width: 402)
+    window.rootViewController = root
+    window.makeKeyAndVisible()
+    root.updatePropertiesIfNeeded()
+    window.layoutIfNeeded()
+    #expect(!(root.children.first is AppTabBarController), "no copy yet: no tab bar")
+
+    h.model.start()
+    var shownTabBar: AppTabBarController?
+    try await soon {
+      guard let tabBar = root.children.first as? AppTabBarController else { return false }
+      shownTabBar = tabBar
+      return tabBar.tasksScreen.drawnOwner == "one" && tabBar.calendarScreen.drawnOwner == "one"
+    }
+    let tabBar = try #require(shownTabBar)
+    try await turns()
+    #expect(tabBar.tasksScreen.accountResets == 0)
+    #expect(tabBar.calendarScreen.accountResets == 0)
+    window.isHidden = true
+  }
+
+  @Test func one_change_resets_once() async throws {
+    let h = try await TasksScreen.harness()
+    let (tabBar, window) = try appShown(h)
+    try await selectTasks(tabBar, in: window)
+    let tasksScreen = tabBar.tasksScreen
+    let calendarScreen = tabBar.calendarScreen
+
+    // The Tasks screen is in its window: its own update and the tab bar's both see the change.
+    try await changeAccount(h, to: try TasksFixtures.workspace())
+
+    try await soon { tasksScreen.accountResets == 1 && calendarScreen.accountResets == 1 }
+    try await turns()
+    #expect(tasksScreen.accountResets == 1)
+    #expect(calendarScreen.accountResets == 1)
+    #expect(tasksScreen.reader.inWindow)
     window.isHidden = true
   }
 
@@ -580,4 +800,9 @@ private func copy() throws -> Workspace {
       }
     }
   }
+}
+
+/// Whether an observation's change handler ran.
+private final class Fired: Sendable {
+  let value = Mutex(false)
 }

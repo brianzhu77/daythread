@@ -37,6 +37,10 @@ public final class AppModel {
   /// The engine's latest state; until its first arrives (it sends one as soon as it is asked), the state of an engine
   /// that has not started.
   public private(set) var state = SyncState()
+  /// The account whose copy is drawn: `state.workspace == nil ? nil : state.owner`, the screens' own rule. Observed;
+  /// set in `receive(_:)` only when it differs, so an update that reads it runs again only on an account change. (Not
+  /// the private `shownOwner`, which keeps the last owner through a state with no owner.)
+  public private(set) var drawnOwner: String?
   /// Pages whose document does not write back byte for byte (Debug builds only); nil when every page does.
   private(set) var roundTrip: RoundTrip?
   /// False when the device's store could not be opened and changes live in memory for this launch only.
@@ -63,7 +67,7 @@ public final class AppModel {
   @ObservationIgnored let now: () -> Date
   @ObservationIgnored private var following: Task<Void, Never>?
   @ObservationIgnored private var auditedRevision: Int?
-  /// The owner of the last state that showed a copy.
+  /// The owner of the last state that named one, with or without a copy: kept through a state with no owner.
   @ObservationIgnored private var shownOwner: String?
 
   /// Counts the times a page stopped having calls waiting: its last call answered, or its calls dropped. Observed, so
@@ -393,6 +397,8 @@ public final class AppModel {
     let ownerChanged = state.owner.map { owner in shownOwner.map { $0 != owner } ?? false } ?? false
     if let owner = state.owner { shownOwner = owner }
     self.state = state
+    let drawn = state.workspace == nil ? nil : state.owner
+    if drawn != drawnOwner { drawnOwner = drawn }
     checkToday()
     if state.phase == .signedOut || ownerChanged {
       forgetTicks()
