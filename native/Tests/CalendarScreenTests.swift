@@ -144,6 +144,43 @@ actor HeldReadings {
     calendar.close()
   }
 
+  /// The controls are of the days shown, not of the first day asked: they change in the apply that brings the days.
+  @Test func the_controls_change_with_the_days_applied_not_at_the_tap() async throws {
+    let held = HeldReadings()
+    let calendar = try CalendarScreen(try await CalendarScreen.harness(), read: held.read)
+    try await eventually {
+      await held.releaseAll()
+      return calendar.dates() == tenDays(from: "2026-11-26")
+    }
+    #expect(!calendar.screen.list.controls.showsToday)
+    let collectionView = calendar.screen.list.collectionView
+    collectionView.setContentOffset(CGPoint(x: 0, y: 300), animated: false)
+
+    // `Later`: its reading held, today's ten still shown, so no `Today` yet; the list at its top at the tap.
+    calendar.screen.later()
+    calendar.drawn()
+    #expect(collectionView.contentOffset.y <= -collectionView.adjustedContentInset.top + 0.5, "the top at the tap")
+    try await eventually { await held.asked.count == 2 }
+    #expect(calendar.dates() == tenDays(from: "2026-11-26"))
+    #expect(!calendar.screen.list.controls.showsToday, "today's ten are still shown")
+
+    await held.release(1)
+    try await soon { calendar.screen.list.days?.from == date("2026-12-06") }
+    #expect(calendar.screen.list.controls.showsToday, "in the apply that brought the days")
+
+    // `Today`: the other ten still shown until its reading is applied, so `Today` stays meanwhile.
+    calendar.screen.backToToday()
+    calendar.drawn()
+    try await eventually { await held.asked.count == 3 }
+    #expect(calendar.screen.list.days?.from == date("2026-12-06"))
+    #expect(calendar.screen.list.controls.showsToday, "the ten from Dec 6 are still shown")
+
+    await held.release(2)
+    try await soon { calendar.screen.list.days?.from == date("2026-11-26") }
+    #expect(!calendar.screen.list.controls.showsToday)
+    calendar.close()
+  }
+
   @Test func a_state_with_the_same_workspace_brings_no_reading() async throws {
     let h = try await CalendarScreen.harness()
     let calendar = try CalendarScreen(h)
