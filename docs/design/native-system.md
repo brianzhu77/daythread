@@ -406,6 +406,47 @@ title; dark mode; and from the accessibility sizes the pop-up list button (`Toda
 menu checking the list shown) and the tag under the words. At the largest size a sub-task's words may break inside a
 word with a hyphen (`Buy sun-` / `screen` at depth one), the system's hyphenation of a long word in a narrow column.
 
+The Calendar list (`CalendarList`, in `native/Packages/DaythreadUI`, slice 1e.2): ten days as one plain list, read
+only; it acts on nothing.
+
+- **The list:** one `UICollectionView` list (`appearance: .plain`, no separators: the web's days have none), the whole
+  screen scrolling as one; nothing pins, and no section has a supplementary header. Its first section holds one item,
+  the three controls, reconfigured alone when they change. Then a section per day, holding in order its header, its
+  card, its history row and its rows, each an item. Only a header or a card highlights and selects: the list's own
+  press highlight, the tap reported to the screen and the selection taken away at once, animated, so nothing stays
+  selected. A new reading with the same items in the same places redraws only the items whose day changed (every
+  header when today moved); otherwise one new snapshot.
+- **The controls:** `Earlier` (the `arrow.left` symbol before its word), `Later` (`arrow.right` after), `Today`, in the
+  web's order: SwiftUI's bordered buttons at their default shape and size in a `UIHostingConfiguration`, tinted the
+  secondary label colour (the web's quiet pills), at the list's leading margin, 4 points apart and 8 before `Today`.
+  `Today` keeps its place while the first day shown is today, with no ink, no touch and nothing for VoiceOver, so
+  `Earlier` and `Later` never move. In a row while the three fit the width; from the accessibility text sizes, where
+  they do not fit a phone, one under another at the leading edge (`ViewThatFits`).
+- **A day's header:** the system's `UIListContentConfiguration.header()` in a list cell (an item, not a supplementary
+  header, so it takes the list's press highlight), its text attributed: the month and day in the label colour at the
+  header's own font, ` · Today` in the tint or ` · Tomorrow` / ` · Yesterday` in the secondary colour, both semibold,
+  then the weekday in full (` · Saturday`) in the secondary colour. A later day with no page is drawn wholly in the
+  secondary colour. No chevron. Wraps, never cut. VoiceOver: one element, a heading and a button, `Dec 5, Today,
+  Saturday`.
+- **A day's card** (when its page has written lines): the system's `UIListContentConfiguration.subtitleCell()`, the
+  card's title (`Today`, `Mon`) in body semibold, the page's first two lines (`Wrote the plan · Called Lu`) in
+  subheadline in the secondary colour, both wrapping with no line limit; on the system's list cell background in the
+  secondary system background colour, rounded 12 points and inset by the list's horizontal margins (the web's grey
+  card, without its 1-pixel inset line); pressed, the system's highlight colour. VoiceOver: one button, `Today, Wrote
+  the plan · Called Lu`.
+- **A past day's history row:** the system's `UIListContentConfiguration.cell()` with `Task history not shown yet.` or
+  `No page for this day · task history not shown yet.` in the secondary colour, wrapping; no highlight, no tap.
+- **A Calendar row** (`CalendarTaskRowView` in a `UIHostingConfiguration`, at least 44 points tall), lighter than a
+  Tasks row and read only: no tick, no `⋯`, no swipe, no context menu, no highlight. One line: the `square` symbol at
+  the body style at the row's leading edge, then 10 points (the web's gap), then the words (body, wrapping by word and
+  inside a word too long, never cut, 9 points above and below), then the tag at the line's end (footnote, one line,
+  never cut; the system's red when its Due date has passed, else the secondary colour). The square and the tag stand
+  level with the words' first line. **Inks:** the words in the label colour and the square in the tertiary; on a later
+  day with no page the words in the secondary colour and the square in the quaternary (the web's greyed future day).
+  From the accessibility text sizes the tag goes under the words, at their leading edge, and the square keeps its
+  place beside the first line. **VoiceOver:** one static text element, the words then the tag (`Buy paint, Due Fri`);
+  the square is not read.
+
 ## Not decided yet
 
 Phase 1 must settle:

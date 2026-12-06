@@ -1,3 +1,4 @@
+import CoreText
 import DaythreadCore
 import Testing
 import UIKit
@@ -261,13 +262,19 @@ private func rowID(_ value: String, _ taskId: String) -> CalendarList.Item {
     let lastLine = Int(wordsEnd - body.lineHeight)..<Int(wordsEnd)
     #expect(!free.inkRows(columns: wordsColumns, rows: lastLine).isEmpty, "the words' last line is not drawn")
 
-    let tagRows = Int(wordsEnd)..<Int(bankFrame.maxY)
+    // Empty, not a trap, when the row is shorter than its words.
+    let tagRows = Int(wordsEnd)..<max(Int(wordsEnd), Int(bankFrame.maxY))
     let tagInk = free.inkColumns(rows: tagRows)
     let tagStart = try #require(tagInk.first, "no tag drawn under the words").lowerBound
     let wordsStart = try #require(
       free.inkColumns(rows: Int(bankFrame.minY)..<Int(wordsEnd)).first { CGFloat($0.lowerBound) >= leading - 2 }
     ).lowerBound
-    #expect(abs(tagStart - wordsStart) <= 1, "the tag starts at \(tagStart), the words at \(wordsStart)")
+    // Ink starts at each glyph's own side bearing (`D` in the footnote, `w` in the body): the edges where the two are
+    // laid out are compared.
+    let footnote = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
+    let tagEdge = CGFloat(tagStart) - Self.leftBearing(of: "D", in: footnote)
+    let wordsEdge = CGFloat(wordsStart) - Self.leftBearing(of: "w", in: body)
+    #expect(abs(tagEdge - wordsEdge) <= 1, "the tag starts at \(tagStart), the words at \(wordsStart) (ink)")
 
     // The first line: the square's ink, at least 6 points of nothing, then the words' first letter.
     let firstLine = Int(bankFrame.minY)..<Int(bankFrame.minY + 9 + body.lineHeight)
@@ -286,6 +293,14 @@ private func rowID(_ value: String, _ taskId: String) -> CalendarList.Item {
     let withoutToday = try Self.bands(of: .controls, in: shown)
     #expect(withoutToday == Array(withToday.prefix(2)), "bands: \(withoutToday) against \(withToday)")
     shown.close()
+  }
+
+  /// How far right of where it is laid out a character's ink starts.
+  private static func leftBearing(of character: String, in font: UIFont) -> CGFloat {
+    var units = Array(character.utf16)
+    var glyphs = [CGGlyph](repeating: 0, count: units.count)
+    CTFontGetGlyphsForCharacters(font as CTFont, &units, &glyphs, units.count)
+    return CTFontGetBoundingRectsForGlyphs(font as CTFont, .horizontal, &glyphs, nil, 1).minX
   }
 
   /// The runs of inked rows across the item's cell, top to bottom, in the list's content coordinates.

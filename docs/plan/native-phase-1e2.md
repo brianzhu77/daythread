@@ -1629,3 +1629,53 @@ with 655 tests in 49 suites passed`. After the lift (the same command): the four
   screen, built without ancestry, nothing). `CalendarTasks.rows`: the day's plan rows and due ids, each an index lookup;
   no search. `CalendarDays.of`: per shown day with a live page, one parse of that page's document for the preview (the
   index does not keep blocks), so at most ten parses a reading, off the main actor.
+
+### Task 4
+
+**Counts.** Before any edit (`c225799e`, Task 3 merged): the app unit suite `Test run with 666 tests in 51 suites
+passed` (Swift Testing) and 25 XCTest tests (4 skipped); the Core's `swift test` 493 tests in 61 suites. After the `feat` commit: `685 tests in 53 suites` (19 new:
+`CalendarLookTests` 6, `CalendarListTests` 13) and 26 XCTest tests (5 skipped: `CalendarListRenders` is the new one);
+the Core's unchanged, 493 in 61; the Mac Catalyst build succeeds.
+
+**Decisions the brief left open:**
+
+- **The square's place: the glyph at the row's leading edge, then the web's 10-point gap** (`.calendar-task`'s
+  `gap: 10px`), named `CalendarTaskRowLook.squareGap` and `squareTarget(glyph:)` (`glyph + 10`), which the view draws
+  and the drawn test reads; not Tasks' 44-point target with the circle centred. The square is no control, so it needs
+  no target, and the web's square stands where its header starts. The words start about 32 points in at the default
+  size (Tasks' 44). If wrong: one constant and one function.
+- **The header's font is `header()`'s own text style resolved at the list's text size** (measured: the emphasized body,
+  drawn `.SFUI-Semibold`, 17 points at the default size, 53 at AX5); a semibold part takes that font's descriptor with
+  the semibold weight. Since the header's own weight already is semibold, the weekday is drawn semibold too, where the
+  web's `.weekday` is regular (`styles.css:842`): `CalendarDayLook.Part` holds only `semibold`, and the brief gives the
+  date and the weekday both `semibold: false` (the date "at the header's own weight"), so the two cannot differ. If
+  wrong: a third weight in `Part` (or `regular: Bool`) and the weekday drawn at the body's regular weight.
+- **The card is a list cell subclass of its own, `CalendarCardCell`**, which sets its subtitle content and its
+  background in `updateConfiguration(using:)` from its own layout margins (and again when they change). Measured: a
+  plain list's cell has 16-point horizontal margins on the 402-point phone while the collection view's own
+  `directionalLayoutMargins` read 8, so "the list's horizontal margins" are read from the cell. With the background
+  inset by them and the content at its default margins, the words lay on the grey's very edge (x 16); the content's
+  margins are now the cell's plus the web's padding (`.note-card`'s 14 and 16), the words at x 32. Pressed, the
+  system's list highlight replaces the grey. If wrong: one padding; the card's words at the grey's edge.
+- **A text size or Bold Text change reconfigures every item** (not in the brief): a header's and a card's fonts and a
+  row's `accessibilitySize` are read when an item is configured. If wrong: the items reconfigured at a text size
+  change only.
+- **`apply`'s in-place rule** compares the shown snapshot's sections and items with the new days' (no new snapshot when
+  equal), and redraws the items whose day's part changed, found by date (a dictionary of the old ten): the header on
+  any change of its words or of `unopened`, or on another today; the card or history row when theirs changed; a row
+  when its `Row` or its day's `unopened` changed. `reconfigured` is in the list's order. If wrong: an item redrawn
+  more or less often; the tests pin the brief's three cases.
+- **Test changes after the red commit** (in the `feat` commit): the tag's start under the words is compared as laid
+  out, each ink start less its glyph's left side bearing (`D` in the footnote, `w` in the body, by Core Text): the
+  ink alone read the tag at 90 and the words at 88 at AX5, 2 points apart from the bearings only; and the tag's rows
+  are clamped so that a row shorter than its words fails the check instead of trapping (seen under the `lineLimit`
+  mutation). `Ink` is a copy of `TasksListTests`' private reader (that file is not this task's to edit). If wrong:
+  about fifty lines held twice.
+- **`CalendarLookTests` builds its `CalendarTasks.Row` values directly** (`@testable import DaythreadCore`): the world
+  has no `Buy paint`, and the brief's `Due Fri` would need another today. The header and card cases read the world.
+- **`CalendarListRenders`** (a render class like `TasksListRenders`, skipped unless
+  `TEST_RUNNER_CALENDAR_LIST_RENDERS=<folder>`) is committed so a reviewer and Task 9 can draw the list again. If wrong:
+  one file to delete.
+- **Mutation-checked, not committed**: the row's words given `.lineLimit(2)` failed the drawn test ("the row is 198.0
+  tall, its words need 3473"); the controls' `ViewThatFits` column removed failed it too (the row alone at AX5 wraps each title: six bands of ink
+with `Today` drawn, not three).
