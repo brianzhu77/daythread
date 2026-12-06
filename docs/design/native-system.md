@@ -464,7 +464,8 @@ The Calendar screen (`CalendarViewController`, slice 1e.2) holds that list in th
 under the large title `Calendar`, the list pulled to refresh as Tasks' is. It opens on today's ten days; its days are
 worked out off the main actor, only while it is on screen and only when the workspace drawn, today, the first day or
 the account changed. Until the first days of the account shown are worked out the screen shows the title alone; another
-account empties the list at once, back to today's ten from the top. At the account's midnight today's ten move with it,
+account hides and empties the list before the Calendar is next drawn (the reset runs in the first update after the
+screen is next in its window), back to today's ten from the top. At the account's midnight today's ten move with it,
 and a first day set by `Earlier` or `Later` stays, its days read again. **A day opened (D30):** a tap on a header or a
 card selects the Today tab and shows that day there, by the day screen's own change of day (his words on the day he
 leaves saved, its notice dismissed); there is no Back, and the Calendar tab, tapped, is as he left it, its first day and

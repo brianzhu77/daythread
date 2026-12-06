@@ -7,8 +7,9 @@
   /// drawn over it), worked out off the main actor while the screen is on screen, and the second's hold of a tick.
   ///
   /// The list follows every published state: a state whose workspace, today, held to-dos or account differ from the
-  /// last reading asked brings a new one; a state that changes only the phase, the offline flag or the counts brings
-  /// none. A to-do typed on the day page is on this screen as soon as its draft is stored, before its save is
+  /// last reading asked brings a new one and its lists are applied; a state that changes only the phase, the offline
+  /// flag or the counts may start a reading, which finds the workspace unchanged off the main actor and applies
+  /// nothing. A to-do typed on the day page is on this screen as soon as its draft is stored, before its save is
   /// answered (the controller's ruling on Task 3's note).
   @MainActor
   final class TasksViewController: UIViewController {
