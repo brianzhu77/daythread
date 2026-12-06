@@ -1520,7 +1520,133 @@ to make. Nothing in Tasks 1 to 9 runs against production.
 
 ### Task 5, the Calendar at a year's size
 
-(Written by Task 5.)
+**Conditions (2026-12-05, 23:16 to 23:46 MST).** Apple M4, 10 cores, 24 GB; Xcode 27.2; the iPhone 17 simulator on iOS
+26.5; Debug builds; every run in the lock, each sampled every 20 seconds for another running `xcodebuild` (by process
+name): none was seen during any counted run; the other builders' shells waited for the lock meanwhile. Load average
+21 at the sitting's start, falling to 5 to 9; 7 to 9 for Steps 2 and 3. Trees: base `fee236f8` (main after 1e.1, the
+commit this slice branched from), head `bc5d111c` (Task 4's head `f895c8be` plus this task's test commit; no code of
+the app differs). Each tree built once (`build-for-testing`, its own derived data), then run with
+`test-without-building`. Medians of five runs, ms. Every run made is below, counted or not.
+
+**The bars.** Off-main reading, 150 ms: **met** (99 to 115). First `apply` and layout, 100 ms: **met** (30 to 38).
+A row's tag changed in place, 16 ms: **MISSED on the brief's fixture, by about 2.4 seconds** (2,404 to 2,516 ms, 150
+to 157 times the bar); met on the spread variant (9.8 to 10.8). The cause is measured below: `CalendarList.apply`'s
+search of the old day's rows, once per row, quadratic in a day's rows. Not fixed here; the controller rules.
+
+*Step 1, the day screen, old fixture, budgeted* (`TypingFeelTests`: the two typing tests,
+`test_the_strips_facts_on_a_large_workspace` and `test_the_tasks_reading_on_a_large_workspace`; events `few`, moves
+`none`; one hold of the lock, 23:23:58 to 23:34:07, base then head, back to back; typing ms per keystroke, then the
+state drawn, the first state drawn, and the strip's index, not budgeted):
+
+| Run | 300 lines | 10 lines | state drawn, 300 / 10 | first state drawn, 300 / 10 | strip's index |
+|---|---|---|---|---|---|
+| base 1 placed | 8.737 | 3.973 | 175.5 / 98.7 | 812.1 / 341.0 | 62.5 |
+| base 2 off | 8.685 | 3.779 | 143.8 / 76.7 | 344.5 / 184.7 | 58.5 |
+| base 3 placed | 8.689 | 3.990 | 176.0 / 98.9 | 530.5 / 345.6 | 60.1 |
+| base 4 off | 8.728 | 3.837 | 145.5 / 77.1 | 353.2 / 182.1 | 61.5 |
+| head 1 placed | 8.690 | 3.963 | 170.4 / 99.2 | 831.1 / 351.3 | 59.1 |
+| head 2 off | 8.748 | 3.994 | 145.1 / 78.0 | 575.8 / 187.6 | 61.0 |
+| head 3 placed | 8.679 | 3.981 | 170.3 / 99.0 | 536.0 / 342.5 | 60.8 |
+| head 4 off | 8.808 | 3.873 | 145.3 / 77.2 | 390.4 / 186.6 | 61.2 |
+
+All eight passed the budget (10.56 / 4.01). Head against base, by variant: placed 8.690 and 8.679 against 8.737 and
+8.689, 3.963 and 3.981 against 3.973 and 3.990; off 8.748 and 8.808 against 8.685 and 8.728, 3.994 and 3.873 against
+3.779 and 3.837. No difference beyond the runs' own spread (within a run, 0.1 to 0.8 ms at 300 lines and 0.5 to 0.85 at
+10). **The 10-line medians read 3.96 to 3.99 with the draft placed, on both trees: within 1 percent of the limit**
+(1e.1's last verification read 3.44 and 3.46, its Task 8 3.75 to 3.93); the cause is not measured, and base and head
+read alike. The state drawn reads the same on both trees, as do the strip's index (58.5 to 62.5) and the first state
+drawn, which is one sample per run (head 2 off's 575.8 against 344.5 to 390.4 for the other three `off` runs is a single
+reading, not repeated). The tasks reading, index reusing / `Open` / `Upcoming` / the two state sums, brief's fixture:
+base 78.1 / 47.6 / 88.2 / 125.8, 167.2; 77.0 / 46.6 / 86.4 / 123.9, 163.4; 78.7 / 47.3 / 87.0 / 128.2, 167.3; 78.7 /
+47.1 / 87.2 / 125.9, 165.3; head 79.0 / 47.9 / 88.7 / 126.9, 167.4; 78.2 / 46.5 / 87.9 / 124.7, 166.1; 78.1 / 47.0 /
+88.7 / 124.9, 165.2; 78.1 / 47.2 / 88.4 / 125.9, 166.4; the index whole 197.3 to 201.9 (base), 198.2 to 203.1 (head).
+Spread, state sums `Open`, `Upcoming`: base 127.5, 165.8; 127.2, 162.5; 130.4, 167.0; 128.6, 165.7; head 131.2,
+167.5; 129.3, 168.7; 130.6, 167.8; 137.3, 185.5 (the last run high in every stage). So `due(on:)`'s append is not seen
+in any of these within the runs' spread; that it is one dictionary append per to-do with a Due date is read from the
+code, not timed alone.
+
+*The fixture's days* (`largeWorkspace(tasks: true)`, ten days from 2026-11-25; measured on the first run, then pinned
+in the test): rows by day 10, **2,910**, 5, 5, 5, 5, 5, 5, 5, 5; a card on all ten days. **Tomorrow's count is
+`Upcoming`'s 2,910**, not another number as the brief expected: every to-do but the 100 due yesterday is due tomorrow
+(`todo(…)`'s default), so the to-dos that only start tomorrow are due tomorrow too. A throwaway check (below) read the
+two sets of ids as the same: none of the Calendar's 2,910 missing from `Upcoming`'s first date and none the other way;
+the 100 set aside are among them (the Calendar does not read `paused`); tomorrow's page plans 5 of them. The spread
+variant (`spreadingDueDates`): 10, 54, 54, 53, 54, 54, 54, 54, 54, 54; a card on all ten.
+
+*Step 2, the off-main reading* (`test_the_calendar_reading_on_a_large_workspace`, on a detached task; four
+invocations, 23:43:35 to 23:45:50, each its own hold of the lock, the other builders waiting; medians of five, ms):
+
+| Invocation | index whole | index reusing | days (`CalendarDays.of`) | **state (reusing + days)** (runs) | spread: reusing / days / **state** |
+|---|---|---|---|---|---|
+| 1 | 196.1 | 77.7 | 21.4 | **99.1** (99.9 99.1 99.6 97.6 96.8) | 77.5 / 4.8 / **82.2** |
+| 2 | 214.3 | 84.4 | 22.7 | **107.0** (110.8 105.4 106.7 108.8 107.0) | 85.1 / 4.8 / **90.1** |
+| 3 | 215.1 | 84.7 | 22.1 | **106.7** (107.4 104.7 105.4 110.9 106.7) | 84.7 / 5.2 / **89.9** |
+| 4 | 226.9 | 92.4 | 23.0 | **115.4** (116.5 110.4 131.6 113.6 115.4) | 86.1 / 5.4 / **91.5** |
+
+Two earlier runs, not counted (the first, at 23:16, failed its row assertion before the counts were pinned; the second
+ran beside the throwaway test below): states 100.0 and 98.5, spread 83.7 and 82.6. **Bar 150 ms: met**, 99.1 to 115.4
+(23 to 34 percent under; within 30 percent of it, hence four invocations). Beside 1e.1: the index reusing 77.7 to 92.4
+against 72 to 82 then (invocations 2 to 4 read about 7 to 15 ms higher than the first in every stage, the index whole
+too, on the spread variant as well: the machine, not the Calendar; not measured further). The days cost 21 to 23 ms
+with tomorrow's 2,910 rows (a tag and `deadlinePassed` per row), 4.8 to 5.4 with 54 a day.
+
+*Step 3, the main actor* (`test_the_calendar_list_on_a_large_workspace`, `CalendarList` in `testWindow(width: 402)`,
+each run a new list; the same four invocations; medians of five, ms). The brief's fixture: 2,981 items, tomorrow 2,910
+rows. The tag: tomorrow's first planned to-do given the Due date 2026-12-20, after the ten days (it stays listed by
+tomorrow's plan, with another tag); the test asserts no new snapshot and that its row alone is reconfigured. The tick:
+the last past to-do due tomorrow and not planned there, ticked; one new snapshot.
+
+| Invocation | first apply and layout | **a tag changed: apply + layout** (runs) | a to-do ticked leaves | spread: first / **tag** / tick |
+|---|---|---|---|---|
+| 1 | 30.4 | **2,404.0** (2,404.0 2,412.8 2,363.3 2,486.2 2,364.4) | 2,422.3 | 19.1 / **9.8** / 12.3 |
+| 2 | 35.8 | **2,442.8** (2,401.5 2,442.8 2,394.3 2,536.7 2,491.9) | 2,423.0 | 23.8 / **10.7** / 12.9 |
+| 3 | 37.6 | **2,515.0** (2,518.9 2,515.0 2,484.2 2,735.7 2,509.3) | 2,495.4 | 24.7 / **10.7** / 12.9 |
+| 4 | 38.1 | **2,515.9** (2,552.0 2,515.9 2,513.2 2,506.4 2,516.9) | 2,503.8 | 25.7 / **10.8** / 13.1 |
+
+The layout after the tag's `apply` is 0.04 to 0.07 ms; the tag's cost is `apply`. The run at 23:16 (not counted, above):
+first 29.8, tag 2,394.9, tick 2,423.8; spread 18.3, 9.9, 12.1. The first run of each process's first list reads 59 to
+217 ms (the first cells of the process), as in 1e.1. **Bar 100 ms, the first layout: met** (30.4 to 38.1; spread 19.1
+to 25.7). **Bar 16 ms, a tag changed in place: MISSED on the brief's fixture** (2,404 to 2,516 ms); **met on the spread
+variant** (9.8 to 10.8, 32 to 39 percent under: four invocations). **A to-do ticked leaves** (stated, no bar): 2,422 to
+2,504 ms on the brief's fixture, 12.3 to 13.1 spread; 1e.1's accepted membership change was 34 to 40 ms.
+
+*The cause, measured by a throwaway test* (not committed, kept out of the repository: `CalendarList.items(of:)` and
+`changedItems(from:to:)` copied from `f895c8be`, the row loop timed alone, then the data source's calls made on a list
+applied as the test does; one invocation at 23:20, five runs, the same fixtures, medians ms):
+
+| Stage of `apply` | brief's fixture, tag (in place) | brief's fixture, tick (snapshot) | spread, tag | spread, tick |
+|---|---|---|---|---|
+| the items of the new days | 0.38 | 0.37 | 0.07 | 0.07 |
+| `changedItems` | **2,371.5** | **2,374.7** | **7.9** | **7.7** |
+| of it, the rows' loop | 2,371.4 | (not split) | 7.8 | (not split) |
+| the shown snapshot taken, compared with the items | 2.5 | | 0.4 | |
+| reconfigure and the data source's apply | 1.8 | | 1.4 | |
+| a new snapshot built / the kept set / the data source's apply | | 9.2 / 3.4 / 10.8 | | 1.4 / 0.3 / 2.7 |
+| the whole `apply` (the real one, same runs) | 2,373.2 | 2,393.9 | 10.1 | 13.0 |
+
+For each row of a day, `changedItems` finds the old day's row of the same id with `was.rows.first { … }`, a linear search
+from the first, comparing `RowID`s by their code units: with the rows in the same order, row *i* is found after *i*
+comparisons, so a day of *n* rows costs about *n*²/2 of them. 2,910 rows: about 4.2 million, 2,371 ms (0.56 µs each);
+the spread's ten days of 54: about 14,600, 7.8 ms (0.53 µs each); the same cost per comparison, as a quadratic gives.
+Both paths pay it (the snapshot path computes the changed items too). Without it the tag's `apply` would be the
+items, the compare and the reconfigure, about 4.7 ms, plus whatever replaces the search. As a diagnostic only, the same
+answer with the old day's rows put in a dictionary by `RowID` first read 11.8 ms (spread 1.8): `RowID`'s hash combines
+every code unit of the id, one `Hasher` call each, in Debug. The tick's snapshot path without the search is about 24 ms
+(build, kept set, data source), under 1e.1's 34 to 40. Neither remedy is built: one is what 1e.1's Task 8 part B built for
+`TasksList` (when the new days hold the same items in the same places, compare each day's rows pairwise, no
+lookup), the other a dictionary for days whose rows changed; their figures are estimates from these stages, not
+measured as a whole.
+
+*The app's unit suite* (`test-without-building -only-testing:DaythreadTests`, each alone in the lock): Task 4's head
+`f895c8be`, 23:49 to 23:57: `Test run with 685 tests in 53 suites passed` (with `SoonTests`' one known issue) and 26
+XCTest tests, 5 skipped; this head `bc5d111c`, 23:57 to 00:06: 685 in 53 and 28 XCTest tests, 5 skipped (the two new
+measurements). The two new tests fail only on counts of work: a day's rows or the days with a card other than pinned,
+a tag that did not change, the tick not leaving, or another `apply` path (`snapshotsApplied`) or another set of items
+redrawn than the retagged row; never on a time.
+
+*Not proven:* Release builds; a device; the Calendar on the screen's own reader (a detached task here); a real year's
+spread of due dates (the brief's fixture puts 2,910 rows on one day, the spread variant 54 a day); why the 10-line
+typing medians read within 1 percent of their limit on both trees today.
 
 ### Task 7, the typing budget
 
