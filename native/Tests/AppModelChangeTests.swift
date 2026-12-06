@@ -21,13 +21,15 @@ private func type(of action: JSONValue) -> String? { action.objectValue?["type"]
   @Test func change_answers_the_published_number_of_the_state_holding_the_answer() async throws {
     let h = try await TasksScreen.harness()
     await h.server.add([applied(try changes(from: 1, to: 2), receipt: .object(["message": .string("Planned")]))])
+    let before = h.model.state.published
 
     let changed = await h.model.change(
       planRead, taskId: "read", notOvertaking: nil, owner: "one", notice: { _ in "notice" }, still: { true })
 
     let operationId = try #require(await h.server.operationIds.last)
     let number = try #require(changed.published)
-    #expect(h.model.state.published >= number)
+    #expect(number > before, "not the number of a state that came before the answer")
+    #expect(number == h.model.state.published, "the answer's own state, and no later one has arrived")
     #expect(h.model.workspace?.revision == 2, "the state numbered so draws the answer")
     #expect(changed.acted == .done(text: "notice", operationId: operationId))
   }
@@ -57,6 +59,7 @@ private func type(of action: JSONValue) -> String? { action.objectValue?["type"]
       .outcome(.alreadyApplied(owner: "one")),
       .workspace(.full(try #require(Workspace(.object(full))), owner: "one")),
     ])
+    let before = h.model.state.published
     var calls = 0
     var handed: JSONValue?
 
@@ -75,7 +78,10 @@ private func type(of action: JSONValue) -> String? { action.objectValue?["type"]
       return
     }
     #expect(text == "notice")
-    #expect(changed.published != nil)
+    // The number is the state the whole load publishes, which is what the answer then names.
+    let number = try #require(changed.published)
+    #expect(number > before)
+    #expect(number == h.model.state.published)
   }
 
   @Test func still_false_sends_nothing() async throws {
@@ -137,7 +143,38 @@ private func type(of action: JSONValue) -> String? { action.objectValue?["type"]
     let changed = await h.model.change(
       planRead, taskId: "read", notOvertaking: todayPageId, owner: "one", notice: { _ in "notice" }, still: { true })
 
+    let operationId = try #require(await h.server.operationIds.last)
     #expect(await sentTypes(h) == ["save-editor", "plan-task"])
-    #expect(changed.acted != .notDone)
+    #expect(changed.acted == .done(text: "notice", operationId: operationId))
+    #expect(changed.published != nil)
+  }
+
+  /// His words are handed over before `still()` is asked: when it is, nothing of his waits to reach the engine.
+  @Test func still_is_asked_once_his_words_are_handed_over() async throws {
+    let h = try await TasksScreen.harness()
+    let tasks = try TasksScreen(h)
+    defer { tasks.close() }
+    try await soon { tasks.items(.today).contains { $0.taskId == "pack" } }
+    let base = try #require(h.model.workspace?.page(todayPageId)?.document)
+    let line = Block(
+      id: "typed-line", type: "paragraph", props: [:],
+      content: .array([.object(["type": .string("text"), "text": .string("Walk"), "styles": .object([:])])]),
+      children: [])
+    let document = Document.write(Document.blocks(base) + [line])
+    h.model.wrote(pageId: todayPageId, document: document, singleDeleteIds: [], startedFrom: base, owner: "one")
+    #expect(h.model.wordsOnTheirWay, "typed and not yet handed over")
+    var waitedWhenAsked: Bool?
+
+    let changed = await h.model.change(
+      planRead, taskId: "read", notOvertaking: todayPageId, owner: "one", notice: { _ in "notice" },
+      still: {
+        waitedWhenAsked = h.model.wordsOnTheirWay
+        return false
+      })
+    try await turns()
+
+    #expect(waitedWhenAsked == false)
+    #expect(changed == Changed(acted: .notDone, published: nil))
+    #expect(await h.server.sent.filter { type(of: $0) == "plan-task" }.isEmpty)
   }
 }

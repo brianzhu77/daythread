@@ -1459,3 +1459,13 @@ Each with its reason and what it costs if it is wrong.
   the Tasks screen as `TasksActionTests` do: with `nil` there is no page for the command to wait behind, so the engine
   sends the command without saving his words and the test would pass for the wrong reason or fail on a misordered fake
   server. If wrong: the test no longer proves the order for a caller with a page.
+- **Review round (the published number pinned).** Test 1 and the already-applied test now read `state.published` before the
+  call and assert `number > before` and `number == state.published` (the already-applied answer is the state the whole
+  load publishes, so the same holds); the words-first test compares the whole `.done` (text and operation id); a new
+  test, `still_is_asked_once_his_words_are_handed_over`, reads `wordsOnTheirWay` inside `still` (true before the call,
+  false when asked). Mutations, each alone and put back (source diff empty afterwards):
+  - `published: answer.published - 1`: `AppModelChangeTests.swift:31` (`number > before`) and `:32`
+    (`number == h.model.state.published`) failed; the already-applied test failed at `:83` and `:84`.
+  - `still()` not consulted: `:95` (`still_false_sends_nothing`, a `plan-task` was sent) and `:176` (`waitedWhenAsked == false`).
+  - To-do check removed: `:106` (`a_to_do_not_drawn_sends_nothing`).
+  - Extra: `still()` asked before his words are handed over: `:176` (`waitedWhenAsked == false`).
