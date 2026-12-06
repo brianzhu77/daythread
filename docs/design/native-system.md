@@ -164,11 +164,11 @@
 | under Clean the garage | Before a Tasks row's words for VoiceOver, when the row has a parent line |
 | Plan today, Bring back to today, Not today | The first item of a Tasks row's menu, context menu and custom actions: `Not today` when the to-do is planned today, `Bring back to today` in `Not today`, else `Plan today`; then `Another day` with its days and `Pick date…` |
 | Plan today, Bring back, Not today; More | A Tasks row's trailing swipe: the first item with its short title, then `More` |
-| Tomorrow · Fri 11/27, This weekend · Sat 11/28, Next week · Mon 11/30, Pick date…, Cancel | `More` in a Tasks row's swipe (slice 1e.1): the system's action sheet (`UIAlertController`, `.actionSheet`, default look) with the row's `Another day` items in the web's order and the system's `Cancel`; a popover from the row's trailing square (where `⋯` is drawn), from the middle of the list when the row is not drawn. Nothing destructive: a Tasks row has no `Cancel task` |
+| Tomorrow · Fri 11/27, This weekend · Sat 11/28, Next week · Mon 11/30, Pick date…, Cancel | `More` in a Tasks row's swipe (slice 1e.1): the system's action sheet (`UIAlertController`, `.actionSheet`, default look) with the row's `Another day` items in the web's order and the system's `Cancel`; a popover from the row's trailing square (where `⋯` is drawn), from the middle of the list when the row is not drawn. Nothing destructive: a Tasks row has no `Cancel task`. Seen on the simulator (slice 1e.1, Task 11): iOS 26 draws this sheet on a phone as a menu of three rounded buttons over the list, with no `Cancel` button drawn (a tap outside cancels); it stands beside the row with its arrow at the row's `⋯` (the anchor's x is the list's own, since an open swipe slides the row's layout; retaken after the fix wave) |
 | On today | The Tasks screen's notice (slice 1e.1) after `Plan today`, `Bring back to today`, or today picked in a Tasks row's calendar: `plan-task` with today and no `from`. 8 seconds, with `Undo` while the server's slot holds it |
 | Moved to Sat 11/28 | The Tasks screen's notice after a day of a Tasks row's `Another day`, or a later day picked in its calendar: the short form, as the strip's. The to-do leaves the lists it is no longer in with the state holding the answer; one planned today stays in `Today`, its first item `Plan today` again (D25: no `from` is sent, so today's row stays as history) |
 | Not today — won’t carry over (· due Thu still tracked), Removed from Thu · still planned for Fri | The Tasks screen's notice after a Tasks row's `Not today`, the day row's words: it sends the day row's `not-today` with today and `onlyThisDay`; `Removed from …` when another device had planned it elsewhere meanwhile. 8 seconds, with `Undo` while the server's slot holds it |
-| Undo, Undone, Can't undo · changed since, Couldn't undo · your text is kept, Not done · your text is kept | The Tasks screen's notice and its answers, as the day page's row's: `Undo` sends the server's `undo` and the to-do's rows are dimmed again while it is out; `Not done · your text is kept` when a Tasks action was not sent (the page it names has words that could not be saved first: the day it writes on, today's for `Not today`, or with no live page of that day the to-do's own; no connection; the row gone from the list, held by a tick, or its menu no longer holding the item, as with a menu left open across the account's midnight; the to-do left the list he chose in or its first item changed while his words went; a day picked in its calendar that is before today by then; or something presented), failed or was refused. A choice made while another action is out anywhere in the app says nothing (the row's actions are drawn held then); nothing is said under an account other than the one it was made under, nor once he has left the Tasks screen (the answer's notice and its `Undo` are not shown, so they hold no slot) |
+| Undo, Undone, Can't undo · changed since, Couldn't undo · your text is kept, Not done · your text is kept | The Tasks screen's notice and its answers, as the day page's row's: `Undo` sends the server's `undo` and the to-do's rows are dimmed again while it is out; `Not done · your text is kept` when a Tasks action was not sent (the page it names has words that could not be saved first: the day it writes on, today's for `Not today`, or with no live page of that day the to-do's own; no connection; the row gone from the list, held by a tick, or its menu no longer holding the item, as with a menu left open across the account's midnight; the to-do left the list he chose in or its first item changed while his words went; a day picked in its calendar that is before today by then; or something presented), failed or was refused. A choice made while another action is out anywhere in the app says nothing (the row's actions are drawn held then); nothing is said under an account other than the one it was made under, nor once he has left the Tasks screen (the answer's notice and its `Undo` are not shown, so they hold no slot); a notice already offering `Undo` when he leaves keeps it only for its time, and with VoiceOver on, where it has no time limit, gives that `Undo` up as he leaves, so it holds no slot while he cannot see it |
 
 The sign-in lines are the web's (`src/routes/sign-in.tsx`).
 
@@ -387,13 +387,24 @@ place; a second tap in that second reopens it. With no copy yet the screen is `L
 
 A Tasks row's actions (slice 1e.1): `⋯`'s menu, the swipe, `More`'s sheet, the context menu and VoiceOver's custom
 actions all run the list's one entry point. Each action is sent and waited for, never drawn ahead: while it is out the
-to-do's rows are in the tertiary colour, every row's actions are held (no swipe, `⋯` disabled, no context menu) here and
-on the day page, and the circles still tick. The row leaves or stays with the state holding the answer, and the notice
+to-do's rows are in the tertiary colour, every row's actions on the Tasks screen are held (no swipe, `⋯` disabled, no
+context menu), and the circles still tick; the day page's rows are not drawn held for it, and a choice there meanwhile is
+refused in silence by the app-wide gate. The row leaves or stays with the state holding the answer, and the notice
 (the day page's, held by the Tasks screen over its navigation bar) says what came of it. `Pick date…` opens the system's
 calendar a row's `Pick date…` opens (nothing selected, today the first day that can be picked): a popover from the row's
 trailing square on a wide screen (from the middle of the list when the row is not drawn), a sheet on the phone; a day
 picked is sent once the calendar has gone, and a cancelled calendar sends nothing. A calendar or sheet made under one
 account sends nothing under another.
+
+Seen on the simulator by real touches (slice 1e.1, Task 11: `native/UITests/TasksUITests.swift` on the seeded server
+3747, screenshots in `tests/evidence/native-phase-1e1/`): the four lists as the web's phone layout arranges them (the
+pills as a segmented control, D1; tags as words at the line's end, D15); `⋯`'s menu with `Another day` as a titled
+section; the list's context menu, the row lifted as its preview, with `Another day` as a submenu (a chevron, its items
+after a tap), where `⋯`'s menu shows them inline; the swipe's two actions (`More` beside the first, in the system's grey
+`.normal` style); `More`'s sheet drawn as a menu on the phone (above); the notice `On today` with `Undo` over the large
+title; dark mode; and from the accessibility sizes the pop-up list button (`Today` with the up-and-down chevrons, its
+menu checking the list shown) and the tag under the words. At the largest size a sub-task's words may break inside a
+word with a hyphen (`Buy sun-` / `screen` at depth one), the system's hyphenation of a long word in a narrow column.
 
 ## Not decided yet
 

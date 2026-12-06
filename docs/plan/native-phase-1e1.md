@@ -38,7 +38,9 @@ Where any of these disagrees with the code, the code wins, and this plan says so
 **Branch:** this plan was written on `claude/native-1e1-plan`, cut from `b0e19285` (main after slice 1d.3b, `e064bf09`,
 plus the design of slice 1e). The slice is built on a branch cut from main once this plan is merged.
 
-**Status (2026-12-01):** planned; nothing built.
+**Status (2026-12-05):** Tasks 1 to 11 built; Task 11 saw the slice on the simulator by real touches against a seeded
+server (`native/UITests/TasksUITests.swift`, screenshots in `tests/evidence/native-phase-1e1/`). Task 12, his check on his
+own data, is to come.
 
 ## Global Constraints
 
@@ -1889,8 +1891,10 @@ The index reusing reads 76 to 82 ms throughout and `Open` 45 to 48 ms; index reu
 127.3 after the last change (met, as before). The order is unchanged: the tie rule is explicit (createdOn's key, then
 the id's, then the place met), so the order is total and the sort's stability never mattered; the shared cases
 (`the_lists_are_the_webs`, `the_order_is_the_webs`) and every `TaskLists` and collation test pass unchanged, and two new
-tests pin that a key's one walk answers as its `<` and `==` do (209 mixed strings, every pair, non-ASCII and prefixes
-included) and that a run of two keys orders pairs by the first then the second. Core `swift test`: 479 tests in 56
+tests pin that a string's run of bytes (`JavaScriptCollation.bytes(of:)`), compared by `JavaScriptCollation.order` (one
+`memcmp`), answers as its key's `<` and `==` do (225 strings: mixed, the encoding's 16 edge strings, non-ASCII, prefixes
+and case differences; every pair) and that a run of two keys orders pairs by the first then the second (a sample, and
+since the fix wave every ordered pair of the edge strings against every other). Core `swift test`: 479 tests in 56
 suites before, 481 after.
 
 *Stages of `Upcoming` after the last change* (medians of five, one invocation each of four, ms): to-dos and facts 2.4 to
@@ -2269,4 +2273,147 @@ Each with its reason and what it costs if it is wrong.
     only when `shown.from.workspace` is the workspace it checks and `appliedOwner` (made readable for this) is the
     owner the action was made under, since `shown` carries no owner of its own (it is of `appliedOwner`'s lists and
     goes with an account change); else it builds an index without an outline.
+- **Fix wave (after the whole-branch review, 2026-12-05).**
+  - **M1, an `Undo` with no time limit is given up when its screen stops being shown (the controller's ruling).** With
+    VoiceOver on, a notice that offers `Undo` starts no timer (`NoticeView.show`), and while it offers that `Undo` its
+    screen holds the server's slot (`ScreenNotice.noteSlot`): `Plan today` on Tasks, then Today, and the day page's
+    `set-draft` waited on the slot with no limit (`undoSlotLetGo`), its line `Preparing…`. Now `NoticeView` says what
+    it decided (`undoHasNoTimeLimit`: an `Undo` shown with its timer held back, read from the timer it did not start,
+    VoiceOver not asked again), and `ScreenNotice.screenLeft()` gives such an `Undo` up as a withdrawal does (the offer
+    forgotten, the screen told, the `Undo` withdrawn: the words stay, on the timer a notice without an offer gets, and
+    the slot is let go). `TasksViewController.viewDidDisappear` calls it. A notice with its timer (VoiceOver off) is left
+    exactly as it was: the 8 seconds the design accepts. Why: an `Undo` he cannot see must not hold a send he is
+    waiting for; with a timer the wait is bounded already. If wrong: one call per screen.
+  - **S3, the same on the day screen**: its `viewWillDisappear` (which commits his composition and saves since Task 3)
+    calls `screenLeft()` after the save; nothing else of it changed. (A skip's `Undo` was first given up the same
+    way; the review round narrowed that, below.) If wrong: one call per screen.
+  - **S1, `still` compares no workspace on the main actor (the controller's ruling).** It compared `shown.from.workspace
+    == workspace` once per action (about 126 ms at a year's size when equal but built apart). Now `shown` keeps beside
+    its index the state its lists were read at (`ReadAt`: `SyncState.published` and `model.replayedRecords`, read in
+    the same turn as `model.workspace` for the reading, and moved on by an `.unchanged` reading too; `AskKey` holds the
+    same value), and `still` reuses `shown.index` only when the state's published number and replayed records now equal
+    it and the owner is the applied one; otherwise it builds an index as before. `model.workspace` is the state's
+    workspace with the replayed records' actions over it, so equal keys mean the workspace the index was built from. No
+    `Workspace ==` runs on that path by construction: `ReadAt` holds two `Int` values and an `[Int]`, and `stillLists`
+    reads nothing of `shown.from`. Counted by `stillIndexesReused` / `stillIndexesBuilt`. A state published by his
+    words' hand-over before `still` (a save sent) makes it build one, correctly. If wrong: an index rebuilt once per
+    action.
+  - **Test hygiene (S2, S4).** `LeavingTodayTests.leaving_with_nothing_written_sends_nothing` first waits for the day
+    screen to be on its window; `ActWithoutAPageTests` closes its day screen in a `defer`; the in-place pixel test
+    requires its changed row on the first screen; `a_row_changed_just_off_the_screen_draws_its_new_content_when_scrolled_on`
+    is now `a_row_changed_off_the_screen_is_drawn_new_when_scrolled_on` (it does not prove the reconfigure, Task 8's
+    record); `TasksScreenTests.a_refresh_in_progress_does_not_raise_the_top` (named above under Task 9) is now
+    `nothing_of_a_refreshs_inset_is_remembered`; `CollationTests` checks every ordered pair of the 16 edge strings
+    against every other (65,536 comparisons); `TaskLists`' local `order` is `compared`, and `DrawnRow.moreWidth` is
+    `actionsTargetWidth`, neither named after the function its initialiser calls.
+  - **Two test races, fixed in the tests.** `an_account_change_goes_back_to_today_and_drops_the_holds` (failed on CI):
+    `TestServer` answers calls in arrival order whatever their kind, and the tick's command, sent by a pass of its
+    own, could arrive after the account change's load was scripted and take it (`Pass failed: unreadable`), leaving the
+    refresh nothing (`offline`). Forced locally by holding the command until after the add: it failed the same way.
+    The test now scripts the tick's answer and waits for it to be sent and the engine settled before scripting the
+    load. One other test ticks and then scripts a reply, `the_acting_to_dos_rows_are_dimmed_and_every_rows_actions_held`:
+    harmless (the engine sends one call at a time, so the plan's call, held before the tick, takes the reply), and it
+    now waits for that held call and checks one call is out before scripting; no other does.
+    `a_late_sleep_of_an_ended_hold_does_not_end_a_later_one` (failed once locally): `DeafSleeps` numbers sleeps by
+    arrival, and the first and third holds' tasks arrive in no set order; the test now waits for the first sleep
+    before the second tap.
+  - **`More`'s anchor from the swipe (one account).** First inferred from the screenshot: `sourceRect` read the cell's
+    frame, slid by the open swipe, so the layout attributes were read instead (`7513d8f2`, its hosted test moving the
+    cell by hand). Wrong: the retaken screenshot was unchanged. Then measured on the simulator (a temporary probe at
+    `presentMore`, `More` tapped from `Fix the bike`'s open swipe): the cell's frame and the item's layout attributes
+    both at x -205.3 (the swipe slides the row through the layout), the content view at (0, 0) untransformed, the
+    `sourceRect` passed (136.7, 311, 44, 44) against a resting x of 342; after presentation the row was back at x 0.
+    Fixed (`8f45eef6`): a row rests across the list's full width, so `sourceRect` takes x from the collection view's
+    bounds and only y and height from the item. The retaken `more-sheet.png` shows the menu beside `Fix the bike`,
+    its arrow at that row's `⋯`; the sheet's `Pick date…` reads the same anchor. No hosted test can set a slid
+    layout attribute: the screenshot is the proof. If wrong: one rect.
+  - **The review's round (2026-12-05).** An answer said after the day screen left (its command out as he left)
+    offered under VoiceOver an `Undo` with no time limit that held the slot while he was elsewhere: `ScreenNotice`
+    now knows whether its screen is shown (`screenLeft()` records it left; `place(in:)`, which each screen already
+    calls in `viewIsAppearing`, that it is back) and gives such an `Undo` up as it is said, by the path `screenLeft()`
+    uses; the words are still said. **The ruling narrowed:** the first form gave up every `Undo` with no time limit,
+    a skip's (reopen) and its `Move to` included; they hold no slot and block nothing, so leaving must not take them
+    away. Now only an `Undo` that uses the server's slot (`offer.usesSlot`) is given up. If wrong: one guard.
 
+- **Task 11 (on the simulator, and the record, 2026-12-05).**
+  - **The seed** (3747, `ui-test.sh`'s heredoc `TASKS`) is the brief's world, with forty "Errand 01" to "Errand 40" on
+    `Errands` for scrolling; the server's `workspace.links` is read back after `link-tasks` and the seed stops unless it
+    reads `blockedId` the fence, `blockerId` the paint. The workspace's zone is the server's (`America/Vancouver` here).
+  - **`TasksReselectUITests` moved into `TasksUITests` on 3747** (`test_the_tab_tapped_again_goes_to_the_top_then_today`,
+    at the default size: `Open` scrolls there), and the file is deleted; 3743 is no longer read by a Tasks test. The
+    second tap's `Today` is read from the segment's selected state: `Open` lists today's to-dos too, so a `Today` row
+    proves nothing (the first form passed with the rule off).
+  - **Task 7's test host is gone** (`TasksListTestHost.swift`, `AppDelegate.Launch` and `launch(arguments:)`, the switch
+    in `SceneDelegate`, `TasksListTestHostTests`, `TasksListUITests`; `AppDelegate` and `SceneDelegate` are as before
+    Task 7, byte for byte). What replaced each pin: (1) the swipe closed by another row's circle:
+    `test_a_tap_on_another_rows_circle_closes_the_open_swipe_and_ticks` (`Call the bank`'s swipe, `Pack the bag`'s
+    circle); **it passes with `closeOpenSwipe` turned off**: on the real screen the tick's reading and apply close the
+    swipe by themselves, so it pins the behaviour, not the call (the host had no reading). **`closeOpenSwipe` is pinned
+    by no test**: no hosted test calls it, and on the simulator nothing it closes stayed open without it. (2) `⋯`'s menu with a swipe
+    open: `test_another_day_from_today_keeps_the_row_in_today` opens `Call the bank`'s swipe first, chooses from `Move me
+    from today`'s `⋯`, and reads the swipe closed (the system's own close, as Task 7 found). (3) The swipe's own action:
+    `test_not_today_from_today_then_undo` sends `Not today` by the swipe's first action (found inside the list, level
+    with its `More`, at the trailing edge), then reads no swipe open and the app alive. (4) The order of VoiceOver's
+    custom actions: `TasksVoiceOverTests`, a hosted unit test that **runs only when asked**
+    (`TEST_RUNNER_TASKS_VOICEOVER_ORDER=1`, review ruling: it calls a private switch, possibly device-wide on the shared
+    simulator, beside every other suite, and a later Xcode could break it), and his hand check with VoiceOver; the
+    default suite and CI do not pin the order. XCUITest's snapshot of the words exposes no custom
+    actions (its properties and `additionalAttributes` were read: nothing), iOS 26.5 has no `XCUIVoiceOverService`
+    (iOS 27), and the real screen gains no test control; but SwiftUI builds a hosted row's accessibility elements as soon
+    as the app's accessibility is turned on, which the test does as an assistive technology does
+    (`_AXSApplicationAccessibilitySetEnabled` from `libAccessibility`, looked up at run time in the test bundle only,
+    after reading `_AXSApplicationAccessibilityEnabled`, and puts that value back on every path), then walks the real `TasksList` cell as VoiceOver walks a container: three elements, the words'
+    actions `Not today;Tomorrow · Fri 11/27;This weekend · Sat 11/28;Next week · Mon 11/30;Pick date…`. Seen to fail
+    with the reversed declaration removed. What it does not prove: what VoiceOver itself speaks (a hand check).
+  - **The tick's read is one snapshot, not a predicate expectation**: an `XCTNSPredicateExpectation` bounded to 0.8 s
+    never evaluated in that time on this simulator (it polls about once a second), so the test reads the tapped row (found
+    by its words, `Renew the passport, Start`) once right after the tap and asserts its value `done` (about 0.4 s after
+    the tap began here). UI automation's tap waits for the app to be idle, so on a loaded machine the read can come after
+    the hold has ended (review ruling): when the read ended more than 0.95 s after the tap began, the timings are
+    attached, the drawn-done read is not asserted, both rows leaving and the server's `done` still are, and the test is
+    reported skipped, saying the machine was too slow to observe the hold (`TypingFeelTests`' held-alone wait skips the
+    same way when the machine itself stalled).
+  - **`More`'s order (Task 10) holds on the simulator**: a day of `More`'s sheet is sent and said (`Moved to Mon 12/7`)
+    and undone. iOS 26 draws the phone's action sheet as a menu over the list, and draws no `Cancel` (a tap outside
+    cancels); `native-system.md` says so. Its arrow first pointed above the row, left of the middle (x about 157 on a
+    402-point screen; `⋯` at about 364), also after `bf5e4a9b`; after the fix wave's measured fix (`8f45eef6`, the
+    anchor's x from the list) `more-sheet.png` was retaken and the menu stands beside the row, its arrow at `⋯`.
+  - **A restore that does not land stops the class** (review round): each restore uses forms whose every outcome
+    throws (`SeededServer.require`, `requireSoon`, in `TasksUITests.swift`, beside `Launch.swift`'s `send` and
+    `waitFor…`, which record a failure and return and stay as Morning and Draft use them), so a refused or late restore
+    marks the seed changed and every later test of the class stops in its setup, naming the first. The mark is also
+    written on the seeded server (a document page `tasks-seed-changed` holding why), since a failure in an async test
+    restarts the test runner, which forgets a static. Proved once, not committed: the reopen of `Pack the bag` pointed
+    at a to-do id that does not exist; the server refused it, the test failed saying so, the runner restarted, and the
+    tick test stopped in `setUp` with "not run against a changed seed: … test_a_tap_on_another_rows_circle… could not
+    put Pack the bag back (task-status not applied: … Task not found …)".
+  - **A row changed in place (Task 8's reconfigure)**: `test_plan_today_from_open_then_undo` reads `Plan me today`
+    redrawn in `Open` without its tag with the answer, then scrolls the list away while the `Undo`'s answer comes, and
+    back: the row reads `Plan me today, Unscheduled` and no row of it is left without its tag. Whether the answer landed
+    while its cell was off screen is likely, not controlled.
+  - **Seen to fail once each, a change not committed** (two runs): the reading given no held to-dos (the tick test: the
+    row tapped already gone); `More`'s sheet emptied (the `More` test and the looks test); the reselect rule off (the tab
+    test); the custom actions declared in order (`TasksVoiceOverTests`); and with their expectations changed, the four
+    lists (`Due tomorrow`), `Plan today` and `Bring back to today` (another notice), `Not today` (`Removed from today`),
+    `Pick date…` (another day), the context menu (then a revision; now the to-do's own state), D25 (the row expected gone). **Not seen to fail:**
+    `Not today` sent without `onlyThisDay` (from Tasks `Not today` is offered only for a to-do planned today, where the
+    server treats both forms alike; the bytes are `TasksActionTests`'), and `closeOpenSwipe` off (above).
+  - **A failed UI test in an async test method restarts the test runner** ("Restarting after unexpected exit"), and a
+    SpringBoard crash was logged once on the simulator during the first run; neither is the app's. Runs with a restart
+    were only the failing ones; every counted green run had none.
+  - **Not on the screenshots:** landscape (the simulator did not turn the app; the test records a note), iPad and the
+    Mac, VoiceOver speaking.
+  - **The screenshots** (`tests/evidence/native-phase-1e1/`, from the green run after Tasks 8 and 9's last merges):
+    `today-light`, `upcoming-light`, `open-light`, `not-today-light` (the four lists: the segmented control in the web's
+    pills' place, D1; tags as words at the line's end, D15; the sub-task a step in; `↳ Clean the garage`; `Do · Due ·
+    Start`; `Due · Not today` in the secondary colour, D7; `upcoming-light` is taken after a pull to refresh and a
+    segment: the control right under the expanded title, no blank, as Task 9's second round asks; a second file of the
+    same screen, taken separately and byte-identical, is dropped), `menu-open` (`⋯`'s menu,
+    `Another day` a titled section), `swipe`, `more-sheet`, `context-menu` (`Another day` a submenu), `notice-with-undo`
+    (`On today`, `Plan me today` redrawn in place without its tag), `today-dark`, `upcoming-dark`, and at the largest
+    size `today-largest-text` (the list button, the tag under the words), `list-button-menu-largest-text`,
+    `upcoming-largest-text`. **What looks wrong, for his eye:** `More`'s menu first pointed its arrow at empty space
+    left of `Fix the bike`'s `⋯` (the swipe slides the row's layout attributes, from which the anchor's x was read;
+    measured and fixed in the fix wave, `more-sheet.png` retaken with the arrow at `⋯`); the swipe's two buttons are pale grey with white words (the system's `.normal` style, or the capture caught their
+    fade-in); at the largest size `Buy sunscreen` breaks as `Buy` / `sun-` / `screen` (the system's hyphenation in a
+    narrow column) and the list button's menu draws its checkmark touching `Today`.

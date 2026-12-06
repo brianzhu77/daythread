@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs the app's tests (unit and UI) on the one simulator this machine gives to this work, against four throwaway
+# Runs the app's tests (unit and UI) on the one simulator this machine gives to this work, against five throwaway
 # servers started from this checkout, and two proxies in front of two of them:
 #   3741  sign-in off, seeded with today's page and its to-dos: "Water the plants", which tests only read, and one for
 #         each test that ticks ("Tick me", "Tick me offline", "Tick me twice"); for the to-do row, rows with each
@@ -20,6 +20,9 @@
 #   3746  the same world as 3743, through a proxy that counts the app's asks for a day draft (POST /api/v1/day-draft)
 #         and answers the count (GET /proxy/count?path=…), so a test sees that Retry asked again; both proxies answer
 #         GET /proxy/idle once nothing they hold is open
+#   3747  sign-in off, seeded for the Tasks screen (slice 1e.1): to-dos for each of its four lists' rules (a sub-task, a
+#         done parent, a weekly repeat, a blocked to-do, two set aside, rows on two dates in Upcoming), one to-do for
+#         each test that acts, and forty more on an `Errands` document so `Open` scrolls
 # 3741 holds a hand-written empty draft for today, so its tests meet no draft line.
 # Each server keeps its SQLite file in a directory under the system temp directory; all are stopped and their
 # directories removed on exit, however the run ends, and so are the stores the UI tests made in the app's container.
@@ -29,7 +32,7 @@
 # DAYTHREAD_SIMULATOR_OS. Its UDID is looked up only to find the app's container when cleaning up.
 #
 #   native/scripts/ui-test.sh [extra xcodebuild arguments, e.g. -only-testing:DaythreadUITests]
-#   native/scripts/ui-test.sh --serve   # the same four servers and proxies, seeded, until Ctrl-C; no tests (for looking by hand)
+#   native/scripts/ui-test.sh --serve   # the same five servers and proxies, seeded, until Ctrl-C; no tests (for looking by hand)
 set -eu
 
 native=$(cd "$(dirname "$0")/.." && pwd)
@@ -43,6 +46,7 @@ morning_port=3743
 draft_port=3744
 slow_draft_port=3745
 counted_morning_port=3746
+tasks_port=3747
 
 # The UDID of the named simulator on that iOS, from simctl; empty when there is none.
 simulator_udid() {
@@ -55,7 +59,7 @@ simulator_udid() {
   " "$simulator_os" "$simulator_name"
 }
 
-for port in $today_port $sign_in_port $morning_port $draft_port $slow_draft_port $counted_morning_port; do
+for port in $today_port $sign_in_port $morning_port $draft_port $slow_draft_port $counted_morning_port $tasks_port; do
   if lsof -nP -iTCP:$port -sTCP:LISTEN >/dev/null 2>&1; then
     echo "ui-test: port $port is in use; stop what is listening there first" >&2
     exit 1
@@ -127,6 +131,7 @@ start today $today_port DAYTHREAD_AUTH=off
 start sign-in $sign_in_port SUPABASE_URL=http://127.0.0.1:9 SUPABASE_PUBLISHABLE_KEY=unused
 start morning $morning_port DAYTHREAD_AUTH=off
 start draft $draft_port DAYTHREAD_AUTH=off
+start tasks $tasks_port DAYTHREAD_AUTH=off
 # proxy <name> <listen port> <target port> <held path> <milliseconds>: a proxy in front of one of these servers, on
 # 127.0.0.1 only (native/scripts/ui-proxy.mjs: what it holds, counts and answers about itself is told there).
 proxy() {
@@ -148,6 +153,7 @@ wait_for $morning_port 200
 wait_for $draft_port 200
 wait_for $slow_draft_port 200
 wait_for $counted_morning_port 200
+wait_for $tasks_port 200
 
 # Today's page in the workspace's own zone, and its to-dos; prints the day, a tab, and the title the app shows for it.
 seeded=$(node --no-warnings --input-type=module - "http://127.0.0.1:$today_port" <<'EOF'
@@ -482,10 +488,146 @@ DRAFT
 )
 echo "ui-test: seeded the day draft on $draft_port"
 
+# The Tasks screen (slice 1e.1) on its own server, through the server's own commands and saves, from the repository
+# root (it imports `pageContentKey`): a to-do or two for each list's rule, one to-do for each test that acts, and forty
+# more on `Errands` so `Open` scrolls.
+(cd "$repo" && node --no-warnings --input-type=module - "http://127.0.0.1:$tasks_port" "$work/tasks-today" <<'TASKS'
+const { pageContentKey } = await import('./src/domain/editor-document.ts')
+const base = process.argv[2]
+const read = async () => {
+  const reply = await fetch(`${base}/api/v1/workspace`)
+  if (!reply.ok) throw new Error(`workspace: ${reply.status}`)
+  return reply.json()
+}
+const post = async (route, operationId, action) => {
+  const { workspace, owner } = await read()
+  const body = { operationId, expectedRevision: workspace.revision, action, expectedOwner: owner }
+  if (route === 'commands') body.basis = { baseRevision: workspace.revision, ownRevisions: [], readsBeyond: false }
+  const reply = await fetch(`${base}/api/v1/${route}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  })
+  const outcome = await reply.json()
+  if (!reply.ok || (outcome.status !== undefined && outcome.status !== 'applied')) {
+    throw new Error(`${action.type}: ${reply.status} ${JSON.stringify(outcome)}`)
+  }
+}
+const send = (operationId, action) => post('commands', operationId, action)
+const taskId = async title => {
+  const { workspace } = await read()
+  const task = workspace.tasks.find(task => task.title === title)
+  if (!task) throw new Error(`no to-do "${title}"`)
+  return task.id
+}
+const save = async (operationId, pageId, change) => {
+  const { workspace } = await read()
+  const page = workspace.pages.find(page => page.id === pageId)
+  if (!page) throw new Error(`no page ${pageId}`)
+  const document = JSON.stringify(change(JSON.parse(page.document)))
+  await post('saves', operationId, { type: 'save-editor', pageId, expectedContent: pageContentKey(page), document })
+}
+const { workspace } = await read()
+const today = new Intl.DateTimeFormat('en-CA', {
+  timeZone: workspace.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date())
+const addDays = (day, days) => {
+  const date = new Date(`${day}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+const at = new Date().toISOString()
+const yesterday = addDays(today, -1), tomorrow = addDays(today, 1), dayAfter = addDays(today, 2)
+const page = day => `day:${day}`
+for (const day of [yesterday, today, tomorrow, dayAfter]) await send(`tasks-day-${day}`, { type: 'ensure-day', date: day })
+await send('tasks-errands', { type: 'create-document', title: 'Errands', body: 'Errands', pageId: 'tasks-errands' })
+const add = (key, pageId, title, dates = {}) => send(`tasks-add-${key}`, { type: 'add-task', pageId, title, ...dates })
+// One save of the page: the child's row taken out of the page's top level and put under the parent's row.
+const nest = async (key, pageId, parentTitle, childTitle) => {
+  const parent = await taskId(parentTitle), child = await taskId(childTitle)
+  await save(`tasks-nest-${key}`, pageId, blocks => {
+    const isRow = id => block => block.type === 'task' && block.props?.taskId === id
+    const moved = blocks.find(isRow(child))
+    if (!moved || !blocks.some(isRow(parent))) throw new Error(`no rows of "${parentTitle}" and "${childTitle}"`)
+    return blocks.filter(block => block !== moved)
+      .map(block => isRow(parent)(block) ? { ...block, children: [...(block.children ?? []), moved] } : block)
+  })
+}
+
+// Today: a parent and its sub-task, one due today, a weekly repeat, and one for each test that acts on a row planned
+// today (`Not today`, and D25's move from today).
+await add('pack', page(today), 'Pack the bag', { plannedOn: today })
+await add('sunscreen', page(today), 'Buy sunscreen', { plannedOn: today })
+await nest('sunscreen', page(today), 'Pack the bag', 'Buy sunscreen')
+await add('bank', page(today), 'Call the bank', { plannedOn: today, deadlineOn: today })
+await add('bins', page(today), 'Take out the bins', { plannedOn: today })
+await send('tasks-bins-repeat', {
+  type: 'set-todo-repeat', taskId: await taskId('Take out the bins'), today, at,
+  repeat: { every: 'week', interval: 1, from: 'schedule' },
+})
+await add('set-me-aside', page(today), 'Set me aside', { plannedOn: today })
+await add('move-me-from-today', page(today), 'Move me from today', { plannedOn: today })
+
+// Open: on a document with no dates (`Unscheduled`), and one for each test that plans one from there.
+for (const [key, title] of [
+  ['bike', 'Fix the bike'], ['plan-me-today', 'Plan me today'], ['move-me', 'Move me'],
+  ['pick-a-day', 'Pick a day for me'],
+]) await add(key, 'tasks-errands', title)
+await add('chapter', page(yesterday), 'Read a chapter', { plannedOn: yesterday })
+// Done yesterday, its sub-task open: `Sort the boxes` with `↳ Clean the garage`.
+await add('garage', page(yesterday), 'Clean the garage', { plannedOn: yesterday })
+await add('boxes', page(yesterday), 'Sort the boxes', { plannedOn: yesterday })
+await nest('boxes', page(yesterday), 'Clean the garage', 'Sort the boxes')
+await send('tasks-garage-done', { type: 'task-status', taskId: await taskId('Clean the garage'), status: 'done', today })
+
+// Not today: each planned today, then set aside, so its row leaves today's page.
+await add('ferns', page(today), 'Water the ferns', { plannedOn: today, deadlineOn: addDays(today, 7) })
+await add('bring-me-back', page(today), 'Bring me back', { plannedOn: today })
+for (const title of ['Water the ferns', 'Bring me back']) {
+  await send(`tasks-aside-${title}`, { type: 'not-today', taskId: await taskId(title), date: today })
+}
+
+// Upcoming: tomorrow's page with a sub-task; a to-do starting in three days and due in five (two rows); one planned,
+// starting and due on the day after tomorrow (one row, `Do · Due · Start`).
+await add('flights', page(tomorrow), 'Book the flights', { plannedOn: tomorrow })
+await add('seats', page(tomorrow), 'Choose seats', { plannedOn: tomorrow })
+await nest('seats', page(tomorrow), 'Book the flights', 'Choose seats')
+await add('passport', 'tasks-errands', 'Renew the passport', {
+  attentionOn: addDays(today, 3), deadlineOn: addDays(today, 5),
+})
+await add('rent', page(dayAfter), 'Pay the rent', { plannedOn: dayAfter, attentionOn: dayAfter, deadlineOn: dayAfter })
+
+// `Blocked by Buy paint`, and the link read back as the app reads it.
+await add('paint', 'tasks-errands', 'Buy paint')
+await add('fence', 'tasks-errands', 'Paint the fence')
+const fence = await taskId('Paint the fence'), paint = await taskId('Buy paint')
+await send('tasks-link', { type: 'link-tasks', taskId: fence, add: [paint], remove: [], at })
+{
+  const { workspace } = await read()
+  if (!(workspace.links ?? []).some(link => link.blockedId === fence && link.blockerId === paint)) {
+    throw new Error(`the fence is not blocked by the paint: ${JSON.stringify(workspace.links)}`)
+  }
+}
+
+// Forty more, so `Open` is taller than the screen.
+for (let index = 1; index <= 40; index++) {
+  await add(`errand-${index}`, 'tasks-errands', `Errand ${String(index).padStart(2, '0')}`)
+}
+const { writeFileSync } = await import('node:fs')
+writeFileSync(process.argv[3], today)
+TASKS
+)
+# The tests read one today, 3741's (`TEST_RUNNER_DAYTHREAD_TODAY`), for this seed's dates too: a run across the
+# workspace's midnight would seed two days apart. (Written to a file: this shell cannot hold the seed in `$(…)`.)
+tasks_today=$(cat "$work/tasks-today")
+if [ "$tasks_today" != "$today" ]; then
+  echo "ui-test: the tasks were seeded on $tasks_today, the other servers on $today; run again" >&2
+  exit 1
+fi
+echo "ui-test: seeded the tasks on $tasks_port"
+
 if [ "${1:-}" = --serve ]; then
   echo "ui-test: serving on $today_port (sign-in off), $sign_in_port (sign-in on), $morning_port (the morning)," \
-    "$draft_port (the day draft), $slow_draft_port (the day draft, commands 3 seconds late) and" \
-    "$counted_morning_port (the morning, its asks counted); Ctrl-C stops them"
+    "$draft_port (the day draft), $slow_draft_port (the day draft, commands 3 seconds late)," \
+    "$counted_morning_port (the morning, its asks counted) and $tasks_port (the Tasks screen); Ctrl-C stops them"
   wait
   exit 0
 fi
@@ -497,5 +639,6 @@ TEST_RUNNER_DAYTHREAD_MORNING_SERVER_URL="http://127.0.0.1:$morning_port" \
 TEST_RUNNER_DAYTHREAD_DRAFT_SERVER_URL="http://127.0.0.1:$draft_port" \
 TEST_RUNNER_DAYTHREAD_SLOW_DRAFT_SERVER_URL="http://127.0.0.1:$slow_draft_port" \
 TEST_RUNNER_DAYTHREAD_COUNTED_MORNING_SERVER_URL="http://127.0.0.1:$counted_morning_port" \
+TEST_RUNNER_DAYTHREAD_TASKS_SERVER_URL="http://127.0.0.1:$tasks_port" \
   xcodebuild test -project "$native/Daythread.xcodeproj" -scheme Daythread \
   -destination "$destination" -derivedDataPath "$native/DerivedData" "$@"

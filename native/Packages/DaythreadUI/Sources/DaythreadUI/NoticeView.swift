@@ -62,6 +62,9 @@ final class NoticeView: UIView {
   /// Called whenever what it shows changes: shown, its Undo withdrawn, timed out, swiped away, dismissed.
   var onChange: ((Notice?) -> Void)?
   private(set) var shown: Notice?
+  /// True while the notice offers an `Undo` whose timer `show` held back (VoiceOver running): it stays until used,
+  /// withdrawn or dismissed.
+  var undoHasNoTimeLimit: Bool { shown?.undoing != nil && timer == nil }
 
   private let sleep: @Sendable (Duration) async throws -> Void
   private let voiceOverRunning: @MainActor () -> Bool

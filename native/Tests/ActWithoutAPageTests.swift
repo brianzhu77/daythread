@@ -49,6 +49,7 @@ private let thursdayNoon = Date(timeIntervalSince1970: 1_795_694_400)
     let h = try await Harness(
       copy: try copy(pages: [todayPage], tasks: [task("t1", "Water the plants")]), clock: clock, sleep: neverEnding)
     let day = try RowScreen(h.model)
+    defer { day.close() }
     try day.type(" now", atEndOf: "Morning")
     try await soon { !h.model.state.drafts.isEmpty }
 
@@ -68,6 +69,5 @@ private let thursdayNoon = Date(timeIntervalSince1970: 1_795_694_400)
       return
     }
     #expect(await h.server.sent.last?.objectValue?["type"]?.stringValue == "not-today")
-    day.close()
   }
 }
