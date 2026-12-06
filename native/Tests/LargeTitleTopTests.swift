@@ -55,8 +55,12 @@ struct LargeTitleTopTests {
     let expanded = bar.sizeThatFits(CGSize(width: bar.bounds.width, height: .greatestFiniteMagnitude)).height
     let expected = collectionView.adjustedContentInset.top + max(0, expanded - bar.frame.height)
     #expect(titled.host.largeTitleTop(of: collectionView) == expected)
+    // The scroll collapsed the title: the top with it expanded is not the inset as it is.
+    #expect(expected > collectionView.adjustedContentInset.top)
 
     titled.host.scrollToLargeTitleTop(collectionView, animated: false)
+    // Where it was sent, in the same turn: past the collapsed inset, by what the bar would grow by.
+    #expect(collectionView.contentOffset.y <= -expected + 0.5)
     // At or past its top: a hosted window on CI does not always grow the title back, so no bar height is compared.
     try await soon {
       titled.window.layoutIfNeeded()

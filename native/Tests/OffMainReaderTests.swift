@@ -13,14 +13,17 @@ private struct Applied: Equatable {
 }
 
 /// A reader whose every call waits for the test to release it (`waits`, in the order called). It counts its calls,
-/// records per call whether it was lent an index, and answers the workspace's index and the number of calls so far.
+/// records per call what it was asked and whether it was lent an index, and answers the workspace's index and the
+/// number of calls so far.
 private actor CountedGate {
   let waits = Waits()
   private(set) var calls = 0
   private(set) var lent: [Bool] = []
+  private(set) var asked: [LocalDate] = []
 
-  func called(lent previous: Bool) -> Int {
+  func called(_ day: LocalDate, lent previous: Bool) -> Int {
     calls += 1
+    asked.append(day)
     lent.append(previous)
     return calls
   }
@@ -32,7 +35,7 @@ private actor CountedGate {
 
   nonisolated var read: OffMainReader<LocalDate, Int>.Read {
     { [self] from, previous in
-      let number = await called(lent: previous != nil)
+      let number = await called(from.asked, lent: previous != nil)
       try? await waits.wait(.zero)
       return (TodoIndex(from.workspace), number)
     }
@@ -84,6 +87,7 @@ private final class Probe {
 }
 
 private let tomorrow = LocalDate("2026-11-27")!
+private let saturday = LocalDate("2026-11-28")!
 
 @MainActor
 struct OffMainReaderTests {
@@ -118,6 +122,39 @@ struct OffMainReaderTests {
     try await soon { !probe.applied.isEmpty }
     #expect(probe.applied == [Applied(lists: 2, owner: "one")])
     #expect(probe.reader.readingsApplied == 1)
+  }
+
+  @Test func of_several_asks_while_one_is_out_only_the_latest_is_read() async throws {
+    let probe = try await Probe()
+    probe.reader.appeared()
+    probe.reader.ask(TasksFixtures.today)
+    try await eventually { await probe.gate.waits.requested.count == 1 }
+    probe.reader.ask(tomorrow)
+    probe.reader.ask(saturday)
+    #expect(probe.reader.readingsStarted == 1)
+
+    await probe.gate.waits.release(0)
+    try await eventually { await probe.gate.waits.requested.count == 2 }
+    await probe.gate.waits.release(1)
+    try await soon { probe.applied.count == 1 }
+    #expect(await probe.gate.asked == [TasksFixtures.today, saturday], "the one waiting is the latest ask")
+    #expect(probe.reader.readingsStarted == 2, "one more, not one per ask")
+    #expect(probe.applied == [Applied(lists: 2, owner: "one")])
+  }
+
+  /// The rule as it is: the window gates starting a reading, not applying one already out.
+  @Test func a_reading_back_after_it_disappeared_is_applied() async throws {
+    let probe = try await Probe()
+    probe.reader.appeared()
+    probe.reader.ask(TasksFixtures.today)
+    try await eventually { await probe.gate.waits.requested.count == 1 }
+    probe.reader.disappeared()
+
+    await probe.gate.waits.release(0)
+    try await soon { probe.applied.count == 1 }
+    #expect(probe.reader.readingsApplied == 1)
+    #expect(probe.reader.appliedOwner == "one")
+    #expect(!probe.reader.inWindow)
   }
 
   @Test func the_same_ask_reads_nothing() async throws {
