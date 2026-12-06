@@ -158,6 +158,74 @@ private func copy() throws -> Workspace {
     window.isHidden = true
   }
 
+  /// The account changed while the Today tab is shown: in the first turn the Calendar is in its window again it is
+  /// hidden and holds nothing of the last account's, until the new account's days are applied. The test only waits, so
+  /// it proves that turn; that no frame is drawn before it rests on UIKit's order (`viewIsAppearing` asks the update,
+  /// which runs before that pass's layout and commit).
+  @Test func an_account_changed_while_another_tab_shows_holds_no_day_of_the_last_on_return() async throws {
+    let h = try await CalendarScreen.harness()
+    let root = RootViewController(model: h.model)
+    let window = try testWindow(width: 402)
+    window.rootViewController = root
+    window.makeKeyAndVisible()
+    root.updatePropertiesIfNeeded()
+    window.layoutIfNeeded()
+    let tabBar = try #require(root.children.first as? AppTabBarController)
+    let calendarTab = tabBar.tabs[2]
+    tabBar.selectedTab = calendarTab
+    window.layoutIfNeeded()
+    let screen = tabBar.calendarScreen
+    try await soon {
+      window.layoutIfNeeded()
+      return screen.reader.readingsApplied >= 1 && !screen.list.collectionView.isHidden
+    }
+    screen.later()
+    try await soon {
+      window.layoutIfNeeded()
+      return screen.list.days?.from == LocalDate("2026-12-06")
+    }
+    tabBar.selectedTab = tabBar.tabs[0]
+    window.layoutIfNeeded()
+    try await soon {
+      window.layoutIfNeeded()
+      return !screen.reader.inWindow
+    }
+
+    var object = try #require(try CalendarFixtures.workspace().json().objectValue)
+    object["revision"] = .number("7")
+    let twosCopy = try #require(Workspace(.object(object)))
+    await h.server.add([.workspace(.full(twosCopy, owner: "two"))])
+    await h.model.refresh()
+    try await soon { h.model.state.owner == "two" }
+
+    tabBar.selectedTab = calendarTab
+    // Waited for turn by turn, nothing forced: the first turn it is in its window is the one asserted.
+    var inItsWindow = false
+    var hiddenThen = false
+    var itemsThen: [CalendarList.Item] = []
+    var fromThen: LocalDate?
+    var ownerThen: String?
+    try await soon {
+      guard screen.reader.inWindow else { return false }
+      inItsWindow = true
+      hiddenThen = screen.list.collectionView.isHidden
+      itemsThen = screen.list.dataSource.snapshot().itemIdentifiers
+      fromThen = screen.from
+      ownerThen = screen.reader.appliedOwner
+      return true
+    }
+    #expect(inItsWindow)
+    #expect(hiddenThen)
+    #expect(itemsThen == [.controls])
+    #expect(fromThen == nil)
+    #expect(ownerThen == nil)
+
+    try await soon { screen.reader.appliedOwner == "two" && !screen.list.collectionView.isHidden }
+    #expect(screen.list.days?.from == LocalDate("2026-11-26"))
+    #expect(screen.from == nil)
+    window.isHidden = true
+  }
+
   @Test func a_header_opens_its_day_on_the_today_tab() async throws {
     let h = try await CalendarScreen.harness()
     let root = RootViewController(model: h.model)

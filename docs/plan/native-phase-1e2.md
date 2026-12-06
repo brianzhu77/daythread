@@ -1929,6 +1929,13 @@ and 26 XCTest tests (5 skipped). After the `feat` commit: `700 tests in 54 suite
   day asked in `updateProperties`, so for one reading's time `Today` showed over today's ten after `Later`, and went
   before the other ten were replaced after `Today` (`the_controls_change_with_the_days_applied_not_at_the_tap`, red
   first). If wrong: the pill follows a tap by one reading's time.
+- **An account changed while another tab shows** (`AppTabBarTests.an_account_changed_while_another_tab_shows_holds_no_
+  day_of_the_last_on_return`, the review's ruling): the test only waits, turn by turn, and asserts the first turn the
+  screen is in its window (hidden, `[.controls]`, no first day, no applied owner); that no frame comes before it rests on
+  UIKit's order (`viewIsAppearing` asks the update, run before that pass's layout and commit). With the reset turned off
+  it fails on the snapshot, the first day and the owner (uncommitted). If wrong: one frame of the last account's days.
+- **The account test's first draw (the review's 2c)** is not checked through a `StateRelay`: every reading is held
+  across the change, so nothing differs between UIKit's first draw after it and the test's `drawn()`.
 - **Mutation-checked, not committed**: `accountChanged()` without `list.apply(CalendarDays.none)` failed
   `an_account_change_holds_no_day_of_the_last_account` (the last account's items held while hidden); the hiding rule
   turned to "always shown" failed it and `before_the_first_reading_the_title_shows_alone`.
