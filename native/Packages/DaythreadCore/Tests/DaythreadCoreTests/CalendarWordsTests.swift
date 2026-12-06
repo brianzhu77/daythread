@@ -13,7 +13,7 @@ import Testing
     #expect(history["withoutPage"]?.stringValue == CalendarDays.historyWithoutPage)
 
     let titles = try #require(file["cards"]?.arrayValue).compactMap(\.arrayValue)
-    #expect(!titles.isEmpty)
+    #expect(titles.count == 7)
     for entry in titles {
       let date = try #require(entry.first?.stringValue.flatMap(LocalDate.init), "\(entry)")
       let today = try #require(entry.dropFirst().first?.stringValue.flatMap(LocalDate.init), "\(entry)")
@@ -22,7 +22,7 @@ import Testing
     }
 
     let headings = try #require(file["headers"]?.arrayValue).compactMap(\.arrayValue)
-    #expect(!headings.isEmpty)
+    #expect(headings.count == 10)
     for entry in headings {
       let date = try #require(entry.first?.stringValue.flatMap(LocalDate.init), "\(entry)")
       #expect(DayWords.monthDay(date) == entry.dropFirst().first?.stringValue, "monthDay: \(date.value)")
