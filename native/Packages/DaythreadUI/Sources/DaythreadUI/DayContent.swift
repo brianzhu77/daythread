@@ -8,17 +8,21 @@ enum DayContent: Equatable {
   case askingForToday
   /// A past day with no page. Opening it does not make one.
   case noPage
-  /// A future day with no page.
+  /// A future day with no live page, its page in Trash or not (the web's order).
   case notYet
-  /// The day's page that went to Trash last.
+  /// Today's or an earlier day's page that went to Trash last.
   case inTrash(Page)
 
+  /// The Core's `DayState` (the web's `dayScreenState`), with `make` split: today is asked for, an earlier day is not
+  /// made by opening it (§6). A page in Trash is his to restore or start again, today too: the engine does not ask for
+  /// one then.
   static func content(for date: LocalDate, today: LocalDate, in workspace: Workspace) -> DayContent {
-    if let page = workspace.dayPage(date) { return .page(page) }
-    // A page in Trash is his to restore or start again, today too: the engine does not ask for one then.
-    if let page = workspace.trashedDayPage(date) { return .inTrash(page) }
-    if date == today { return .askingForToday }
-    return date < today ? .noPage : .notYet
+    switch DayState.of(date, today: today, in: workspace) {
+    case .page(let page): .page(page)
+    case .future: .notYet
+    case .trash(let page): .inTrash(page)
+    case .make: date == today ? .askingForToday : .noPage
+    }
   }
 }
 
