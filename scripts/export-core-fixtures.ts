@@ -2325,6 +2325,7 @@ const idOf = (h: World, title: string) => h.task(title).id
     expect('blockers/change: the same set reordered sends nothing', [cases[2]!.add, cases[2]!.remove], [[], []])
     expect('blockers/change: added in picked order', cases[3]!.add, ['c', 'b'])
     expect('blockers/change: add and take off', [cases[6]!.add, cases[6]!.remove], [['c', 'd'], ['b']])
+    expect('blockers/change: the cases', cases.length, 7)
     put('blockers/change.json', cases)
   }
 
