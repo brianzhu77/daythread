@@ -13,6 +13,7 @@ import { FactsStrip } from './facts-strip'
 import { useDay, useWorkspace } from './use-day'
 import { DayHeader } from './day-header'
 import { FutureDayState } from './future-day'
+import { dayScreenState } from './day-state'
 import { useEffect, useState } from 'react'
 import { PendingTomorrowLines } from './pending-tomorrow-lines'
 
@@ -47,8 +48,10 @@ export function DayScreen({ date, today }: { date: LocalDate; today: LocalDate }
   }, [workspace, page, date, isFuture, inTrash, run])
 
   if (!view || !workspace || (!page && !isFuture && !inTrash && failed !== date)) return <p className="loading">Loading your day…</p>
+  // `page` is useDay's memoized view's, the same rule dayScreenState reads first; only a day without one asks it.
+  const state = page ? 'page' : dayScreenState(workspace, date, today)
 
-  if (isFuture && !page)
+  if (state === 'future')
     return (
       <div className="day-screen">
         <DayHeader date={date} today={today} />
@@ -76,7 +79,7 @@ export function DayScreen({ date, today }: { date: LocalDate; today: LocalDate }
             <ContinuousPage key={page.id} page={page} workspace={workspace} />
             <Subpages page={page} workspace={workspace} />
           </>
-        ) : trashed ? (
+        ) : state === 'trash' && trashed ? (
           <div className="empty">
             <p>{isToday ? "Today's page" : `The page for ${longLabel(date)}`} is in Trash.</p>
             <div className="day-in-trash-actions">
