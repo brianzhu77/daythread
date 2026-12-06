@@ -384,21 +384,6 @@ final class RowUITests: XCTestCase {
     return line
   }
 
-  /// The day `days` after `today` in the open calendar, the month turned forward to it when needed.
-  @MainActor
-  private func calendarDay(_ today: Date, adding days: Int, in app: XCUIApplication) throws -> XCUIElement {
-    // The calendar's own label for a day: "Monday, November 30" (with "Today, " before the system's today).
-    let cell = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ", \(Words.calendarLabel(today, adding: days))"))
-      .firstMatch
-    let next = app.buttons["Next Month"]
-    XCTAssertTrue(next.waitForExistence(timeout: 10), "the calendar")
-    for _ in 0..<2 where !cell.waitForExistence(timeout: 2) {
-      next.tap()
-    }
-    XCTAssertTrue(cell.exists, "the day in the calendar")
-    return cell
-  }
-
   /// Opens the day `days` after `today` from the header's calendar.
   @MainActor
   private func pickInTheHeader(_ today: Date, adding days: Int, in app: XCUIApplication) throws {

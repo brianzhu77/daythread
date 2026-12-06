@@ -183,6 +183,31 @@ func dayHeader(_ today: Date, adding days: Int = 0) -> String {
   return "\(relative)\(day.formatted(style)). Choose a date"
 }
 
+/// The system calendar's (`UICalendarView`) button for the day `days` after `today` in the open day picker, its month
+/// turned forward with `Next Month` (twice at most) until the day is shown. Every test picks a day through this.
+///
+/// A day button reads its full weekday, month and day, "Today, " before the system's today, and no year, a day of the
+/// next year too: read on 2026-12-06 with the picker turned to January 2027, "Thursday, December 31", "Friday,
+/// January 1", "Sunday, January 10", the month's own button "Show year picker" (value "January 2027"). Only the shown
+/// month's days are in the tree. The match is the whole label, so "January 1" never takes "January 10" to "January 19"
+/// nor a neighbouring month's day of that number; the form with ", <year>" is taken too, should the system ever add it.
+@MainActor
+func calendarDay(
+  _ today: Date, adding days: Int, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+) throws -> XCUIElement {
+  let label = Words.calendarDayLabel(today, adding: days)
+  let withYear = "\(label), \(Words.iso(today, adding: days).prefix(4))"
+  let labels = [label, withYear].flatMap { [$0, "Today, \($0)"] }
+  let day = app.buttons.matching(NSPredicate(format: "label IN %@", labels)).firstMatch
+  let next = app.buttons["Next Month"]
+  XCTAssertTrue(next.waitForExistence(timeout: 10), "the calendar", file: file, line: line)
+  for _ in 0..<2 where !day.waitForExistence(timeout: 2) {
+    next.tap()
+  }
+  return try XCTUnwrap(
+    day.waitForExistence(timeout: 5) ? day : nil, "\"\(label)\" in the calendar", file: file, line: line)
+}
+
 /// The seeded server read the way any client reads it; sign-in is off there, so no session is needed.
 struct SeededServer {
   let base: String
@@ -530,8 +555,8 @@ enum Words {
   static func longLabel(_ today: Date, adding days: Int) -> String { format(today, adding: days, "EEE, MMM d") }
   /// "2026-11-28"
   static func iso(_ today: Date, adding days: Int = 0) -> String { format(today, adding: days, "yyyy-MM-dd") }
-  /// "November 30", as the system's calendar names a day.
-  static func calendarLabel(_ today: Date, adding days: Int) -> String { format(today, adding: days, "MMMM d") }
+  /// "Monday, November 30", as the system's calendar labels a day's button (`calendarDay`), never with the year.
+  static func calendarDayLabel(_ today: Date, adding days: Int) -> String { format(today, adding: days, "EEEE, MMMM d") }
 
   /// The web's `anotherDayOptions` on today's page of a plan row, less `Tomorrow`, which today's row has of its own:
   /// `This weekend` from Monday to Thursday, `Next week`, never two for one day.
