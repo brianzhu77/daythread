@@ -77,5 +77,82 @@
     "matches": [
       "İzmir trip"
     ]
+  },
+  {
+    "names": [
+      "İzmir trip",
+      "Izmir trip"
+    ],
+    "query": "i",
+    "matches": [
+      "İzmir trip",
+      "Izmir trip"
+    ]
+  },
+  {
+    "names": [
+      "İzmir trip",
+      "Izmir trip"
+    ],
+    "query": "izmir",
+    "matches": [
+      "Izmir trip"
+    ]
+  },
+  {
+    "names": [
+      "İpek scarf",
+      "Ipek scarf"
+    ],
+    "query": "i",
+    "matches": [
+      "İpek scarf",
+      "Ipek scarf"
+    ]
+  },
+  {
+    "names": [
+      "İpek scarf",
+      "Ipek scarf"
+    ],
+    "query": "̇",
+    "matches": [
+      "İpek scarf"
+    ]
+  },
+  {
+    "names": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ],
+    "query": "﻿tiles",
+    "matches": [
+      "Order tiles"
+    ]
+  },
+  {
+    "names": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ],
+    "query": "tiles\u2028",
+    "matches": [
+      "Order tiles"
+    ]
+  },
+  {
+    "names": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ],
+    "query": "﻿\u2028",
+    "matches": [
+      "Buy paint",
+      "Paint the fence",
+      "Order tiles"
+    ]
   }
 ]

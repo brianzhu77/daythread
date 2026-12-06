@@ -2076,11 +2076,11 @@ const idOf = (h: World, title: string) => h.task(title).id
 
   // ---- repeats/next.json: nextLine, the editor's last line.
   {
-    const cases: { name: string; line: string }[] = []
+    const cases: { name: string; repeat: TodoRepeat; today: string; weekStart: WeekStart; line: string }[] = []
     const nextCase = (name: string, repeat: TodoRepeat, today: string, weekStart: WeekStart, wanted: string) => {
       const line = nextLine(repeat, today, weekStart)
       expect(`repeats/next ${name}`, line, wanted)
-      cases.push({ name, repeat, today, weekStart, line } as never)
+      cases.push({ name, repeat, today, weekStart, line })
     }
     const twoWeeks = handRepeat({ slot: '2026-11-23', start: '2026-11-22', interval: 2, weekdays: [0, 1] })
     nextCase('daily', handRepeat({ every: 'day' }), TODAY, 0, 'Next Fri, Nov 27')
@@ -2293,28 +2293,40 @@ const idOf = (h: World, title: string) => h.task(title).id
     put('blockers/picker.json', cases)
   }
 
-  // ---- blockers/search.json: matchOptions over the options' words. The app lowercases with Swift's `lowercased()`, which
-  // Node's `toLowerCase()` stands in for here; `app` is written where it answers otherwise.
+  // ---- blockers/search.json: matchOptions over the options' words (each trimmed by JavaScript's `trim()`, lowercased,
+  // and compared by UTF-16 code units). The app answers as the web; the cases are chosen so a match by grapheme clusters,
+  // or a trim by another set of characters, fails them.
   {
-    const cases: unknown[] = []
+    const cases: { names: string[]; query: string; matches: string[] }[] = []
     const searchCase = (names: string[], query: string, wanted: string[]) => {
       const matches = matchOptions(names.map(name => ({ id: name, name })), query).matches.map(o => o.name)
-      expect(`blockers/search "${query}"`, matches, wanted)
-      const q = query.trim().toLowerCase()
-      const app = q ? names.filter(n => n.trim().toLowerCase().includes(q)) : [...names]
-      cases.push({ names, query, matches, ...(JSON.stringify(app) === JSON.stringify(matches) ? {} : { app }) })
+      expect(`blockers/search ${JSON.stringify(query)}`, matches, wanted)
+      cases.push({ names, query, matches })
     }
     const list = ['Buy paint', 'Paint the fence', 'Order tiles']
+    const izmir = ['İzmir trip', 'Izmir trip']
+    // No other `i` in either name: `İ` lowercases to `i` and a combining dot above (U+0307), one grapheme cluster.
+    const ipek = ['İpek scarf', 'Ipek scarf']
     searchCase(list, '', list)
     searchCase(list, '   ', list)
     searchCase(list, 'PAINT', ['Buy paint', 'Paint the fence'])
     searchCase(list, '  tiles  ', ['Order tiles'])
     searchCase(['Café run', 'Cafe run'], 'CAFÉ', ['Café run'])
     searchCase(['Straße', 'STRASSE'], 'ß', ['Straße'])
-    searchCase(['İzmir trip', 'Izmir trip'], 'İzmir', ['İzmir trip'])
-    const dotted = cases.at(-1) as { app?: string[] }
-    expect('blockers/search: İ lowercases alike in both', dotted.app ?? null, null)
-    expect('blockers/search: the cases', cases.length, 7)
+    searchCase(izmir, 'İzmir', ['İzmir trip'])
+    // Both match `i`, but through `trip`: this case alone tells nothing apart; `ipek`'s does.
+    searchCase(izmir, 'i', izmir)
+    // `i` + U+0307 + `zmir` does not hold `izmir` by code units either: only the plain one.
+    searchCase(izmir, 'izmir', ['Izmir trip'])
+    // By code units the lowercased `İ` holds a plain `i`; by grapheme clusters it would not.
+    searchCase(ipek, 'i', ipek)
+    // A combining mark alone: by code units it is inside the lowercased `İ`; by grapheme clusters it is in nothing.
+    searchCase(ipek, '̇', ['İpek scarf'])
+    // JavaScript's trim() removes U+FEFF (not whitespace to Swift's `whitespacesAndNewlines`) and U+2028.
+    searchCase(list, '﻿tiles', ['Order tiles'])
+    searchCase(list, 'tiles ', ['Order tiles'])
+    searchCase(list, '﻿ ', list)
+    expect('blockers/search: the cases', cases.length, 14)
     put('blockers/search.json', cases)
   }
 
@@ -3552,7 +3564,7 @@ The morning: the strip above a day's page. Today is Thu 2026-11-26 here too.
 
 The Tasks screen (\`task-lists.ts\`). Today is Thu 2026-11-26 here too.
 
-- \`tasks/lists.json\`: \`{ name, workspace, today, view, held, sections, empty }\`, \`taskListSections\`: one list as the screen draws it, \`held\` the to-dos whose tick is held. A section is \`{ date, title, rows }\` (\`date\` and \`title\` \`null\` for a list that is not Upcoming); a row is \`{ taskId, words, depth, parent, tag, passed, setAside, repeat, blockedBy, repeatLabel, blockedByLabel, blockers }\` (\`parent\` the title of the parent outside the list, \`tag\` \`null\` for none). The last three are the row's third group (\`listRowThirdGroup\`): \`repeatLabel\` is \`repeatMenuLabel\` when the to-do repeats or has words, else \`null\`; \`blockedByLabel\` is \`blockedByLabel\` (\`Blocked by…\`, or with the count of its linked blockers that are still to-dos); \`blockers\` are its blockers in force in link order, each \`{ taskId, words, line }\`, \`line\` \`{ pageId, lineId }\` from \`todoLine\` or \`null\`. \`the-third-group\` holds a to-do with no words that repeats (absent from the rows: a list never holds a blank to-do), one that repeats, one that does not, and a to-do blocked by one on today's page and one on a document. \`empty\` is the view's sentence whether or not the list is empty. \`taskListSections\` composes from the same pieces what the screen composes inline; the one known difference is a tick in its \`saving\` phase, where the screen already draws the row done and hides its repeat mark, which the composer (reading the workspace) does not. No case touches that phase. In \`a-held-done-repeating-to-do-shows-no-mark\` the repeat has already moved to its successor to-do, so the mark is absent because the repeat left this to-do, which is what the web shows; the composer's own done branch is not what that case exercises.
+- \`tasks/lists.json\`: \`{ name, workspace, today, view, held, sections, empty }\`, \`taskListSections\`: one list as the screen draws it, \`held\` the to-dos whose tick is held. A section is \`{ date, title, rows }\` (\`date\` and \`title\` \`null\` for a list that is not Upcoming); a row is \`{ taskId, words, depth, parent, tag, passed, setAside, repeat, blockedBy, repeatLabel, blockedByLabel, blockers }\` (\`parent\` the title of the parent outside the list, \`tag\` \`null\` for none). The last three are the row's third group (\`listRowThirdGroup\`): \`repeatLabel\` is \`repeatMenuLabel\` when the to-do repeats or has words, else \`null\`; \`blockedByLabel\` is \`blockedByLabel\` (\`Blocked by…\`, or with the count of its linked blockers that are still to-dos); \`blockers\` are its blockers in force in link order, each \`{ taskId, words, line }\`, \`line\` \`{ pageId, lineId }\` from \`todoLine\` or \`null\`. \`repeatLabel\` is \`null\` in no listed row: no list holds a to-do with no words (\`the-third-group\` asserts it). \`the-third-group\` holds a to-do with no words that repeats (absent from the rows), one that repeats, one that does not, and a to-do blocked by one on today's page and one on a document. \`empty\` is the view's sentence whether or not the list is empty. \`taskListSections\` composes from the same pieces what the screen composes inline; the one known difference is a tick in its \`saving\` phase, where the screen already draws the row done and hides its repeat mark, which the composer (reading the workspace) does not. No case touches that phase. In \`a-held-done-repeating-to-do-shows-no-mark\` the repeat has already moved to its successor to-do, so the mark is absent because the repeat left this to-do, which is what the web shows; the composer's own done branch is not what that case exercises.
 - \`tasks/tree.json\`: \`{ name, workspace, ids, rows: [{ id, depth, outsideParent }], chosen? }\`, \`asTaskTree\` over \`taskAncestry\` for the listed ids; \`chosen\` (\`two-day-pages-of-one-date\`) is the id of the page \`taskAncestry\` read the to-do's place from. That case is a recorded answer, not a rule the web states: the web's comparator for equal dates never answers 0, so the result depends on the engine's sort for pages in this array order (and for three or more such pages it is the last).
 - \`tasks/menus.json\`: \`{ paused, plannedToday, today, groups }\`, \`listRowMenu\`'s two groups for each \`today\` of a week (an item's \`intent\` is \`{ kind: "plan", date }\`, \`{ kind: "not-today" }\` or \`{ kind: "pick" }\`).
 - \`tasks/words.json\`: \`{ views, empty, loading, upcoming, markDone, actions, parentLine }\`: \`[view, label]\`, \`[view, sentence]\`, the loading words, \`[kinds, deadlineOn, today, text]\` (\`upcomingLabel\`), \`[title, text]\` for \`markDoneLabel\` and \`actionsLabel\`, and \`[title, text]\` for \`parentLine\` (\`null\` for a blank title).
@@ -3561,12 +3573,12 @@ The Tasks screen (\`task-lists.ts\`). Today is Thu 2026-11-26 here too.
 
 The repeat editor and the blocker picker (\`todo-repeat-view.ts\`, \`repeat-words.ts\`, \`blockers-view.ts\`). Today is Thu 2026-11-26 unless a case says otherwise. A repeat written by hand is \`{ id: "r1", taskId: "t1", slot, start, every, interval, from, createdAt }\` plus its \`weekdays\` or \`until\`.
 
-- \`repeats/editor.json\`: \`{ name, repeat, edit, today, rule }\`, \`ruleAfter(repeat, edit, today)\`: the rule one edit sends. \`repeat\` is \`null\` for a to-do that does not repeat; \`edit\` is \`{ field, value }\` (\`every\`, \`interval\`, \`weekdays\`, \`from\`, \`ends\`, \`until\`); \`rule\` is absent when nothing is sent and \`null\` for off, else its keys in the order \`every\`, \`interval\`, \`from\`, then \`weekdays\` and \`until\` when present.
+- \`repeats/editor.json\`: \`{ name, repeat, edit, today, rule }\`, \`ruleAfter(repeat, edit, today)\`: the rule one edit sends. \`repeat\` is \`null\` for a to-do that does not repeat; \`edit\` is \`{ field, value }\` (\`every\`, \`interval\`, \`weekdays\`, \`from\`, \`ends\`, \`until\`); \`rule\` is ABSENT when nothing is sent and \`null\` for off (two different answers: a reader must not decode it with anything that merges a missing key and \`null\`), else its keys in the order \`every\`, \`interval\`, \`from\`, then \`weekdays\` and \`until\` when present.
 - \`repeats/fields.json\`: \`{ repeat, weekStart, fields, weekOrder }\`, \`repeatFields(repeat)\` (\`{ every, interval, showWeekdays, from, ends, until }\`, \`repeat\` \`null\` for none) and \`inWeekOrder([0, 1, 2, 3, 4, 5, 6], weekStart)\`, the weekdays in the order the editor draws them.
 - \`repeats/next.json\`: \`{ name, repeat, today, weekStart, line }\`, \`nextLine\`, the editor's last line.
 - \`repeats/actions/\`: one file per repeat command. \`{ before, taskId, today, at, action, receipt, refusal, after }\`: \`action\` is \`set-todo-repeat\` as the web sends it, applied as is with the operation id \`cmd-<name>\`; \`receipt\` is \`null\` and \`refusal\` the server's message when it is refused, and \`after\` is then \`before\`; otherwise \`after\` holds the Undo marker \`{ operationId: "cmd-<name>", revision }\`.
 - \`blockers/picker.json\`: \`{ name, workspace, taskId, title, label, linked, options, app? }\`, \`blockerPicker(workspace, taskId)\`: the to-do's words as stored, its menu item's label (\`blockedByLabel\`), its linked blockers that are still to-dos in link order, and every option in the workspace's order, \`{ taskId, words, why }\` (\`why\` the reason it would make a loop, from \`loopsFor\`, else \`null\`). \`app\`, in \`two-to-dos-of-one-id\` only, is the options the app lists instead: a list holds a to-do once, the first of its id; the web lists both. That case's second to-do is written by hand (no command makes one).
-- \`blockers/search.json\`: \`{ names, query, matches, app? }\`, \`matchOptions\` over options named \`names\`: the names matched, in order. \`app\`, where present, is what lowercasing with \`toLowerCase()\` (the stand-in for Swift's \`lowercased()\`) gives instead; no case has one.
+- \`blockers/search.json\`: \`{ names, query, matches }\`, \`matchOptions\` over options named \`names\`: the names matched, in order (the query and each name trimmed by JavaScript's \`trim()\` and lowercased, a name matching when it holds the query by UTF-16 code units; a query empty after the trim matches every name). The app answers as the web; these cases are chosen so a match by grapheme clusters, or a trim by another set of characters (U+FEFF, U+2028), fails them.
 - \`blockers/change.json\`: \`{ linked, picked, add, remove }\`, \`blockerChange(linked, picked)\`: what closing the picker sends.
 - \`blockers/actions/\`: one file per link command, as \`repeats/actions/\`'s: \`action\` is \`link-tasks\` as the web sends it, its \`add\` and \`remove\` \`blockerChange\`'s.
 
