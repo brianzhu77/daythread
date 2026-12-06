@@ -316,5 +316,110 @@
     "date": "2026-10-23",
     "today": "2026-10-22",
     "state": "page"
+  },
+  {
+    "name": "an-empty-trash-stamp-today",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 1,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "doc-a",
+          "type": "document",
+          "date": null,
+          "title": "First",
+          "document": "[{\"id\":\"5a3c26b9-e49c-4b9c-a85c-1aed54e159a2\",\"type\":\"paragraph\",\"props\":{},\"content\":[],\"children\":[]}]"
+        },
+        {
+          "id": "day:2026-10-22",
+          "type": "daily",
+          "date": "2026-10-22",
+          "title": "",
+          "trashedAt": "",
+          "document": "[{\"id\":\"day:2026-10-22-l1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Empty stamp\",\"styles\":{}}],\"children\":[]}]"
+        }
+      ],
+      "tasks": [],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "make-a",
+        "revision": 1
+      }
+    },
+    "date": "2026-10-22",
+    "today": "2026-10-22",
+    "state": "page"
+  },
+  {
+    "name": "an-empty-trash-stamp-earlier",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 1,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "doc-a",
+          "type": "document",
+          "date": null,
+          "title": "First",
+          "document": "[{\"id\":\"5a3c26b9-e49c-4b9c-a85c-1aed54e159a2\",\"type\":\"paragraph\",\"props\":{},\"content\":[],\"children\":[]}]"
+        },
+        {
+          "id": "day:2026-10-21",
+          "type": "daily",
+          "date": "2026-10-21",
+          "title": "",
+          "trashedAt": "",
+          "document": "[{\"id\":\"day:2026-10-21-l1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Empty stamp\",\"styles\":{}}],\"children\":[]}]"
+        }
+      ],
+      "tasks": [],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "make-a",
+        "revision": 1
+      }
+    },
+    "date": "2026-10-21",
+    "today": "2026-10-22",
+    "state": "page"
+  },
+  {
+    "name": "an-empty-trash-stamp-later",
+    "workspace": {
+      "schemaVersion": 2,
+      "revision": 1,
+      "timezone": "America/Vancouver",
+      "pages": [
+        {
+          "id": "doc-a",
+          "type": "document",
+          "date": null,
+          "title": "First",
+          "document": "[{\"id\":\"5a3c26b9-e49c-4b9c-a85c-1aed54e159a2\",\"type\":\"paragraph\",\"props\":{},\"content\":[],\"children\":[]}]"
+        },
+        {
+          "id": "day:2026-10-23",
+          "type": "daily",
+          "date": "2026-10-23",
+          "title": "",
+          "trashedAt": "",
+          "document": "[{\"id\":\"day:2026-10-23-l1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Empty stamp\",\"styles\":{}}],\"children\":[]}]"
+        }
+      ],
+      "tasks": [],
+      "deletedTasks": [],
+      "receipts": {},
+      "undo": {
+        "operationId": "make-a",
+        "revision": 1
+      }
+    },
+    "date": "2026-10-23",
+    "today": "2026-10-22",
+    "state": "page"
   }
 ]

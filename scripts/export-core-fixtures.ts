@@ -282,6 +282,25 @@ const plain = (name: string, h: ReturnType<typeof harness>, action: Action, rows
     h.run({ type: 'ensure-day', date: day }, 'make-day-again'); trash(h, `${dayPageId}:2`, 20)
     cases.push(lookup('two-in-trash', h.ws))
   }
+  // By hand: the server never writes an empty trash stamp (Restore deletes the field), and the web reads one as live
+  // (isTrashed is Boolean(trashedAt)): it holds the date, and it is no page in Trash.
+  const emptyStamp = (h: ReturnType<typeof harness>, id: string, date: string) => {
+    h.ws = { ...h.ws, pages: [...h.ws.pages, { id, type: 'daily', date, title: '', trashedAt: '', document: JSON.stringify([para(`${id}-l1`, text('Empty stamp'))]) }] }
+  }
+  {
+    const h = fresh(); emptyStamp(h, dayPageId, day)
+    const c = lookup('an-empty-trash-stamp-is-live', h.ws)
+    if (c.live !== dayPageId || c.trashed !== null) throw new Error(`an-empty-trash-stamp-is-live: expected live ${dayPageId}, trashed null; got ${c.live}, ${c.trashed}`)
+    if (getDayView(h.ws, day).page?.id !== dayPageId) throw new Error('an-empty-trash-stamp-is-live: the domain must hold the date with it')
+    cases.push(c)
+  }
+  {
+    const h = fresh(); h.run({ type: 'ensure-day', date: day }, 'make-day'); trash(h, dayPageId, 10); emptyStamp(h, `${dayPageId}:2`, day)
+    const c = lookup('an-older-page-in-trash-and-an-empty-stamp', h.ws)
+    if (c.live !== `${dayPageId}:2` || c.trashed !== dayPageId) throw new Error(`an-older-page-in-trash-and-an-empty-stamp: expected live ${dayPageId}:2, trashed ${dayPageId}; got ${c.live}, ${c.trashed}`)
+    if (getDayView(h.ws, day).page?.id !== `${dayPageId}:2`) throw new Error('an-older-page-in-trash-and-an-empty-stamp: the domain must hold the date with the stamped page')
+    cases.push(c)
+  }
   const byName = new Map(cases.map(c => [c.name, c]))
   if (byName.get('trashed-and-new')!.live !== `${dayPageId}:2`) throw new Error('trashed-and-new: the new page must be day:<date>:2')
   if (byName.get('two-in-trash')!.trashed !== `${dayPageId}:2`) throw new Error('two-in-trash: the later trashedAt must be day:<date>:2')
@@ -291,8 +310,8 @@ const plain = (name: string, h: ReturnType<typeof harness>, action: Action, rows
   const states: unknown[] = []
   const stateCase = (name: string, h: ReturnType<typeof harness>, date: string, wanted: string) => {
     const ws = forBrowser(h.ws)
-    // The two live-page rules (`!trashedAt` and the domain's) part on an empty stamp (§16.14); no case may hold one.
-    if (ws.pages.some(p => p.trashedAt === '')) throw new Error(`day-page/states ${name}: a page with an empty trash stamp`)
+    // An empty stamp (§16.14) only where a case is named for it.
+    if (!name.startsWith('an-empty-trash-stamp') && ws.pages.some(p => p.trashedAt === '')) throw new Error(`day-page/states ${name}: a page with an empty trash stamp`)
     const state = dayScreenState(ws, date, day)
     // Not `expect`: it is declared further down the script, after this area runs.
     if (state !== wanted) throw new Error(`day-page/states ${name}: expected ${wanted}, got ${state}`)
@@ -315,7 +334,13 @@ const plain = (name: string, h: ReturnType<typeof harness>, action: Action, rows
     if (!h.ws.pages.some(p => p.date === after && p.trashedAt)) throw new Error('day-page/states: the later page must still be in Trash')
     stateCase('a-later-page-in-trash-with-a-new-live-one', h, after, 'page')
   }
-  if (states.length !== 10) throw new Error(`day-page/states: the cases: expected 10, got ${states.length}`)
+  {
+    const stampedOn = (date: string) => { const h = fresh(); emptyStamp(h, dayId(date), date); return h }
+    stateCase('an-empty-trash-stamp-today', stampedOn(day), day, 'page')
+    stateCase('an-empty-trash-stamp-earlier', stampedOn(before), before, 'page')
+    stateCase('an-empty-trash-stamp-later', stampedOn(after), after, 'page')
+  }
+  if (states.length !== 13) throw new Error(`day-page/states: the cases: expected 13, got ${states.length}`)
   put('day-page/states.json', states)
 }
 
@@ -2075,7 +2100,17 @@ const idOf = (h: World, title: string) => h.task(title).id
         ['2027-01-01', 'Jan 1', 'Friday'], ['2027-01-02', 'Jan 2', 'Saturday'], ['2027-01-03', 'Jan 3', 'Sunday'], ['2027-01-04', 'Jan 4', 'Monday'], ['2027-01-05', 'Jan 5', 'Tuesday'], ['2027-01-06', 'Jan 6', 'Wednesday'],
       ])
     })
-    expect('calendar/days: the cases', cases.length, 5)
+    {
+      // A card is cut at 160 units, not pagePreview's default 120.
+      const h = harness(); h.day(TODAY)
+      setDocument(h, dayId(TODAY), () => [para('l1', text('a'.repeat(170)))])
+      const ws = forBrowser(h.ws)
+      const days = calendarDays(ws, TODAY, TODAY)
+      expect('calendar/days a-card-is-cut-at-160', days[0]!.card, { title: 'Today', preview: `${'a'.repeat(159)}…` })
+      expect('calendar/days a-card-is-cut-at-160: its length', days[0]!.card!.preview.length, 160)
+      cases.push({ name: 'a-card-is-cut-at-160', workspace: ws, from: TODAY, today: TODAY, days })
+    }
+    expect('calendar/days: the cases', cases.length, 6)
     put('calendar/days.json', cases)
   }
 
@@ -2116,7 +2151,8 @@ const idOf = (h: World, title: string) => h.task(title).id
     previewCase('a-surrogate-pair-at-159', [para('p1', text(`${a(158)}😀b`))], `${a(158)}\ud83d…`, { app: `${a(158)}…` })
     previewCase('a-document-that-does-not-parse', 'not json', '')
     previewCase('the-defaults-two-lines-max-120', [para('p1', text(a(100))), para('p2', text('b'.repeat(100))), para('p3', text('c'))], `${a(100)} · ${'b'.repeat(16)}…`, { max: 120, defaults: true })
-    expect('calendar/preview: the cases', cases.length, 14)
+    previewCase('a-page-cards-words-left-out-its-children-read', [{ ...card('c1', 'doc-x'), content: [text('Card words')], children: [para('u1', text('Under the card'))] }, para('p1', text('After'))], 'Under the card · After')
+    expect('calendar/preview: the cases', cases.length, 15)
     put('calendar/preview.json', cases)
   }
 
@@ -3093,8 +3129,8 @@ The cases the native app (\`native/\`) is held to, made from the TypeScript doma
 - \`inline-text/cases.json\`: \`{ content, pageDate, text }\`, what \`inlineText\` reads from inline content.
 - \`changes/\`: \`{ before, changes, after }\`, a workspace, the changes a command made, and the workspace they give (\`null\` when \`changes.from\` is not \`before.revision\`).
 - \`commands/\`: \`{ before, action, rows: { tasks }, after }\`, a workspace, a command, the tasks it is predicted to change, and the workspace after it (\`after\` is \`before\` when the server refuses it).
-- \`day-page/cases.json\`: \`{ name, workspace, date, live, trashed }\`, the id of a date's live day page and of its latest page in Trash (\`null\` for none).
-- \`day-page/states.json\`: \`{ name, workspace, date, today, state }\`, the day screen's branch (\`dayScreenState\`): \`page\` (a live page), \`future\` (none, a day after today), \`trash\` (none, a page of the date in Trash), \`make\` (none). Its today is the area's day, Thu 2026-10-22; no case holds a page whose \`trashedAt\` is \`""\`.
+- \`day-page/cases.json\`: \`{ name, workspace, date, live, trashed }\`, the id of a date's live day page and of its latest page in Trash (\`null\` for none). A page whose \`trashedAt\` is \`""\` is live and in no Trash (the web's \`isTrashed\` is \`Boolean(trashedAt)\`): \`an-empty-trash-stamp-is-live\` and \`an-older-page-in-trash-and-an-empty-stamp\` hold one, written by hand, since the server never writes it.
+- \`day-page/states.json\`: \`{ name, workspace, date, today, state }\`, the day screen's branch (\`dayScreenState\`): \`page\` (a live page), \`future\` (none, a day after today), \`trash\` (none, a page of the date in Trash), \`make\` (none). Its today is the area's day, Thu 2026-10-22. The cases named \`an-empty-trash-stamp-…\` hold a day page whose \`trashedAt\` is \`""\`, written by hand (the server never writes one): the web reads it as live, so it is \`page\` on any day.
 - \`written-days/cases.json\`: \`{ name, workspace, days }\`, the days \`writtenDays\` counts, sorted.
 - \`labels/cases.json\`: \`{ name, workspace, action, label }\`, what the outbox's \`labelFor\` says of a change.
 - \`content-key/cases.json\`: \`{ name, document, key }\`, a page's stored string and its \`pageContentKey\` (a synced block is stored without its lines, and the key is of that form).
@@ -3138,7 +3174,7 @@ The Tasks screen (\`task-lists.ts\`). Today is Thu 2026-11-26 here too.
 
 The Calendar (\`calendar-days.ts\`). Today is Thu 2026-11-26 here too.
 
-- \`calendar/days.json\`: \`{ name, workspace, from, today, days }\`, \`calendarDays\`: the ten days from \`from\` as the screen draws them, each \`{ date, monthDay, relative, weekday, unopened, card, history, rows }\`. \`relative\` is \`Today\`, \`Tomorrow\`, \`Yesterday\` or \`null\`; \`unopened\` a day after today without a live page (\`!trashedAt\`, so an empty stamp is live); \`card\` \`{ title, preview }\` when the live page's preview is not empty, else \`null\`; \`history\` the sentence of a day before today, else \`null\`; \`rows\` \`getCalendarTasks\` for today and later (none before), each \`{ taskId, words, tag, passed }\` with \`tag\` \`taskDateTag\` on today's page with the planned day (\`null\` for none) and \`passed\` \`deadlinePassed\`. Written by hand in its world: yesterday's, Sunday's and both Dec 3 pages' documents, today's document after its saves (and a reference row of Book the flights), the to-dos with no row (due, done, cancelled, set aside) and the three blank to-dos (a save makes none for a blank row), and the page of 2026-12-02 with an empty trash stamp. Pinned there: blank, done and cancelled to-dos are never listed; a set-aside to-do due on a day is; a reference row is not a plan row; a to-do whose plan row stays on today's page after it was planned on a later day is listed on both days; a date with a page in Trash and a newer live one shows the live one's card.
+- \`calendar/days.json\`: \`{ name, workspace, from, today, days }\`, \`calendarDays\`: the ten days from \`from\` as the screen draws them, each \`{ date, monthDay, relative, weekday, unopened, card, history, rows }\`. \`relative\` is \`Today\`, \`Tomorrow\`, \`Yesterday\` or \`null\`; \`unopened\` a day after today without a live page (\`!trashedAt\`, so an empty stamp is live); \`card\` \`{ title, preview }\` when the live page's preview is not empty, else \`null\`; \`history\` the sentence of a day before today, else \`null\`; \`rows\` \`getCalendarTasks\` for today and later (none before), each \`{ taskId, words, tag, passed }\` with \`tag\` \`taskDateTag\` on today's page with the planned day (\`null\` for none) and \`passed\` \`deadlinePassed\`. Written by hand in its world: yesterday's, Sunday's and both Dec 3 pages' documents, today's document after its saves (and a reference row of Book the flights), the to-dos with no row (due, done, cancelled, set aside) and the three blank to-dos (a save makes none for a blank row), and the page of 2026-12-02 with an empty trash stamp. \`a-card-is-cut-at-160\` is a world of its own: today's page holds one line of 170 \`a\`, and its card reads 159 and \`…\`. Pinned there: blank, done and cancelled to-dos are never listed; a set-aside to-do due on a day is; a reference row is not a plan row; a to-do whose plan row stays on today's page after it was planned on a later day is listed on both days; a date with a page in Trash and a newer live one shows the live one's card.
 - \`calendar/preview.json\`: \`{ name, page, lines, max, preview, app? }\`, \`pagePreview(page, lines, max)\` (\`the-defaults-two-lines-max-120\` calls it with its defaults, which \`lines\` and \`max\` state). \`app\`, where present, is what the app gives instead: the web cuts between the halves of a surrogate pair, and the app drops the lone half.
 - \`calendar/words.json\`: \`{ daysShown, loading, history: { withPage, withoutPage }, cards, headers }\`: the days shown, the loading words, a past day's two sentences, \`[date, today, title]\` (\`cardTitle\`) and \`[date, monthDay, fullWeekday]\`.
 
