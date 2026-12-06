@@ -308,6 +308,30 @@ private func rowID(_ value: String, _ taskId: String) -> CalendarList.Item {
     shown.close()
   }
 
+  /// A cell's row is found in one lookup, never by a search of its day from the first: configuring every cell of a
+  /// day of 2,910 rows would otherwise search the day once a cell. The look follows every apply, the account reset's
+  /// empty days included.
+  @Test func a_rows_look_is_found_in_one_lookup() throws {
+    let count = 400
+    let friday = "2026-11-27"
+    let shown = try ShownCalendar(try Self.crowdedFriday(count: count))
+    let asked = ["t\(count - 1)", "t0", "t\(count / 2)", "t\(count - 2)", "absent"].map {
+      CalendarList.RowID(date: date(friday), taskId: $0)
+    }
+
+    let before = shown.list.rowsExaminedForLooks
+    let looks = asked.map { shown.list.look(of: $0) }
+    let examined = shown.list.rowsExaminedForLooks - before
+    #expect(examined <= asked.count, "\(asked.count) looks examined \(examined) rows of \(count)")
+    #expect(looks.map { $0?.row.words } == ["Task \(count - 1)", "Task 0", "Task \(count / 2)", "Task \(count - 2)", nil])
+
+    shown.list.apply(try Self.crowdedFriday(count: count, firstTitle: "Task zero"))
+    #expect(shown.list.look(of: asked[1])?.row.words == "Task zero")
+    shown.list.apply(CalendarDays.none)
+    #expect(shown.list.look(of: asked[0]) == nil)
+    shown.close()
+  }
+
   @Test func a_new_first_day_applies_one_snapshot() throws {
     let shown = try ShownCalendar(try fromThursday())
     let applied = shown.list.snapshotsApplied
