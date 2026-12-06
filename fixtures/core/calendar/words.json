@@ -1,0 +1,97 @@
+{
+  "daysShown": 10,
+  "loading": "Loading calendar…",
+  "history": {
+    "withPage": "Task history not shown yet.",
+    "withoutPage": "No page for this day · task history not shown yet."
+  },
+  "cards": [
+    [
+      "2026-11-23",
+      "2026-11-26",
+      "Mon"
+    ],
+    [
+      "2026-11-24",
+      "2026-11-26",
+      "Tue"
+    ],
+    [
+      "2026-11-25",
+      "2026-11-26",
+      "Yesterday"
+    ],
+    [
+      "2026-11-26",
+      "2026-11-26",
+      "Today"
+    ],
+    [
+      "2026-11-27",
+      "2026-11-26",
+      "Tomorrow"
+    ],
+    [
+      "2026-11-28",
+      "2026-11-26",
+      "Sat"
+    ],
+    [
+      "2026-11-29",
+      "2026-11-26",
+      "Sun"
+    ]
+  ],
+  "headers": [
+    [
+      "2026-11-23",
+      "Nov 23",
+      "Monday"
+    ],
+    [
+      "2026-11-24",
+      "Nov 24",
+      "Tuesday"
+    ],
+    [
+      "2026-11-25",
+      "Nov 25",
+      "Wednesday"
+    ],
+    [
+      "2026-11-26",
+      "Nov 26",
+      "Thursday"
+    ],
+    [
+      "2026-11-27",
+      "Nov 27",
+      "Friday"
+    ],
+    [
+      "2026-11-28",
+      "Nov 28",
+      "Saturday"
+    ],
+    [
+      "2026-11-29",
+      "Nov 29",
+      "Sunday"
+    ],
+    [
+      "2026-12-31",
+      "Dec 31",
+      "Thursday"
+    ],
+    [
+      "2027-01-01",
+      "Jan 1",
+      "Friday"
+    ],
+    [
+      "2028-02-29",
+      "Feb 29",
+      "Tuesday"
+    ]
+  ]
+}
