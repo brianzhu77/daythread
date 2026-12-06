@@ -1555,9 +1555,16 @@ Each with its reason and what it costs if it is wrong.
   `workspace.dayPage` instead of its own copy of the rule. `TodoIndex`, `TaskLists`, `SkippedDays`, `DayDraft` and
   `LineTarget` already read `""` as live. Pinned by `day-page/cases.json`'s `an-empty-trash-stamp-is-live` and
   `an-older-page-in-trash-and-an-empty-stamp` (`DaysTests`, its skip removed) and `states.json`'s three
-  `an-empty-trash-stamp-…` cases (`DayStateTests`). Nothing changes for a stamp that is absent or a real date. Not
-  followed here, outside the Core: `SyncEngine.standing` (`DaythreadSync`) still takes any non-nil stamp as Trash for a
-  draft's page. If wrong: one predicate in `Days.swift`.
+  `an-empty-trash-stamp-…` cases (`DayStateTests`). Nothing changes for a stamp that is absent or a real date. If
+  wrong: one predicate in `Days.swift`. `writtenDays` and its subpage check follow the rule too, but no
+  `written-days/cases.json` case holds a `""` page, so that part is unpinned (a later web case would pin it).
+- **The sync engine follows the same rule (the coordinator's second ruling).** `Page.isInTrash` is public, and
+  `SyncEngine.standing(of:)` reads it instead of `trashedAt != nil`: once the day screen showed a `""` page as live,
+  a draft typed there would otherwise have been held as "in Trash" forever while the web saves to that page. No
+  server command writes `""` (Restore deletes the field), so this reaches only imported or hand-made data, which the
+  server itself treats as live. Pinned by `SyncEngineDraftTests`' `a_draft_on_a_page_with_an_empty_trash_stamp_is_saved_like_any_live_page`
+  and `a_draft_on_a_page_in_trash_is_kept_and_not_sent`. No other source in `DaythreadSync` or `DaythreadUI` reads
+  a stamp itself: they decide through the Core's `dayPage` / `trashedDayPage`. If wrong: one predicate.
 - **The card's cut at 160 and a page card's own words left out (its children read) are now pinned**, by
   `days.json`'s `a-card-is-cut-at-160` and `preview.json`'s `a-page-cards-words-left-out-its-children-read`: a cut at
   120 or none, a card's words read and its children skipped each fail the suite (run once each, not committed).

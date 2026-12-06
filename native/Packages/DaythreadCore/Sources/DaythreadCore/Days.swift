@@ -1,6 +1,7 @@
 extension Page {
-  /// In Trash: the web's `isTrashed` (`page-tree.ts`) is `Boolean(trashedAt)`, so an empty stamp is none.
-  var isInTrash: Bool { !(trashedAt?.isEmpty ?? true) }
+  /// In Trash: the web's `isTrashed` (`page-tree.ts:11-13`) is `Boolean(trashedAt)`, so only a non-empty stamp puts a
+  /// page in Trash; an absent or empty one is live.
+  public var isInTrash: Bool { !(trashedAt?.isEmpty ?? true) }
 }
 
 extension Workspace {
