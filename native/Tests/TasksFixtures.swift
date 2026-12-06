@@ -171,6 +171,71 @@ enum ListDrawing {
   }
 }
 
+/// An image's pixels, one per point, as RGBA bytes, read for ink: anything clearly darker than the light page.
+struct Ink {
+  let bytes: [UInt8]
+  let width: Int
+  let height: Int
+
+  init(_ image: UIImage) throws {
+    let cg = try #require(image.cgImage)
+    width = cg.width
+    height = cg.height
+    var bytes = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
+    try bytes.withUnsafeMutableBytes { buffer in
+      let context = try #require(
+        CGContext(
+          data: buffer.baseAddress, width: cg.width, height: cg.height, bitsPerComponent: 8,
+          bytesPerRow: cg.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+      context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+    }
+    self.bytes = bytes
+  }
+
+  /// The list drawn with every cell clipped to its bounds and not, which must be the same pixels (nothing of a cell
+  /// lies outside it); the unclipped drawing.
+  @MainActor
+  static func ofEveryCellClippedOrNot(
+    _ list: UICollectionView, sourceLocation: SourceLocation = #_sourceLocation
+  ) throws -> Ink {
+    let clipped = try Ink(ListDrawing.image(of: list, clippingCells: true))
+    let free = try Ink(ListDrawing.image(of: list, clippingCells: false))
+    #expect(clipped.bytes == free.bytes, "a cell draws outside itself", sourceLocation: sourceLocation)
+    return free
+  }
+
+  private func inked(_ x: Int, _ y: Int) -> Bool {
+    let i = (y * width + x) * 4
+    let luminance = 0.2126 * Double(bytes[i]) + 0.7152 * Double(bytes[i + 1]) + 0.0722 * Double(bytes[i + 2])
+    return luminance / 255 < 0.75
+  }
+
+  /// The rows among `rows` that hold ink in `columns`.
+  func inkRows(columns: Range<Int>, rows: Range<Int>) -> [Int] {
+    let xs = max(0, columns.lowerBound)..<min(width, max(columns.lowerBound, columns.upperBound))
+    let ys = max(0, rows.lowerBound)..<min(height, max(rows.lowerBound, rows.upperBound))
+    return ys.filter { y in xs.contains { inked($0, y) } }
+  }
+
+  /// The runs of inked columns across `rows`, left to right.
+  func inkColumns(rows: Range<Int>) -> [Range<Int>] {
+    let ys = max(0, rows.lowerBound)..<min(height, max(rows.lowerBound, rows.upperBound))
+    var runs: [Range<Int>] = []
+    var start: Int?
+    for x in 0..<width {
+      let ink = ys.contains { inked(x, $0) }
+      if ink, start == nil { start = x }
+      if !ink, let first = start {
+        runs.append(first..<x)
+        start = nil
+      }
+    }
+    if let first = start { runs.append(first..<width) }
+    return runs
+  }
+}
+
 /// The Tasks screen in its navigation controller (large titles), in a phone-wide window (or `width` points wide), over
 /// a harness of the Tasks world, its rows read and acted on through the list. Its notice never leaves on its own unless
 /// `noticeSleep` is the test's; a hold of a tick runs out only when the test answers its sleep (`holds.release(_:)`).

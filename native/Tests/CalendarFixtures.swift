@@ -19,8 +19,9 @@ enum CalendarFixtures {
     ("ferns", "Water the ferns", LocalDate("2026-11-29")!),
   ]
 
-  /// The world below; `titles` replaces a to-do's title by its id (`["pack": "Pack the bags"]`; `["bank": sixtyWords]`).
-  static func workspace(titles: [String: String] = [:]) throws -> Workspace {
+  /// The world below; `titles` replaces a to-do's title by its id (`["pack": "Pack the bags"]`; `["bank": sixtyWords]`),
+  /// `due` its Due date (`["pack": 12-01]` lists `pack`, planned today, on Tuesday too).
+  static func workspace(titles: [String: String] = [:], due: [String: LocalDate] = [:]) throws -> Workspace {
     let tomorrow = LocalDate("2026-11-27")!
     let pages: [JSONValue] = [
       page(LocalDate("2026-11-25")!, [line("y1", "Wrote the notes")]),
@@ -36,15 +37,17 @@ enum CalendarFixtures {
       EventFixtures.trashed(page(LocalDate("2026-11-30")!, [])),
     ]
     return try copy(
-      pages: pages, tasks: tasks.map { task($0.id, titles[$0.id] ?? $0.title, due: $0.due) })
+      pages: pages, tasks: tasks.map { task($0.id, titles[$0.id] ?? $0.title, due: due[$0.id] ?? $0.due) })
   }
 
   /// Sixty words, `"word1 word2 … word60"`, for the rows that must grow and wrap.
   static let sixtyWords = (1...60).map { "word\($0)" }.joined(separator: " ")
 
   /// `CalendarDays.of(from:today:in: workspace(titles:), index: TodoIndex(…, ancestry: true))`.
-  static func days(from: LocalDate, today: LocalDate, titles: [String: String] = [:]) throws -> CalendarDays {
-    let world = try workspace(titles: titles)
+  static func days(
+    from: LocalDate, today: LocalDate, titles: [String: String] = [:], due: [String: LocalDate] = [:]
+  ) throws -> CalendarDays {
+    let world = try workspace(titles: titles, due: due)
     return CalendarDays.of(from: from, today: today, in: world, index: TodoIndex(world, ancestry: true))
   }
 }

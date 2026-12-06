@@ -113,6 +113,15 @@ private func rowID(_ value: String, _ taskId: String) -> CalendarList.Item {
     #expect(ink == .tintColor)
     #expect(NSIntersectionRange(effective, todayRange) == todayRange, "the tint covers \(effective)")
     #expect(text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor == .label)
+    // The weekday at the body's regular weight, as the web's `.weekday`; the date at the header's own (semibold).
+    let traits = shown.list.collectionView.traitCollection
+    let regular = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
+    let weekdayAt = (text.string as NSString).range(of: " \u{00B7} Thursday").location
+    let weekdayFont = try #require(text.attribute(.font, at: weekdayAt, effectiveRange: nil) as? UIFont)
+    let dateFont = try #require(text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+    #expect(weekdayFont.fontName == regular.fontName, "the weekday is \(weekdayFont.fontName)")
+    #expect(weekdayFont.pointSize == regular.pointSize)
+    #expect(dateFont.fontName != regular.fontName, "the date is \(dateFont.fontName)")
     #expect(headerCell.accessibilityLabel == "Nov 26, Today, Thursday")
     #expect(headerCell.accessibilityTraits.contains(.header))
     #expect(headerCell.accessibilityTraits.contains(.button))
@@ -128,8 +137,55 @@ private func rowID(_ value: String, _ taskId: String) -> CalendarList.Item {
     let background = try #require(cardCell.backgroundConfiguration)
     #expect(background.backgroundColor == .secondarySystemBackground)
     #expect(background.cornerRadius == 12)
+    let margins = cardCell.directionalLayoutMargins
+    #expect(margins.leading > 0)
+    #expect(background.backgroundInsets.leading == margins.leading)
+    #expect(background.backgroundInsets.trailing == margins.trailing)
     #expect(cardCell.accessibilityLabel == "Today, Wrote the plan \u{00B7} Called Lu")
     #expect(cardCell.accessibilityTraits.contains(.button))
+    shown.close()
+  }
+
+  /// The web's `.day-empty`: 15 pixels, the secondary ink.
+  @Test func a_past_days_history_is_the_subheadline_in_the_secondary_colour() throws {
+    let shown = try ShownCalendar(try CalendarFixtures.days(from: date("2026-11-16"), today: thursday))
+    let historyCell = try shown.cell(.history(date("2026-11-24")))
+    let content = try #require(historyCell.contentConfiguration as? UIListContentConfiguration)
+    #expect(content.text == "No page for this day \u{00B7} task history not shown yet.")
+    let subheadline = UIFont.preferredFont(
+      forTextStyle: .subheadline, compatibleWith: shown.list.collectionView.traitCollection)
+    #expect(content.textProperties.font.pointSize == subheadline.pointSize)
+    #expect(content.textProperties.font.fontName == subheadline.fontName)
+    #expect(content.textProperties.color == .secondaryLabel)
+    shown.close()
+  }
+
+  /// One to-do planned today and due on a later shown day is a row on each, told apart by the day.
+  @Test func a_to_do_listed_on_two_days_has_a_row_on_each() throws {
+    let tuesday = date("2026-12-01")
+    let twice = try CalendarFixtures.days(from: thursday, today: thursday, due: ["pack": tuesday])
+    let shown = try ShownCalendar(twice)
+    let packToday = rowID("2026-11-26", "pack")
+    let packTuesday = rowID("2026-12-01", "pack")
+    #expect(shown.items(.day(thursday)).contains(packToday))
+    #expect(shown.items(.day(tuesday)) == [.header(tuesday), packTuesday])
+    #expect(packToday != packTuesday)
+    #expect(shown.list.look(of: CalendarList.RowID(date: thursday, taskId: "pack"))?.quiet == false)
+    #expect(shown.list.look(of: CalendarList.RowID(date: tuesday, taskId: "pack"))?.quiet == true)
+    _ = try shown.cell(packTuesday)
+    shown.list.apply(try CalendarFixtures.days(from: thursday, today: thursday, titles: ["pack": "Pack the bags"], due: ["pack": tuesday]))
+    #expect(shown.list.reconfigured == [packToday, packTuesday])
+    shown.close()
+  }
+
+  /// A text size change redraws every item, recorded apart from what `apply` redrew.
+  @Test func a_text_size_change_redraws_every_item() throws {
+    let shown = try ShownCalendar(try fromThursday())
+    #expect(shown.list.reconfigured.isEmpty, "joining the window is no apply: \(shown.list.reconfigured.count)")
+    shown.window.traitOverrides.preferredContentSizeCategory = .extraExtraLarge
+    shown.window.layoutIfNeeded()
+    #expect(shown.list.reconfiguredForTraits == shown.list.dataSource.snapshot().itemIdentifiers)
+    #expect(shown.list.reconfigured.isEmpty)
     shown.close()
   }
 
@@ -142,11 +198,27 @@ private func rowID(_ value: String, _ taskId: String) -> CalendarList.Item {
       #expect(shown.list.selects(each) == selects, "\(each)")
       let highlights = shown.list.collectionView(shown.list.collectionView, shouldHighlightItemAt: try shown.path(each))
       #expect(highlights == selects, "\(each)")
+      let selectable = shown.list.collectionView(shown.list.collectionView, shouldSelectItemAt: try shown.path(each))
+      #expect(selectable == selects, "\(each)")
     }
     shown.list.apply(try CalendarFixtures.days(from: date("2026-11-16"), today: thursday))
     let history = CalendarList.Item.history(date("2026-11-25"))
     #expect(!shown.list.selects(history))
     #expect(!shown.list.collectionView(shown.list.collectionView, shouldHighlightItemAt: try shown.path(history)))
+    #expect(!shown.list.collectionView(shown.list.collectionView, shouldSelectItemAt: try shown.path(history)))
+    shown.close()
+  }
+
+  @Test func a_tap_on_a_card_reports_it_and_leaves_nothing_selected() async throws {
+    let shown = try ShownCalendar(try fromThursday())
+    var reported: [CalendarList.Item] = []
+    shown.list.onSelect = { reported.append($0) }
+    let cardPath = try shown.path(.card(thursday))
+    let collection = shown.list.collectionView
+    collection.selectItem(at: cardPath, animated: false, scrollPosition: [])
+    shown.list.collectionView(collection, didSelectItemAt: cardPath)
+    #expect(reported == [.card(thursday)])
+    try await soon { collection.indexPathsForSelectedItems?.isEmpty ?? true }
     shown.close()
   }
 
@@ -200,6 +272,42 @@ private func rowID(_ value: String, _ taskId: String) -> CalendarList.Item {
     shown.close()
   }
 
+  /// Friday holding `count` to-dos due that day (`t0` … `t<count-1>`), `t0` titled `firstTitle`; from Thursday.
+  private static func crowdedFriday(count: Int, firstTitle: String = "Task 0", leaving: Bool = false) throws
+    -> CalendarDays
+  {
+    let friday = date("2026-11-27")
+    let todos = (0..<count).compactMap { index -> JSONValue? in
+      if leaving, index == count / 2 { return nil }
+      return task("t\(index)", index == 0 ? firstTitle : "Task \(index)", due: friday)
+    }
+    let world = try copy(pages: [page(thursday, [line("l1", "Wrote the plan")])], tasks: todos)
+    return CalendarDays.of(from: thursday, today: thursday, in: world, index: TodoIndex(world, ancestry: true))
+  }
+
+  /// What a new reading costs is linear in the rows: a row changed in place is found by its place, and a row leaving
+  /// by one lookup a row, never by a search of its day from the first (Task 5 measured 2.4 seconds on a day of 2,910).
+  @Test func the_work_of_an_apply_is_linear_in_the_rows() throws {
+    let count = 400
+    let shown = try ShownCalendar(try Self.crowdedFriday(count: count))
+    let applied = shown.list.snapshotsApplied
+
+    let beforeInPlace = shown.list.rowsCompared
+    shown.list.apply(try Self.crowdedFriday(count: count, firstTitle: "Task zero"))
+    #expect(shown.list.snapshotsApplied == applied, "in place")
+    #expect(shown.list.reconfigured == [rowID("2026-11-27", "t0")])
+    let inPlace = shown.list.rowsCompared - beforeInPlace
+    #expect(inPlace <= 3 * count, "a row changed in place took \(inPlace) comparisons for \(count) rows")
+
+    let beforeLeaving = shown.list.rowsCompared
+    shown.list.apply(try Self.crowdedFriday(count: count, firstTitle: "Task zero", leaving: true))
+    #expect(shown.list.snapshotsApplied == applied + 1, "a row left")
+    #expect(shown.list.reconfigured.isEmpty)
+    let leaving = shown.list.rowsCompared - beforeLeaving
+    #expect(leaving <= 3 * count, "a row leaving took \(leaving) comparisons for \(count) rows")
+    shown.close()
+  }
+
   @Test func a_new_first_day_applies_one_snapshot() throws {
     let shown = try ShownCalendar(try fromThursday())
     let applied = shown.list.snapshotsApplied
@@ -236,6 +344,15 @@ private func rowID(_ value: String, _ taskId: String) -> CalendarList.Item {
 
   // MARK: What is drawn
 
+  /// At the default size the three fit the phone's width: one band of ink, `Earlier`, `Later` and `Today` side by side.
+  @Test func at_the_default_size_the_controls_are_a_row() throws {
+    let shown = try ShownCalendar(try fromThursday())
+    shown.list.controls.showsToday = true
+    let drawnBands = try Self.bands(of: .controls, in: shown)
+    #expect(drawnBands.count == 1, "bands: \(drawnBands)")
+    shown.close()
+  }
+
   @Test func at_the_largest_size_what_is_drawn_is_whole() throws {
     let shown = try ShownCalendar(
       try fromThursday(titles: ["bank": CalendarFixtures.sixtyWords]), size: .accessibilityExtraExtraExtraLarge)
@@ -250,8 +367,11 @@ private func rowID(_ value: String, _ taskId: String) -> CalendarList.Item {
     let bank = rowID("2026-11-26", "bank")
     let bankFrame = try shown.frame(bank)
     let margins = try shown.cell(bank).directionalLayoutMargins
-    let leading = bankFrame.minX + margins.leading + CalendarTaskRowLook.squareTarget(glyph: glyph)
+    let leading = bankFrame.minX + margins.leading + glyph + CalendarTaskRowLook.squareGap
     let trailing = bankFrame.maxX - margins.trailing
+    // An estimate: the words' height as Foundation lays them out in the column the frames give. It assumes SwiftUI
+    // breaks the lines where Foundation does (by word, the same font and width); were SwiftUI to use more lines, the
+    // last-line and tag windows below would read a line too high.
     let needed = (CalendarFixtures.sixtyWords as NSString).boundingRect(
       with: CGSize(width: trailing - leading, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin,
       attributes: [.font: body], context: nil
@@ -269,11 +389,13 @@ private func rowID(_ value: String, _ taskId: String) -> CalendarList.Item {
     let wordsStart = try #require(
       free.inkColumns(rows: Int(bankFrame.minY)..<Int(wordsEnd)).first { CGFloat($0.lowerBound) >= leading - 2 }
     ).lowerBound
-    // Ink starts at each glyph's own side bearing (`D` in the footnote, `w` in the body): the edges where the two are
-    // laid out are compared.
+    // Ink starts at each glyph's own side bearing (the tag's first letter in the footnote, the words' first in the
+    // body, read from the strings drawn): the edges where the two are laid out are compared.
+    let bankLook = try #require(shown.list.look(of: CalendarList.RowID(date: thursday, taskId: "bank")))
+    let tagWords = try #require(bankLook.tag)
     let footnote = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
-    let tagEdge = CGFloat(tagStart) - Self.leftBearing(of: "D", in: footnote)
-    let wordsEdge = CGFloat(wordsStart) - Self.leftBearing(of: "w", in: body)
+    let tagEdge = CGFloat(tagStart) - Self.leftBearing(of: String(tagWords.prefix(1)), in: footnote)
+    let wordsEdge = CGFloat(wordsStart) - Self.leftBearing(of: String(bankLook.row.words.prefix(1)), in: body)
     #expect(abs(tagEdge - wordsEdge) <= 1, "the tag starts at \(tagStart), the words at \(wordsStart) (ink)")
 
     // The first line: the square's ink, at least 6 points of nothing, then the words' first letter.
@@ -282,16 +404,22 @@ private func rowID(_ value: String, _ taskId: String) -> CalendarList.Item {
     try #require(runs.count >= 2, "runs: \(runs)")
     #expect(runs[1].lowerBound - runs[0].upperBound >= 6, "runs: \(runs)")
 
-    // The controls: three bands of ink one under another, `Today`'s blank while it is not drawn.
+    // The controls: three bands of ink one under another; with `Today` hidden, the first two alone, and the column
+    // takes no room for it.
     shown.list.controls.showsToday = true
     let withToday = try Self.bands(of: .controls, in: shown)
+    let heightWithToday = try shown.frame(.controls).height
     #expect(withToday.count == 3, "bands: \(withToday)")
     for (upper, lower) in zip(withToday, withToday.dropFirst()) {
       #expect(upper.upperBound <= lower.lowerBound, "bands overlap: \(withToday)")
     }
     shown.list.controls.showsToday = false
     let withoutToday = try Self.bands(of: .controls, in: shown)
+    let heightWithoutToday = try shown.frame(.controls).height
     #expect(withoutToday == Array(withToday.prefix(2)), "bands: \(withoutToday) against \(withToday)")
+    #expect(
+      heightWithoutToday < heightWithToday,
+      "the controls are \(heightWithoutToday) tall with `Today` hidden, \(heightWithToday) with it")
     shown.close()
   }
 
@@ -317,72 +445,6 @@ private func rowID(_ value: String, _ taskId: String) -> CalendarList.Item {
         runs.append(y..<(y + 1))
       }
     }
-    return runs
-  }
-}
-
-/// An image's pixels, one per point, as RGBA bytes, read for ink: anything clearly darker than the light page.
-/// (`TasksListTests`' reading, which is private to that file.)
-private struct Ink {
-  let bytes: [UInt8]
-  let width: Int
-  let height: Int
-
-  init(_ image: UIImage) throws {
-    let cg = try #require(image.cgImage)
-    width = cg.width
-    height = cg.height
-    var bytes = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
-    try bytes.withUnsafeMutableBytes { buffer in
-      let context = try #require(
-        CGContext(
-          data: buffer.baseAddress, width: cg.width, height: cg.height, bitsPerComponent: 8,
-          bytesPerRow: cg.width * 4, space: CGColorSpaceCreateDeviceRGB(),
-          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-      context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
-    }
-    self.bytes = bytes
-  }
-
-  /// The list drawn with every cell clipped to its bounds and not, which must be the same pixels (nothing of a cell
-  /// lies outside it); the unclipped drawing.
-  @MainActor
-  static func ofEveryCellClippedOrNot(
-    _ list: UICollectionView, sourceLocation: SourceLocation = #_sourceLocation
-  ) throws -> Ink {
-    let clipped = try Ink(ListDrawing.image(of: list, clippingCells: true))
-    let free = try Ink(ListDrawing.image(of: list, clippingCells: false))
-    #expect(clipped.bytes == free.bytes, "a cell draws outside itself", sourceLocation: sourceLocation)
-    return free
-  }
-
-  private func inked(_ x: Int, _ y: Int) -> Bool {
-    let i = (y * width + x) * 4
-    let luminance = 0.2126 * Double(bytes[i]) + 0.7152 * Double(bytes[i + 1]) + 0.0722 * Double(bytes[i + 2])
-    return luminance / 255 < 0.75
-  }
-
-  /// The rows among `rows` that hold ink in `columns`.
-  func inkRows(columns: Range<Int>, rows: Range<Int>) -> [Int] {
-    let xs = max(0, columns.lowerBound)..<min(width, max(columns.lowerBound, columns.upperBound))
-    let ys = max(0, rows.lowerBound)..<min(height, max(rows.lowerBound, rows.upperBound))
-    return ys.filter { y in xs.contains { inked($0, y) } }
-  }
-
-  /// The runs of inked columns across `rows`, left to right.
-  func inkColumns(rows: Range<Int>) -> [Range<Int>] {
-    let ys = max(0, rows.lowerBound)..<min(height, max(rows.lowerBound, rows.upperBound))
-    var runs: [Range<Int>] = []
-    var start: Int?
-    for x in 0..<width {
-      let ink = ys.contains { inked(x, $0) }
-      if ink, start == nil { start = x }
-      if !ink, let first = start {
-        runs.append(first..<x)
-        start = nil
-      }
-    }
-    if let first = start { runs.append(first..<width) }
     return runs
   }
 }
