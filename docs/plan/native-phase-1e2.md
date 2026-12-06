@@ -1531,3 +1531,67 @@ to make. Nothing in Tasks 1 to 9 runs against production.
 Each with its reason and what it costs if it is wrong.
 
 (Written by the builders, each task its own entry, in task order.)
+
+### Task 2
+
+**Counts.** Before any edit (`00c1d248`, the app unit suite in full, one run): `TasksScreenTests` 21,
+`TasksActionTests` 34, `TasksListTests` 27, `DraftAskTests` 30 (`AppTabBarTests` 9); Swift Testing's line `Test run
+with 655 tests in 49 suites passed`. After the lift (the same command): the four 21, 34, 27, 30 (`AppTabBarTests` 9),
+`OffMainReaderTests` 8, `LargeTitleTopTests` 1; `Test run with 664 tests in 51 suites passed` (655 + 9). `git diff
+--stat 00c1d248 --` the four suites and `TasksFixtures.swift` prints nothing; `TasksViewController+Actions.swift` and
+`AppTabBarTests.swift` are not touched either.
+
+**Where the code and §16.9 / the brief differ, the code kept** (line numbers of `TasksViewController.swift` at
+`00c1d248`):
+
+- **The order of a read result's record and the screen's work.** §16.9 says the reader records (`shown`,
+  `appliedOwner`, `readingsApplied += 1`) and then reports through `applied`. The code applied the lists first (the kept
+  `Blocked by` lines, `list.apply`, `drawState`, `:286-296`) and recorded after (`:297-299`). The reader keeps the
+  code's order: `applied(lists, owner)`, then the record. The one move left: the screen unhides its list inside
+  `applied`, so before the three counters rather than after them (`:300`); nothing between reads either.
+- **The account reset's order.** The code forgot `lastIndex`, `shown` and `lastAsked` at `:407-409` and `appliedOwner`
+  at `:414`, after `selectedView`, `list.selectedView` and `drawState()`. `reader.accountChanged()` forgets the four at
+  `:407`'s place, so `appliedOwner` goes three statements earlier; none of those three reads it.
+- **What a reset leaves.** Neither the code nor the reader clears a reading in flight or a waiting ask (`readingOut`,
+  `askWaiting`): a reading out across a reset still returns, is dropped by the owner check or overtaken, and records its
+  index under the owner it was made for, never lent to another.
+- **No workspace.** The screen still returns before asking while the state has no workspace (`:213-220`); the reader's
+  own guard on `model.workspace` (forget the ask, `:244-247`) is kept as it was, and is also what an ask off the window
+  meets.
+- **Found by the review, each unobservable**: the ask key's owner now comes from a second read of `model.state` inside
+  `reader.ask` (the screen's `updateProperties` reads it once for its own owner; both in the same turn, so the same
+  value); the reader is created lazily, at its first use (an update, the appearance or a forward read; its state was the
+  screen's own stored properties before); and
+  `needsUpdate` reaches `setNeedsUpdateProperties()` through a closure that holds the screen weakly.
+
+**Decisions the brief left open:**
+
+- **`OffMainReaderTests`' index test goes beyond the brief's case.** As the brief words it (`accountChanged()`, then the
+  owner `two`), the test passed with the owner rule removed (the index always lent: seen on the simulator), because
+  `accountChanged()` drops the index anyway. The test now first reads under `two` with no `accountChanged()` (lent
+  none: the owner rule), then again under `two` (lent: within an owner), then after `accountChanged()` (lent none).
+  Each half was seen to fail against its rule turned (the index always lent; `accountChanged()` keeping it); the
+  change is in the `feat` commit, after the red one: its new parts were seen failing against their rules (uncommitted)
+  but were never committed red. If wrong: two readings more in one test.
+- **The review's round (tests and comments only).** `LargeTitleTopTests` now checks that the 300-point scroll really
+  collapsed the title (the expanded top exceeds the inset as it is, in the hosted window) and, in the scroll's own turn,
+  that the offset was sent past `-expected`: with the growth term dropped from `scrollToLargeTitleTop` it fails.
+  `of_several_asks_while_one_is_out_only_the_latest_is_read` (the waiting slot reads the latest ask, one reading more)
+  fails when a second waiting ask is dropped; `a_reading_back_after_it_disappeared_is_applied` pins the rule as it is
+  (the window gates a start, not an apply) and fails with a window guard before `applied`. Each is green on the code
+  as built, so they were committed green, with these runs (uncommitted mutations) standing for the red. The seam's
+  contract is written on the type (`accountChanged()` on every owner change, `appeared()` asking no update, a cheap
+  `Asked` with no workspace, `shown` and `appliedOwner` still the previous ones inside `applied`).
+- **Every other reader rule was seen to fail against its rule turned**, uncommitted, in one run: `work` never finding
+  `.unchanged` failed `a_state_with_the_same_workspace_reports_nothing`; the owner check removed failed
+  `a_reading_back_under_another_owner_asks_again`; `accountChanged()` keeping `shown` and `appliedOwner` failed
+  `account_changed_forgets_shown_and_the_applied_owner`.
+- **`TasksViewController.shown` is a computed forward** that builds the old tuple from `reader.shown` on each read
+  (`still` reads it once per send). If wrong: a small value made per read; no workspace is compared or copied (it is a
+  value with its own storage).
+- **The reader holds the model strongly**, as the screen did; the screen holds the reader (`private(set) lazy var`,
+  so its closures can name `self` weakly). The reader's `applied` drops the owner for Tasks: the hiding rule reads
+  `reader.appliedOwner`. If wrong: nothing a person sees.
+- **`OffMainReaderTests`' harness is `TasksScreen.harness()`** (the Tasks world signed in as `one`, Thursday noon), and
+  its gate and recorder are private to the file (`ReadGate` is taken by `TasksScreenTests`). If wrong: a harness of
+  its own.
