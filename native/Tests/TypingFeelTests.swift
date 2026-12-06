@@ -656,8 +656,9 @@ final class TypingFeelTests: XCTestCase {
   /// (every state after the first), then `CalendarDays.of` read from it; per run and their medians, and the sum a state
   /// costs (the index reusing plus the days). Not budgeted: the bar (150 ms a sum) is read from the printed medians.
   /// Then the same on the variant whose due dates are spread over 60 days (`spreadingDueDates`), printed as `spread`.
-  /// Each fixture's days are asserted first, as measured: tomorrow's rows are not `Upcoming`'s 2,910, since a to-do
-  /// that only starts or is planned tomorrow is no Calendar row unless tomorrow's page plans it or it is due then.
+  /// Each fixture's days are asserted first, as measured: tomorrow holds 2,910 rows, the same to-dos as `Upcoming`'s
+  /// first date. A to-do that only starts or is planned tomorrow would be no Calendar row unless tomorrow's page plans
+  /// it or it is due then, but here every to-do but the 100 due yesterday is due tomorrow, so the two sets meet.
   func test_the_calendar_reading_on_a_large_workspace() async throws {
     let workspace = try Self.largeWorkspace(tasks: true)
     let spread = try Self.spreadingDueDates(of: workspace)
