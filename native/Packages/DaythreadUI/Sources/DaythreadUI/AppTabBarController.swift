@@ -61,7 +61,9 @@
 
     /// UIKit calls this again when `model.today` changes (the Today tab shows the day of the month) and when
     /// `model.drawnOwner` does: Tasks and the Calendar are reset for another account at once, whichever tab is shown,
-    /// since a screen off its window does not update itself (§17.3).
+    /// since a screen off its window does not update itself (§17.3). The reset rides on this update, which UIKit runs
+    /// only while the tab bar's view is in a window: every presentation the app makes today keeps it there, and a
+    /// full-screen presentation over the tab bar would delay the reset to its dismissal.
     override func updateProperties() {
       super.updateProperties()
       let symbol = AppTabs.places(today: model.today)[0].symbol

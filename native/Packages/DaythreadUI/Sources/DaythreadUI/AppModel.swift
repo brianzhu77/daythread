@@ -39,7 +39,7 @@ public final class AppModel {
   public private(set) var state = SyncState()
   /// The account whose copy is drawn: `state.workspace == nil ? nil : state.owner`, the screens' own rule. Observed;
   /// set in `receive(_:)` only when it differs, so an update that reads it runs again only on an account change. (Not
-  /// the private `shownOwner`, which keeps the last owner through a state with no copy.)
+  /// the private `shownOwner`, which keeps the last owner through a state with no owner.)
   public private(set) var drawnOwner: String?
   /// Pages whose document does not write back byte for byte (Debug builds only); nil when every page does.
   private(set) var roundTrip: RoundTrip?
@@ -67,7 +67,7 @@ public final class AppModel {
   @ObservationIgnored let now: () -> Date
   @ObservationIgnored private var following: Task<Void, Never>?
   @ObservationIgnored private var auditedRevision: Int?
-  /// The owner of the last state that showed a copy.
+  /// The owner of the last state that named one, with or without a copy: kept through a state with no owner.
   @ObservationIgnored private var shownOwner: String?
 
   /// Counts the times a page stopped having calls waiting: its last call answered, or its calls dropped. Observed, so

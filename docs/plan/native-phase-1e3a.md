@@ -1487,3 +1487,34 @@ for both resets, `:400`, timed out); `the_first_copy_resets_nothing` (its wait f
 timed out); `one_change_resets_once` (`:441` timed out; `calendarScreen.accountResets == 1`, `:444`). The
 expectations whose captured value starts as nil (`from`, `appliedOwner`, the notice) pass vacuously when the wait times
 out; the timed-out wait fails the test in every case.
+
+**The review's round** (approved; small things before the merge):
+
+- **Nothing is applied across a reset, by the reader's own rule.** The case left above (one, another, one while a
+  reading of one is out) applied, off the window, a reading of the screen's choice before the reset and un-hid the list
+  until the fresh reading landed; and `returned` kept that reading's index as `lastIndex` after the reset. Now
+  `OffMainReader` counts its resets (`resets`, bumped by `accountChanged()`); `start()` captures the count for the
+  reading it starts; `returned` drops a reading of an earlier count whole (nothing applied, its index not kept), then
+  starts the waiting ask if there is one, else forgets the last ask and asks an update, as for a reading of an owner no
+  longer shown. The owner check is unchanged. The type's doc comment says a reading started before a reset is never
+  applied. Red first (`OffMainReaderTests`, three new tests; the existing tests' source unchanged), the reader's
+  `accountChanged()` called while a reading of `one` is out and `one` still shown:
+  `a_reading_started_before_an_account_change_is_never_applied` failed on `applied.isEmpty`, `readingsApplied == 0`,
+  `shown == nil`, `appliedOwner == nil`, `updatesNeeded == 1`; `…_lends_its_index_to_none` on `gate.lent == [false,
+  false]` (the dropped reading's index was lent); `after_a_reading_dropped_by_an_account_change_the_next_ask_is_read`
+  timed out waiting for the second reading to be asked (the stale reading, applied, had become `shown`, so the same ask
+  was found unchanged off the main actor and never read) and failed on `applied == [Applied(lists: 2, owner: "one")]`.
+  If wrong: a reading of the same account dropped and read again, one reading's time.
+- **The held tick off the window: not tested through the tab bar.** The tab bar makes its Tasks screen with the
+  defaults, so its hold is a real one-second sleep and the tab bar's harness has no way to make it never end; a test
+  would race that second against the tab switch, the settle and the load. Left: the drop of the holds is the same
+  `accountChanged()`, pinned in the window by `TasksScreenTests.an_account_change_goes_back_to_today_and_drops_the_holds`
+  (Question 20).
+- **Words.** `AppModel`: `shownOwner` keeps the last owner through a state with no owner (it is set from every state
+  that names one, with or without a copy), in `drawnOwner`'s parenthesis and in its own line. `AppTabBarController`: the
+  reset rides on the tab bar's own update, which runs only while its view is in a window; a full-screen presentation
+  over the tab bar would delay the reset to its dismissal. `native-system.md`: the Calendar paragraph re-wrapped at 120.
+- **Counts after the round.** The app's unit suite in full: `Test run with 740 tests in 56 suites passed` with 1 known
+  issue (737 + 3), 28 XCTest with 5 skipped and 0 failures; the Mac Catalyst build succeeds.
+- **Order.** The two doc-comment edits in `AppModel.swift` were made before the red commit (comments only); the reader's
+  change after it.
