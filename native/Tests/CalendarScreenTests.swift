@@ -29,13 +29,17 @@ func select(_ item: CalendarList.Item, in list: CalendarList) throws {
 }
 
 /// The handler of the action titled `title` in the alert `screen` shows, to run later, as the system runs it on a tap.
-/// UIKit gives a test no other way to run it than reading it by key. An action made with no handler runs nothing.
+/// UIKit gives a test no other way to run it than reading it by key. Only a cancel action may have no handler (it runs
+/// nothing); any other without one fails the test, so a test that runs it never passes by running nothing.
 @MainActor
 func alertAction(_ title: String, on screen: UIViewController) throws -> () -> Void {
   typealias Handler = @convention(block) (UIAlertAction) -> Void
   let alert = try #require(screen.presentedViewController as? UIAlertController, "no alert")
   let action = try #require(alert.actions.first { $0.title == title }, "no \(title)")
-  guard let handler = action.value(forKey: "handler") as AnyObject? else { return {} }
+  guard let handler = action.value(forKey: "handler") as AnyObject? else {
+    try #require(action.style == .cancel, "\(title) has no handler")
+    return {}
+  }
   return { unsafeBitCast(handler, to: Handler.self)(action) }
 }
 
@@ -473,7 +477,9 @@ actor HeldReadings {
     try await soon { calendar.screen.presentedViewController is UIAlertController }
     let createPage = try alertAction("Create page", on: calendar.screen)
 
-    // The first load was sent and answered when the harness started; nothing else is out.
+    // Every earlier call sent and answered before the load is scripted.
+    await h.engine.settled()
+    #expect(await h.server.sent.isEmpty)
     await h.server.add([.workspace(.full(try calendarWorld(revision: 7), owner: "two"))])
     await h.model.refresh()
     try await soon { h.model.state.owner == "two" }
