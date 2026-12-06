@@ -272,6 +272,132 @@ private func copy() throws -> Workspace {
     window.isHidden = true
   }
 
+  // MARK: Create page, from the Calendar's prompt
+
+  /// The signed-in app over the Calendar world, the Calendar tab selected and its days applied.
+  private func calendarShown(_ h: Harness) async throws -> (tabBar: AppTabBarController, window: UIWindow) {
+    let root = RootViewController(model: h.model)
+    let window = try testWindow(width: 402)
+    window.rootViewController = root
+    window.makeKeyAndVisible()
+    root.updatePropertiesIfNeeded()
+    window.layoutIfNeeded()
+    let tabBar = try #require(root.children.first as? AppTabBarController)
+    tabBar.selectedTab = tabBar.tabs[2]
+    window.layoutIfNeeded()
+    let screen = tabBar.calendarScreen
+    try await soon {
+      window.layoutIfNeeded()
+      return screen.reader.readingsApplied >= 1 && !screen.list.collectionView.isHidden
+    }
+    return (tabBar, window)
+  }
+
+  /// The Calendar's prompt for `day`, shown.
+  private func showPrompt(for day: LocalDate, in tabBar: AppTabBarController) async throws {
+    let screen = tabBar.calendarScreen
+    try select(.header(day), in: screen.list)
+    try await soon { screen.presentedViewController is UIAlertController }
+  }
+
+  /// The later day's prompt on the day screen, as drawn now; nil while hidden.
+  private func dayPrompt(_ dayScreen: DayViewController) -> UIContentUnavailableConfiguration? {
+    let shown = dayScreen.laterDayPromptView
+    return shown.isHidden ? nil : shown.configuration as? UIContentUnavailableConfiguration
+  }
+
+  @Test func create_page_shows_the_day_and_sends_ensure_day_once() async throws {
+    let h = try await CalendarScreen.harness()
+    let (tabBar, window) = try await calendarShown(h)
+    let todayTab = try #require(tabBar.tabs.first)
+    let dayScreen = tabBar.dayScreen
+    let saturday = LocalDate("2026-11-28")!
+    // Every earlier call sent and answered before the one answer is scripted (leaving Today with nothing written
+    // sends nothing).
+    await h.engine.settled()
+    #expect(await h.server.sent.isEmpty)
+    await h.server.add([applied(try changes(from: 1, to: 2, pages: [page(saturday, [])]))])
+    await h.server.holdCommands()
+    try await showPrompt(for: saturday, in: tabBar)
+
+    try await chooseInAlert("Create page", on: tabBar.calendarScreen)
+
+    #expect(tabBar.selectedTab === todayTab)
+    try await soon {
+      window.layoutIfNeeded()
+      return dayScreen.date == saturday && dayPrompt(dayScreen)?.button.showsActivityIndicator == true
+    }
+    await h.server.callHeld()
+    let sentThen = await h.server.sent
+    #expect(sentThen == [Command.ensureDay(saturday)])
+    #expect(sentThen.map { JSON.write($0) } == [#"{"type":"ensure-day","date":"2026-11-28"}"#])
+
+    await h.server.release()
+    try await soon {
+      window.layoutIfNeeded()
+      guard case .page(let made) = dayScreen.content else { return false }
+      return made.id == "day:2026-11-28"
+    }
+    #expect(dayPrompt(dayScreen) == nil)
+    #expect(await h.server.sent == [Command.ensureDay(saturday)], "once")
+    window.isHidden = true
+  }
+
+  @Test func a_failed_create_page_says_so_on_the_day_screen() async throws {
+    let h = try await CalendarScreen.harness()
+    let (tabBar, window) = try await calendarShown(h)
+    let dayScreen = tabBar.dayScreen
+    let saturday = LocalDate("2026-11-28")!
+    await h.engine.settled()
+    try await showPrompt(for: saturday, in: tabBar)
+
+    // No answer scripted: the call fails for lack of network.
+    try await chooseInAlert("Create page", on: tabBar.calendarScreen)
+
+    try await soon {
+      window.layoutIfNeeded()
+      return dayScreen.emptyState?.secondaryText == "Couldn't create a page · try again"
+    }
+    #expect(dayScreen.date == saturday)
+    let failedPrompt = try #require(dayPrompt(dayScreen))
+    #expect(failedPrompt.secondaryText == "Couldn't create a page · try again")
+    #expect(failedPrompt.buttonProperties.isEnabled)
+    #expect(!failedPrompt.button.showsActivityIndicator)
+    #expect(await h.server.sent == [Command.ensureDay(saturday)])
+    window.isHidden = true
+  }
+
+  @Test func a_page_made_meanwhile_sends_nothing() async throws {
+    let h = try await CalendarScreen.harness()
+    let (tabBar, window) = try await calendarShown(h)
+    let todayTab = try #require(tabBar.tabs.first)
+    let dayScreen = tabBar.dayScreen
+    let saturday = LocalDate("2026-11-28")!
+    await h.engine.settled()
+    try await showPrompt(for: saturday, in: tabBar)
+
+    // Saturday's page made elsewhere while the prompt shows.
+    var object = try #require(try CalendarFixtures.workspace().json().objectValue)
+    object["revision"] = .number("2")
+    object["pages"] = .array((object["pages"]?.arrayValue ?? []) + [page(saturday, [])])
+    await h.server.add([.workspace(.full(try #require(Workspace(.object(object))), owner: "one"))])
+    await h.model.refresh()
+    try await soon { h.model.workspace?.dayPage(saturday) != nil }
+    #expect(tabBar.calendarScreen.presentedViewController is UIAlertController, "the prompt still shows")
+
+    try await chooseInAlert("Create page", on: tabBar.calendarScreen)
+
+    #expect(tabBar.selectedTab === todayTab)
+    try await soon {
+      window.layoutIfNeeded()
+      guard dayScreen.date == saturday, case .page(let shownPage) = dayScreen.content else { return false }
+      return shownPage.date == saturday
+    }
+    try await turns()
+    #expect(!(await h.server.sent.contains { $0.objectValue?["type"]?.stringValue == "ensure-day" }))
+    window.isHidden = true
+  }
+
   @Test func the_today_tab_goes_back_to_today_from_another_day() async throws {
     let h = try await Harness(copy: try copy())
     let tabs = try tabs(h)

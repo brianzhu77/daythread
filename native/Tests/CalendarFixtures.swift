@@ -111,5 +111,8 @@ struct CalendarScreen {
     drawn()
   }
 
-  func close() { window.isHidden = true }
+  func close() {
+    screen.presentedViewController?.dismiss(animated: false)
+    window.isHidden = true
+  }
 }
