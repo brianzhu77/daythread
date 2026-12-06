@@ -1096,26 +1096,6 @@ final class DraftUITests: XCTestCase {
       waitUntil(timeout: 10) { !next.exists }, "the calendar's sheet goes when swiped down", file: file, line: line)
   }
 
-  /// The day `days` after `today` in the open calendar, the month turned forward to it when needed.
-  @MainActor
-  private func calendarDay(_ today: Date, adding days: Int, in app: XCUIApplication) throws -> XCUIElement {
-    // The calendar's own label for a day: "Tuesday, December 1" (with "Today, " before the system's today). A day in
-    // another year than the system's may carry its year ("Friday, January 1, 2027"): taken too, but that form is
-    // unverified (no run has been made on Dec 31).
-    let monthDay = ", \(Words.calendarLabel(today, adding: days))"
-    let withYear = "\(monthDay), \(Words.iso(today, adding: days).prefix(4))"
-    let day = app.buttons.matching(
-      NSPredicate(format: "label ENDSWITH %@ OR label ENDSWITH %@", monthDay, withYear)
-    ).firstMatch
-    let next = app.buttons["Next Month"]
-    XCTAssertTrue(next.waitForExistence(timeout: 10), "the calendar")
-    for _ in 0..<2 where !day.waitForExistence(timeout: 2) {
-      next.tap()
-    }
-    XCTAssertTrue(day.exists, "the day in the calendar")
-    return day
-  }
-
   /// `skipped Tue 11/24, Wed 11/25`: the days `Water the ferns` was skipped, as VoiceOver reads them.
   private static func skippedFull(_ today: Date) -> String {
     "skipped \(Words.shortLabel(today, adding: -4)), \(Words.shortLabel(today, adding: -3))"

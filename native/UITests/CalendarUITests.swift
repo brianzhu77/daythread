@@ -357,13 +357,7 @@ final class CalendarUITests: XCTestCase {
     let title = app.buttons[dayHeader(today)]
     XCTAssertTrue(title.waitForExistence(timeout: 30), "today's title")
     title.tap()
-    let day = app.buttons.matching(
-      NSPredicate(format: "label ENDSWITH %@", ", \(Words.calendarLabel(today, adding: days))")
-    ).firstMatch
-    let next = app.buttons["Next Month"]
-    XCTAssertTrue(next.waitForExistence(timeout: 10), "the calendar")
-    for _ in 0..<2 where !day.waitForExistence(timeout: 2) { next.tap() }
-    day.tap()
+    try calendarDay(today, adding: days, in: app).tap()
     XCTAssertTrue(app.buttons[dayHeader(today, adding: days)].waitForExistence(timeout: 30), "the later day")
     return app
   }

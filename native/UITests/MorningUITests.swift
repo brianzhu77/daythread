@@ -236,9 +236,7 @@ final class MorningUITests: XCTestCase {
     let pick = app.buttons["Pick date…"]
     XCTAssertTrue(pick.waitForExistence(timeout: 10))
     pick.tap()
-    let day = app.buttons.matching(
-      NSPredicate(format: "label ENDSWITH %@", ", \(Words.calendarLabel(today, adding: 0))")).firstMatch
-    XCTAssertTrue(day.waitForExistence(timeout: 10), "the calendar, today in it")
+    let day = try calendarDay(today, adding: 0, in: app)
     keepScreenshot("calendar", of: app)
     day.tap()
 
@@ -585,22 +583,6 @@ final class MorningUITests: XCTestCase {
     let key = "traits"
     let value = snapshot.responds(to: NSSelectorFromString(key)) ? snapshot.value(forKey: key) as? NSNumber : nil
     return UIAccessibilityTraits(rawValue: try XCTUnwrap(value, "this XCTest's snapshot has no traits to read").uint64Value)
-  }
-
-  /// The day `days` after `today` in the open calendar, the month turned forward to it when needed.
-  @MainActor
-  private func calendarDay(_ today: Date, adding days: Int, in app: XCUIApplication) throws -> XCUIElement {
-    // The calendar's own label for a day: "Tuesday, December 1" (with "Today, " before the system's today).
-    let day = app.buttons.matching(
-      NSPredicate(format: "label ENDSWITH %@", ", \(Words.calendarLabel(today, adding: days))")
-    ).firstMatch
-    let next = app.buttons["Next Month"]
-    XCTAssertTrue(next.waitForExistence(timeout: 10), "the calendar")
-    for _ in 0..<2 where !day.waitForExistence(timeout: 2) {
-      next.tap()
-    }
-    XCTAssertTrue(day.exists, "the day in the calendar")
-    return day
   }
 
   /// The app ended in a synchronous teardown block of its own: an async one on the main actor never runs after a

@@ -555,20 +555,6 @@ final class TasksUITests: XCTestCase {
     XCTAssertTrue(app.buttons["Pick date…"].waitForExistence(timeout: 5), "Another day's items")
   }
 
-  /// The day `days` after `today` in the open calendar, the month turned forward to it when needed.
-  @MainActor
-  private func calendarDay(_ today: Date, adding days: Int, in app: XCUIApplication) throws -> XCUIElement {
-    let cell = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ", \(Words.calendarLabel(today, adding: days))"))
-      .firstMatch
-    let next = app.buttons["Next Month"]
-    XCTAssertTrue(next.waitForExistence(timeout: 10), "the calendar")
-    for _ in 0..<2 where !cell.waitForExistence(timeout: 2) {
-      next.tap()
-    }
-    XCTAssertTrue(cell.waitForExistence(timeout: 10), "the day in the calendar")
-    return cell
-  }
-
   /// Waits up to `timeout` seconds for the navigation bar's height to satisfy `holds`.
   @MainActor
   private func waitForBar(_ app: XCUIApplication, timeout: TimeInterval = 10, _ holds: @escaping (CGFloat) -> Bool)
