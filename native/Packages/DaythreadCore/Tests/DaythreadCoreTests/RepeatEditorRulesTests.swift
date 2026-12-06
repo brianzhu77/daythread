@@ -69,6 +69,17 @@ import Testing
     }
   }
 
+  /// Read from the web's `ruleAfter` literal (`todo-repeat-view.ts:113`), not from a shared case: no case sends both.
+  @Test func a_rule_with_weekdays_and_an_end_writes_them_last_in_that_order() throws {
+    let written = TestWorkspace.repeatRecord(
+      taskId: "t", interval: .number("2"), weekdays: .array([.number("1"), .number("4")]))
+    let record = try #require(TodoRepeat(written))
+    let sent = try #require(RepeatEditor.ruleAfter(record, .ends(.onADate), today: try Self.day(Self.thursday)))
+    #expect(
+      JSON.write(sent.json)
+        == #"{"every":"week","interval":2,"from":"schedule","weekdays":[1,4],"until":"2026-12-24"}"#)
+  }
+
   @Test func fields_and_week_order_are_the_webs() throws {
     let cases = try Fixtures.cases("repeats/fields.json")
     #expect(cases.count == 8)

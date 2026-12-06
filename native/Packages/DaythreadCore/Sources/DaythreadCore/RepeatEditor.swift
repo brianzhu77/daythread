@@ -38,20 +38,16 @@ public enum RepeatEditor {
     case rule(Rule)
 
     /// Nil for anything `ruleAfter` never sends: not `null` or an object, a rule that does not read
-    /// (`RepeatRule.init?`), an interval over 999, or an `until` that is present and not a date.
+    /// (`RepeatRule.init?`), an interval over 999, or an `until` that is present and not a date (`""` is no end, as
+    /// for a record).
     public init?(_ json: JSONValue) {
       if json == .null {
         self = .off
         return
       }
-      guard let object = json.objectValue, let read = RepeatRule(json), read.interval <= 999 else { return nil }
-      var until: LocalDate?
-      switch object["until"] {
-      case nil, .null?: break
-      case let given?:
-        guard let day = given.stringValue.flatMap(LocalDate.init) else { return nil }
-        until = day
-      }
+      guard let object = json.objectValue, let read = RepeatRule(json), read.interval <= 999,
+        case .read(let until) = TodoRepeat.end(object["until"])
+      else { return nil }
       self = .rule(
         Rule(every: read.every, interval: read.interval, from: read.from, weekdays: read.weekdays, until: until))
     }

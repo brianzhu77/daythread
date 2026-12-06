@@ -1,6 +1,6 @@
 /// A repeat record (`TodoRepeat`, `todo-repeats.ts:8-23`) read whole. Nil when `taskId` is not a string, `slot` or
-/// `start` does not read as a date, `RepeatRule(record)` is nil, or `until` is present (not null) and not a date; `id`
-/// absent reads as "".
+/// `start` does not read as a date, `RepeatRule(record)` is nil, or `until` is present, not null, not `""` and not a
+/// date; `id` absent reads as "". An `until` of `""` is no end, as the web's falsy test reads it.
 public struct TodoRepeat: Hashable, Sendable {
   public let id: String
   /// The current to-do, and the schedule day it was made for.
@@ -17,17 +17,18 @@ public struct TodoRepeat: Hashable, Sendable {
   public var from: RepeatRule.From { rule.from }
 
   public init?(_ record: JSONValue) {
+    guard let rule = RepeatRule(record) else { return nil }
+    self.init(record, rule: rule)
+  }
+
+  /// `rule` is `RepeatRule(record)`, already read (the index reads it once for the mark).
+  init?(_ record: JSONValue, rule: RepeatRule) {
     guard let object = record.objectValue, let taskId = object["taskId"]?.stringValue,
       let slot = object["slot"]?.stringValue.flatMap(LocalDate.init),
       let start = object["start"]?.stringValue.flatMap(LocalDate.init),
-      let rule = RepeatRule(record)
+      case .read(let until) = Self.end(object["until"])
     else { return nil }
-    switch object["until"] {
-    case nil, .null?: until = nil
-    case let given?:
-      guard let day = given.stringValue.flatMap(LocalDate.init) else { return nil }
-      until = day
-    }
+    self.until = until
     id = object["id"]?.stringValue ?? ""
     self.taskId = taskId
     self.slot = slot
@@ -59,6 +60,23 @@ public struct TodoRepeat: Hashable, Sendable {
     guard let next, until.map({ next <= $0 }) ?? true else { return nil }
     return next
   }
+
+  /// How a record's or a rule's `until` reads.
+  enum End: Equatable {
+    case read(LocalDate?)
+    case unreadable
+  }
+
+  /// Absent, null or `""` (falsy on the web) is no end; a date is that end; anything else does not read.
+  static func end(_ given: JSONValue?) -> End {
+    switch given {
+    case nil, .null?: return .read(nil)
+    case let given?:
+      guard let text = given.stringValue else { return .unreadable }
+      if text.isEmpty { return .read(nil) }
+      return LocalDate(text).map { .read($0) } ?? .unreadable
+    }
+  }
 }
 
 /// The schedule (`repeats.ts:9-43`): `occurrence(n)` (a month keeps its day where it can, from the 31st February's
@@ -82,12 +100,14 @@ public enum RepeatSchedule {
       return nil
     }
     let weekStart = weekStartsOnMonday ? 1 : 0
-    guard let first = start.adding(days: -((start.weekday - weekStart + 7) % 7)) else { return nil }
+    guard let first = day(start, plus: -((start.weekday - weekStart + 7) % 7)) else { return nil }
     let offsets = weekdays.map { ($0 - weekStart + 7) % 7 }.sorted()
     for n in 0..<maxWalk {
       guard let weeks = steps(n, interval) else { return nil }
       for offset in offsets {
-        guard let date = first.adding(days: weeks * 7 + offset) else { return nil }
+        guard let days = steps(weeks, 7).flatMap({ sum($0, offset) }), let date = day(first, plus: days) else {
+          return nil
+        }
         guard !(date < start) else { continue }
         walked += 1
         if after < date { return date }
@@ -102,12 +122,26 @@ public enum RepeatSchedule {
     return overflow ? nil : product
   }
 
+  private static func sum(_ a: Int, _ b: Int) -> Int? {
+    let (total, overflow) = a.addingReportingOverflow(b)
+    return overflow ? nil : total
+  }
+
+  /// More days than lie between the years 0 and 9999, which is all `LocalDate` holds.
+  private static let widestSpan = 3_700_000
+
+  /// `base.adding(days:)` for a span it can hold: a wider one would leave `LocalDate`'s range anyway, and `adding`'s
+  /// own arithmetic is not checked past its first sum.
+  private static func day(_ base: LocalDate, plus days: Int) -> LocalDate? {
+    days.magnitude <= widestSpan ? base.adding(days: days) : nil
+  }
+
   /// The nth occurrence (`occurrence`).
   private static func occurrence(_ n: Int, every: RepeatRule.Every, interval: Int, start: LocalDate) -> LocalDate? {
     guard let step = steps(n, interval) else { return nil }
     switch every {
-    case .day: return start.adding(days: step)
-    case .week: return steps(step, 7).flatMap { start.adding(days: $0) }
+    case .day: return day(start, plus: step)
+    case .week: return steps(step, 7).flatMap { day(start, plus: $0) }
     case .month, .year:
       guard let shift = every == .month ? step : steps(step, 12) else { return nil }
       let (months, overflow) = (start.year * 12 + start.month - 1).addingReportingOverflow(shift)
