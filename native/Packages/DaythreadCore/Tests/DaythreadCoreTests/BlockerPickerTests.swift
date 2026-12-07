@@ -79,7 +79,8 @@ import Testing
 
     let through = try Self.world(
       ["t", "x"], links: [(blocked: "g", blocker: "t"), (blocked: "x", blocker: "g")], deletedTasks: [grout])
-    #expect(try Self.why(of: "x", in: Self.reading(of: "t", in: through)) == "Would make a loop through Grout (deleted)")
+    #expect(
+      try Self.why(of: "x", in: Self.reading(of: "t", in: through)) == "Would make a loop through Grout (deleted)")
 
     // Two paths of one length: the one through the blocker linked first is found first.
     let liveFirst = try Self.world(
@@ -103,7 +104,8 @@ import Testing
   /// `gone` is `find(Boolean)` over the path: an id that is no to-do and in no `deletedTasks` maps to `undefined` and
   /// is passed over.
   @Test func an_id_in_neither_list_is_passed_over() throws {
-    let workspace = try Self.world(["t", "x"], links: [(blocked: "x", blocker: "ghost"), (blocked: "ghost", blocker: "t")])
+    let workspace = try Self.world(
+      ["t", "x"], links: [(blocked: "x", blocker: "ghost"), (blocked: "ghost", blocker: "t")])
     #expect(try Self.why(of: "x", in: Self.reading(of: "t", in: workspace)) == "Waits on this one")
   }
 
@@ -112,7 +114,8 @@ import Testing
       ["hs", "ot"], links: [(blocked: "mw", blocker: "hs"), (blocked: "ot", blocker: "mw")],
       deletedTasks: [Self.deleted("mw", title: "   ")])
     #expect(
-      try Self.why(of: "ot", in: Self.reading(of: "hs", in: workspace)) == "Would make a loop through a to-do (deleted)")
+      try Self.why(of: "ot", in: Self.reading(of: "hs", in: workspace))
+        == "Would make a loop through a to-do (deleted)")
   }
 
   @Test func ids_are_compared_by_code_units() throws {
@@ -142,9 +145,11 @@ import Testing
       in: TestWorkspace.make(
         pages: [TestWorkspace.day("2026-11-26", rows: ["t", "a", composed].map { TestWorkspace.row($0) })],
         tasks: [TestWorkspace.task("t"), TestWorkspace.task("a", title: "Renamed"), TestWorkspace.task(composed)]))
+    let otherForm = try Self.reading(of: "t", in: Self.world(["t", "a", decomposed], links: []))
+    let reordered = try Self.reading(of: "t", in: Self.world(["t", composed, "a"], links: []))
     #expect(first.sameOptionIds(as: renamed))
-    #expect(!first.sameOptionIds(as: Self.reading(of: "t", in: Self.world(["t", "a", decomposed], links: []))))
-    #expect(!first.sameOptionIds(as: Self.reading(of: "t", in: Self.world(["t", composed, "a"], links: []))))
+    #expect(!first.sameOptionIds(as: otherForm))
+    #expect(!first.sameOptionIds(as: reordered))
   }
 
   @Test func picks_keep_his_ticks_apart_from_the_links() {

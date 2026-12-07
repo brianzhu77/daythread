@@ -40,6 +40,17 @@ public enum Command {
     return .object(action)
   }
 
+  /// `{ type, taskId, add, remove, at }` (`blockers.tsx:72`); `at` as `isoTime`.
+  public static func linkTasks(taskId: String, add: [String], remove: [String], at: Date) -> JSONValue {
+    var action = JSONObject()
+    action["type"] = .string("link-tasks")
+    action["taskId"] = .string(taskId)
+    action["add"] = .array(add.map { .string($0) })
+    action["remove"] = .array(remove.map { .string($0) })
+    action["at"] = .string(isoTime(at))
+    return .object(action)
+  }
+
   private static func isoTime(_ date: Date) -> String {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

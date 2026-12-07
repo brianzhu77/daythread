@@ -42,7 +42,8 @@ import Testing
       #expect(words == receipt["message"]?.stringValue, "notice: \(name)")
       said.append(words)
     }
-    #expect(said.sorted() == ["2 blockers taken off", "Blocked by Buy paint", "Blockers changed", "Unblocked", "Unblocked"])
+    #expect(
+      said.sorted() == ["2 blockers taken off", "Blocked by Buy paint", "Blockers changed", "Unblocked", "Unblocked"])
   }
 
   @Test func a_blank_added_title_reads_blockers_changed() {
