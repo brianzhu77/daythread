@@ -79,7 +79,7 @@ import Testing
     #expect(Array(bagMenu.groups.prefix(2)) == keyed.groups)
   }
 
-  @Test func the_four_menus_by_key_are_unchanged() throws {
+  @Test func the_four_stored_menus_hold_no_repeat() throws {
     let lists = try Self.todayInDocumentOrder()
     #expect(!lists.menus.isEmpty)
     for menu in lists.menus.values {

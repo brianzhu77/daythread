@@ -149,7 +149,7 @@
       case .repeatEditor(let value?):
         editor.show(value, at: readAt.published)
       case .repeatEditor(nil):
-        // Ticked, cancelled, trashed or removed elsewhere: nothing sent, nothing said (the web's `over`).
+        // Ticked, cancelled or removed elsewhere: nothing sent, nothing said (the web's `over`).
         dismissRepeatEditor()
       }
     }

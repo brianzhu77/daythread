@@ -266,7 +266,10 @@ Each once, with its source (§17.14, 1e.3a). The middle dot is U+00B7, the ellip
 - **A repeat record without a `slot` or `start` that reads as a date is no longer in force** (it was, by its rule
   alone, `TodoIndex.swift:216-227`): the editor needs both. The server writes both on every record (`todo-repeats.ts:8-23`;
   stored as rows, `workspace-rows.ts:120`), so only hand-made data changes; pinned by
-  `TodoIndexRepeatTests.a_record_without_its_days_is_not_in_force` (Task 3).
+  `TodoIndexRepeatTests.a_record_without_its_days_is_not_in_force` (Task 3). **Overruled in review (Task 3's
+  round):** the rule stays in force for the row's mark and menu label (`repeatRule(of:)` answers from the rule alone,
+  as the web's `repeatsIn`); only `todoRepeat(of:)`, the editor's reading, needs the whole record. The test is now
+  `a_record_whose_days_do_not_read_keeps_its_rule_and_has_no_whole_record` (Decisions, Task 3, "The review's round").
 - **`AppModel.change` answers a struct, `Changed { acted: RowActed; published: Int? }`**, not the tuple §17.9 writes:
   tests compare it (`Equatable`), and a tuple is not.
 - **The tests' `changes(from:to:pages:tasks:undo:)` carries no `todoRepeats`** (`DayScreenFixtures.swift:70-80`): Task 6
@@ -306,7 +309,10 @@ Each names the option taken, the other, and what it costs if wrong.
 5. **A new `tasks/lists.json` case, the pin moved to 13** (Corrections). The other: the world of an existing case
    extended (every view's rows of that world move, and `tasks/tree.json` with it). If wrong: one case.
 6. **`TodoRepeat` needs `slot` and `start`** (Corrections). The other: a record with a readable rule and no days draws
-   its mark and opens the editor with `Its day` unknown. If wrong: a hand-made record loses its mark.
+   its mark and opens the editor with `Its day` unknown. If wrong: a hand-made record loses its mark. **Overruled in
+   review (Task 3's round):** a record whose rule reads keeps its mark and menu label without its `slot` or `start`
+   (`repeatRule(of:)` from the rule alone); only the whole record, `todoRepeat(of:)`, needs them, and the editor shows
+   Off for such a record (Decisions, Task 3, "The review's round", and "The fix wave after the whole-branch review").
 7. **`Changed` is a struct** (Corrections). If wrong: one type.
 8. **The editor's model is driven by methods the view calls** (`choose(_:)`, `beginEditingEvery()`, `everyText`,
    `commitEvery()`, `endEditingEvery()`) and its rows are a value (`rows: [RepeatEditorModel.Row]`), so hosted tests
@@ -967,6 +973,10 @@ struct TasksReading: Sendable {
 //   `sheetReading = nil`. `shown`'s forward and `ReadFrom` are unchanged.
 ```
 
+**Overruled in review (Task 6's round):** as built, `TasksReading.sheet` is `TasksReading.Sheet { asked; reading }?`
+(the sheet the reading was asked for beside its reading) and `sheetReading` is `(sheet: TasksSheet, reading:
+TasksSheetReading, readAt: ReadAt)?`, kept only for the sheet open now (Decisions, Task 6, "The review's round").
+
 - [ ] **Step 1: Counts before**: the six suites named "not modified" and `OffMainReaderTests`; under "Decisions made
   while building", "Task 6".
 - [ ] **Step 2: Write the failing tests:**
@@ -1616,7 +1626,13 @@ skipped and 0 failures (the brief's 740 plus Task 5's 8 `AppModelChangeTests`); 
   typing run was taken for this round. **The editor's value for such a record shows Off** (its `repeat` nil): the design
   says nothing of a record the editor cannot walk, and Off is what the form shows for no record; a choice there sends a
   fresh rule, which the server writes over the record it finds by to-do (`existing`, keeping its slot). If wrong: the
-  form offers Off for a to-do whose row shows a mark, for hand-made data only.
+  form offers Off for a to-do whose row shows a mark, for hand-made data only. **Corrected after the whole-branch
+  review:** the server (`src/domain/workspace.ts:1124`, `:1142-1143`) updates the record it finds, keeps its other
+  fields and sets `start` from the existing `slot` (or keeps the existing `start`), so a record whose days do not read
+  STAYS unreadable and the form shows Off again after the answer; choosing Off from Off sends nothing, so that repeat
+  cannot be turned off from the app; choosing the same rule is refused (`Nothing to change`); no second record is made.
+  Hand-made data only. Left for later: allow Off for a record whose rule reads but whose days do not ("The fix wave
+  after the whole-branch review").
 - **`until: ""` is no end** (falsy on the web) in `TodoRepeat` and in `RepeatEditor.Sent`, through one reader
   (`TodoRepeat.end`).
 - **The walk is checked to the end of `Int` on every path.** The weekday walk's `weeks * 7 + offset` was unchecked and
@@ -1734,7 +1750,9 @@ not states).
   reading's `asked`, sheet included, is the shown one's, so the last sheet reading applied is still the reading of that
   sheet. With no sheet reading it does nothing.
 - **`applied` sets `sheetReading` to nil when the reading asked no sheet**, so closing a sheet ends its reading at the
-  next reading; `sheet`'s `didSet` asks only when the value changes.
+  next reading; `sheet`'s `didSet` asks only when the value changes. **Changed in review (Task 6's round):** the clear
+  is in `sheet`'s `didSet`, at once (a `sheetReading` of another sheet is dropped when `sheet` changes), not at the
+  next reading ("The review's round", below).
 - **The cost rule, read from the code:** `readReading` calls the five-argument `read` once (one index built, reusing
   `previous`) and reads the sheet from that index only when `asked.sheet` is set (`from.asked.sheet.map`). Counted for
   the first half: in `opening_and_closing_…` the recorder sees exactly one call per reading started, each after the
@@ -2081,3 +2099,59 @@ Inside the lock after each run: `content_size large`, `appearance light`, read b
   glyph in pale grey alone under them at their leading edge (its target at x 94 to 167, 44 points tall), `⋯` on the
   first line; tapped, the editor opened at its large detent. A row with a tag and a repeat is not in 3747's seed: seen
   only in the hosted drawing (the tag, then 8 points or more, then the mark, on one line).
+
+### The fix wave after the whole-branch review
+
+**What the review found.** No Critical. Important: statements of the plan and the design that review rounds reversed
+with no note beside them, settled by the notes added in this wave (the plan's Correction on a record without its days,
+Question 6, Task 6's interface block, Task 6's and Task 3's Decisions; the design's §17.4, §17.6, §17.8 and §17.11).
+Minor: the words' VoiceOver frame (A1), `askWaiting` across a reset (A2), and words (B3).
+
+**What this wave did.**
+
+- **A1, the words element's VoiceOver frame.** Task 8's round had moved `.padding(.vertical, 9)` outside the element
+  that carries `.accessibilityElement(children: .ignore)`. The padding goes back inside it (`.padding(.top, 9)`, and
+  `.padding(.bottom, 9)` except when the tag and the mark stand on their own line under the words, where the bottom
+  padding stays on the outer column). **Measured: that alone moved nothing**: SwiftUI frames such an element by its
+  text, padding or not (the on-request test read the same 20.33-point frame for `Pack the bag` at the default size
+  with the padding inside as outside, as the layout before Task 8's round had it). The element also takes
+  `.contentShape(.accessibility, Rectangle())`, the padded column, which is what the frame now is: at the default size
+  `Pack the bag` 38.33 tall (20.33 before) and 282 wide (99.33 before: the words' column, no longer the text's width),
+  `Take out the bins` 38.33 (20.33); at AccessibilityXXXL `Pack the bag` 143.33 (125.33), `Take out the bins` 134.33
+  (125.33, the top 9 only). The repeat mark's frame: 44 tall at the default size (beside `⋯`), 44.33 at
+  AccessibilityXXXL (under the words), parked item 23 pinned. Pinned by
+  `TasksVoiceOverTests.the_words_element_holds_their_padding_and_the_mark_is_44_tall` (on request). The drawn tests in
+  `TasksListTests` pass unchanged (they place the words' first line at the row's top plus 9). Red `0e3afb7a`, feat
+  `88358144`.
+- **A2, `OffMainReader.accountChanged()` clears `askWaiting`**, so a reading dropped by the reset goes to the branch
+  that forgets the last ask and asks an update, instead of starting the forgotten waiting ask (which started nothing
+  and asked nothing). Pinned by `an_ask_waiting_across_an_account_change_is_dropped_and_an_update_asked`, which failed
+  before on `soon { probe.updatesNeeded == 1 }` (timed out). Red `0e3afb7a`, feat `d91af9a3`.
+- **B1 to B4**, the notes named above, "trashed" dropped from what closes the editor from elsewhere
+  (`native-system.md` and `repeatEditorRead`'s comment: a to-do whose page goes to Trash stays open, and the web's
+  editor does not close either), and `TaskMenuTests.the_four_stored_menus_hold_no_repeat` (renamed from
+  `the_four_menus_by_key_are_unchanged`, body unchanged): this entry's `docs(native)` commit.
+
+**Left after the fix wave**, one line each:
+
+- A repeat record whose rule reads but whose slot or start does not (hand-made data): the row shows its mark and label,
+  the editor shows Off and cannot turn it off; allowing Off there is left.
+- The tab bar's reset rides on its own update, which needs its view in a window; a full-screen presentation over the
+  tab bar would delay it.
+- Untested: a held tick dropped by a reset off the window; the A, B, A guard in `closeRepeatEditor`'s completion; the
+  load-failed test does not assert the load was attempted.
+- By design: a `Done`'s pending `Every` is dropped silently when another action is out or another editor is up; a swipe
+  down commits `Every` when the keyboard resigns; when the load after a successful change fails the notice offers no
+  `Undo`.
+- Not proven on a real screen: the form held mid-send; the regular-width popover; the mark's disabled look.
+- `presentRepeatEditor` has no off-window guard (no reachable path); `repeatItem` searches the menu's last group (slice
+  1e.3b must keep `Repeat…` findable when it adds `Blocked by…`); the date picker pins its time zone but not its
+  calendar.
+- A full app-suite run right after a session restart once failed with timeouts in six day-screen suites and passed on
+  the rerun; nothing in this slice touches the day screen's path; watch CI.
+- Zone data: between local midnight and 01:00 the simulator and macOS treat America/Vancouver as UTC-7 while Node
+  treats it as UTC-8; seeded UI runs fail in that hour; a server on the same Node data would compute "today" an hour
+  off the device's.
+- For 1e.3b's planning: the picker's search matches as the web does (lowercased strings by UTF-16 code units, a query
+  trimmed as JavaScript's `trim`), which corrects §17.6 and §17.11's expected `app` difference; the `blockers/actions/`
+  case names in the fixtures are the reference.
