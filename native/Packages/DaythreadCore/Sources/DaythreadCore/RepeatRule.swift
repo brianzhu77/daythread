@@ -67,4 +67,14 @@ public enum Blockers {
     default: "Blocked by \(blockers.count)"
     }
   }
+
+  /// `todoLine` (`todos-source.ts`): the first to-do of the id's row on its `sourcePageId` page, else its first row;
+  /// `rows(of:)` is in the workspace's page order, then each page's document order, as `taskRows` walks.
+  public static func line(of taskId: String, index: TodoIndex) -> Blocker.Line? {
+    guard let task = index.task(taskId) else { return nil }
+    let rows = index.rows(of: taskId)
+    let ownPage = task.sourcePageId.flatMap { source in rows.first { $0.pageId.hasSameCodeUnits(as: source) } }
+    guard let found = ownPage ?? rows.first else { return nil }
+    return Blocker.Line(pageId: found.pageId, blockId: found.blockId, day: found.day)
+  }
 }

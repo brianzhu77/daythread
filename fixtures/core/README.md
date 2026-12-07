@@ -22,6 +22,7 @@ The to-do row. The script runs in a fixed time zone and never reads the clock; e
 - `rows/menus.json`: `{ name, status, role, planned, pageDate, today, menu }`, what `rowMenu` offers (`null` for nothing).
 - `rows/another-day.json`: `{ today, options }`, `anotherDayOptions` for a week of days.
 - `rows/marks.json`: `{ name, workspace, pageId, blockId, today, planned, marks }`, what `rowMarks` says of one row (its role and plan day are the block's props); `planned` is the `plannedOn` of every to-do of the workspace.
+- `rows/third-group.json`: `{ name, workspace, pageId, blockId, taskId, today, menu, group }`, the third group of one day row's menu (`rowThirdGroup`): `menu` is whether `rowMenu` offers the row anything, `group` is `null` for a done or cancelled to-do, else `{ items: [{ label, intent }] }`: `Blocked by…` (with the count of its linked blockers that are still to-dos) as `blockers`, then `Repeat…` (its label when it repeats or has words) as `repeat`, none for a to-do with no words that does not repeat.
 - `carried/cases.json`: `{ name, workspace, taskId, today, since, label }`, `carriedSince` and its `Since` words (`null` for none).
 - `repeats/words.json`: `{ rule, words, markName, menuLabel }`, a repeat rule in words, as the mark's name, and as the menu item's label (`repeatMenuLabel`).
 - `blockers/cases.json`: `{ name, workspace, blocked, words }`, each blocked to-do's blockers in link order and the words drawn.

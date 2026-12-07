@@ -152,6 +152,85 @@ import Testing
     let empty = try TestWorkspace.make(pages: [TestWorkspace.day(Self.today, rows: [TestWorkspace.row("t")])])
     let facts = try facts(of: empty)
     #expect(facts.marks == [] && facts.blockedBy == nil && facts.planForToday == false && facts.menu == nil)
+    #expect(facts.repeatName == nil && facts.repeatLabel == nil)
+    #expect(facts.blockedByLabel == "Blocked by\u{2026}" && facts.blockers == [])
+  }
+
+  @Test func a_day_rows_facts_hold_each_blockers_line() throws {
+    let today = Self.today
+    let tomorrow = "2026-11-27"
+    let workspace = try TestWorkspace.make(
+      pages: [
+        TestWorkspace.day(today, rows: [TestWorkspace.row("t"), TestWorkspace.row("a")]),
+        TestWorkspace.day(tomorrow, rows: [TestWorkspace.row("b")]),
+      ],
+      tasks: [
+        TestWorkspace.task("t", title: "Hang the shelf"), TestWorkspace.task("a", title: "Order tiles"),
+        TestWorkspace.task("b", title: "Measure the wall"),
+      ],
+      rest: [
+        ("links", .array([TestWorkspace.link(blocked: "t", blocker: "a"), TestWorkspace.link(blocked: "t", blocker: "b")]))
+      ])
+    #expect(
+      try facts(of: workspace).blockers == [
+        Blocker(
+          taskId: "a", words: "Order tiles",
+          line: Blocker.Line(pageId: "day:\(today)", blockId: "row:a:plan", day: try Self.day(today))),
+        Blocker(
+          taskId: "b", words: "Measure the wall",
+          line: Blocker.Line(pageId: "day:\(tomorrow)", blockId: "row:b:plan", day: try Self.day(tomorrow))),
+      ])
+  }
+
+  @Test func a_day_rows_facts_hold_each_blockers_line_a_blocker_on_a_document_has_no_day() throws {
+    let notes = Document.write([TestWorkspace.row("a")])
+    let workspace = try TestWorkspace.make(
+      pages: [
+        TestWorkspace.day(Self.today, rows: [TestWorkspace.row("t")]),
+        TestWorkspace.page("notes", document: notes),
+      ],
+      tasks: [TestWorkspace.task("t"), TestWorkspace.task("a", title: "Order tiles")],
+      rest: [("links", .array([TestWorkspace.link(blocked: "t", blocker: "a")]))])
+    let line = try #require(try facts(of: workspace).blockers.first?.line)
+    #expect(line.day == nil)
+    #expect(line.pageId == "notes")
+  }
+
+  @Test func a_day_rows_facts_hold_its_labels() throws {
+    // A blocker is in force only while a row of it is on a live page.
+    let repeating = try TestWorkspace.make(
+      pages: [TestWorkspace.day(Self.today, rows: [TestWorkspace.row("t"), TestWorkspace.row("open")])],
+      tasks: [
+        TestWorkspace.task("t", title: "Water the plants"), TestWorkspace.task("open"),
+        TestWorkspace.task("finished", status: "done"),
+      ],
+      rest: [
+        ("todoRepeats", .array([TestWorkspace.repeatRecord(taskId: "t")])),
+        (
+          "links",
+          .array([TestWorkspace.link(blocked: "t", blocker: "open"), TestWorkspace.link(blocked: "t", blocker: "finished")])
+        ),
+      ])
+    let weekly = try facts(of: repeating)
+    #expect(weekly.repeatName == "Repeats every week")
+    #expect(weekly.repeatLabel == "Repeat \u{00B7} Every week\u{2026}")
+    #expect(weekly.blockedByLabel == "Blocked by 2\u{2026}")
+    #expect(weekly.blockers.count == 1)
+
+    let plain = try facts(of: try workspace())
+    #expect(plain.repeatName == nil && plain.repeatLabel == "Repeat\u{2026}")
+    #expect(plain.blockedByLabel == "Blocked by\u{2026}" && plain.blockers == [])
+
+    let blank = try TestWorkspace.make(
+      pages: [TestWorkspace.day(Self.today, rows: [TestWorkspace.row("t")])],
+      tasks: [TestWorkspace.task("t", title: "  ")])
+    #expect(try facts(of: blank).repeatLabel == nil)
+
+    let done = try TestWorkspace.make(
+      pages: [TestWorkspace.day(Self.today, rows: [TestWorkspace.row("t")])],
+      tasks: [TestWorkspace.task("t", title: "Water the plants", status: "done")],
+      rest: [("todoRepeats", .array([TestWorkspace.repeatRecord(taskId: "t")]))])
+    #expect(try facts(of: done).repeatName == nil)
   }
 
   @Test func only_a_task_block_has_facts() throws {

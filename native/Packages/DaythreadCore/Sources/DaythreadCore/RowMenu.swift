@@ -116,6 +116,15 @@ public struct RowMenu: Hashable, Sendable {
       swipe: [Item(title: swipeTitle, action: first.action, destructive: false)], more: another.items)
   }
 
+  /// The web's `listRowThirdGroup`: `Blocked by…` (with its count), then `Repeat…` when `repeatLabel` is not nil;
+  /// untitled; neither destructive.
+  public static func thirdGroup(blockedByLabel: String, repeatLabel: String?) -> Group {
+    Group(
+      title: nil,
+      items: [Item(title: blockedByLabel, action: .pickBlockers, destructive: false)]
+        + (repeatLabel.map { [Item(title: $0, action: .editRepeat, destructive: false)] } ?? []))
+  }
+
   /// A past day's and a cancelled row's one action, in the swipe as well as the menu.
   private static func only(_ item: Item) -> RowMenu {
     RowMenu(groups: [Group(title: nil, items: [item])], swipe: [item], more: [])
