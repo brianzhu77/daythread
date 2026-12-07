@@ -860,6 +860,67 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     shown.close()
   }
 
+  /// §17.10: from the accessibility sizes the `Blocked by` line wraps, never cut; below them one line, cut at its end.
+  /// Read from the ink under `bank`'s words (`Blocked by Fix the door`, then at those sizes the tag's line, `Due today`):
+  /// the line's ink at AccessibilityExtraExtraExtraLarge is taller than one footnote line, and one line at Large.
+  @Test(arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+  func the_blocked_by_line_wraps_at_the_accessibility_sizes(size: UIContentSizeCategory) throws {
+    let world = try TasksFixtures.linkedWorkspace(changing: ["flights": ["title": .string("Fix the door")]])
+    let shownLists = try TasksFixtures.lists(.today, in: world)
+    let shown = try ShownList(shownLists, size: size)
+    let bankItem = try TasksFixtures.item("bank", in: shownLists)
+    guard case .one(let words, _, _) = try #require(shown.list.look(of: bankItem)).blockedControl else {
+      Issue.record("bank's line is no button")
+      return
+    }
+    #expect(words == "Blocked by Fix the door", "the element measured is bank's line")
+    let ink = try Ink.ofEveryCellClippedOrNot(shown.list.collectionView)
+    let bank = try DrawnRow(bankItem, in: shown)
+    let footnote = UIFont.preferredFont(
+      forTextStyle: .footnote, compatibleWith: shown.list.collectionView.traitCollection
+    ).lineHeight
+    // A few points under the words' line box, past the antialiasing of its last glyphs.
+    let wordsBottom = bank.frame.minY + 9 + bank.wordsHeight("Call the bank", besides: 0) + 3
+    let under = ink.inkRows(columns: bank.wordsColumns(besides: 0), rows: Int(wordsBottom)..<Int(bank.frame.maxY))
+    var bands: [Range<Int>] = []
+    for y in under {
+      if let last = bands.last, last.upperBound == y {
+        bands[bands.count - 1] = last.lowerBound..<(y + 1)
+      } else {
+        bands.append(y..<(y + 1))
+      }
+    }
+    print("TasksListTests: \(size.rawValue) bank's row \(bank.frame), ink under the words \(bands), footnote \(footnote)")
+    if size.isAccessibilityCategory {
+      // The last band is the tag's line; every band before it is the `Blocked by` line's.
+      try #require(bands.count >= 3, "\(size.rawValue): the line's lines and the tag's: \(bands)")
+      let lineInk = bands[0].lowerBound..<bands[bands.count - 2].upperBound
+      #expect(CGFloat(lineInk.count) > footnote, "\(size.rawValue): the line's ink \(lineInk), one line \(footnote)")
+    } else {
+      try #require(bands.count == 1, "\(size.rawValue): the line alone under the words: \(bands)")
+      #expect(CGFloat(bands[0].count) <= footnote, "\(size.rawValue): the line's ink \(bands[0]), one line \(footnote)")
+    }
+    shown.close()
+
+    // The menu's label (`bike`, `Blocked by 2`) takes the same words' modifiers; its ink is printed, not asserted:
+    // its words are short.
+    let openLists = try TasksFixtures.lists(.open, in: world)
+    let open = try ShownList(openLists, size: size)
+    let bikeItem = try TasksFixtures.item("bike", in: openLists)
+    guard case .several = try #require(open.list.look(of: bikeItem)).blockedControl else {
+      Issue.record("bike's line is no menu")
+      return
+    }
+    let openInk = try Ink.ofEveryCellClippedOrNot(open.list.collectionView)
+    let bike = try DrawnRow(bikeItem, in: open)
+    let bikeBottom = bike.frame.minY + 9 + bike.wordsHeight("Fix the bike", besides: 0) + 3
+    let bikeUnder = openInk.inkRows(columns: bike.wordsColumns(besides: 0), rows: Int(bikeBottom)..<Int(bike.frame.maxY))
+    print(
+      "TasksListTests: \(size.rawValue) bike's row \(bike.frame), ink under the words from \(bikeUnder.first ?? -1)",
+      "to \(bikeUnder.last ?? -1), \(bikeUnder.count) rows")
+    open.close()
+  }
+
   // MARK: The anchor where rows are inset (Task 7)
 
   /// Measured before any change (Task 7, Step 1): a cell's `directionalLayoutMargins` already hold the list's trailing

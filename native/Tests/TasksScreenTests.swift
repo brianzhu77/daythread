@@ -403,6 +403,43 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     tasks.close()
   }
 
+  /// D23 at the largest size, where the line wraps: the kept line holds the height of the line that went (two lines
+  /// here), so `paint`'s row, and the rows under it, stay put until he drags.
+  @Test func a_wrapped_blocked_by_line_that_goes_keeps_its_height() async throws {
+    let world = try TasksFixtures.workspace(changing: ["buy": ["title": .string("Buy the paint and the brushes")]])
+    let tasks = try TasksScreen(
+      try await TasksScreen.harness(world: world), size: .accessibilityExtraExtraExtraLarge)
+    tasks.screen.select(.open)
+    try await soon { shows(tasks, .open, "paint") }
+    let paint = try tasks.item("paint")
+    #expect(try tasks.look("paint").blockedControl == .words("Blocked by Buy the paint and the brushes"))
+    let list = tasks.screen.list.collectionView
+    func paintFrame() throws -> CGRect {
+      tasks.drawn()
+      let path = try #require(tasks.screen.list.dataSource.indexPath(for: .row(paint)))
+      // On screen, so the row is measured, not estimated.
+      list.scrollToItem(at: path, at: .top, animated: false)
+      tasks.window.layoutIfNeeded()
+      return try #require(list.layoutAttributesForItem(at: path)).frame
+    }
+    let before = try paintFrame()
+    let footnote = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: list.traitCollection).lineHeight
+    let appliedBefore = tasks.screen.readingsApplied
+
+    tasks.screen.tick("buy")
+    try await soon { tasks.screen.readingsApplied > appliedBefore }
+    #expect(tasks.screen.list.state.keptBlocked == [paint])
+    let kept = try paintFrame()
+    print("TasksScreenTests: paint's row with its line \(before), kept \(kept), a footnote line \(footnote)")
+    #expect(abs(kept.height - before.height) <= 0.5, "the kept line holds the wrapped line's height")
+    #expect(abs(kept.minY - before.minY) <= 0.5)
+
+    tasks.screen.list.onDragBegan?()
+    let gone = try paintFrame()
+    #expect(gone.height < before.height - footnote, "the line and its height gone at the drag")
+    tasks.close()
+  }
+
   @Test func an_account_change_goes_back_to_today_and_drops_the_holds() async throws {
     let gate = ReadGate()
     let h = try await TasksScreen.harness()
