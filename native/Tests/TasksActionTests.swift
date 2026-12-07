@@ -969,7 +969,7 @@ private enum Answer {
 
   // MARK: Other ways in
 
-  @Test func more_holds_another_day_and_pick_date_then_cancel() async throws {
+  @Test func more_holds_another_day_pick_date_and_repeat_then_cancel() async throws {
     let h = try await TasksScreen.harness()
     let tasks = try TasksScreen(h)
     tasks.screen.select(.open)
@@ -983,9 +983,10 @@ private enum Answer {
     #expect(sheet.preferredStyle == .actionSheet)
     #expect(
       sheet.actions.map(\.title) == [
-        "Tomorrow · Fri 11/27", "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…", "Cancel",
+        "Tomorrow · Fri 11/27", "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…", "Repeat…",
+        "Cancel",
       ])
-    #expect(sheet.actions.map(\.style) == [.default, .default, .default, .default, .cancel])
+    #expect(sheet.actions.map(\.style) == [.default, .default, .default, .default, .default, .cancel])
     #expect(await h.server.sent.isEmpty, "opening it sends nothing")
     tasks.close()
   }

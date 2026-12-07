@@ -3,9 +3,10 @@
   import SwiftUI
 
   /// A Tasks row's content in `UIHostingConfiguration`, §15.3's one line: the circle, the words in their column (the
-  /// parent line above, `Blocked by` under), the tag and its marks at the line's end (under the words from the
-  /// accessibility sizes), and `⋯`. Everything it draws is read from `look`; every choice goes through `choose`, which
-  /// `TasksList` points at `perform(_:on:)`.
+  /// parent line above, `Blocked by` under), the tag at the line's end (under the words from the accessibility sizes),
+  /// the repeat mark as a button and `⋯` (both level with the words' first line at every size). Everything it draws is
+  /// read from `look`; every choice, the mark's included, goes through `choose`, which `TasksList` points at
+  /// `perform(_:on:)`.
   struct TaskRowView: View {
     let look: TaskRowLook
     let menu: RowMenu
@@ -27,6 +28,10 @@
             .fixedSize()
             .padding(.leading, 8)
             .alignmentGuide(.wordsLine) { $0[.firstTextBaseline] }
+        }
+        if look.showsRepeat {
+          repeatMark
+            .alignmentGuide(.wordsLine) { $0[VerticalAlignment.center] + halfCap }
         }
         more
           .alignmentGuide(.wordsLine) { $0[VerticalAlignment.center] + halfCap }
@@ -86,19 +91,35 @@
       }
     }
 
-    private var hasMarks: Bool { look.tag != nil || look.showsRepeat }
+    private var hasMarks: Bool { look.tag != nil }
 
-    /// The tag, ` · Not today` and the repeat mark, in the footnote; read by VoiceOver as part of the words.
+    /// The tag and ` · Not today`, in the footnote; read by VoiceOver as part of the words.
     private var marks: some View {
       HStack(alignment: .firstTextBaseline, spacing: 4) {
         if let tag = look.tag {
           Text(tagWords(tag)).font(.footnote).foregroundStyle(.secondary)
         }
-        if look.showsRepeat {
-          Image(systemName: "repeat").font(.footnote).foregroundStyle(.tertiary)
-        }
       }
       .accessibilityHidden(true)
+    }
+
+    /// The repeat mark, a button (D46): the `repeat` symbol at the footnote's size in the tertiary colour, its target
+    /// `TaskRowLook.repeatMarkWidth` wide and at least 44 points tall. A tap chooses the menu's `Repeat…` through the
+    /// one entry point, as the menu does; its own element for VoiceOver, named for the repeat.
+    private var repeatMark: some View {
+      Button {
+        if let item = look.repeatItem(of: menu) { choose(item) }
+      } label: {
+        Image(systemName: "repeat")
+          .font(.footnote)
+          .padding(.horizontal, TaskRowLook.moreInset)
+          .frame(minHeight: 44)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.borderless)
+      .tint(Color(uiColor: .tertiaryLabel))
+      .disabled(!look.markEnabled)
+      .accessibilityLabel(look.row.repeatName ?? "")
     }
 
     /// The tag, red when its Due date has passed, then ` · Not today` in the secondary colour: the mark only ever

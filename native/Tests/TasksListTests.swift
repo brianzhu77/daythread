@@ -321,11 +321,12 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     let shown = try ShownList(shownLists)
     let read = try TasksFixtures.item("read", in: shownLists)
     let context = try #require(shown.list.contextMenu(of: read))
-    #expect(context.children.count == 2)
+    // Then the third group, `Repeat…` (`the_context_menu_holds_repeat_in_its_third_group`).
+    #expect(context.children.count == 3)
     let first = try #require(context.children.first as? UIMenu)
     #expect(first.options.contains(.displayInline))
     #expect(titles(first) == ["Plan today"])
-    let another = try #require(context.children.last as? UIMenu)
+    let another = try #require(context.children.dropFirst().first as? UIMenu)
     #expect(another.title == "Another day")
     #expect(!another.options.contains(.displayInline))
     #expect(
@@ -413,7 +414,7 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     #expect(reports.choices.last?.2 == TasksFixtures.today)
 
     let context = try #require(shown.list.contextMenu(of: read))
-    let another = try #require(context.children.last as? UIMenu)
+    let another = try #require(context.children.dropFirst().first as? UIMenu)
     let nextWeek = try #require(another.children.compactMap { $0 as? UIAction }.first { $0.title.hasPrefix("Next week") })
     nextWeek.performWithSender(nil, target: nil)
     #expect(reports.choices.count == 2)
@@ -640,6 +641,11 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
       #expect(
         dots.lowerBound - markInk.upperBound >= Int(2 * TaskRowLook.moreInset) - 2,
         "\(size): the mark's ink \(markInk), `⋯`'s \(dots)")
+      // `⋯`'s own target keeps that much at every size, so the mark's inset is read against the target's edge too.
+      let moreTarget = binsRow.content.maxX - binsRow.actionsTargetWidth
+      #expect(
+        CGFloat(markInk.upperBound) <= moreTarget - TaskRowLook.moreInset + 1,
+        "\(size): the mark's ink ends at \(markInk.upperBound), `⋯`'s target starts at \(moreTarget)")
       if size == .large {
         let tagInk = runs[runs.count - 5]
         #expect(
