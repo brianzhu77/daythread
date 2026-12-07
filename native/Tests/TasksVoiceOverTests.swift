@@ -215,10 +215,24 @@ struct TasksVoiceOverTests {
     }
   }
 
-  /// The line's target (Questions 7): at least 44 points tall at both sizes, for the button and for the menu.
-  @Test(arguments: [false, true])
-  func the_lines_target_is_44_tall(atTheLargestSize largest: Bool) async throws {
-    let size: UIContentSizeCategory = largest ? .accessibilityExtraExtraExtraLarge : .large
+  /// Nor on a held row: with its tick held the line stays enabled while `⋯` is not.
+  @Test func the_line_is_not_disabled_on_a_held_row() async throws {
+    let bank = try TasksFixtures.listed("bank", in: try TasksFixtures.lists(.today, in: try TasksFixtures.linkedWorkspace()))
+    try await withRow("bank", count: 4, state: TasksList.State(held: [bank.taskId: .done])) { _, _, walked in
+      #expect(walked[2].accessibilityLabel == "Blocked by Book the flights")
+      #expect(!walked[2].accessibilityTraits.contains(.notEnabled), "the line is enabled")
+      #expect(walked[3].accessibilityLabel == "Actions for Call the bank")
+      #expect(walked[3].accessibilityTraits.contains(.notEnabled), "`⋯` is held: the check would tell")
+    }
+  }
+
+  /// The line's target (Questions 7): at least 44 points tall from the smallest size to the largest, for the button
+  /// and for the menu.
+  @Test(arguments: [
+    UIContentSizeCategory.extraSmall, .large, .extraExtraExtraLarge, .accessibilityMedium,
+    .accessibilityExtraExtraExtraLarge,
+  ])
+  func the_lines_target_is_44_tall(at size: UIContentSizeCategory) async throws {
     for (taskId, view, words) in [("bank", TaskLists.View.today, "Blocked by Book the flights"), ("bike", .open, "Blocked by 2")] {
       try await withRow(taskId, count: 4, view: view, size: size) { _, cell, walked in
         let line = walked[2]

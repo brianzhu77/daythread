@@ -385,7 +385,7 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     let tasks = try TasksScreen(try await TasksScreen.harness())
     tasks.screen.select(.open)
     try await soon { shows(tasks, .open, "paint") }
-    #expect(try tasks.look("paint").blockedLine == "Blocked by Buy paint")
+    #expect(try tasks.look("paint").blockedControl == .words("Blocked by Buy paint"))
     let appliedBefore = tasks.screen.readingsApplied
 
     tasks.screen.tick("buy")
@@ -394,12 +394,12 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     let paint = try tasks.item("paint")
     #expect(tasks.screen.list.lists?.row(paint)?.blockedBy == nil)
     #expect(tasks.screen.list.state.keptBlocked == [paint])
-    #expect(try tasks.look("paint").blockedLine == "")
+    #expect(try tasks.look("paint").blockedControl == .kept)
     #expect(tasks.screen.held["buy"] == .done, "its hold not answered")
 
     tasks.screen.list.onDragBegan?()
     #expect(tasks.screen.list.state.keptBlocked.isEmpty)
-    #expect(try tasks.look("paint").blockedLine == nil)
+    #expect(try tasks.look("paint").blockedControl == .noLine)
     tasks.close()
   }
 

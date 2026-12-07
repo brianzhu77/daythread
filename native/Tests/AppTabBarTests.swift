@@ -802,6 +802,23 @@ private func copy() throws -> Workspace {
     #expect(tintedThen, "the line is not tinted at that draw", sourceLocation: sourceLocation)
   }
 
+  /// The list's tap reaches the tab bar through the screen: the Today tab, the jump pending, then taken at its draw.
+  @Test func the_lists_line_reaches_the_tab_bar_through_the_screen() async throws {
+    let h = try await TasksScreen.harness(world: try TasksFixtures.linkedWorkspace())
+    let (tabBar, window) = try await tasksShownOverToday(h)
+    let dayScreen = tabBar.dayScreen
+    let relay = try #require(tabBar.tasksScreen.list.onOpenLine, "the screen hands its list a way to a line")
+
+    relay(tomorrow, "row-flights")
+
+    #expect(tabBar.selectedTab === tabBar.tabs.first)
+    #expect(dayScreen.pendingJump?.day == tomorrow)
+    #expect(dayScreen.pendingJump?.blockId == "row-flights")
+    try await expectTakenAtTheFirstDrawInItsWindow(dayScreen, "row-flights")
+    #expect(dayScreen.date == tomorrow)
+    window.isHidden = true
+  }
+
   @Test func a_blockers_line_opens_on_today_already_on_that_day() async throws {
     let h = try await TasksScreen.harness(world: try TasksFixtures.linkedWorkspace())
     let (tabBar, window) = try await tasksShownOverToday(h, on: tomorrow)

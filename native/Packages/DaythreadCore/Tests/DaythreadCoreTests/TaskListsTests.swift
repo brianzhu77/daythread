@@ -362,6 +362,28 @@ import Testing
     #expect(!fence.spoken.contains("Blocked by"), "\(fence.spoken)")
   }
 
+  /// A blocker's ids compare by code units (JavaScript's `===`), as `ItemID`'s do: one changed only in its Unicode
+  /// normalisation is another blocker, so the row is another row and its cell is reconfigured. Its words compare as
+  /// `String`s; equal blockers hash alike.
+  @Test func a_blockers_ids_compare_by_code_units() {
+    let nfc = "caf\u{E9}", nfd = "cafe\u{301}"
+    #expect(nfc == nfd, "canonically equal: the check would not tell otherwise")
+    func blocker(task: String = "t", page: String = "p", block: String = "b") -> TaskLists.Blocker {
+      TaskLists.Blocker(
+        taskId: task, words: "Buy paint",
+        line: TaskLists.Blocker.Line(pageId: page, blockId: block, day: LocalDate("2026-11-26")))
+    }
+    #expect(blocker(task: nfc) != blocker(task: nfd), "the task id")
+    #expect(blocker(page: nfc) != blocker(page: nfd), "the page id")
+    #expect(blocker(block: nfc) != blocker(block: nfd), "the block id")
+    #expect(Set([blocker(block: nfc), blocker(block: nfd)]).count == 2)
+    #expect(blocker(block: nfc) == blocker(block: nfc))
+    #expect(blocker(block: nfc).hashValue == blocker(block: nfc).hashValue)
+    let accented = TaskLists.Blocker(taskId: "t", words: nfc, line: nil)
+    #expect(accented == TaskLists.Blocker(taskId: "t", words: nfd, line: nil), "the words as Strings")
+    #expect(accented.hashValue == TaskLists.Blocker(taskId: "t", words: nfd, line: nil).hashValue)
+  }
+
   @Test func the_answer_moves_the_to_do_between_the_lists() throws {
     let planToday = try Fixtures.taskActionCase("plan-today-from-tasks")
     func lists(_ view: TaskLists.View, _ workspace: Workspace, today: LocalDate) -> TaskLists {

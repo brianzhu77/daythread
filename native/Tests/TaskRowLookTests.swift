@@ -167,11 +167,11 @@ import Testing
   @Test func the_blocked_line() throws {
     let open = try TasksFixtures.lists(.open)
     let paint = try TasksFixtures.listed("paint", in: open)
-    #expect(drawn(paint).blockedLine == "Blocked by Buy paint")
-    #expect(drawn(paint, keepsBlockedLine: true).blockedLine == "Blocked by Buy paint")
+    #expect(drawn(paint).blockedControl == .words("Blocked by Buy paint"))
+    #expect(drawn(paint, keepsBlockedLine: true).blockedControl == .words("Blocked by Buy paint"))
     let bike = try TasksFixtures.listed("bike", in: open)
-    #expect(drawn(bike, keepsBlockedLine: true).blockedLine == "")
-    #expect(drawn(bike).blockedLine == nil)
+    #expect(drawn(bike, keepsBlockedLine: true).blockedControl == .kept)
+    #expect(drawn(bike).blockedControl == .noLine)
   }
 
   /// One blocker whose line is on a live day page: a button opening it; several: a menu of their titles in link order,
@@ -198,7 +198,7 @@ import Testing
     #expect(drawn(paint).blockedControl == .words("Blocked by Buy paint"))
     let pack = try TasksFixtures.listed("pack", in: todayLists)
     #expect(drawn(pack, keepsBlockedLine: true).blockedControl == .kept)
-    #expect(drawn(pack).blockedControl == .none)
+    #expect(drawn(pack).blockedControl == .noLine)
     // Ids are compared by code units: a block id canonically equal to `row-flights`'s but not the same is another.
     #expect(
       BlockedControl.one("x", day: TasksFixtures.today, blockId: "caf\u{E9}")
