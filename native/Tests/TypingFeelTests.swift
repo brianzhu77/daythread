@@ -605,8 +605,8 @@ final class TypingFeelTests: XCTestCase {
   }
 
   /// The linked variant of the Tasks fixture (`largeWorkspace(tasks: true, linked: true)`) reads as it is built: its
-  /// 602 links, and the picker of `todo-1` over them, chain 0 waiting on it and chain 1 closing a loop through the
-  /// deleted `Order tiles`, every other option offered. Not budgeted; fast.
+  /// 602 links, and the picker of `todo-1` over them: every live to-do but itself, chain 0 waiting on it and chain 1
+  /// closing a loop through the deleted `Order tiles`, every other option offered. Not budgeted; fast.
   func test_the_linked_fixture_holds_its_chains_and_its_cycle() throws {
     let workspace = try Self.largeWorkspace(tasks: true, linked: true)
     XCTAssertEqual(workspace.rest["links"]?.arrayValue?.count, 602)
@@ -618,7 +618,9 @@ final class TypingFeelTests: XCTestCase {
     print(
       "TypingFeel: linked fixture, \(read.options.count) options, \(waiting.count) waiting on todo-1,",
       "\(looping.count) looping through Order tiles")
-    XCTAssertEqual(read.options.count, 3_009)
+    // Every to-do but itself and the 10 on the day template (a template is no live page, §17.6).
+    XCTAssertEqual(read.options.count, 2_999)
+    XCTAssertFalse(read.options.contains { $0.taskId.hasPrefix("template-") }, "the template's to-dos")
     XCTAssertEqual(waiting, Array(ids[1_210..<1_220]), "chain 0")
     XCTAssertEqual(looping, Array(ids[1_220..<1_230]), "chain 1")
     XCTAssertEqual(read.options.filter { $0.why == nil }.count, read.options.count - 20, "the rest offered")

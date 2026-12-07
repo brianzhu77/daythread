@@ -151,6 +151,9 @@
       case .repeatEditor(nil):
         // Ticked, cancelled or removed elsewhere: nothing sent, nothing said (the web's `over`).
         dismissRepeatEditor()
+      case .blockerPicker:
+        // Another sheet's reading: the guard above keeps it from here.
+        break
       }
     }
 
