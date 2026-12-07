@@ -102,6 +102,9 @@ public enum BlockerPicker {
   }
 
   /// A name as `matchOptions` compares it: trimmed by JavaScript's `trim()`, lowercased, as UTF-16 code units.
+  /// The web's `nameKey` (`property-values.ts:78`) lowers with `toLocaleLowerCase()`; this lowers without a locale, so
+  /// under a Turkish, Azeri or Lithuanian device language the web's answer differs (a capital I). If that is wrong: one
+  /// locale argument.
   public static func key(_ name: String) -> [UInt16] {
     let trimmed = JavaScriptSpace.trimmed(name)
     guard trimmed.unicodeScalars.contains(capitalSigma) else { return Array(trimmed.lowercased().utf16) }

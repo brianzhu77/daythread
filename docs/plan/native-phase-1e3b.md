@@ -1172,7 +1172,14 @@ a state's `Open` 118.514, `Upcoming` 156.559, the index whole 186.919, reusing 7
   `Σ` (U+03A3): a cased scalar before it past any case-ignorable ones and none after it past the same gives `ς`, else `σ`;
   the runs between are lowered by `lowercased()` as before. Seen red first: with `key` as `trimmed.lowercased()` alone,
   `a_final_sigma_keys_as_javascript_does` failed on its four sigma-at-the-end lines (`key("ΟΔΟΣ")`, `key("ΟΔΟΣ ΚΑΙ")`,
-  `key(" ΟΔΟΣ ")`, the match of `οδος`) and passed `key("Σ")`; every other test passed.
+  `key(" ΟΔΟΣ ")`, the match of `οδος`) and passed `key("Σ")`; every other test passed. The review round added Node's
+  answers away from a plain word's end (`ΣΑΣ.` → `σας.`, `ΑΣ'Β` → `ασ'β`, `ΑΣ-Β` → `ας-β`, `ΟΔΟΣΟΣ` → `οδοσος`, `ΣΣ` →
+  `σς`, `ΑΣ` with U+0301 → `ας` with U+0301); the rule as built answers each.
+- **The keys lower without a locale** (ruling of the review): the web's `nameKey` (`property-values.ts:78`) uses
+  `toLocaleLowerCase()`, so under a Turkish, Azeri or Lithuanian device language the web's answer differs (a capital
+  I); the app's is the root locale's whatever the device's language. If wrong: one locale argument to `key`.
+- **`Picks` and `Change` have a synthesised `==` that compares ids canonically** (Swift's `String ==`); later tasks
+  compare ids by code units and must not rely on it.
 - **`Picks.toggle` is the brief's rule with its two leftovers undone** (a deviation, its own red commit `82ec1860`). The
   brief's rule ("if picked: remove from `ticked` if there, else insert into `unticked`; if not: remove from `unticked` if
   there, else append to `ticked`") loses a tap when the links change under his ticks: a to-do he ticked and that was then
