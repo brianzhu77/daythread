@@ -1740,3 +1740,41 @@ not states).
   task uses it yet (Task 7 does). Every existing call is unchanged.
 - **Merge.** `613afb3a` (Task 3's review round and Task 4) merged into this branch after the red commit and before the
   `feat` commit, by the controller's message; no conflict.
+
+**The review's round.**
+
+- **The sheet's reading is keyed by the sheet it was asked for.** `TasksReading.sheet` is a `TasksReading.Sheet {
+  asked: TasksSheet; reading: TasksSheetReading }` (a struct: `Equatable`, where a tuple is not); `sheetReading` is
+  `(sheet:, reading:, readAt:)?`. A reading's sheet part is kept only when `asked` is the screen's `sheet` now (its
+  lists are applied as before); a change of `sheet` drops a `sheetReading` of another sheet at once, so closing clears
+  it and a reading out returns into nothing; `moved(to:)` moves only a reading of the open sheet, and only when the
+  shown reading was asked for it (`reader.shown?.from.asked.sheet`). Before, a reading out across a change handed the
+  last sheet's value (nil included) as the new one's. Pinned by `a_reading_of_the_last_sheet_is_not_kept_for_the_new_one`,
+  `a_sheet_closed_with_its_reading_out_gets_no_reading_back` and `the_last_sheets_to_do_gone_is_not_the_new_sheets`: each
+  takes the screen off its window with the reading held (off the window no ask follows the change, so the held
+  reading is applied, not overtaken), changes the sheet, releases it. If wrong: the editor waits one reading longer
+  after its sheet changes. `opening_and_closing_a_sheet_asks_a_reading_and_reuses_the_index` waited for the closing
+  reading by `sheetReading == nil`, true at once now: it waits by `readingsApplied` and expects the nil at once (its
+  counts unchanged). Mutation (not committed, put back): the key check in `sheetApplied` and the clear in `sheet`'s
+  `didSet` removed: the three new tests failed (`:203`, `:233` and `:236`, `:249`, each `sheetReading == nil`), and
+  `opening_and_closing…` at `:79`.
+- **`OffMainReader`'s `.unchanged` branch says why `shown` is never nil there** (only a reset clears it, and a reading
+  started before one is dropped first). Comment only.
+- **The state `moved` hands is the reading's own**, now told apart: in
+  `a_reading_found_unchanged_reports_the_state_it_moved_to` a tick is made in the ask's turn (its record is replayed at
+  once, `AppModel.tick`), so `readAtNow` has moved on before the reading can return; `moved == [asked]`, the state read
+  with the workspace. The code already handed that one (`start()` reads it beside the workspace); nothing changed.
+- **`moved` with no sheet reading hands none**: `a_reading_found_unchanged_with_no_sheet_hands_no_sheet_reading`.
+- **Counts after the round.** `OffMainReaderTests` 16 and `TasksSheetReadingTests` 10: 26 in 2 suites passed. The app's
+  unit suite in full: `Test run with 761 tests in 58 suites passed` with 1 known issue (757 + 4), 28 XCTest with 5
+  skipped and 0 failures; the Mac Catalyst build succeeds. The six suites kept byte for byte still are.
+
+**Found by the review, for Task 7's builder** (not built here):
+
+- Present the editor so the Tasks screen gets no `viewDidDisappear`: a full-screen presentation stops every reading
+  (`disappeared()`) and the hold would never end; the planned popover, adapted to a sheet, keeps the screen in its window.
+- The hold compares against `sheetReading.readAt` at the moment it starts as well as in later `applied` / `moved`
+  calls: a reading at or past the answer's number may have landed before `change` returns (Review Focus 2).
+- When the load after an answer failed, `Changed.published` is the state published last before the answer
+  (`SyncState.swift`, `Performed.Answer.published`), so the hold ends with the form showing the old rule until a later
+  load brings the change.
