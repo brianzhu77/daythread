@@ -211,7 +211,8 @@ struct Ink {
   }
 
   /// The list drawn with every cell clipped to its bounds and not, which must be the same pixels (nothing of a cell
-  /// lies outside it); the unclipped drawing.
+  /// lies outside it); the unclipped drawing. Not valid on a list with a safe-area inset: measured (1e.3b, Task 7),
+  /// the two drawings differ inside the cells there.
   @MainActor
   static func ofEveryCellClippedOrNot(
     _ list: UICollectionView, sourceLocation: SourceLocation = #_sourceLocation

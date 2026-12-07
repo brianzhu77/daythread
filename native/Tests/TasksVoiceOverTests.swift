@@ -235,9 +235,6 @@ struct TasksVoiceOverTests {
   func the_lines_target_is_44_tall(at size: UIContentSizeCategory) async throws {
     for (taskId, view, words) in [("bank", TaskLists.View.today, "Blocked by Book the flights"), ("bike", .open, "Blocked by 2")] {
       try await withRow(taskId, count: 4, view: view, size: size) { _, cell, walked in
-        print(
-          "TasksVoiceOverTests: \(size.rawValue) \(taskId)'s walk",
-          walked.map { "\($0.accessibilityLabel ?? "") \($0.accessibilityFrame)" })
         #expect(walked[2].accessibilityLabel == words, "\(size.rawValue): the line third, after the words")
         let line = try #require(walked.first { $0.accessibilityLabel == words }, "\(size.rawValue): the line")
         let frame = line.accessibilityFrame
