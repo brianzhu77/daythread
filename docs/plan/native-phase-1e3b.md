@@ -37,7 +37,10 @@ disagrees with the code, the code wins, and this plan says so under Corrections.
 is built on a branch cut from main once this plan is merged. One pull request: Tasks 1 to 8 (no web pull request: the
 shared cases 1e.3b reads are on main, Questions 1).
 
-**Status (2026-12-07):** planned; nothing built.
+**Status (2026-12-07):** Tasks 1 to 8 built; the picker, its notice with `Undo`, the loop's reason, and the `Blocked by`
+line as a control seen on the simulator against 3749 by real touches (`RepeatBlockerUITests`), screenshots in
+`tests/evidence/native-phase-1e3b/`. At the largest size the Tasks `Blocked by` line is cut to `Blocked b…` (seen, not
+fixed); the popover at regular width is not shown. Task 9, on his data, is not done.
 
 ## Global Constraints
 
@@ -1175,6 +1178,26 @@ the options beyond the filter and `reloadData`.
 
 ### Task 8, read inside the whole unit suite
 
+On the head `46a4f2a1` (the seed and `RepeatBlockerUITests` added; no product change), `-only-testing:DaythreadTests`
+inside the simulator's lock, 2026-12-07 09:27 to 09:38 local, the budget not set (so nothing here is a gate). The
+counts: `Test run with 851 tests in 61 suites passed after 457.010 seconds with 1 known issue` (the known issue is
+`SoonTests`' own timeout test), `Executed 31 tests, with 5 tests skipped and 0 failures (0 unexpected)`,
+`** TEST SUCCEEDED **`. Medians of five runs, in ms, printed by `TypingFeelTests` among the other suites:
+
+| Reading | Median | Bar or limit |
+|---|---|---|
+| Keystroke, 300 lines | 8.749 | 10.56 |
+| Keystroke, 10 lines | 4.080 | 4.0065 |
+| Picker, first `show` and layout | 9.248 | 100 |
+| Picker, keystroke `o` (2,999 matches) | 9.017 | 16 |
+| Picker, a title changed, reconfigured | 9.106 | 16 |
+| A state with the picker open | 150.729 | 150 |
+| Tasks reading: index whole, reusing, `Open`, `Upcoming` | 211.961, 79.102, 48.111, 87.183 | |
+
+The 10 lines' keystroke and the state with the picker open read just over their bars here, inside a whole suite where
+other tests run before and around them; Task 1's and Task 4's figures, read alone with the budget set, are the gates
+and were inside. This run is not a measure of the budget.
+
 ## Decisions made while building
 
 (Each builder writes only under its own task's heading.)
@@ -1461,5 +1484,38 @@ the options beyond the filter and `reloadData`.
   rect.
 
 ### Task 8
+
+- **The seed on 3749:** after `Take vitamins`, today's page gains `Hang the shelf`, `Order tiles`, `Mount the mirror`,
+  `Fix the door`, `Sand the door`, `Plan the trip`; tomorrow's page (made with `ensure-day`) `Measure the wall`; Errands
+  `Buy paint` after its forty errands. Then four `link-tasks`, one link each, in order: `Hang the shelf` by
+  `Order tiles`, then by `Measure the wall`; `Mount the mirror` by `Buy paint`; `Sand the door` by `Fix the door`. The
+  read-back checks each title is one to-do on its page and the links read `blocked < blocker` in that order, and throws
+  on a mismatch. The existing seed is unchanged; the existing tests pass unchanged (`choose()` now scrolls `⋯` and
+  `Another day` into reach, as `TasksUITests` does, since the list is longer).
+- **The restore:** a writing test marks the page `repeats-seed-changed` and, when done, removes every link not in the
+  seed and adds any missing one, then `requireSoon` reads the links back equal to the seed's in order; a failed restore
+  stops the class.
+- **Options found by the cell's label:** the Tasks rows behind the sheet hold the titles as static texts, so a query by
+  text matched them. The picker's cells carry `label == title` (or `title, reason`); the Tasks cells carry none.
+- **`reach` and `onScreen`:** an element counts as reached when it is hittable and between the navigation bar and the
+  tab bar; `reach` checks that first, then waits 2 s, then drags 220 points slowly, 12 times at most. A 1 s
+  `waitUntil` ended before its predicate was read again at the largest size, so the direct check comes first.
+- **The search's start:** at compact width the field takes no keyboard even when activated from code, so a keyboard
+  check alone did not bite when the regular-width guard was removed. Test 1 checks the search's `Close` button absent
+  as the picker opens and drawn once he taps the field.
+- **The jump to the line:** `Fix the door`'s words came to minY 357 against a third-down of 341 (the navigation bar ends
+  at 116, the tab bar starts at 791); the test allows 30. Tomorrow's page is too short to bring `Measure the wall` a
+  third down; it shows under TODO and the test checks it on screen, not its place. The tint has faded by the time the
+  screenshot is taken and is not visible in it.
+- **Each rule turned to see its test fail, then put back** (`git checkout --` on the product file):
+  the regular-width guard in `viewDidAppear` removed failed test 1 ("the search not active as it opens");
+  `isAvailable` always true with the tap guard gone failed the loop test ("the loop takes no tick"); the `.one` button
+  opening nothing failed the line test ("the Today tab"); the menu's items reversed failed the menu test ("in link
+  order", 442 not less than 400); the `.words` case drawn as a button failed the Errands test ("no button of it").
+  The selected trait removed did NOT fail: the checkmark accessory alone reads as selected to XCUITest.
+- **Seen and not fixed:** at the largest size every Tasks `Blocked by` line is cut to `Blocked b…` (`Hang the shelf`,
+  `Mount the mirror`, `Sand the door`; none has a tag): the titles wrap, only the line is cut, its column ending before
+  `⋯`. The picker's reason stands at the row's trailing end (the value cell), not under the words; `native-system.md`
+  says so now. The popover at regular width is not shown: this simulator is compact only.
 
 ### Task 9
