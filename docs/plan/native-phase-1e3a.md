@@ -2203,4 +2203,10 @@ unless named):
 passes too fast on a local server to see (pinned by Task 7's unit tests); the date picker refusing a day before its
 range (D47; a still shows no range).
 
+**The review's round** (approved, three Minors): the looks test's `Weekly` chosen again on `Water the fern` now reads its
+repeat back from the server (weekly, two weekdays) with `requireSoon`; `Repeat, Off` is an `XCTAssertEqual`; in
+`test_repeat_from_the_menu_then_undo` `Undo` is tapped right after `Done` (its `Undo` reachable only once the sheet
+goes, D36), the mark's `Repeats every week` read in the looks test instead, outside the notice's 8 seconds. Every 1e.3a
+string of §17.14 was compared with `native-system.md`'s table: all there, nothing added.
+
 Inside the lock after every run: `content_size large`, `appearance light`, read back as `large` and `light`.

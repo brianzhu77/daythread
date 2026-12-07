@@ -35,11 +35,13 @@ final class RepeatBlockerUITests: XCTestCase {
     let bar = app.navigationBars["Repeat"]
     XCTAssertTrue(bar.waitForExistence(timeout: 10), "the editor's title")
     XCTAssertTrue(bar.staticTexts["Repeat me"].exists, "its subtitle, the to-do's words")
-    XCTAssertTrue(picker("Repeat", in: app).label == "Repeat, Off", "off at first")
+    XCTAssertEqual(picker("Repeat", in: app).label, "Repeat, Off", "off at first")
 
     try pick("Weekly", from: "Repeat", in: app)
     // From here to `Undo` nothing waits but for what it reads: the notice lives 8 seconds from the answer, and each
-    // wait of UI automation's costs about a second. It is said under the sheet while the sheet is up (D36).
+    // wait of UI automation's costs about a second. It is said under the sheet while the sheet is up, its `Undo`
+    // reachable once the sheet goes (D36): `Done`, then `Undo` at once. The mark's words after a change are read in
+    // `test_the_editor_as_it_looks`, outside any notice's time.
     let rows = ["Every", "On these days", "From", "Ends"].map {
       app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", $0)).firstMatch
     }
@@ -47,7 +49,6 @@ final class RepeatBlockerUITests: XCTestCase {
     XCTAssertEqual(rows.map(\.exists), [true, true, true, true], "the rows Every, On these days, From, Ends")
     XCTAssertTrue(app.showsNotice("Repeats every week", timeout: 5), "the notice, under the sheet")
     bar.buttons["Done"].tap()
-    XCTAssertEqual(mark(of: "Repeat me", in: app).label, "Repeats every week", "the row's mark")
     tapUndo(in: app)
     XCTAssertTrue(app.showsNotice("Undone", timeout: 30))
     XCTAssertTrue(mark(of: "Repeat me", in: app).waitForNonExistence(timeout: 10), "the mark gone")
@@ -191,6 +192,7 @@ final class RepeatBlockerUITests: XCTestCase {
   func test_the_editor_as_it_looks() async throws {
     let appearance = XCUIDevice.shared.appearance
     addTeardownBlock { XCUIDevice.shared.appearance = appearance }
+    let server = try repeatsServer()
     putTheSeedBackWhenDone()
     XCUIDevice.shared.appearance = .light
     let app = try openTasks()
@@ -209,9 +211,14 @@ final class RepeatBlockerUITests: XCTestCase {
     picker("Repeat", in: app).tap()
     XCTAssertTrue(app.buttons["Yearly"].waitForExistence(timeout: 10), "the menu")
     keepScreenshot("editor, repeat menu")
-    // Weekly again, which it is: nothing is sent.
+    // Weekly again, which it is: nothing is sent, so the read-only seed keeps both weekdays for the shots after.
     app.buttons["Weekly"].tap()
     XCTAssertTrue(app.buttons["Yearly"].waitForNonExistence(timeout: 10))
+    try await server.requireSoon("Water the fern still weekly on two weekdays") {
+      let records = try await server.repeatRecords(of: "Water the fern")
+      return records.count == 1 && records[0]["every"] as? String == "week"
+        && (records[0]["weekdays"] as? [Int])?.count == 2
+    }
     closeEditor(in: app)
 
     mark(of: "Take vitamins", in: app).tap()
@@ -243,6 +250,7 @@ final class RepeatBlockerUITests: XCTestCase {
     closeEditor(in: app)
     XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 10), "the notice")
     keepScreenshot("notice with undo")
+    XCTAssertEqual(mark(of: "Repeat me", in: app).label, "Repeats every week", "the row's mark after the change")
 
     app.buttons["Actions for Repeat me"].tap()
     XCTAssertTrue(app.buttons["Repeat · Every week…"].waitForExistence(timeout: 10), "⋯'s third group")
