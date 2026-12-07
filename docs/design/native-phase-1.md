@@ -3604,6 +3604,9 @@ to go wrong (1e.3a and 1e.3b add a sheet each, which must close at once on an ac
   side wide (the web's 24-pixel button with a 44-pixel touch area, `styles.css:1102-1107`), level with the words' first
   line; a tap opens the repeat editor for the row's to-do, the same path as `Repeat…`. Disabled (the system's dimmed
   look) when the row's actions are (held, or an action out). Not drawn on a row drawn done, as now. **Marked (D46).**
+  *As built (1e.3a, overruled in review): beside `⋯` on the words' first line below the accessibility text sizes; from
+  them, under the words on the tag's line (after the tag, or alone at the words' leading edge), still a button, its
+  own VoiceOver element after the words.*
 - **The `Blocked by` line is a control** (`BlockedMark`, `blockers.tsx:32-59`), its words and place unchanged
   (footnote, secondary, one line cut at its end, under the words):
   - **one blocker**: a plain button; a tap opens that blocker's line (§17.7);
@@ -3783,7 +3786,10 @@ otherwise the options whose trimmed, lowercased title contains it, in their orde
 the list (off the main actor); a keystroke filters the keys and reloads the list (a plain data source, `reloadData`:
 membership changes wholesale while he types, and a diffable snapshot of 3,000 items costs 34 to 40 ms, 1e.1's Task 8).
 Lowercasing is Swift's `lowercased()`, the web's `toLocaleLowerCase()` in `en-US`; they differ for a few letters only
-(recorded, §17.13). The keyboard stays down when it opens at compact width, the field focused at regular width (the
+(recorded, §17.13). *As built in the web's half (1e.3a, overruled in review): the app is to match as the web does
+(lowercased strings compared by UTF-16 code units, the query trimmed as JavaScript's `trim`); the 14 shared cases of
+`blockers/search.json` can fail an app that does not, and they carry no `app` key.*
+The keyboard stays down when it opens at compact width, the field focused at regular width (the
 web's `focusField`, `:433`: down on the phone so a pick is one tap). **Decided: the keyboard stays down at compact
 width also when nothing is offered**, where the web focuses the field (`focusField = wide || options.length === 0`):
 the web does so because typing is then "all there is to do", to create an option, and the to-do picker creates none
@@ -3874,7 +3880,9 @@ the main actor, by the Tasks screen's `OffMainReader`. `today` is `model.today`.
 - (1e.3a) `todoRepeat(of taskId:) -> TodoRepeat?`: the whole record of the open to-do's current repeat (`repeatsIn`, the later of
   two winning, as now), `TodoRepeat` a new Core value (`id`, `taskId`, `slot`, `start`, `every`, `interval`,
   `weekdays`, `from`, `until`, and `rule`, the existing `RepeatRule`); `repeatRule(of:)` stays, read from it. A record
-  that does not read is not in force, as now.
+  that does not read is not in force, as now. *As built (1e.3a, overruled in review): the index keeps the rule beside
+  the whole record; a record whose rule reads stays in force for the mark and the menu label even when its slot, start
+  or end does not read (as the web's `repeatsIn`); `todoRepeat(of:)` is then nil and the editor shows Off.*
 - (1e.3b) `linkedBlockers(of taskId:) -> [String]`: the blocker ids of every link of it that reads, in force or not, in link
   order, whose blocker is a to-do of the workspace (`linkedBlockers`, `blockers.tsx:17`), recorded in the pass over the
   links the index already makes. `blockers(of:)` (those in force) is unchanged.
@@ -4028,7 +4036,7 @@ features' shared cases, since they sit in the same files; nothing it shows chang
 | `repeats/actions/` | `{ before, taskId, action, receipt, after }` applied by the server's own code, the Undo marker in `after`: set weekly (`Repeats every week`); weekdays of the slot's day alone stored as none; off (`Repeat off`); a done to-do refused (`Reopen it first`); a set-aside to-do with no line accepted | 1e.3a |
 | `tasks/lists.json` | rows gain `repeatLabel` (read by 1e.3a), `blockedByLabel` and `blockers: [{ taskId, words, line }]`, `line` `{ pageId, lineId }` or null (from `todoLine`; read by 1e.3b), with a blank-titled to-do that repeats, one that does not, a blocker on a day page and one on a document page | both |
 | `blockers/picker.json` | `{ name, workspace, taskId, title, label, linked, options: [{ taskId, words, why }], app? }` from `blockerPicker`: itself left out; a blank and a whitespace title left out; a to-do only in Trash left out, and one in Trash but linked offered; done, cancelled and set-aside to-dos offered; a sub-task and a parent offered; a blocker done (`Blocked by 1…`); a direct loop (`Waits on this one`); a loop through a deleted to-do, and through a deleted to-do with a blank title (`a to-do`); a link to a deleted to-do kept, not counted; **two to-dos of one id: the web's `options` list both, `app` lists the first only** (the stated difference, §17.6); nothing to offer | 1e.3b |
-| `blockers/search.json` | `{ names, query, matches, app? }` from `matchOptions`: empty and spaces, case, a query with spaces around, `é`, `ß`, `İ` (`app` where `lowercased()` answers otherwise) | 1e.3b |
+| `blockers/search.json` | `{ names, query, matches, app? }` from `matchOptions`: empty and spaces, case, a query with spaces around, `é`, `ß`, `İ` (`app` where `lowercased()` answers otherwise). *As built (1e.3a, overruled in review): no `app` key; the app is to match as the web does (code units; JavaScript's trim), and the 14 shared cases can fail an app that does not.* | 1e.3b |
 | `blockers/change.json` | `{ linked, picked, add, remove }` from `blockerChange` | 1e.3b |
 | `blockers/actions/` | as `repeats/actions/`: link one (`Blocked by Buy paint`); take one off (`Unblocked`); take two off (`2 blockers taken off`); add and take off (`Blockers changed`); a loop refused; an add for a set-aside to-do with no line refused, a removal for it accepted | 1e.3b |
 
@@ -4170,7 +4178,10 @@ goes in 1e.3b).
 - **A new to-do made from the picker**: the web's to-do picker makes none.
 - **A second to-do of one id** in the picker (the web lists both; the app the first, §17.6).
 - **Lowercasing in search**: `lowercased()`, not `toLocaleLowerCase('en-US')`: the same but for a few letters (the
-  dotted capital `İ`), pinned by `blockers/search.json` with the app's answer stated.
+  dotted capital `İ`), pinned by `blockers/search.json` with the app's answer stated. *As built in the web's half
+  (1e.3a, overruled in review): the app is to match as the web does (lowercased strings compared by UTF-16 code units,
+  the query trimmed as JavaScript's `trim`); the 14 shared cases of `blockers/search.json` can fail an app that does
+  not, and they carry no `app` key.*
 
 **Left out of both**: the day page's `Blocked by…`, `Repeat…`, repeat mark and `Blocked by` line: 1e.3c (§17.15); the
 web's day row has them, the native one does not until then (**D45**). 1e.1's and 1e.2's other leftovers not named here

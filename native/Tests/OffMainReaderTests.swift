@@ -315,6 +315,31 @@ struct OffMainReaderTests {
     #expect(probe.applied == [Applied(lists: 2, owner: "one")], "only the reading started after the change")
   }
 
+  /// A newer ask waiting when the account changes is of the screen's choice before the reset too: the reading out,
+  /// dropped when it returns, starts nothing for it and asks an update, so the screen asks again for what is drawn.
+  @Test func an_ask_waiting_across_an_account_change_is_dropped_and_an_update_asked() async throws {
+    let probe = try await Probe()
+    probe.reader.appeared()
+    probe.reader.ask(TasksFixtures.today)
+    try await eventually { await probe.gate.waits.requested.count == 1 }
+    probe.reader.ask(tomorrow)
+    #expect(probe.reader.readingsStarted == 1, "the newer ask waits for the reading out")
+
+    probe.reader.accountChanged()
+    await probe.gate.waits.release(0)
+    try await soon { probe.updatesNeeded == 1 }
+    #expect(probe.applied.isEmpty)
+    #expect(probe.moved.isEmpty)
+    #expect(probe.reader.readingsApplied == 0)
+    #expect(probe.reader.readingsStarted == 1, "the waiting ask, of before the reset, starts nothing")
+
+    probe.reader.ask(tomorrow)
+    #expect(probe.reader.readingsStarted == 2, "the next ask is read")
+    try await eventually { await probe.gate.waits.requested.count == 2 }
+    await probe.gate.releaseAll()
+    try await soon { probe.applied.count == 1 }
+  }
+
   // MARK: The state a reading is of (§17.5's hold waits for a reading at or past a published number)
 
   @Test func applied_hands_the_reading_its_state() async throws {

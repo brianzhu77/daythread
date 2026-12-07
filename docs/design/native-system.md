@@ -450,8 +450,8 @@ while the field is edited every other control is held and a tap on one only ends
 `Done`, the sheet's `Done`, a swipe down or a tap outside end it, sending one change when the text is a whole number
 from 1 to 999 other than the one shown, and nothing otherwise (the field shows the stored value again, no notice);
 closing the sheet with the field edited sends that change once the sheet has gone. `Done`, a swipe down or a tap
-outside close it. **It closes from elsewhere:** a reading in which its to-do is no longer open (ticked, cancelled,
-trashed or removed elsewhere) dismisses it, animated, nothing sent or said; another account dismisses it at once, by
+outside close it. **It closes from elsewhere:** a reading in which its to-do is no longer open (ticked, cancelled
+or removed elsewhere) dismisses it, animated, nothing sent or said; another account dismisses it at once, by
 the Tasks screen's reset, nothing sent, and a control of it reached afterwards does nothing (it checks the account it
 was made under).
 
