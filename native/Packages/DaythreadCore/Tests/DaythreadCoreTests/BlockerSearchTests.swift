@@ -33,6 +33,14 @@ import Testing
     // Trimmed first, so the sigma before trailing space is at the end.
     #expect(BlockerPicker.key(" ΟΔΟΣ ") == Array("οδος".utf16))
     #expect(BlockerPicker.matching([BlockerPicker.key("ΟΔΟΣ")], query: "οδος") == [0])
+    // Node's answers away from a plain word's end: a case-ignorable apostrophe looks through to the letter after it,
+    // a hyphen does not; a sigma inside a word, or first of two, is not final; a combining mark after it is skipped.
+    #expect(BlockerPicker.key("ΣΑΣ.") == Array("σας.".utf16))
+    #expect(BlockerPicker.key("ΑΣ'Β") == Array("ασ'β".utf16))
+    #expect(BlockerPicker.key("ΑΣ-Β") == Array("ας-β".utf16))
+    #expect(BlockerPicker.key("ΟΔΟΣΟΣ") == Array("οδοσος".utf16))
+    #expect(BlockerPicker.key("ΣΣ") == Array("σς".utf16))
+    #expect(BlockerPicker.key("ΑΣ\u{301}") == Array("ας\u{301}".utf16))
   }
 
   @Test func change_reads_every_shared_case() throws {

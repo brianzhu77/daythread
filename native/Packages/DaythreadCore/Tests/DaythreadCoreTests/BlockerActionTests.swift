@@ -23,7 +23,7 @@ import Testing
   func link_tasks_is_the_web_action_of_every_shared_case(_ name: String) throws {
     let entry = try Fixtures.blockerActionCase(name)
     let sent = try #require(entry.action.objectValue, "action: \(name)")
-    let at = try #require(Self.parse("2026-11-26T18:04:05.123Z"))
+    let at = try #require(Self.parse(entry.at), "at: \(name)")
     let written = Command.linkTasks(
       taskId: entry.taskId, add: Self.strings(sent["add"]), remove: Self.strings(sent["remove"]), at: at)
     #expect(JSON.write(written) == JSON.write(entry.action), "action: \(name)")
