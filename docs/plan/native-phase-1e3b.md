@@ -1288,6 +1288,36 @@ a state's `Open` 118.514, `Upcoming` 156.559, the index whole 186.919, reusing 7
   (the day page's own line, 1e.3c) and the Tasks paragraph's VoiceOver sentence ("the words … `Blocked by …`") were left
   as they were: the brief names only the entry; the second is now out of date.
 
+#### The review's round
+
+- **A touch-and-hold and a swipe from the line's widened target (measured on the real screen):** a probe UI test
+  (not committed) against 3741's `Paint the fence` (blocked by `Buy paint`, both planned today, so its line is a
+  button; the Tasks seed of 3747 has no line that opens: its one link's blocker is on a document), reading only. The
+  line's target read (60, 537, 127 × 45), the words' element (60, 534.83, 114 × 20.33), so the target's top 20 points
+  lie over the words' line. From three starts, the words above the target (y 531), the target's growth over the words
+  (y 545) and the drawn line (y 566): a 1.2-second hold opened the list's context menu each time, and a press dragged
+  220 points leftwards opened the row's swipe each time; the line's tap did not fire (the Today tab stayed unselected).
+  Nothing is lost on the target.
+- **The target at five sizes:** `bank`'s and `bike`'s line read 45.0 tall at ExtraSmall and at Large, 47.0 at
+  ExtraExtraExtraLarge, 47.33 at AccessibilityMedium and 53.33 at AccessibilityExtraExtraExtraLarge; all 44 or more,
+  so the scaled constant stays. **But at ExtraSmall the order was wrong:** the target's top (y 208.33) stood above the
+  words' element's (y 211), and VoiceOver was handed the circle, the line, the words, `⋯`. The row's order is now set,
+  not left to place: the circle 3, the words 2, the line 1, the repeat mark 0, `⋯` -1. At ExtraSmall then: the circle,
+  the words, the line, `⋯`; the order tests at the default and largest sizes, `bins` with its mark included, pass as
+  before, and the drawn tests (`the_line_as_a_control_moves_nothing_drawn`) still pass byte for byte.
+  `the_lines_target_is_44_tall` checks the line third at each of the five sizes.
+- **A blocker's ids by code units:** `TaskLists.Blocker` and `Blocker.Line` write `==` and `hash` by hand, the task,
+  page and block ids by code units (`hasSameCodeUnits`, `CodeUnitKey`), the words and day as before, so `Row !=`
+  sees a blocker id changed only in its normalisation (`a_blockers_ids_compare_by_code_units`, NFC against NFD).
+- **`TaskRowLook.blockedLine` deleted** (production read it nowhere; `TaskRowView`'s `blockedLine` is the view's own),
+  its asserts moved to `blockedControl` in `TaskRowLookTests.the_blocked_line` and
+  `TasksScreenTests.a_blocked_by_line_that_goes_keeps_its_height_until_a_scroll`; `BlockedControl.none` is `noLine`.
+- **New tests:** `AppTabBarTests.the_lists_line_reaches_the_tab_bar_through_the_screen` (default suite: the list's
+  `onOpenLine` reaches the tab bar's `openLine`), `TasksVoiceOverTests.the_line_is_not_disabled_on_a_held_row` (on
+  request).
+- **`native-system.md`:** the Tasks paragraph's VoiceOver, repeat mark and tag sentences describe the line; the day
+  page's rows are left as they were.
+
 ### Task 7
 
 ### Task 8
