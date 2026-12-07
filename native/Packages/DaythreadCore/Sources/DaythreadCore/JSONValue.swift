@@ -41,7 +41,7 @@ public enum JSONValue: Hashable, Sendable {
 extension String {
   /// Equality by UTF-8 code units. `==` treats canonically equivalent strings (NFC and NFD forms)
   /// as equal, which would hide an edit that only changes the normalization.
-  func hasSameCodeUnits(as other: String) -> Bool {
+  public func hasSameCodeUnits(as other: String) -> Bool {
     utf8.elementsEqual(other.utf8)
   }
 }

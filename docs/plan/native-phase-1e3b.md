@@ -1241,6 +1241,61 @@ a state's `Open` 118.514, `Upcoming` 156.559, the index whole 186.919, reusing 7
 
 ### Task 3
 
+- **The linked fixture's picker of `todo-1` offers 2,999 options, not the brief's 3,009** (measured: the shape test
+  printed `2999 options, 10 waiting on todo-1, 10 looping through Order tiles`). The workspace holds 3,010 to-dos; the
+  10 `template-*` ones have rows only on the day template, which is no live page (§17.6, `TodoIndex.isLive`), so they are
+  never offered, as the web's `liveTaskIds` leaves them out. The test asserts 2,999 and that no `template-` id is
+  offered; the chains read as the brief says (chain 0's ten `Waits on this one`, chain 1's ten `Would make a loop
+  through Order tiles (deleted)`, the rest offered, 602 links). The red commit asserted 3,009.
+- **The offset's clamp is `max(-adjustedContentInset.top, min(y, contentSize.height + adjustedContentInset.bottom -
+  bounds.height))`, not the brief's `max(0, …)`.** The list sits under the navigation bar and its stacked search bar
+  (`setContentScrollView`), so its top rests at `-adjustedContentInset.top`; `max(0, …)` would scroll a short list's
+  first rows under the bar on every reload. The mid-search test asserts the offset at least the top and at most the new
+  lowest.
+- **`hasAppeared`** (set in the first `viewDidAppear`) is added for the compact-width test: the screen's own flag that
+  the keyboard rule has run, waited for before `turns()` asserts the absence (Global Constraints).
+- **The subtitle follows each reading** (`show` sets it from `value.title`), as the repeat editor's follows its
+  readings; `init(model:subtitle:)` gives the first.
+- **The cell registration is made in `init`** (an optional set after `super.init`, since its handler captures `self`):
+  a `lazy` one is first made inside `cellForItemAt`, which UIKit refuses (`NSInternalInconsistencyException`, every
+  test failed on the first green run).
+- **The model keeps the options' keys** (`keys`, made once per reading in `show`), so a keystroke compares them and
+  nothing else. `filters` counts every match against the query (each reading and each keystroke); `reloads` and
+  `reconfigures` count the answers `.reload` and `.reconfigure`; a reading or a tap that changes nothing drawn answers
+  `.nothing` and counts nothing. A query typed before the first reading is kept and applied by it.
+- **The bite of each rule, shown with it turned off (changes not committed, put back):** the guard of Questions 15
+  removed: `the_query_shown_handed_again_filters_nothing` failed on `filters`, `reloads` and `search("pa") == .nothing`,
+  and `a_keystroke_filters_and_reloads_once` on `filters == +1` and `reloads == +1` (UIKit itself hands the text to
+  `updateSearchResults` when `searchBar.text` is set, so without the guard the test's own call filters a second time);
+  the clamp removed: the mid-search test failed on `contentOffset.y <= max(top, newLowest)`; the field focused at every
+  width: the compact test failed on `isFirstResponder == false` and `isActive == false`; never focused: the regular
+  test timed out waiting for `isFirstResponder`.
+- **`TasksSheetReadingTests`' two `switch`es over the reading** gained `case .blockerPicker: nil` (the enum's new case);
+  nothing else of that suite changed. `repeatEditorRead`'s `switch` gained `case .blockerPicker: break`, unreachable
+  behind its guard. There is no `TasksRepeatTests` suite; the repeat editor's suite is `RepeatEditorTests`, run within
+  the whole unit suite.
+- **The review's round.** (1) `TasksSheet`'s `==` is written by hand: the same case and the ids equal by code units,
+  through the Core's `String.hasSameCodeUnits(as:)`, made `public` for it (no new comparison). Nothing holding a
+  `TasksSheet` is `Hashable`, so no hash had to agree. `TasksAsked`'s synthesised `==` now compares through it. Red
+  first (`two_ids_of_one_letter_in_two_forms_are_two_sheets`, the ids `"\u{E9}"` and `"e\u{301}"`): it failed on both
+  sheets' `!=`, on `sheetReading == nil` after the composed id's held reading returned into the decomposed id's sheet,
+  and timed out twice in `backAndRead`, since the decomposed id's sheet asked no reading of its own.
+  (2) The model keeps the picked ids as a set of code units (`pickedKeys`), made again from `Picks` after each reading
+  and each tap. A row's check is one lookup, and `show` looks ids up only when the picked set turned over (its
+  symmetric difference with the last one is not empty), then once a matched row at most. `pickLookups` counts those
+  lookups, and a test bounds them: none for a title changed, at most the options' count when a link was made elsewhere.
+  `Picks` stays the truth for the change sent.
+  (3) The cell registration is a `let` made before `super.init`; its handler captures the model, and the cell is
+  configured by a static function through `model.option(atRow:)`. No force unwrap is left.
+  (4) Tests added: an in-range offset kept across a reload (300 points, one option fewer of 79); Cancel with nothing
+  typed filters and reloads nothing; Cancel with a query clears the bar's text and the query to every option, in one
+  filter; a reconfigure skips an id off screen, counted by the controller's `rowsReconfigured`. **Cancel, measured:** a
+  hosted window draws no Cancel control (no control labelled `Cancel`, `showsCancelButton` false, no bar delegate,
+  even with the field focused), so the tests end the search with `isActive = false`, which (measured) clears the text
+  to `""` and hands it to `updateSearchResults`, as the Cancel does. After the red commit the Cancel test was split in
+  two, because re-activating the search right after a deactivation never took the focus, and the helper was changed
+  to `isActive = false`.
+
 ### Task 4
 
 ### Task 5

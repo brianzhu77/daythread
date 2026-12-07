@@ -47,7 +47,8 @@
         TasksReading.Sheet(
           asked: asked,
           reading: TasksSheetReading.of(
-            asked, index: index, today: from.today, weekStartsOnMonday: from.workspace.weekStartsOnMonday))
+            asked, workspace: from.workspace, index: index, today: from.today,
+            weekStartsOnMonday: from.workspace.weekStartsOnMonday))
       }
       return (index, TasksReading(lists: lists, sheet: sheet))
     }
@@ -271,7 +272,11 @@
     private func sheetApplied(_ read: TasksReading.Sheet?, at readAt: ReadAt) {
       guard let read, let sheet, read.asked == sheet else { return }
       sheetReading = (sheet, read.reading, readAt)
-      repeatEditorRead(read.reading, at: readAt)
+      switch sheet {
+      case .repeatEditor: repeatEditorRead(read.reading, at: readAt)
+      // Nothing presents the picker yet (1e.3b's Task 5).
+      case .blockerPicker: break
+      }
     }
 
     /// A reading found the workspace unchanged: what was asked, the sheet included, is what the shown reading was of,
@@ -279,7 +284,10 @@
     private func moved(to readAt: ReadAt) {
       guard let sheetReading, sheetReading.sheet == sheet, reader.shown?.from.asked.sheet == sheet else { return }
       self.sheetReading = (sheetReading.sheet, sheetReading.reading, readAt)
-      repeatEditorRead(nil, at: readAt)
+      switch sheetReading.sheet {
+      case .repeatEditor: repeatEditorRead(nil, at: readAt)
+      case .blockerPicker: break
+      }
     }
 
     // MARK: The segments
