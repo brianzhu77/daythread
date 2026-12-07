@@ -553,6 +553,12 @@ enum Words {
   static func shortLabel(_ today: Date, adding days: Int) -> String { format(today, adding: days, "EEE M/d") }
   /// "Sat, Nov 28"
   static func longLabel(_ today: Date, adding days: Int) -> String { format(today, adding: days, "EEE, MMM d") }
+  /// "Thu, Dec 10", with the year when it is not today's: "Wed, Nov 24, 2027" (the repeat editor's footer, `nextDayLabel`
+  /// in `todo-repeat-view.ts`).
+  static func nextDayLabel(_ today: Date, adding days: Int) -> String {
+    format(today, adding: days, "yyyy") == format(today, adding: 0, "yyyy")
+      ? format(today, adding: days, "EEE, MMM d") : format(today, adding: days, "EEE, MMM d, yyyy")
+  }
   /// "2026-11-28"
   static func iso(_ today: Date, adding days: Int = 0) -> String { format(today, adding: days, "yyyy-MM-dd") }
   /// "Monday, November 30", as the system's calendar labels a day's button (`calendarDay`), never with the year.

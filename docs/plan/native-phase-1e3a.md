@@ -32,7 +32,8 @@ wins, and this plan says so under Corrections.
 **Branch:** this plan was written on `claude/native-1e3a-plan`, cut from `457dfea6` (main after slice 1e.2, `cb9b35ba`,
 plus the design of slice 1e.3 as revised). The slice is built on a branch cut from main once this plan is merged.
 
-**Status (2026-12-06):** planned; nothing built.
+**Status (2026-12-07):** Tasks 1 to 9 built; Task 9 saw `Repeat…` and the editor on the simulator against 3749 and
+recorded it (its screenshots in `tests/evidence/native-phase-1e3a/`). Task 10, his checks on his data, is open.
 
 ## Global Constraints
 
@@ -1446,7 +1447,8 @@ his to make. Nothing in Tasks 1 to 9 runs against production.
 
 ## Cost, measured
 
-(Written by the builders: `### Task 3, the typing budget and the Tasks reading`; `### Task 6, the Tasks reading`.)
+(Written by the builders: `### Task 3, the typing budget and the Tasks reading`; `### Task 6, the Tasks reading`;
+`### Task 9, read inside the whole unit suite`.)
 
 ### Task 3, the typing budget and the Tasks reading
 
@@ -1486,6 +1488,15 @@ Medians in ms ("a state" is the index reusing plus the list). At or a little und
 ms, `Upcoming` 164 to 168 ms, index reusing 77 to 80 ms), and as expected: the test times `TodoIndex` and `TaskLists.of` directly, which this task does not
 change; what it adds to a reading with no sheet asked (one `Optional.map` on nil in `readReading`) is read from the
 code, not measured.
+
+### Task 9, read inside the whole unit suite
+
+2026-12-07 01:59 to 02:07 local, Debug, the iPhone 17 simulator (iOS 26.5), this Mac, on `7614eeea` (the defect fix
+below): `TypingFeelTests` as part of the app's unit suite in full, budget not enforced, NOT alone (the suite's other
+tests around it; the load average 12.6 at the start falling to 5.6). Medians in ms: a keystroke 8.091 (300 lines, limit
+10.56) and 3.580 (10 lines, limit 4.0065), runs 3.147 to 3.752; the Tasks reading's state `Open` 113.506 / `Upcoming`
+153.602, spread 119.875 / 154.651; index whole 180.285, reusing 70.346. All at or under Task 3's and Task 6's. Nothing
+of Task 9 is on these paths (UI tests, the seed, one guard in `RepeatEditorModel.choose`).
 
 ## Decisions made while building
 
@@ -2099,6 +2110,124 @@ Inside the lock after each run: `content_size large`, `appearance light`, read b
   glyph in pale grey alone under them at their leading edge (its target at x 94 to 167, 44 points tall), `⋯` on the
   first line; tapped, the editor opened at its large detent. A row with a tag and a repeat is not in 3747's seed: seen
   only in the hosted drawing (the tag, then 8 points or more, then the mark, on one line).
+
+### Task 9
+
+**The seed as built** (3749, sign-in off, the 3748 seed's helpers; `today` from the workspace's zone): the brief's
+`Repeat me` (no repeat) and `Stop repeating` (daily, interval 1, from its day, no end), both planned today, and
+`Errands` (`repeats-errands`) with `Errand 01` to `Errand 40`. **Added, for the looks only (no test writes them):**
+`Call mum`, due three days ago (its tag `Was due <weekday>`, red), monthly, so a row with both a tag and a mark is on
+the screen at the largest size (Task 8's retake found none in 3747's seed); `Water the fern`, weekly on today's and the
+next day's weekdays, for the editor with two toggles on; `Take vitamins`, daily until two weeks on, for a rule with an
+end. The read-back stops unless `Stop repeating` has exactly the seed's record, `Repeat me` none, the other three one
+each and `Water the fern` two weekdays. A set-aside repeating to-do (§17.11 lists none for this seed) is not seeded.
+
+**Decisions the brief left open, or the code changed under it:**
+
+- **The notice is read while the sheet is up, before `Done`** (D36: it stands over the sheet), in every test that
+  checks one. Read after `Done`, two runs of the class missed it: the notice lives 8 s, and the sheet's dismissal and
+  XCUI's waits took most of that under load. If wrong: none; it is the same notice, read earlier.
+- **The `Every` field's text is replaced by a tap at its trailing end, three deletes and `3`**, then the field's value
+  asserted `3` before the toolbar's `Done`: a tap at the middle put the caret before `1` and typed `31`.
+- **The date picker's calendar** (the compact `DatePicker`'s popover) labels its days `Friday, January 1`, opens at the
+  selected day's month and has `Next Month` / `Previous Month`: the shared `calendarDay(_:adding:in:)` works on it
+  unchanged, no new helper. It closes on a tap outside it (its dismiss region covers the form; the test taps `Ends on`).
+  The field's value always carries the year (`Jan 4, 2027`); it is a button while closed and another element while
+  open, so it is found by its name `Date Picker` among any descendants.
+- **Elements as the system names them** (read from the tree on the simulator): the pickers are buttons
+  `Repeat, Weekly`, `From, Its day`, `Ends, Never` (matched by `BEGINSWITH "<row>, "`); the weekday toggles are switches
+  named by the full day, value `1` or `0`, the last one on disabled; the field `Every how many`; the unit a text
+  `Every, days`; the footer `Next Tue, Dec 8`; the bar `Repeat` with the title as its subtitle; the keyboard's `Done` in
+  `app.toolbars`; the mark a button with identifier `repeat`, labelled `Repeats every day`.
+- **Restores** (`putTheSeedBackWhenDone`): `set-todo-repeat` `null` on `Repeat me` when it has records, the seed's rule
+  on `Stop repeating` when its record is not the seed's, then `requireSoon` on both; any failure marks
+  `repeats-seed-changed` and the class stops.
+- **Not between midnight and 01:00 local.** As Task 8 measured: macOS reads America/Vancouver as UTC−7 (permanent)
+  and the seeding server's Node as UTC−8, so between 00:00 and 01:00 the seed's today is the app's yesterday and every
+  seeded UI test fails. Not fixed (the README says it). Every run of this task was at 01:50 or later.
+
+**A defect in Task 7's code, fixed** (`8b7aea27` red, `7614eeea` fix). Choosing the value a picker already shows (a
+menu picker hands it back) sent a change: `Weekly` chosen again on a weekly repeat with weekdays sent the rule without
+them (`ruleAfter` reads `.every(.week)` as a new weekly rule). Seen on the simulator: `Water the fern` showed `M` and
+`T` on, then only `M` after the looks test re-opened the `Repeat` menu and chose `Weekly`. The web's `<select>` fires
+only on a change. The red test `a_pickers_value_chosen_again_sends_nothing` (`RepeatEditorTests`) failed at
+`RepeatEditorTests.swift:290` (a `set-todo-repeat` sent); the fix, `guard !shows(edit)` in `RepeatEditorModel.choose`
+for `every`, `from` and `ends`, passes it. The app's unit suite in full on the fix: `Test run with 800 tests in 59
+suites passed` with 1 known issue, 28 XCTest with 5 skipped and 0 failures, 412 s, the load 12.6 to 5.6; Mac Catalyst
+`** BUILD SUCCEEDED **`. `native-system.md` (the `Repeat` row) and `native-parity.md` say it.
+
+**The class through `ui-test.sh`** (`-only-testing:DaythreadUITests/RepeatBlockerUITests`): the first two runs (01:50,
+02:23) failed on the caret and the notice's timing, above; the third, 02:34 to 02:38 local, the load 6.2 to 6.8:
+`Executed 6 tests, with 0 failures`, `** TEST SUCCEEDED **`.
+
+**Mutations** (each not committed, run alone through `ui-test.sh`, put back with `git checkout`, the source diff
+checked after):
+
+- `Repeat…` left out of the menu (`TaskLists.menu(of:)`'s third group never added):
+  `test_repeat_from_the_menu_then_undo` failed at `RepeatBlockerUITests.swift:392` (`⋯'s menu holds Repeat…`, in
+  `choose`).
+- The mark not a button (a bare `Image` in `TaskRowView`): `test_the_mark_opens_the_editor_and_off_stops_it` failed at
+  `:67` (`the mark`).
+- The toolbar's `Done` not committing (`Button(RepeatEditor.done) {}`): `test_every_typed_and_committed_by_the_toolbars_done`
+  failed at `:104` (`days`: the field kept its focus, nothing committed).
+- A weekday toggle sending its day alone (`.weekdays([day.day])`): `test_a_weekday` failed at `:136` (the next day,
+  now the only one on, held).
+- `Ends` sending no `until` (`case .ends(.onADate)` setting `until = nil`): `test_ends_on_a_date` failed at `:156`
+  (`Ends on` never appeared).
+
+**`ui-test.sh` in full** (02:49 to 03:30 local, the load average 6.7 at the start, 5.4 at the end): the unit suite
+first, `Test run with 800 tests in 59 suites passed` with 1 known issue and 28 XCTest with 5 skipped; then the UI tests,
+`Executed 99 tests, with 1 test skipped and 0 failures` (`MorningUITests.test_the_strip_in_landscape`, skipped as
+before), `** TEST SUCCEEDED **`; every class passed, `RepeatBlockerUITests` 6 of them (03:13 to 03:17). The whole run now
+takes about 41 minutes: the forty-minute watchdog sent its TERM at 03:29, while `xcodebuild` was still in
+`WritingUITests`; the shell held it until `xcodebuild` ended at 03:30:22 with every result in, then exited 130.
+Afterwards no port from 3741 to 3749 was listening and no wrapper or `xcodebuild` was left. Its `TypingFeel` keystroke
+medians (not alone, inside the run): 8.123 ms (300 lines) and 3.882 ms (10 lines; runs 3.194 to 4.153).
+
+**The screenshots** (`tests/evidence/native-phase-1e3a/`, from the third class run, 3749, light at the default size
+unless named):
+
+- *`rows-light.png`, `rows-dark.png`*: Tasks' `Today` with `Repeat me` (no mark), `Stop repeating`, `Call mum` (`Was due
+  Fri` in red), `Water the fern`, `Take vitamins`, each repeating row with the pale `repeat` glyph before `⋯`; in dark a
+  dim grey on black. D46: the web's quiet mark before `⋯`.
+- *`menu-repeat-every-week-light.png`*: `⋯`'s menu: `Not today`; `Another day` with its days and `Pick date…`; then
+  `Repeat · Every week…` in its own group. D49 (the third group).
+- *`swipe-light.png`, `more-light.png`*: the swipe's `More` and `Not today` (drawn pale, as the system draws a swipe's
+  actions under the row), then `More`'s sheet: the three days, `Pick date…`, `Repeat · Every week…`. D49.
+- *`context-menu-light.png`*: the row lifted, `Not today`, `Another day >`, `Repeat · Every week…`.
+- *`editor-off-light.png`*: the sheet at its medium detent over the dimmed list: `Repeat` over `Repeat me`, `Done` as a
+  plain bar button (D38), the one row `Repeat`, `Off`. D39 (a sheet with two detents at compact width).
+- *`editor-weekly-two-days-light.png`*: `Water the fern`: `Weekly`, `Every 1 week`, the seven toggles one line with
+  today's and tomorrow's on, `Its day`, `Never`, the footer `Next …`. The web's rows in its order.
+- *`editor-repeat-menu-light.png`*: the `Repeat` menu open over the form, `Off`, `Daily`, `Weekly` (checked),
+  `Monthly`, `Yearly`.
+- *`editor-ends-on-large-light.png`*: the large detent, `Ends` `On a date`, `Ends on` with its date and the footer.
+  D47 (its range) is not visible in a still.
+- *`editor-number-pad-light.png`*: the number pad up, the other rows dimmed (held, D37), a floating `Done` above the
+  pad (D50).
+- *`notice-undo-light.png`*: the notice at the top over the sheet, `Repeats every week · Undo` (D36).
+- *`editor-dark.png`*: `Water the fern`'s editor in dark, `M` and `T` on (after the fix).
+- *`rows-largest.png`, `row-with-tag-largest.png`* (AccessibilityXXXL): the words a few to a line; the mark under the
+  words (Task 8's review ruling); on `Call mum` the tag, wrapped onto two lines (`Was` / `due Fri`), then the mark on the
+  tag's line; `⋯` on the words' first line.
+- *`editor-largest.png`*: the large detent; each row's label over its value; the toggles in two lines (four, then
+  three; D48), `M` and `T` on.
+- *Beside the web's phone layout:* the editor's arrangement (rows, order, footer, `Done` in the header) is the web's
+  sheet; the mark and the menu's third group are where the web puts its quiet button and its item. D40 (the blocker
+  picker's chips) is 1e.3b's: nothing of it here. For his eye: the tag wrapping on two lines beside the mark at the
+  largest size.
+
+**Not proved here:** the popover at regular width (D39; the iPhone only); the form held while a change is out, which
+passes too fast on a local server to see (pinned by Task 7's unit tests); the date picker refusing a day before its
+range (D47; a still shows no range).
+
+**The review's round** (approved, three Minors): the looks test's `Weekly` chosen again on `Water the fern` now reads its
+repeat back from the server (weekly, two weekdays) with `requireSoon`; `Repeat, Off` is an `XCTAssertEqual`; in
+`test_repeat_from_the_menu_then_undo` `Undo` is tapped right after `Done` (its `Undo` reachable only once the sheet
+goes, D36), the mark's `Repeats every week` read in the looks test instead, outside the notice's 8 seconds. Every 1e.3a
+string of §17.14 was compared with `native-system.md`'s table: all there, nothing added.
+
+Inside the lock after every run: `content_size large`, `appearance light`, read back as `large` and `light`.
 
 ### The fix wave after the whole-branch review
 

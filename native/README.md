@@ -49,13 +49,15 @@ native/scripts/ui-test.sh -only-testing:DaythreadUITests                        
 native/scripts/ui-test.sh -only-testing:DaythreadUITests/TickUITests/test_a_tap_ticks_and_a_second_tap_unticks
 native/scripts/ui-test.sh -only-testing:DaythreadUITests/DraftUITests           # the day draft's UI tests only
 native/scripts/ui-test.sh -only-testing:DaythreadUITests/CalendarUITests        # the Calendar's UI tests only
+native/scripts/ui-test.sh -only-testing:DaythreadUITests/RepeatBlockerUITests   # the repeat editor's UI tests only
 native/scripts/ui-test.sh --serve                                               # the seeded servers only, until Ctrl-C
 ```
 
-The wrapper starts six throwaway servers from this checkout, each on SQLite in a directory under the system temp
+The wrapper starts seven throwaway servers from this checkout, each on SQLite in a directory under the system temp
 directory: 3741 with sign-in off, seeded with today's page and its to-dos, 3742 with sign-in on, 3743 with sign-in
 off, seeded for the strip above the page, 3744 with sign-in off, seeded for the day draft, 3747 with sign-in off,
-seeded for the Tasks tab, and 3748 with sign-in off, seeded for the Calendar (the four below); and two
+seeded for the Tasks tab, 3748 with sign-in off, seeded for the Calendar, and 3749 with sign-in off, seeded for the
+repeat editor (the five below); and two
 proxies, 3745 in front of 3744 and 3746 in front of 3743. No server can reach a model: the wrapper removes every variable
 the server's model reads (`OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_BASE_URL`) from each server's
 environment, whatever the calling shell exports, so an ask for a day draft is answered without one. Today's page on 3741 holds an empty ready draft written by hand, so the app asks for none and draws no draft
@@ -178,6 +180,28 @@ VoiceOver. Its
 screenshots are in `tests/evidence/native-phase-1e1/`. What the Tasks lists cost (the reading off the main actor, the
 first layout of `Open`, a tick's turn) is measured in `docs/plan/native-phase-1e1.md`, "Cost, measured".
 
+The repeat editor (slice 1e.3a, `UITests/RepeatBlockerUITests.swift`) has a server of its own, 3749, so a restore
+that does not land stops only its own class (its tests change repeats, which the Tasks rows draw). Its seed, a sixth
+script run from the repository root with the Calendar seed's helpers, uses the server's own commands: today's page
+with "Repeat me" (no repeat) and "Stop repeating" (daily), the two the tests change; three repeating to-dos the tests
+only read, for the looks: "Call mum" (monthly, due three days ago: `Was due <weekday>`, its mark after the tag),
+"Water the fern" (weekly on today's and tomorrow's weekdays) and "Take vitamins" (daily, ending two weeks on); and a
+document `Errands` with "Errand 01" to "Errand 40". It reads the repeats back and stops unless `Stop repeating` has
+exactly its one daily record and `Repeat me` none; its today is checked equal to 3741's. Each test that writes has the
+server put `Repeat me` back with no repeat and `Stop repeating` daily (`set-todo-repeat` of `null`, or of the seed's
+rule), read back through `todoRepeats`; a restore that fails stops the class by a page `repeats-seed-changed`. Every
+change in the editor holds its form until the form shows the answer, so a test waits for the control it touches next
+to be enabled. Its pickers read `<row>, <value>` (`Repeat, Weekly`), its weekday toggles are switches named for the
+day, its field is `Every how many`, the number pad's `Done` is in a toolbar, and its `Ends on` is a compact date
+picker whose calendar names its days as the day picker's do ("Friday, January 1", `Next Month`), so `calendarDay`
+picks them; that calendar closes on a tap outside it. Its screenshots are in `tests/evidence/native-phase-1e3a/`. 1e.3b
+adds the blocker picker's tests to the class and its to-dos to the seed.
+
+**Not between midnight and 01:00.** In that hour the simulator and macOS read the workspace's zone,
+America/Vancouver, as UTC−7 (`MST`, permanent) while the seeding server's Node reads it as UTC−8 (`PST`), so a seed's
+today is a day behind the app's and the seeded UI tests fail at their first step. Run them after 01:00 local until
+the two time zone databases agree.
+
 What the day draft costs (a keystroke, a state drawn, the first state of a run) is measured in
 `docs/plan/native-phase-1d2a.md` and `docs/plan/native-phase-1d2b.md`, "Cost, measured".
 
@@ -186,6 +210,7 @@ addresses and the seeded day to the UI tests (`TEST_RUNNER_DAYTHREAD_SERVER_URL`
 `TEST_RUNNER_DAYTHREAD_SIGN_IN_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_MORNING_SERVER_URL`,
 `TEST_RUNNER_DAYTHREAD_DRAFT_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_SLOW_DRAFT_SERVER_URL`,
 `TEST_RUNNER_DAYTHREAD_COUNTED_MORNING_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_TASKS_SERVER_URL`,
+`TEST_RUNNER_DAYTHREAD_CALENDAR_SERVER_URL`, `TEST_RUNNER_DAYTHREAD_REPEATS_SERVER_URL`,
 `TEST_RUNNER_DAYTHREAD_TODAY`),
 runs `xcodebuild test`, and on exit stops the servers, removes their directories and removes the stores the tests made in
 the app's container. Run any other way, the UI tests skip. The app hosting the unit tests is pointed at `127.0.0.1:9`,
@@ -293,12 +318,15 @@ at all. A main thread held alone for 10 s or more is named by where it was, whet
 the state) or a keystroke's own call took that long (inside `insertText`, or the list's layout): it fails the test only
 with the budget enforced, and otherwise prints a line beginning `TypingFeel: main thread held`. A main thread that does
 not answer for 5 s has its stack printed once per test, under `TypingFeel: main thread stack while held`.
+Read again in 1e.3a (Task 9, inside a whole run of the app's unit suite, not alone, the load average 12.6 falling to
+5.6): a keystroke 8.09 ms (300 lines) and 3.58 ms (10 lines), the Tasks reading's state (the index reusing plus `Open`)
+about 113 ms, as in `docs/plan/native-phase-1e3a.md` ("Cost, measured").
 
 Leave it off in CI and on other machines: their times differ, and a budget from this Mac would only be noise there.
 
-`--serve` seeds the same six servers (and the proxies) and keeps them until Ctrl-C, for looking at the app by hand: launch it with
+`--serve` seeds the same seven servers (and the proxies) and keeps them until Ctrl-C, for looking at the app by hand: launch it with
 `xcrun simctl launch <simulator> app.daythread.Daythread -DaythreadServerURL http://127.0.0.1:3741
--DaythreadStoreName test-<anything>` (3743 for the strip above the page, 3744 for the day draft, 3747 for the Tasks tab, 3748 for the Calendar; a `test-` store is removed when the wrapper
+-DaythreadStoreName test-<anything>` (3743 for the strip above the page, 3744 for the day draft, 3747 for the Tasks tab, 3748 for the Calendar, 3749 for the repeat editor; a `test-` store is removed when the wrapper
 stops). Screenshots:
 `xcrun simctl io <simulator> screenshot <file>.png`.
 

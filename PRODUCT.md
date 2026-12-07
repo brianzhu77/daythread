@@ -13,7 +13,7 @@ Home Screen app) and in a Mac browser, to start and end his day, keep notes, and
 records he used to keep in Notion and Craft. He writes notes in Chinese and English; the interface is English.
 
 **A native app:** a native app for iPhone and Mac is being built in Swift (`docs/design/native-app.md`). Phase 0,
-phases 1a, 1b, 1c, 1d.1, 1d.2a, 1d.2b, 1d.3a, 1d.3b, 1e.1 and 1e.2 are built: it signs in, shows any day from a copy on the device, offline too, and ticks a to-do
+phases 1a, 1b, 1c, 1d.1, 1d.2a, 1d.2b, 1d.3a, 1d.3b, 1e.1, 1e.2 and 1e.3a are built: it signs in, shows any day from a copy on the device, offline too, and ticks a to-do
 in the frame it is tapped; a tick made offline is kept and sent when the server can be reached, and a tick the server
 will not take is named, with Keep mine and Discard. Since 1b he types into a day's lines (Return, Backspace, the typed
 shortcuts, a new to-do that can be ticked at once, Chinese through the system's input methods); what he types is on
@@ -40,7 +40,11 @@ bring it back or plan it for another day, waited for, with a notice and Undo. Si
 web's ten days, each with its header, its page's first lines on a card, and the to-dos planned or due that day with
 their tags (a past day says its history is not shown yet); `Earlier`, `Later` and `Today` move by ten days, a header or
 card opens its day on the Today tab, and a later day with no page asks before its page is made. On the day screen such
-a day shows, under `… hasn't happened yet` and `Create page`, the to-dos due that day and the day's events. Pages
+a day shows, under `… hasn't happened yet` and `Create page`, the to-dos due that day and the day's events. Since 1e.3a
+a Tasks row's menu (`⋯`, its swipe's `More`, its context menu, VoiceOver's actions) ends with `Repeat…` (`Repeat ·
+Every week…` once it repeats), and its repeat mark is a button: both open the web's repeat editor in a sheet (`Repeat`,
+`Every`, the weekdays, `From`, `Ends`, the next day), each change sent and waited for, with the notice and Undo; and a
+change of account empties the Tasks and Calendar tabs at once, whichever tab shows. Pages
 that are not days, chips, links and the formatting bar are not editable yet. The web app and the Home Screen app
 remain what he uses daily until phase 1 is done.
 
