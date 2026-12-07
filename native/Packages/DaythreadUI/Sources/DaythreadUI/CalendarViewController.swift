@@ -33,7 +33,7 @@
     /// the first day shown: a `LocalDate`, cheap to compare on the main actor and holding no workspace.
     private(set) lazy var reader = Reader(
       model: model, read: read,
-      applied: { [weak self] days, _ in self?.applied(days) },
+      applied: { [weak self] days, _, _ in self?.applied(days) },
       needsUpdate: { [weak self] in self?.setNeedsUpdateProperties() })
 
     /// The first day shown; nil follows today.

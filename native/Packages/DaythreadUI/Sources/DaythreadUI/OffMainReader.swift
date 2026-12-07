@@ -9,7 +9,10 @@
   ///
   /// The screen calls `admitsUpdate()` first in its `updateProperties` and `ask(_:)` last, `appeared()` and
   /// `disappeared()` from its appearance, and `accountChanged()` from its own reset. A reading read is reported once
-  /// through `applied`; one found equal to the shown lists' source is not reported.
+  /// through `applied`, with the state it is of; one found equal to the shown lists' source is not applied, and
+  /// `moved` reports the state the shown lists are now of (§17.5: a sheet waiting for a reading at or past a published
+  /// number would otherwise wait for ever). A reading dropped (overtaken, of an owner no longer shown, or started
+  /// before a reset) reports through neither.
   ///
   /// What the screen owes it:
   /// - It calls `accountChanged()` whenever the owner it shows changes, in its window or not (the tab bar resets a
@@ -22,7 +25,7 @@
   /// - `Asked` is compared on the main actor with every published state: it must be cheap to compare and hold no
   ///   workspace.
   /// - Inside `applied`, `shown` and `appliedOwner` are still the previous reading's; they are recorded after it
-  ///   returns.
+  ///   returns. Inside `moved`, `shown` is already of the state it hands.
   /// - The window gates starting a reading, not applying one: a reading out when the screen disappears is still
   ///   applied when it returns, unless an account change came meanwhile.
   @MainActor
@@ -81,8 +84,9 @@
 
     let model: AppModel
     private let read: Read
-    private let applied: @MainActor (_ lists: Lists, _ owner: String?) -> Void
+    private let applied: @MainActor (_ lists: Lists, _ owner: String?, _ readAt: ReadAt) -> Void
     private let needsUpdate: @MainActor () -> Void
+    private let moved: @MainActor (_ readAt: ReadAt) -> Void
 
     /// From `appeared()` until `disappeared()`: only then does a reading start.
     private(set) var inWindow = false
@@ -106,13 +110,15 @@
 
     init(
       model: AppModel, read: @escaping Read,
-      applied: @escaping @MainActor (_ lists: Lists, _ owner: String?) -> Void,
-      needsUpdate: @escaping @MainActor () -> Void
+      applied: @escaping @MainActor (_ lists: Lists, _ owner: String?, _ readAt: ReadAt) -> Void,
+      needsUpdate: @escaping @MainActor () -> Void,
+      moved: @escaping @MainActor (_ readAt: ReadAt) -> Void = { _ in }
     ) {
       self.model = model
       self.read = read
       self.applied = applied
       self.needsUpdate = needsUpdate
+      self.moved = moved
     }
 
     /// The state `model.workspace` is of now.
@@ -208,11 +214,14 @@
       guard case .read(let index, let lists) = reading else {
         // Equal to the shown lists' source: the new copy is kept, so the old workspace is not held beside it, with the
         // state it is of, so a screen reuses the index at that state.
-        if let index = shown?.index { shown = Shown(from: from, readAt: readAt, index: index) }
+        if let index = shown?.index {
+          shown = Shown(from: from, readAt: readAt, index: index)
+          moved(readAt)
+        }
         return
       }
       // The screen's own work first, then the record, in the order the Tasks screen kept them before the lift.
-      applied(lists, owner)
+      applied(lists, owner, readAt)
       shown = Shown(from: from, readAt: readAt, index: index)
       appliedOwner = owner
       readingsApplied += 1
