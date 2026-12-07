@@ -3616,6 +3616,10 @@ to go wrong (1e.3a and 1e.3b add a sheet each, which must close at once on an ac
     the line as words, not a button; in the menu of several its item is disabled. **Marked (D43).**
   - a kept empty line (D23) is no control. The line is not disabled while an action is out: opening a line is not an
     action (the Calendar's `openDay` is not gated either, 1e.2's Question 10).
+  *As built (1e.3b): one line cut at its end below the accessibility text sizes, as written; from them the line wraps
+  (the button's words and the menu's label both), so `Blocked by` and the blocker's words are read whole. A kept line
+  (D23) holds the words it had, hidden, so a wrapped line taken away by a reading leaves the row's height and the rows
+  below where they were.*
 
 ### 17.5 The repeat editor (1e.3a)
 
@@ -3827,6 +3831,14 @@ sheet").
 - **Not in it**: the web's removable chips of what is picked, above the field (`:438-443`). The checks in the list are
   the app's only sign. **Marked (D40).**
 
+*As built (1e.3b): a picked option is always available, as the web's (it lets a picked option be tapped and hides its
+reason): available is "no reason, or picked"; the reason and the tertiary colour are drawn only on an option not
+picked, so one ticked that a later reading finds would now close a loop stays ticked, can be unticked, and only then is
+dimmed with its reason. His picks are kept as two sets, what he ticked and what he unticked (`Picks`), applied to the
+latest reading's `linked` (the plan's Questions 5), so a link added or taken off elsewhere while it is open is kept as
+the other device left it, and only what he touched changes; ids compared by code units, so two forms of one letter are
+two options ticked apart.*
+
 ### 17.7 The `Blocked by` line opening a line, and the anchor (1e.3b)
 
 **Which line**: the web's `todoLine` (`todos-source.ts:106-112`): the blocker's row on its own page (`sourcePageId`),
@@ -3869,6 +3881,14 @@ trailing layout margin of the row's content, read from the visible cell's `conte
 cell's layout attributes, not its content's margins), then less `⋯`'s target width; with no visible cell, the middle of
 the list, as now. Pinned by a hosted test that gives the list a trailing safe-area inset (`additionalSafeAreaInsets` on
 its host) and reads the rect at `⋯`'s place, and by the swipe's existing screenshot.
+
+*As built (1e.3b): the anchor's x is unchanged from 1e.1's, the list's width less the visible cell's trailing layout
+margin less `⋯`'s target width. Measured (the plan's Task 7): a list cell's `directionalLayoutMargins` already hold the
+safe area (`insetsLayoutMarginsFromSafeArea`), 16 and 60 points with a trailing inset of 0 and 44, so the formula
+above, which takes the inset off as well, would count it twice; the hosted test pins the rect to `⋯`'s drawn ink with
+and without an inset. A tap on a blocker's line whose day page went to Trash after the reading the row was drawn from
+says `Couldn't find that line` at the day's first draw, as a line gone does; the jump is consumed once. An events row's
+jump to a day with no live page keeps §14.7's silence.*
 
 ### 17.8 The readings
 
@@ -3926,6 +3946,14 @@ screen applies the lists as now and hands the sheet's part to the sheet shown, w
 `OffMainReader`'s `applied` now passes, §17.5's hold). Opening or closing a sheet asks a reading (the asked value
 changed); the index is reused as now.
 
+*As built (1e.3b): `TaskLists.Blocker` carries the line whole, `line: Line?` (`Line { pageId, blockId, day }`, nil
+with no row on a live page), and `opens` is derived from it, so the rows compare to `tasks/lists.json`'s `line` for a
+document page too. `TasksSheetReading.of` gains `workspace:` (the options are one pass over `workspace.tasks`, the
+deleted to-dos are in `workspace.rest`). The linked fixture's picker offers 2,999 options, not 3,009: its ten
+template to-dos have rows only on the day template, no live page. `TasksAsked` also carries an opening count, bumped at
+each presentation of either sheet, so a sheet opened again while the reading asked by its closing is out is a new ask
+and is filled, never answered "unchanged" with nothing to show.*
+
 **`TodoRepeat`'s schedule, ported** (`repeats.ts:9-43`, `todo-repeats.ts:42-56`): `occurrences` (a month keeps its day
 where it can; weekdays count by calendar week from the start's week, the week's first day from `workspace.weekStart`;
 at most 40,000 steps), `firstOccurrenceAfter`, `nextDay` (from its day: the first occurrence after the later of the slot
@@ -3982,6 +4010,13 @@ last query winning.
   `Command.setTodoRepeat`. **New in 1e.3b**: `BlockerPickerViewController` (presented by the same helper);
   `DayViewController.openLine` and the tab bar's `openLine`; in the Core `BlockerPicker` and `Command.linkTasks`.
 
+*As built (1e.3b): the picker's fallback notice is `BlockerPicker.notice(_ change:addedTitle:)`, the server's rule
+worked out from the change sent and the title of the one added (trimmed, from the reading the picker shows). The
+picker's send, `sendLinks`, does not go through `sheetStartable`: that guard is silent while an action is out, and the
+gate refusing the commit must say `Not done · your text is kept` (§17.6, what he picked is lost); it keeps its own
+guards: another account shown, silent; no copy shown or `beginAction` refused, `Not done`. Owners compared by code
+units.*
+
 ### 17.10 Accessibility, sizes, the Mac and iPad
 
 - **A row's elements, in order** (the line's element from 1e.3b; until then it stays in the words' label): the circle (`Mark Buy paint done`); the words (`Paint the fence, Unscheduled`, led
@@ -3996,7 +4031,8 @@ last query winning.
   with its reason, when unavailable; `No options yet` alone.
 - **The largest text sizes**: rows wrap; the toggles in two lines; the value cell stacks; the mark's and the line's
   targets stay at least 44 points tall; the editor and the picker go to their large detent when their content does not
-  fit the medium one (the system's sheet scrolls).
+  fit the medium one (the system's sheet scrolls). *As built (1e.3b): the `Blocked by` line wraps there too, a button's
+  words and a menu's label, its target still at least 44 points tall; below them it stays one line cut at its end.*
 - **iPad and the Mac**: popovers from the row (the web's from 900 pixels), 320 points wide; a click outside closes
   (the picker hands its change then, as the web's); on the Mac no grabber and no detents. Light and dark are the
   system's.
