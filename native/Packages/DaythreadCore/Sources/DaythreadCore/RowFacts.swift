@@ -70,6 +70,8 @@ public struct RowFacts: Hashable, Sendable {
     let planDate = LocalDate(planDateText)
     let planned = index.plannedOn(taskId)
     let open = task.status == .open
+    // `readRepeats` keeps the rules of open to-dos only, so a done to-do has none.
+    let rule = index.repeatRule(of: taskId)
 
     var marks: [Mark] = []
     if task.status == .cancelled { marks.append(.cancelled) }
@@ -83,7 +85,7 @@ public struct RowFacts: Hashable, Sendable {
     {
       marks.append(.since("Since " + DayWords.sinceLabel(since, today: today)))
     }
-    if open, let rule = index.repeatRule(of: taskId) { marks.append(.repeats(name: rule.markName)) }
+    if open, let rule { marks.append(.repeats(name: rule.markName)) }
     if role == .reference { marks.append(.reference) }
     // A history row: the to-do's plan moved on to a later day; the row stays as the record of where it was.
     if open, role == .plan, let planned, !planDateText.isEmpty, !planDateText.hasSameCodeUnits(as: planned.value) {
@@ -91,12 +93,10 @@ public struct RowFacts: Hashable, Sendable {
     }
 
     let inForce = index.blockers(of: taskId)
-    let rule = index.repeatRule(of: taskId)
     return RowFacts(
       marks: marks, blockedBy: Blockers.words(inForce), planForToday: role == .reference && open,
       menu: RowMenu.of(task: task, role: role, planned: planned, pageDate: pageDate, today: today),
-      // A repeat is only ever of an open to-do, so a done one's rule (held after it moved on) is no name.
-      repeatName: open ? rule?.markName : nil,
+      repeatName: rule?.markName,
       repeatLabel: RepeatEditor.menuLabel(rule: rule, title: task.title),
       blockedByLabel: BlockerPicker.label(linkedCount: index.linkedBlockers(of: taskId).count),
       blockers: inForce.map { Blocker(taskId: $0.id, words: $0.title, line: Blockers.line(of: $0.id, index: index)) })
