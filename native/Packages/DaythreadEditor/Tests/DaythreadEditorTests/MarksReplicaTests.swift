@@ -68,6 +68,14 @@
     return .object(object)
   }
 
+  /// A page of its own holding a row of each blocker (a to-do whose id begins `b-`): a link is in force only while its
+  /// blocker has a row on a live page (`TodoIndex.readBlockers`), and today's page shows only the rows measured.
+  private func errands(_ tasks: [JSONValue]) throws -> [Page] {
+    let ids = tasks.compactMap { $0.objectValue?["id"]?.stringValue }.filter { $0.hasPrefix("b-") }
+    guard !ids.isEmpty else { return [] }
+    return [try makePage(ids.map { row("e-\($0)", $0, "A blocker", planDate: nil) }, id: "errands")]
+  }
+
   /// A text size the marks are measured at: a content size, with or without the bold-text weight.
   struct MarksTextSize: Sendable, CustomTestStringConvertible {
     let category: UIContentSizeCategory
@@ -134,7 +142,7 @@
       ) throws -> Screen {
         let screen = try Screen.editing(
           blocks, tasks: tasks, width: width.points, height: height, safeArea: safeArea, category: size.category,
-          today: today, pages: pages, rest: rest)
+          today: today, pages: pages + (try errands(tasks)), rest: rest)
         if size.bold { screen.window.traitOverrides.legibilityWeight = .bold }
         if width.regular { screen.window.traitOverrides.horizontalSizeClass = .regular }
         screen.window.layoutIfNeeded()
@@ -223,26 +231,64 @@
       /// The bounding box, in the guide's space, of what the label draws of `range` when only that range has a colour:
       /// the label re-given the marks with `range` in the sentinel colour and the rest clear, drawn as the screen draws
       /// its layer at the screen's scale, then put back.
-      private func ink(of drawn: Drawn, range: NSRange) throws -> CGRect? {
+      ///
+      /// `colour`: also every opaque pixel of another colour, for a colour emoji, which is drawn in its own colours
+      /// whatever the text's colour (the rest of the marks being clear, only the target range's emoji can draw).
+      private func ink(of drawn: Drawn, range: NSRange, colour: Bool = false) throws -> CGRect? {
         let label = drawn.label
         let original = try #require(label.attributedText)
-        let painted = NSMutableAttributedString(attributedString: original)
-        painted.addAttribute(.foregroundColor, value: UIColor.clear, range: NSRange(location: 0, length: painted.length))
-        painted.addAttribute(.foregroundColor, value: sentinel, range: range)
-        label.attributedText = painted
+        label.attributedText = painted(original, range)
         defer { label.attributedText = original }
         #expect(label.attributedText?.string == original.string)
         label.setNeedsDisplay()
         label.layer.displayIfNeeded()
 
         let scale = try #require(label.window?.screen.scale)
+        let image = rendered(bounds: label.bounds, scale: scale) { label.layer.render(in: $0) }
+        guard let inLabel = try inkBounds(image, scale: scale, colour: colour) else { return nil }
+        let inContent = label.convert(inLabel, to: drawn.content)
+        return inContent.offsetBy(dx: -drawn.guide.layoutFrame.minX, dy: -drawn.guide.layoutFrame.minY)
+      }
+
+      /// The same, drawn by the replica's own TextKit 2 layout instead of the label, in the text's space: where it
+      /// agrees with the label's ink, the two laid the range out alike, and what is left between the ink and the rect
+      /// is the glyphs' own margins, not the layout.
+      private func replicaInk(of drawn: Drawn, range: NSRange, colour: Bool = false) throws -> CGRect? {
+        let layout = MarksReplica.Layout(
+          of: painted(drawn.marks, range), width: drawn.width, lineBreakMode: drawn.lineBreakMode,
+          numberOfLines: drawn.numberOfLines)
+        let scale = try #require(drawn.label.window?.screen.scale)
+        let height = ceil(layout.manager.usageBoundsForTextContainer.maxY) + 2
+        let image = rendered(bounds: CGRect(x: 0, y: 0, width: ceil(drawn.width) + 2, height: height), scale: scale) {
+          context in
+          layout.manager.enumerateTextLayoutFragments(
+            from: layout.manager.documentRange.location, options: [.ensuresLayout]
+          ) { fragment in
+            fragment.draw(at: fragment.layoutFragmentFrame.origin, in: context)
+            return true
+          }
+        }
+        return try inkBounds(image, scale: scale, colour: colour)
+      }
+
+      private func painted(_ marks: NSAttributedString, _ range: NSRange) -> NSAttributedString {
+        let painted = NSMutableAttributedString(attributedString: marks)
+        painted.addAttribute(.foregroundColor, value: UIColor.clear, range: NSRange(location: 0, length: painted.length))
+        painted.addAttribute(.foregroundColor, value: sentinel, range: range)
+        return painted
+      }
+
+      private func rendered(bounds: CGRect, scale: CGFloat, _ draw: (CGContext) -> Void) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.opaque = false
         format.preferredRange = .standard
-        let image = UIGraphicsImageRenderer(bounds: label.bounds, format: format).image { context in
-          label.layer.render(in: context.cgContext)
-        }
+        return UIGraphicsImageRenderer(bounds: bounds, format: format).image { draw($0.cgContext) }
+      }
+
+      /// The bounding box, in points, of the image's pixels within 0.1 of the sentinel colour with alpha over 0.5
+      /// (with `colour`, of every pixel with alpha over 0.5).
+      private func inkBounds(_ image: UIImage, scale: CGFloat, colour: Bool) throws -> CGRect? {
         let picture = try #require(image.cgImage)
         let (width, height) = (picture.width, picture.height)
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
@@ -261,24 +307,22 @@
             let red = CGFloat(bytes[at]) / 255 / alpha
             let green = CGFloat(bytes[at + 1]) / 255 / alpha
             let blue = CGFloat(bytes[at + 2]) / 255 / alpha
-            guard abs(red - 1) <= 0.1, green <= 0.1, abs(blue - 1) <= 0.1 else { continue }
+            guard colour || (abs(red - 1) <= 0.1 && green <= 0.1 && abs(blue - 1) <= 0.1) else { continue }
             // The bitmap's rows run from the image's top (the context draws the image upright into memory order).
             (minX, minY, maxX, maxY) = (min(minX, x), min(minY, y), max(maxX, x), max(maxY, y))
           }
         }
         guard minX <= maxX else { return nil }
-        let inLabel = CGRect(
+        return CGRect(
           x: CGFloat(minX) / scale, y: CGFloat(minY) / scale, width: CGFloat(maxX - minX + 1) / scale,
           height: CGFloat(maxY - minY + 1) / scale)
-        let inContent = label.convert(inLabel, to: drawn.content)
-        return inContent.offsetBy(dx: -drawn.guide.layoutFrame.minX, dy: -drawn.guide.layoutFrame.minY)
       }
 
       // MARK: M1's rule
 
       /// One measurement by M1's rule: the ink inside the rect grown by a point; its left and right within a point of
       /// the rect's; its top and bottom inside the typographic box (ascent to descent of the footnote font) of the
-      /// lines the rect spans, the label setting each line `font.lineHeight` below the last.
+      /// lines the rect spans.
       private struct Measured {
         let ink: CGRect
         let rect: CGRect
@@ -290,8 +334,12 @@
         var passes: Bool { contained && horizontal <= 1 && vertical <= 0 }
       }
 
+      /// Both the label and TextKit set a footnote line `lineHeight + leading` below the last (measured: 18 points at
+      /// the default size, where `lineHeight` is 15.51).
+      private func lineSpacing(_ font: UIFont) -> CGFloat { font.lineHeight + font.leading }
+
       private func lineBox(of rect: CGRect, font: UIFont) -> CGRect {
-        let pitch = font.lineHeight
+        let pitch = lineSpacing(font)
         let first = (rect.minY / pitch + 0.25).rounded(.down)
         let last = max(first, ((rect.maxY - 0.25) / pitch).rounded(.down))
         let top = first * pitch
@@ -320,17 +368,39 @@
 
       /// Measures `part` of the cell's marks by M1's rule, prints the figures under `tag`, and expects it to pass.
       @discardableResult
-      private func measure(_ part: Part, of drawn: Drawn, _ tag: String) throws -> Measured {
+      private func measure(_ part: Part, of drawn: Drawn, _ tag: String, colour: Bool = false) throws -> Measured {
         let target = try #require(range(of: part, in: drawn.marks), "\(tag): no \(part) in the marks")
         let rect = try #require(
           part == .repeatMark ? drawn.rects.repeatMark : drawn.rects.blockedBy, "\(tag): the replica has no \(part)")
-        let inkRect = try #require(try ink(of: drawn, range: target), "\(tag): the label drew no ink for \(part)")
+        let inkRect = try #require(
+          try ink(of: drawn, range: target, colour: colour), "\(tag): the label drew no ink for \(part)")
         let measured = Measured(ink: inkRect, rect: rect, box: lineBox(of: rect, font: drawn.font))
+        let layoutInk = try replicaInk(of: drawn, range: target, colour: colour)
+        let layout = layoutInk.map {
+          max(
+            abs($0.minX - inkRect.minX), abs($0.maxX - inkRect.maxX), abs($0.minY - inkRect.minY),
+            abs($0.maxY - inkRect.maxY))
+        }
         print(
           "M1: \(tag) \(part): ink \(f(inkRect)) rect \(f(rect)) box \(f(measured.box)) horizontal"
             + " \(f(measured.horizontal)) vertical \(f(measured.vertical)) contained \(measured.contained)"
+            + " left \(f(inkRect.minX - rect.minX)) right \(f(rect.maxX - inkRect.maxX))"
             + " top \(f(inkRect.minY - rect.minY)) bottom \(f(rect.maxY - inkRect.maxY))"
+            + " replica-drawn ink \(layoutInk.map { f($0) } ?? "none") layout \(layout.map { f($0) } ?? "-")"
             + " \(measured.passes ? "PASS" : "FAIL")")
+        if part == .repeatMark,
+          let image = (drawn.marks.attribute(.attachment, at: target.location, effectiveRange: nil) as? NSTextAttachment)?
+            .image
+        {
+          let insets = image.alignmentRectInsets
+          let glyph = rect.inset(by: insets)
+          print(
+            "M1: \(tag) repeat image: size \(f(image.size.width)) by \(f(image.size.height)) baselineOffset"
+              + " \(f(image.baselineOffsetFromBottom ?? -1)) alignmentRectInsets t \(f(insets.top)) l \(f(insets.left))"
+              + " b \(f(insets.bottom)) r \(f(insets.right)); rect inset by them \(f(glyph)) against ink: left"
+              + " \(f(inkRect.minX - glyph.minX)) right \(f(glyph.maxX - inkRect.maxX)) top \(f(inkRect.minY - glyph.minY))"
+              + " bottom \(f(glyph.maxY - inkRect.maxY))")
+        }
         #expect(measured.contained, "\(tag) \(part): the ink \(inkRect) lies outside the rect \(rect) grown by 1")
         #expect(measured.horizontal <= 1, "\(tag) \(part): the edges across differ by \(measured.horizontal)")
         #expect(measured.vertical <= 0, "\(tag) \(part): the ink lies \(measured.vertical) outside the lines' box")
@@ -437,9 +507,11 @@
         try measure(.blockedBy, of: one, "\(tag) one")
         let two = try drawn(try todoCell(screen, 1), expecting: "Blocked by " + long)
         let twoLines = try measure(.blockedBy, of: two, "\(tag) two-lines")
-        #expect(twoLines.ink.height > two.font.lineHeight, "\(tag): the long line wraps")
+        // At the regular width the title is one line: the case is a compact one.
+        if !width.regular { #expect(twoLines.ink.height > lineSpacing(two.font), "\(tag): the long line wraps") }
         try measure(.blockedBy, of: try drawn(try todoCell(screen, 2), expecting: "Blocked by " + chinese), "\(tag) zh")
-        try measure(.blockedBy, of: try drawn(try todoCell(screen, 3), expecting: "Blocked by " + emoji), "\(tag) emoji")
+        try measure(.blockedBy, of: try drawn(try todoCell(screen, 3), expecting: "Blocked by " + emoji), "\(tag) emoji",
+          colour: true)
         try measure(.blockedBy, of: try drawn(try todoCell(screen, 4), expecting: "Blocked by " + hebrew), "\(tag) rtl")
         let reference = width.regular ? "Reference\nBlocked by Buy paint" : "Blocked by Buy paint"
         try measure(.blockedBy, of: try drawn(try todoCell(screen, 5), expecting: reference), "\(tag) reference")
@@ -457,30 +529,43 @@
         }
         let full = try wordsRow(safeArea: 0)
         let lastWord = (words as NSString).range(of: " hall")
-        let shorter = full.marks.attributedSubstring(from: NSRange(location: 0, length: lastWord.location))
-        let wanted = try #require(
-          oneWordWidth(full, shorter: shorter), "\(tag): no width leaves one word on the last line")
+        // The label avoids a last line of one word where it can (its line-break strategy is `.standard`, which pushes
+        // a word down to keep it company), so the width is looked for in the replica's own lines, and the ink says
+        // whether the label laid it so too.
+        guard let wanted = oneWordWidth(full) else {
+          Issue.record("\(tag): no width leaves one word on the last line")
+          return
+        }
         let lone = try wordsRow(safeArea: (full.width - wanted) / 2)
         let measured = try measure(.blockedBy, of: lone, "\(tag) one-word(available \(f(lone.width)))")
         let last = try #require(try ink(of: lone, range: NSRange(location: lastWord.location + 1, length: 4)))
         let rest = try #require(try ink(of: lone, range: NSRange(location: 0, length: lastWord.location)))
         #expect(rest.maxY <= last.midY, "\(tag): the label drew one word on the last line (\(rest), \(last))")
+        #expect(last.minX < lineSpacing(lone.font) / 2, "\(tag): the last word begins its line (\(last))")
         #expect(last.maxY <= measured.ink.maxY + 0.01)
       }
 
-      /// The middle of the widths at which the replica lays `Blocked by …`'s last word alone on its last line: the
-      /// paragraph without that word has one line fewer.
-      private func oneWordWidth(_ drawn: Drawn, shorter: NSAttributedString) -> CGFloat? {
-        let pitch = drawn.font.lineHeight
-        func lines(_ text: NSAttributedString, _ width: CGFloat) -> Int {
-          let rects = MarksReplica.rects(
-            of: text, width: width, lineBreakMode: drawn.lineBreakMode, numberOfLines: drawn.numberOfLines)
-          return Int(((rects.blockedBy?.height ?? 0) / pitch).rounded())
+      /// The middle of the widths under the row's own at which the replica's layout puts the paragraph's last word
+      /// alone on its last line.
+      private func oneWordWidth(_ drawn: Drawn) -> CGFloat? {
+        func lastLine(_ width: CGFloat) -> String? {
+          let layout = MarksReplica.Layout(
+            of: drawn.marks, width: width, lineBreakMode: drawn.lineBreakMode, numberOfLines: drawn.numberOfLines)
+          var last: String?
+          layout.manager.enumerateTextLayoutFragments(
+            from: layout.manager.documentRange.location, options: [.ensuresLayout]
+          ) { fragment in
+            for line in fragment.textLineFragments where line.characterRange.length > 0 {
+              last = (line.attributedString.string as NSString).substring(with: line.characterRange)
+            }
+            return true
+          }
+          return last?.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         var found: [CGFloat] = []
         var width = drawn.width
         while width > 60 {
-          if lines(drawn.marks, width) == lines(shorter, width) + 1 {
+          if lastLine(width) == "hall" {
             found.append(width)
           } else if !found.isEmpty {
             break
@@ -539,14 +624,20 @@
         let expected = "Due tomorrow · \u{FFFC}\nBlocked by Buy paint"
         _ = try drawn(try todoCell(screen, 0), expecting: expected)
 
-        screen.list.scrollToItem(at: IndexPath(item: 60, section: 0), at: .bottom, animated: false)
-        screen.list.layoutIfNeeded()
-        let others = screen.list.visibleCells.compactMap { $0 as? TodoBlockCell }.filter { !$0.isHidden }
-        #expect(others.allSatisfy { $0.line.rowID != "both" }, "every cell shown now shows another row")
+        // Down the list and back a row at a time, noting every cell given another row on the way.
+        var gaveOtherRows = Set<ObjectIdentifier>()
+        for item in Array(1...60) + Array((0..<60).reversed()) {
+          screen.list.scrollToItem(at: IndexPath(item: item, section: 0), at: .centeredVertically, animated: false)
+          screen.list.layoutIfNeeded()
+          for case let shown as TodoBlockCell in screen.list.visibleCells where shown.line.rowID != "both" {
+            gaveOtherRows.insert(ObjectIdentifier(shown))
+          }
+        }
         screen.list.scrollToItem(at: IndexPath(item: 0, section: 0), at: .top, animated: false)
         screen.list.layoutIfNeeded()
         let reused = try todoCell(screen, 0)
-        #expect(others.contains { $0 === reused }, "the row came back in a cell that showed another row")
+        #expect(reused.line.rowID == "both")
+        #expect(gaveOtherRows.contains(ObjectIdentifier(reused)), "the row came back in a cell that showed another row")
         let back = try drawn(reused, expecting: expected)
         try measure(.repeatMark, of: back, "reuse reused-cell")
         try measure(.blockedBy, of: back, "reuse reused-cell")
@@ -584,7 +675,7 @@
 
         // The marks the cell was configured with are the cell's own `marksText` of the row's facts.
         let day = try #require(LocalDate(today))
-        let rows = BlockRows.rows(for: page, in: try makeWorkspace(pages: [page], tasks: tasks, rest: rest), today: day)
+        let rows = BlockRows.rows(for: page, in: try makeWorkspace(pages: [page] + (try errands(tasks)), tasks: tasks, rest: rest), today: day)
         guard case .todo(_, _, _, let facts?) = rows.first?.kind else {
           Issue.record("the row has no facts")
           return
@@ -594,12 +685,12 @@
 
         let marksRect = try #require(shown.rects.marks)
         let blockedRect = try #require(shown.rects.blockedBy)
-        let pitch = shown.font.lineHeight
-        print("M1: paragraphs: marks \(f(marksRect)) blockedBy \(f(blockedRect)) lineHeight \(f(pitch))")
+        let spacing = lineSpacing(shown.font)
+        print("M1: paragraphs: marks \(f(marksRect)) blockedBy \(f(blockedRect)) lineHeight \(f(spacing))")
         #expect(abs(marksRect.minY) < 0.5, "the marks begin on the first line")
-        #expect(abs(marksRect.height - pitch) < 0.5, "the marks span the first line only: \(marksRect)")
+        #expect(abs(marksRect.height - spacing) < 0.5, "the marks span the first line only: \(marksRect)")
         #expect(abs(blockedRect.minY - marksRect.maxY) < 0.5, "Blocked by begins on the second line: \(blockedRect)")
-        #expect(abs(blockedRect.height - pitch) < 0.5, "Blocked by spans the second line: \(blockedRect)")
+        #expect(abs(blockedRect.height - spacing) < 0.5, "Blocked by spans the second line: \(blockedRect)")
         #expect(shown.rects.repeatMark == nil)
         let marksInk = try #require(try ink(of: shown, range: NSRange(location: 0, length: 12)))
         #expect(marksRect.insetBy(dx: -1, dy: -1).contains(marksInk), "the marks' ink \(marksInk) is in \(marksRect)")

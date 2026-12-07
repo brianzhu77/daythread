@@ -1166,6 +1166,66 @@ those writes are his to make. Nothing in Tasks 1 to 9 runs against production.
 
 ### Task 4, M1 and M2
 
+Measured on `iPhone 17` / iOS 26.5 (scale 3), `MarksReplicaTests`, 174 measurements (each argument of the parameterised
+tests, every case). **M1 FAILS as written, on its horizontal edges only, in every case but nine.** The label's settings
+read back from the configuration and from the label itself, at every size and width: `lineBreakMode`
+`byTruncatingTail`, `numberOfLines` 0, `lineBreakStrategy` 65535 (`.standard`), `preferredMaxLayoutWidth` 0, no
+paragraph style in the marks; the label's frame equals `secondaryTextLayoutGuide`'s. Footnote: 13 pt (ascender 12.38,
+descender -3.14, leading 2.49) at `.large`; 19 at xxxLarge; 23 at axMedium; 44 at axXXXLarge (leading -0.51). Both the
+label and TextKit 2 set a line `lineHeight + leading` below the last (18.00 at `.large`).
+
+M1, worst figure per case over five sizes (`.large`, xxxLarge, axMedium, axXXXLarge, `.large` bold) and three widths
+(320, 390, 820 regular); horizontal = the larger of |ink left - rect left| and |ink right - rect right|; vertical = how
+far the ink lies outside the lines' typographic box (0 = inside); "layout" = the largest difference between the label's
+ink and the same range drawn by the replica's own TextKit 2 layout:
+
+| Case | Part | Pass / run | Worst horizontal (where) | Worst left gap | Worst right gap | Worst vertical | Ink inside rect + 1 | Layout |
+|---|---|---|---|---|---|---|---|---|
+| a repeat among three marks | repeat | 0 / 15 | 5.42 (axXXXL, 820) | 5.42 | 5.33 | 0.00 | all | ≤ 0.67 |
+| a date tag that wraps | repeat | 0 / 15 | 5.50 (axXXXL, 820) | 5.50 | 5.33 | 0.00 | all | ≤ 0.67 |
+| the attachment alone on its last line | repeat | 0 / 15 | 5.33 (axXXXL, 320) | 5.33 | 5.33 | 0.00 | all | ≤ 0.67 |
+| `Blocked by Buy paint` | blockedBy | 3 / 15 | 10.79 (axXXXL, 390) | 3.00 | 10.79 | 0.00 | all | ≤ 0.33 |
+| `Blocked by` of two lines | blockedBy | 2 / 15 | 12.70 (axXXXL, 390) | 1.67 | 12.70 | 0.00 | all | ≤ 0.33 |
+| a wrap leaving one word on the last line | blockedBy | 0 / 15 | 11.43 (axXXXL, 820) | 2.67 | 11.43 | 0.00 | all | ≤ 0.33 |
+| Chinese title | blockedBy | 0 / 15 | 10.79 (axXXXL, 390) | 3.00 | 10.79 | 0.00 | all | ≤ 0.33 |
+| emoji title (colour ink counted) | blockedBy | 3 / 15 | 12.85 (axXXXL, 390) | 3.00 | 12.85 | 0.00 | all | ≤ 0.33 |
+| Hebrew (right-to-left) title | blockedBy | 0 / 15 | 12.77 (axXXXL, 320) | 3.00 | 12.77 | 0.00 | all | ≤ 0.33 |
+| `Reference` before it (regular) | blockedBy | 3 / 15 | 10.79 (axXXXL, 390) | 3.00 | 10.79 | 0.00 | all | ≤ 0.33 |
+| `Moved to Fri 11/27` before it (regular) | blockedBy | 3 / 15 | 10.79 (axXXXL, 390) | 3.00 | 10.79 | 0.00 | all | ≤ 0.33 |
+| after a rotation (390x844, 844x390) | repeat / blockedBy | 0 / 4 | 1.78 / 1.33 | 1.56 / 1.33 | 1.78 / 0.66 | 0.00 | all | ≤ 0.33 |
+| after a reuse, and a fresh cell | repeat / blockedBy | 0 / 4 | 1.78 / 1.33 | 1.56 / 1.33 | 1.78 / 0.66 | 0.00 | all | ≤ 0.33 |
+| the first paragraph (`Due tomorrow\nBlocked by…`) | blockedBy | 0 / 1 | 1.33 | 1.33 | 0.66 | 0.00 | all | 0.33 |
+
+The nine passes are `.large` bold (its "B" bears 1.00). Reused and fresh cells' rects are equal within 0.5; the
+`marks` rect is the first line only (0, 0, 85.83 by 18.00), `blockedBy` the second (0, 18.00, 126.99 by 18.00).
+
+What fails, measured: (1) **the repeat symbol's image is wider than its ink**, by the same margin on both sides (1.58 to
+1.78 at `.large`, 2.55 to 2.82 at xxxLarge, 2.91 to 3.10 at axMedium, 5.33 to 5.50 at axXXXL), and the image's
+`alignmentRectInsets` are 0 across (they give no correction); (2) **the first glyph's side bearing** ("B": 1.33 at
+`.large`, 1.67 at xxxLarge and axMedium, 3.00 at axXXXL; 1.00 bold); (3) **a wrapped line's trailing space** is in its
+typographic width (the right gap of every multi-line paragraph: about one space, 3.6 at `.large` to 12.8 at axXXXL).
+None is the layout: the replica's own drawing of every range lies within 0.67 of the label's ink (line breaks, the
+`.standard` push-out of an orphan, line positions, the attachment's place, fallback fonts and right-to-left alike);
+containment (ink inside the rect grown by 1) and the vertical rule hold in all 174.
+
+### M2, the bands at 390 (points; band = from the words' frame's bottom to the cell's bottom, or to the plan button's top when it stands under the marks)
+
+| Size | Mark alone: band, repeat rect | Line alone: band, `Blocked by` rect | Both stacked: band, repeat, line | Reference row, plan button |
+|---|---|---|---|---|
+| `.large` | 34.67; 17.00 by 13.33 | 34.67; 126.99 by 18.00 | 52.67; 17.00 by 13.33, 126.99 by 18.00 | beside (87 by 44), band 52.67 |
+| xxxLarge | 42.00; 24.67 by 19.33 | 42.00; 176.89 by 24.00 | 66.00; 24.67 by 19.33, 176.89 by 24.00 | beside (119 by 44), band 66.00 |
+| axMedium | 46.67; 30.00 by 23.33 | 46.67; 207.10 by 29.00 | 75.67; 30.00 by 23.33, 207.10 by 29.00 | under (131 by 44), band 60.67; the line's rect ends 1.34 below the button's top |
+| axXXXLarge | 71.67; 56.67 by 44.33 | 123.67; 215.12 by 104.51 (two lines) | 175.67; 56.67 by 44.33, 215.12 by 104.00 | under (249 by 52), band 160.67 |
+
+D53's areas as the test computes them (each rect grown toward 44 by 44, centred, clipped to the band and the cell, its
+leading edge kept off the circle where they overlap down, off a plan button beside; with both, split at the midpoint
+between the repeat rect's bottom and the line's top), width by height: mark alone 36.50 by 33.71, 44.00 by 37.42,
+44.00 by 39.90, 56.67 by 44.33; line alone 126.99 by 34.67, 176.89 by 38.00, 207.10 by 40.50, 215.12 by 104.51; both
+stacked, repeat 36.50 by 20.19, 44.00 by 26.55, 44.00 by 31.28, 56.67 by 44.33 and line 126.99 by 32.48, 176.89 by
+35.45, 207.10 by 38.22, 215.12 by 104.00; the reference row as both at `.large` and xxxLarge, and at axMedium the line
+29.38 tall (clipped at the plan button's top). These are for the replica as built (typographic rects); Task 5's expected
+values stand only if the controller keeps it.
+
 ### Task 8, M5 turn about, the per-state figure, the rects, M6
 
 ## Decisions made while building
@@ -1179,6 +1239,38 @@ those writes are his to make. Nothing in Tasks 1 to 9 runs against production.
 ### Task 3
 
 ### Task 4
+
+- **M1 failed (Cost, measured, Task 4); the plan stops here for the controller's ruling.** The `MarksReplicaTests`
+  M1 tests are left failing on `measured.horizontal <= 1` alone (160 issues); nothing was loosened. Every other
+  expectation holds: containment in the rect grown by 1, the vertical rule, the reuse and rotation equalities, the
+  paragraphs, M2.
+- **No principled correction of the replica's layout is needed or available: its layout agrees with the label's**
+  (its own drawing within 0.67 of the label's ink in all 174). What differs is what a rect means: TextKit's typographic
+  line bounds and the attachment's image frame, against ink. Two corrections would close it, neither built: (a) per
+  line, end the width at the last non-whitespace character (`NSTextLineFragment.locationForCharacter(at:)`), which
+  removes the trailing space (the right gaps of 3.6 to 12.8) and is right for a control anyway; (b) ink rects: each
+  line's glyph image bounds (Core Text's `CTLineGetImageBounds` on the line's string) and, for the repeat symbol, the
+  image's own opaque bounds measured once per size and weight. (a) alone still fails on the first glyph's bearing (1.33
+  to 3.00) and the symbol's margins (1.6 to 5.5). (a) with (b) is what the "layout" column measures (the replica drawn
+  and its ink taken), so would pass by these figures, at a cost not measured here (a render or a Core Text pass per
+  rect computation; Task 8's 1 ms bar). The alternative reading: keep typographic rects and state M1's horizontal rule
+  as "the ink inside the rect grown by 1, the replica's drawn ink within 1 of the label's" (which passes all 174), a
+  change of the rule that is the controller's to make, not the builder's.
+- **The emoji case counts colour ink**: a colour emoji draws in its own colours whatever the sentinel, so the
+  sentinel-only box missed the glyph (a 69-point "difference" at axXXXL 390 in the first run). The emoji case takes
+  every opaque pixel (the rest of the marks being clear, only the target paragraph can draw one); stricter, not looser.
+- **The orphan case is found in the replica's lines and checked in the label's ink**: the label's strategy `.standard`
+  pushes a word down to avoid a one-word last line (seen: "for / the hall"), and TextKit 2 with `.standard` does too
+  (Core Text without it does not). A width leaving `hall` alone exists at every size and width, and the label drew it
+  so in all 15.
+- **The line pitch is `lineHeight + leading`** (18.00 at `.large`, not `lineHeight` 15.51) in both engines; the box
+  rule uses it per line, ascent to descent within it.
+- **Blockers are given a row on a page of their own** in the fixtures: a link is in force only while its blocker has a
+  live row (`TodoIndex.readBlockers`).
+- **`MarksReplica.Layout`** (the configured TextKit 2 storage and manager) is internal so the tests draw and read
+  lines from the very layout `rects` uses; `marksText` is internal as asked, nothing drawn changed.
+- `Blocked by` is found as the paragraph after "\n", or the whole string when it begins `Blocked by` (no other mark
+  begins so), as `Rects` takes only the string.
 
 ### Task 4b
 

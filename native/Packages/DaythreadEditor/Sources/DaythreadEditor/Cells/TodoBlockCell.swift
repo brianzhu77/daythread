@@ -128,7 +128,7 @@
     }
 
     /// `dimmed`: every mark in the tertiary colour, a passed date tag too, as the words are.
-    private static func marksText(_ facts: RowFacts, regularWidth: Bool, dimmed: Bool, traits: UITraitCollection)
+    static func marksText(_ facts: RowFacts, regularWidth: Bool, dimmed: Bool, traits: UITraitCollection)
       -> NSAttributedString?
     {
       let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)

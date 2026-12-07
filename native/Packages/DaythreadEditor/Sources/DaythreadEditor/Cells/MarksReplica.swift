@@ -1,0 +1,117 @@
+#if canImport(UIKit)
+  import UIKit
+
+  /// Where the parts of a to-do row's marks line lie, read from a copy of the label's layout: the list content view
+  /// draws the marks as one secondary label, whose layout cannot be asked.
+  struct MarksReplica {
+    struct Rects: Equatable {
+      /// The first paragraph's lines (the marks before "\n"); nil when it is empty.
+      var marks: CGRect?
+      /// The attachment's glyph.
+      var repeatMark: CGRect?
+      /// The `Blocked by` paragraph, all its lines.
+      var blockedBy: CGRect?
+    }
+
+    /// The words the `Blocked by` paragraph begins with (`Blockers.words`): it is the marks line's last paragraph, and
+    /// its only one when the row has no other mark.
+    private static let blockedByWords = "Blocked by"
+
+    /// The label's layout replayed in TextKit 2: one container `width` wide, no line fragment padding; a truncating
+    /// mode with `numberOfLines` 0 laid out `.byWordWrapping`, `lineBreakStrategy` `.standard` (as UILabel applies);
+    /// rects in the text's own space (origin at the first line's top-left).
+    static func rects(
+      of marks: NSAttributedString, width: CGFloat, lineBreakMode: NSLineBreakMode, numberOfLines: Int
+    ) -> Rects {
+      guard marks.length > 0, width > 0 else { return Rects() }
+      let layout = Layout(of: marks, width: width, lineBreakMode: lineBreakMode, numberOfLines: numberOfLines)
+      let storage = layout.storage
+      let manager = layout.manager
+      let whole = NSRange(location: 0, length: marks.length)
+
+      let string = marks.string as NSString
+      let newline = string.range(of: "\n")
+      let blockedStart: Int? =
+        newline.location != NSNotFound
+        ? newline.location + 1 : (string.hasPrefix(blockedByWords) ? 0 : nil)
+      let marksEnd = newline.location != NSNotFound ? newline.location : (blockedStart == nil ? string.length : 0)
+      var attachment: Int?
+      marks.enumerateAttribute(.attachment, in: whole) { value, range, stop in
+        guard value != nil else { return }
+        attachment = range.location
+        stop.pointee = true
+      }
+
+      var rects = Rects()
+      manager.enumerateTextLayoutFragments(from: manager.documentRange.location, options: [.ensuresLayout]) {
+        fragment in
+        guard let paragraph = fragment.textElement?.elementRange else { return true }
+        let start = storage.offset(from: storage.documentRange.location, to: paragraph.location)
+        let origin = fragment.layoutFragmentFrame.origin
+        for line in fragment.textLineFragments {
+          let first = start + line.characterRange.location
+          let range = NSRange(location: first, length: line.characterRange.length)
+          let bounds = line.typographicBounds.offsetBy(dx: origin.x, dy: origin.y)
+          if first < marksEnd { rects.marks = rects.marks.map { $0.union(bounds) } ?? bounds }
+          if let blockedStart, first >= blockedStart {
+            rects.blockedBy = rects.blockedBy.map { $0.union(bounds) } ?? bounds
+          }
+          if let attachment, NSLocationInRange(attachment, range),
+            let location = storage.location(storage.documentRange.location, offsetBy: attachment)
+          {
+            let frame = fragment.frameForTextAttachment(at: location)
+            if !frame.isEmpty { rects.repeatMark = frame.offsetBy(dx: origin.x, dy: origin.y) }
+          }
+        }
+        return true
+      }
+      return rects
+    }
+
+    /// The marks laid out as `rects` lays them out, made and let go with each call.
+    struct Layout {
+      let storage = NSTextContentStorage()
+      let manager = NSTextLayoutManager()
+
+      init(of marks: NSAttributedString, width: CGFloat, lineBreakMode: NSLineBreakMode, numberOfLines: Int) {
+        let text = NSMutableAttributedString(attributedString: marks)
+        let whole = NSRange(location: 0, length: text.length)
+        // A label wraps by word whatever its truncating mode when it may take any number of lines, and cuts only a
+        // last line that does not fit; TextKit would lay a truncating paragraph on one line.
+        let mode = numberOfLines == 0 && MarksReplica.truncates(lineBreakMode) ? NSLineBreakMode.byWordWrapping : lineBreakMode
+        text.enumerateAttribute(.paragraphStyle, in: whole) { value, range, _ in
+          let style =
+            (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+          style.lineBreakMode = mode
+          style.lineBreakStrategy = .standard
+          text.addAttribute(.paragraphStyle, value: style, range: range)
+        }
+        let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        container.maximumNumberOfLines = numberOfLines
+        manager.textContainer = container
+        storage.addTextLayoutManager(manager)
+        storage.attributedString = text
+        manager.ensureLayout(for: manager.documentRange)
+      }
+    }
+
+    /// The width available to the label: from the secondary guide's leading edge to the content view's trailing
+    /// layout margin (as `pinWords` takes the words' width).
+    @MainActor
+    static func availableWidth(in content: UIListContentView) -> CGFloat? {
+      guard let guide = content.secondaryTextLayoutGuide else { return nil }
+      let text = guide.layoutFrame
+      let margins = content.layoutMarginsGuide.layoutFrame
+      return content.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        ? text.maxX - margins.minX : margins.maxX - text.minX
+    }
+
+    private static func truncates(_ mode: NSLineBreakMode) -> Bool {
+      switch mode {
+      case .byTruncatingHead, .byTruncatingMiddle, .byTruncatingTail: true
+      default: false
+      }
+    }
+  }
+#endif
