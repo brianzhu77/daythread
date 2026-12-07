@@ -102,12 +102,11 @@
           marks.fixedSize(horizontal: false, vertical: true)
         }
       }
-      // The element's frame (VoiceOver's focus ring and touch area) holds the words' padding: inside it, and the
-      // element's shape the whole padded column (measured: without the shape SwiftUI frames the text alone).
+      // The words' padding inside the element, as before Task 8's round (the bottom outside it when the tag and the
+      // mark stand on their own line under the words). Measured: SwiftUI still frames the element by its text alone.
       .padding(.top, 9)
       .padding(.bottom, tagAndMarkUnderWords ? 0 : 9)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .contentShape(.accessibility, Rectangle())
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(look.spoken)
       .accessibilityActions {
