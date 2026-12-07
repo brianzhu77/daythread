@@ -430,8 +430,37 @@ private struct PickerScreen {
     let reloaded = screen.model.reloads
     try screen.cancel()
     try await soon { screen.search?.isActive == false }
+    // Whether or not the deactivation handed the bar's text back, the empty query handed explicitly, as the Cancel
+    // hands it, filters nothing.
+    let searching = try #require(screen.search)
+    #expect((searching.searchBar.text ?? "").isEmpty)
+    screen.controller.updateSearchResults(for: searching)
     #expect(screen.model.filters == untyped)
     #expect(screen.model.reloads == reloaded)
+    screen.close()
+  }
+
+  /// Ids are compared by code units: two to-dos whose ids are one letter in two forms (composed, decomposed) are two
+  /// options, ticked apart.
+  @Test func two_ids_of_one_letter_in_two_forms_are_two_options_ticked_apart() throws {
+    let composed = "caf\u{E9}"
+    let decomposed = "cafe\u{301}"
+    let world = try listWorld([("only", "Only one"), (composed, "Cafe composed"), (decomposed, "Cafe decomposed")])
+    let screen = try PickerScreen(taskId: "only", subtitle: "Only one")
+    screen.controller.show(try pickerReading(of: "only", in: world))
+    #expect(screen.texts == ["Cafe composed", "Cafe decomposed"])
+
+    try screen.tap(composed)
+    let shownValue = try #require(screen.model.value)
+    let composedOption = try #require(shownValue.options.first { $0.taskId.hasSameCodeUnits(as: composed) })
+    let decomposedOption = try #require(shownValue.options.first { $0.taskId.hasSameCodeUnits(as: decomposed) })
+    #expect(screen.model.isPicked(composedOption))
+    #expect(!screen.model.isPicked(decomposedOption))
+    #expect(try screen.cell(of: composed).accessories.count == 1)
+    #expect(try screen.cell(of: decomposed).accessories.isEmpty)
+    let sent = try #require(screen.model.change)
+    #expect(sent.add.count == 1 && sent.add[0].hasSameCodeUnits(as: composed))
+    #expect(sent.remove.isEmpty)
     screen.close()
   }
 

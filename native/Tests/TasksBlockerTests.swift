@@ -78,7 +78,7 @@ enum BlockedByWayIn: CaseIterable, Sendable {
   ) throws {
     let value = try #require(shown.model.value)
     let place = try #require(
-      shown.model.matches.firstIndex { value.options[$0].taskId == taskId }, "no row of \(taskId)")
+      shown.model.matches.firstIndex { value.options[$0].taskId.hasSameCodeUnits(as: taskId) }, "no row of \(taskId)")
     let path = IndexPath(item: place, section: 0)
     let list = shown.controller.list
     #expect(shown.controller.collectionView(list, shouldSelectItemAt: path))
@@ -88,7 +88,8 @@ enum BlockedByWayIn: CaseIterable, Sendable {
   private func isPicked(
     _ taskId: String, in shown: (model: BlockerPickerModel, controller: BlockerPickerViewController)
   ) throws -> Bool {
-    let option = try #require(shown.model.value?.options.first { $0.taskId == taskId }, "no option \(taskId)")
+    let option = try #require(
+      shown.model.value?.options.first { $0.taskId.hasSameCodeUnits(as: taskId) }, "no option \(taskId)")
     return shown.model.isPicked(option)
   }
 
@@ -572,6 +573,122 @@ enum BlockedByWayIn: CaseIterable, Sendable {
     try await turns()
     #expect(await h.server.sent.isEmpty)
     #expect(tasks.notice == nil)
+    tasks.close()
+  }
+
+  /// An account change while `Done`'s dismissal runs: the change made under the first account is not sent once the
+  /// sheet has gone, and nothing is said.
+  @Test func an_account_change_during_dones_dismissal_sends_nothing_and_says_nothing() async throws {
+    let h = try await harness()
+    let tasks = try TasksScreen(h)
+    let shown = try await open("bike", on: tasks)
+    try tap("pack", in: shown)
+    await h.server.holdCommands()
+
+    tasks.screen.closeBlockerPicker()
+    // The tab bar's reset, in the same turn as `Done`, before its dismissal has ended.
+    tasks.screen.accountShown("two")
+    #expect(tasks.screen.accountResets == 1)
+    try await soon { tasks.screen.presentedViewController == nil }
+    try await turns()
+    #expect(await h.server.sent.isEmpty)
+    #expect(tasks.notice == nil)
+    tasks.close()
+  }
+
+  /// An account change while the change is out (held, then answered): nothing of the first account's is said under the
+  /// second.
+  @Test func an_account_change_while_the_change_is_out_says_nothing() async throws {
+    let relay = StateRelay()
+    let h = try await TasksScreen.harness(world: try pickerWorld(), relay: relay)
+    let tasks = try TasksScreen(h)
+    var noticesSaid: [Notice] = []
+    let notice = tasks.screen.screenNotice.notice
+    let noted = notice.onChange
+    notice.onChange = { shown in
+      if let shown { noticesSaid.append(shown) }
+      noted?(shown)
+    }
+    let shown = try await open("bike", on: tasks)
+    try tap("pack", in: shown)
+    await h.server.holdCommands()
+    tasks.screen.closeBlockerPicker()
+    try await soon { tasks.screen.presentedViewController == nil }
+    try await answerHeld(h) {
+      relay.hold()
+      return applied(
+        try changes(from: 1, to: 2, undo: $0, links: [paintByBuy, (blocked: "bike", blocker: "pack")]),
+        receipt: said("Blocked by Pack the bag"))
+    }
+    await h.engine.settled()
+
+    // The states that held the answer never reach the model; the next one is another account's.
+    relay.discardKept()
+    await h.server.add([.workspace(.full(try pickerWorld(revision: 7), owner: "two"))])
+    await h.model.refresh()
+    relay.release()
+    try await soon { h.model.state.owner == "two" }
+    try await soon { !h.model.actionIsOut }
+    try await turns()
+
+    #expect(noticesSaid.isEmpty, "nothing of the first account's change is said under the second")
+    #expect(tasks.notice == nil)
+    tasks.close()
+  }
+
+  /// D36: the row's line comes with the reading that holds the answer, not before; `Undo`'s reading takes it away.
+  @Test func the_rows_line_shows_the_new_blocker_with_the_answer_and_goes_with_undo() async throws {
+    let h = try await harness()
+    let tasks = try TasksScreen(h)
+    let shown = try await open("bike", on: tasks)
+    try tap("pack", in: shown)
+    #expect(try tasks.look("bike").row.blockedBy == nil)
+    await h.server.holdCommands()
+    tasks.screen.closeBlockerPicker()
+    try await soon { tasks.screen.presentedViewController == nil }
+    await h.server.callHeld()
+    tasks.drawn()
+    #expect(try tasks.look("bike").row.blockedBy == nil, "nothing predicted while the change is out")
+
+    let operationId = try #require(await h.server.operationIds.last)
+    await h.server.add([
+      applied(
+        try changes(from: 1, to: 2, undo: operationId, links: [paintByBuy, (blocked: "bike", blocker: "pack")]),
+        receipt: said("Blocked by Pack the bag"))
+    ])
+    await h.server.release()
+    try await soon { tasks.notice?.undoing == operationId }
+    try await soon { (try? tasks.look("bike"))?.row.blockedBy == "Blocked by Pack the bag" }
+    #expect(h.model.workspace?.revision == 2, "with the reading that holds the answer")
+
+    await h.server.add([applied(try changes(from: 2, to: 3, links: [paintByBuy]))])
+    try tasks.undo()
+    try await soon { tasks.notice?.kind == .undone }
+    try await soon { (try? tasks.look("bike"))?.row.blockedBy == nil }
+    tasks.close()
+  }
+
+  /// Only a to-do that is gone closes its picker: one completed elsewhere keeps it open, its list read again.
+  @Test func a_to_do_completed_elsewhere_keeps_its_picker_open() async throws {
+    let h = try await harness()
+    let tasks = try TasksScreen(h)
+    let shown = try await open("bike", on: tasks)
+    let readingsBefore = tasks.screen.readingsApplied
+
+    await h.server.add([
+      .workspace(
+        .full(
+          try pickerWorld(revision: 2, changing: ["bike": ["status": .string("done"), "doneOn": .string("2026-11-26")]]),
+          owner: "one"))
+    ])
+    await h.model.refresh()
+    try await soon { h.model.workspace?.revision == 2 && tasks.screen.readingsApplied > readingsBefore }
+    try await soon { tasks.screen.sheetReading?.readAt == tasks.screen.readAtNow }
+    try await turns()
+
+    #expect(tasks.screen.presentedViewController != nil, "still up")
+    #expect(tasks.screen.blockerPicker === shown.model)
+    #expect(tasks.screen.sheet == .blockerPicker(taskId: "bike"))
     tasks.close()
   }
 
