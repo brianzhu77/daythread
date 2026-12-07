@@ -1164,6 +1164,30 @@ those writes are his to make. Nothing in Tasks 1 to 9 runs against production.
 
 ### Task 3, the Tasks reading with the picker open, turn about
 
+`TypingFeelTests/test_the_tasks_reading_with_the_picker_open_on_a_large_workspace` with
+`TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`, main (`f871e51f`, a detached worktree in the builder's scratch, its own derived
+data) and the head (the lift, its own derived data), each built once (`build-for-testing`), then run
+`test-without-building` alternately, main then head, inside one taking of the lock with nothing else of ours running.
+Each figure is the test's own median of five runs of a state with the picker open (index reusing, Open and the picker),
+bar 150 ms. Two rounds of three pairs (the second reusing the first's builds, the lock taken again at once), because
+one main run of the first round read about 30 % high in every part (index 112 ms against 85).
+
+| Round | Pair | Main | Head | Head − main | Load (1 min) |
+|---|---|---|---|---|---|
+| 1 | 1 | 147.912 | 145.870 | −2.04 | 15.1 |
+| 1 | 2 | 147.029 | 148.942 | +1.91 | 14.3 |
+| 1 | 3 | 194.204 (missed) | 147.733 | −46.47 | 13.5 |
+| 2 | 4 | 165.762 (missed) | 142.310 | −23.45 | 11.6 |
+| 2 | 5 | 141.787 | 145.037 | +3.25 | 10.9 |
+| 2 | 6 | 148.249 | 142.408 | −5.84 | 10.0 |
+
+**The spread** (largest difference between main's pair medians): round 1 47.18 ms, round 2 23.98 ms; without main's
+two missed runs, main ranges 141.8 to 148.2 (6.5 ms). The head is never over its pair's main by more than the spread;
+its largest excess is +3.25 ms, inside main's own 6.5 ms range, and every head median is under the bar (142.3 to
+148.9). Main missed the bar twice (194.2, 165.8): the machine's, as the plan records it (load 10 to 15). Read from the
+code, as expected: the lift changes no work of `readReading`, `TaskLists` or `TasksSheetReading.of`; the per-state
+work on the main actor adds one forwarding getter (`sheets.sheet`, `sheets.sheetsPresented`) to `updateProperties`.
+
 ### Task 4, M1 and M2
 
 ### Task 8, M5 turn about, the per-state figure, the rects, M6
@@ -1177,6 +1201,28 @@ those writes are his to make. Nothing in Tasks 1 to 9 runs against production.
 ### Task 2
 
 ### Task 3
+
+- **`ReadAt` is lifted out of the generic `OffMainReader`** to a top-level `ReadAt` in `OffMainReader.swift`, with
+  `OffMainReader.ReadAt` a typealias of it. A type nested in a generic class is a different type for each
+  specialisation, so `RowSheets` could not take the readings of both Tasks' reader and the day screen's. Every existing
+  spelling (`TasksViewController.ReadAt`, `OffMainReader<LocalDate, Int>.ReadAt` in `OffMainReaderTests`) compiles
+  unchanged.
+- **The Tasks site's `answered` compares the owner by code units for both sheets** (`hasSameCodeUnits`). Before the
+  lift the picker's answer did, the editor's used `==`; the two differ only for an owner id canonically equal but not
+  equal by code units, which the slice's rule settles. `sheetStartable` and `stillRepeatable` keep their `==` as they
+  were.
+- **The list a send's notice is of** (`Acted.view`) is captured by the site's `began` into `sheetSendView`, read by
+  `answered`: one action at a time, and `ended` and `answered` run in the same turn, so no other `began` falls between.
+- **`RowSheets.read` with a nil reading applies nothing** (the brief's signature takes an optional; Tasks unwraps its
+  `TasksReading.Sheet?` first, as before). In `moved`, the picker's branch is `break`: before the lift it called
+  `blockerPickerRead(nil, …)`, whose nil case did nothing.
+- **`RowSheets` is the sheets' presentation delegate; `TasksViewController` no longer conforms to
+  `UIAdaptivePresentationControllerDelegate`** and keeps `presentationControllerDidDismiss(_:)` as a forwarding method
+  (the tests call it directly). `blockerPickerDismissed(_:)` is folded into `RowSheets.presentationControllerDidDismiss`;
+  `sendLinks` is private to `RowSheets` (no test or other file named either).
+- **`TasksViewController.sheetAnchor(of:)`** builds the `RowSheets.Anchor` from an item (the list and
+  `anchorRect(of:)`), used by both present paths and `presentSheet(_:for:)`.
+- `TasksViewController+Actions.swift` is unchanged: nothing it calls moved.
 
 ### Task 4
 

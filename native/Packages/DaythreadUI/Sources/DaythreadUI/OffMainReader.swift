@@ -2,6 +2,14 @@
   import DaythreadCore
   import DaythreadSync
 
+  /// The state a workspace drawn is of, by two cheap values: `SyncState.published` (every state) and the model's
+  /// replayed records (every prediction). Equal values mean the same `model.workspace`, so the main actor compares
+  /// these, never a workspace.
+  struct ReadAt: Equatable, Sendable {
+    let published: Int
+    let replayed: [Int]
+  }
+
   /// A screen's lists of the workspace drawn (`model.workspace`, stored drafts drawn over it), worked out off the main
   /// actor while the screen is on screen (§16.9): lifted from the Tasks screen, so every screen that reads one keeps
   /// the same reviewed rules. One reading at a time, a newer ask waiting for it; nothing applied over a newer ask, nor
@@ -30,13 +38,8 @@
   ///   applied when it returns, unless an account change came meanwhile.
   @MainActor
   final class OffMainReader<Asked: Equatable & Sendable, Lists: Sendable> {
-    /// The state a workspace drawn is of, by two cheap values: `SyncState.published` (every state) and the model's
-    /// replayed records (every prediction). Equal values mean the same `model.workspace`, so the main actor compares
-    /// these, never a workspace.
-    struct ReadAt: Equatable, Sendable {
-      let published: Int
-      let replayed: [Int]
-    }
+    /// One type for every reader's (outside the generic class), so `RowSheets` takes the readings of any.
+    typealias ReadAt = DaythreadUI.ReadAt
 
     /// What a reading reads. Compared only off the main actor (`work`): equal to what the lists shown were read from,
     /// the reading is not made and nothing is applied.
