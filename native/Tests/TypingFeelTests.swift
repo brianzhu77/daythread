@@ -382,8 +382,8 @@ final class TypingFeelTests: XCTestCase {
 
   /// The large workspace of the draft view's test: 3,000 to-dos on 300 day pages of 10 rows, 200 chips, 100 set aside,
   /// 100 due, today's draft of 20 open suggestions and a stored draft on each of the 365 days before today; with
-  /// `tasks`, the Tasks fixture added (`workspace(…, tasks:)`).
-  private static func largeWorkspace(tasks: Bool = false) throws -> Workspace {
+  /// `tasks`, the Tasks fixture added (`workspace(…, tasks:)`); with `linked`, its links too (`workspace(…, linked:)`).
+  private static func largeWorkspace(tasks: Bool = false, linked: Bool = false) throws -> Workspace {
     let todayRows = (1...10).map { todoRow("line-\($0)", "todo-\($0)", on: today, words: words(of: $0)) }
     let fixture = DraftFixture(pastDays: yearOfDrafts) { offered in
       var items = (0..<10).map { carriedItem("c\($0)", offered[$0], anchor: "line-\($0 % 5 + 1)", state: "open") }
@@ -396,7 +396,7 @@ final class TypingFeelTests: XCTestCase {
     }
     return try workspace(
       todayLines: todayRows, todayTasks: (1...10).map { todo("todo-\($0)") }, pastRows: 10, chips: 200,
-      chipsToday: 3, drafts: fixture, tasks: tasks)
+      chipsToday: 3, drafts: fixture, tasks: tasks, linked: linked)
   }
 
   // MARK: Tasks
@@ -602,6 +602,27 @@ final class TypingFeelTests: XCTestCase {
     XCTAssertEqual(upcomingRows.first, 2_910, "Upcoming's rows tomorrow")
     XCTAssertEqual(upcomingRows.dropFirst().prefix(29), Array(repeating: 10, count: 29)[...], "a start and a plan")
     XCTAssertEqual(upcomingRows.dropFirst(30), Array(repeating: 5, count: 30)[...], "a start alone")
+  }
+
+  /// The linked variant of the Tasks fixture (`largeWorkspace(tasks: true, linked: true)`) reads as it is built: its
+  /// 602 links, and the picker of `todo-1` over them, chain 0 waiting on it and chain 1 closing a loop through the
+  /// deleted `Order tiles`, every other option offered. Not budgeted; fast.
+  func test_the_linked_fixture_holds_its_chains_and_its_cycle() throws {
+    let workspace = try Self.largeWorkspace(tasks: true, linked: true)
+    XCTAssertEqual(workspace.rest["links"]?.arrayValue?.count, 602)
+    let index = TodoIndex(workspace, ancestry: true)
+    let read = try XCTUnwrap(BlockerPicker.Value.of(taskId: "todo-1", in: workspace, index: index))
+    let ids = workspace.tasks.map(\.id)
+    let waiting = read.options.filter { $0.why == BlockerPicker.waitsOnThisOne }.map(\.taskId)
+    let looping = read.options.filter { $0.why == "Would make a loop through Order tiles (deleted)" }.map(\.taskId)
+    print(
+      "TypingFeel: linked fixture, \(read.options.count) options, \(waiting.count) waiting on todo-1,",
+      "\(looping.count) looping through Order tiles")
+    XCTAssertEqual(read.options.count, 3_009)
+    XCTAssertEqual(waiting, Array(ids[1_210..<1_220]), "chain 0")
+    XCTAssertEqual(looping, Array(ids[1_220..<1_230]), "chain 1")
+    XCTAssertEqual(read.options.filter { $0.why == nil }.count, read.options.count - 20, "the rest offered")
+    XCTAssertEqual(read.linked, [])
   }
 
   /// The variant of the Tasks fixture with its due dates spread as a real year's would be: every to-do due tomorrow
@@ -1506,9 +1527,16 @@ final class TypingFeelTests: XCTestCase {
   /// today, five a day; to-dos 1,000 to 1,149 are planned on the 30 days after today, five a day, on day pages of their
   /// own (so they are out of `Open` and in `Upcoming`); on every sixth past page, 50 in all, the second row is nested
   /// under the first; and a day template holds 10 rows of 10 to-dos of its own, nested two deep.
+  ///
+  /// With `linked` (`native-phase-1e3b.md`, Task 3), links over the plain open past to-dos, counting the workspace's
+  /// to-dos from 0: 60 chains of ten, chain `c` the to-dos `1_210 + 10c ..< 1_220 + 10c`, each member blocked by the next
+  /// (9 links a chain); chain 0's last blocked by `todo-1`, chain 1's last by `tiles-gone`, and every later chain's first
+  /// by the to-do `1_810 + c`; then `tiles-gone` blocked by `todo-1` and by chain 1's first, a cycle through a deleted
+  /// to-do (`deletedTasks` holds `tiles-gone`, `Order tiles`). 602 links, in that order.
   private static func workspace(
     todayLines: [String], todayTasks: [JSONValue], pastRows: Int, chips: Int, chipsToday: Int,
-    drafts: DraftFixture? = nil, todayTasksLast: Bool = false, chipsOnDocuments: Int = 0, tasks withTasks: Bool = false
+    drafts: DraftFixture? = nil, todayTasksLast: Bool = false, chipsOnDocuments: Int = 0, tasks withTasks: Bool = false,
+    linked: Bool = false
   ) throws -> Workspace {
     var tasks = todayTasks
     var past: [(day: LocalDate, lines: [String])] = []
@@ -1585,11 +1613,39 @@ final class TypingFeelTests: XCTestCase {
         ]))
       tasks += (0..<10).map { todo("template-\($0)") }
     }
-    return try XCTUnwrap(
-      Workspace(
-        .object([
-          "revision": .number("1"), "timezone": .string("UTC"), "pages": .array(pages), "tasks": .array(tasks),
-        ])))
+    var world: JSONObject = [
+      "revision": .number("1"), "timezone": .string("UTC"), "pages": .array(pages), "tasks": .array(tasks),
+    ]
+    if linked {
+      let ids = try tasks.map { try XCTUnwrap($0.objectValue?["id"]?.stringValue) }
+      world["links"] = .array(chainedLinks(of: ids).map(link))
+      world["deletedTasks"] = .array([.object(["id": .string("tiles-gone"), "title": .string("Order tiles")])])
+    }
+    return try XCTUnwrap(Workspace(.object(world)))
+  }
+
+  /// The links of `workspace(…, linked: true)`, `(blocked, blocker)`, over the workspace's to-do ids in order.
+  private static func chainedLinks(of ids: [String]) -> [(blocked: String, blocker: String)] {
+    var pairs: [(blocked: String, blocker: String)] = []
+    for chain in 0..<60 {
+      let members = Array(ids[(1_210 + 10 * chain)..<(1_220 + 10 * chain)])
+      for member in 0..<9 { pairs.append((members[member], members[member + 1])) }
+      switch chain {
+      case 0: pairs.append((members[9], "todo-1"))
+      case 1: pairs.append((members[9], "tiles-gone"))
+      default: pairs.append((members[0], ids[1_810 + chain]))
+      }
+    }
+    pairs.append(("tiles-gone", "todo-1"))
+    pairs.append(("tiles-gone", ids[1_220]))
+    return pairs
+  }
+
+  private static func link(_ pair: (blocked: String, blocker: String)) -> JSONValue {
+    .object([
+      "blockedId": .string(pair.blocked), "blockerId": .string(pair.blocker),
+      "createdAt": .string("2026-11-20T09:00:00.000Z"),
+    ])
   }
 
   /// `parent`, a row with no children, holding `children`.

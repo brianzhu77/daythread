@@ -47,6 +47,7 @@ private func tasksWorldAt(revision: Int) throws -> Workspace {
     let editorValue: RepeatEditor.Value? =
       switch sheetRead.reading {
       case .repeatEditor(let found): found
+      case .blockerPicker: nil
       }
     let value = try #require(editorValue)
     #expect(value.fields.every == .week)
@@ -208,6 +209,7 @@ private func tasksWorldAt(revision: Int) throws -> Workspace {
     let editorValue: RepeatEditor.Value? =
       switch kept.reading {
       case .repeatEditor(let found): found
+      case .blockerPicker: nil
       }
     #expect(editorValue?.taskId == "bank")
     tasks.close()
