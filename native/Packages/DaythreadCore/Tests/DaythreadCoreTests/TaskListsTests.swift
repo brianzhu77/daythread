@@ -337,7 +337,7 @@ import Testing
   @Test func spoken_words() throws {
     let open = try Self.listCase("open-in-workspace-order").made()
     let fence = try Self.listedRow("editor-task:pf", in: open)
-    #expect(fence.spoken == "Paint the fence, Unscheduled, Blocked by Buy paint")
+    #expect(fence.spoken == "Paint the fence, Unscheduled")
     #expect(fence.circleLabel == "Mark Paint the fence done")
     #expect(fence.menuLabel == "Actions for Paint the fence")
     let boxes = try Self.listedRow("editor-task:sb", in: open)
@@ -352,6 +352,14 @@ import Testing
     let upcoming = try Self.listCase("upcoming").made()
     let plants = try Self.listedRow("editor-task:plants", in: upcoming)
     #expect(plants.spoken == "Water the plants, Due, Not today")
+  }
+
+  /// The `Blocked by` line is its own VoiceOver element from 1e.3b (Task 6): the words no longer say it.
+  @Test func spoken_leaves_out_blocked_by() throws {
+    let open = try Self.listCase("open-in-workspace-order").made()
+    let fence = try Self.listedRow("editor-task:pf", in: open)
+    #expect(fence.blockedBy == "Blocked by Buy paint", "a row with a line: the check would not tell otherwise")
+    #expect(!fence.spoken.contains("Blocked by"), "\(fence.spoken)")
   }
 
   @Test func the_answer_moves_the_to_do_between_the_lists() throws {

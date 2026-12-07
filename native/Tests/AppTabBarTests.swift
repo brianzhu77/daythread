@@ -6,6 +6,7 @@ import Synchronization
 import Testing
 import UIKit
 
+@testable import DaythreadEditor
 @testable import DaythreadUI
 
 private let today = LocalDate("2026-11-25")!
@@ -733,6 +734,154 @@ private func copy() throws -> Workspace {
     #expect(dayScreen.date == saturday)
     try await turns()
     #expect(await h.server.sent == [Command.ensureDay(tuesday)])
+    window.isHidden = true
+  }
+
+  // MARK: A blocker's line, from the Tasks tab (§17.7)
+
+  /// The signed-in app over the Tasks world with links, the Today tab shown and drawn (on `day`, when given), then the
+  /// Tasks tab selected and its lists applied, the day screen off its window.
+  private func tasksShownOverToday(
+    _ h: Harness, on day: LocalDate? = nil
+  ) async throws -> (tabBar: AppTabBarController, window: UIWindow) {
+    let (tabBar, window) = try appShown(h)
+    let dayScreen = tabBar.dayScreen
+    if let day {
+      dayScreen.open(day)
+      try await soon {
+        window.layoutIfNeeded()
+        guard dayScreen.date == day, case .page(let shownPage) = dayScreen.content else { return false }
+        return shownPage.date == day
+      }
+    }
+    try await selectTasks(tabBar, in: window)
+    try await soon { dayScreen.viewIfLoaded?.window == nil }
+    return (tabBar, window)
+  }
+
+  private func editor(of dayScreen: DayViewController) throws -> DocumentViewController {
+    try #require(dayScreen.children.compactMap { $0 as? DocumentViewController }.first)
+  }
+
+  /// The tint stands over the line's row (`EventJumpTests`' check).
+  private func tintIsOver(_ blockId: String, in dayScreen: DayViewController) -> Bool {
+    guard let editor = dayScreen.children.compactMap({ $0 as? DocumentViewController }).first,
+      let tint = editor.tintView, let list = dayScreen.list,
+      let index = editor.orderedItems.firstIndex(of: .line(blockId)),
+      let row = list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
+    else { return false }
+    return abs(tint.frame.minY - row.minY) <= 1 && abs(tint.frame.height - row.height) <= 1
+  }
+
+  private let tomorrow = LocalDate("2026-11-27")!
+
+  /// The Tasks world at revision 2, `changing` laid over it.
+  private func publish(_ h: Harness, _ object: JSONObject) async throws {
+    await h.engine.settled()
+    var changed = object
+    changed["revision"] = .number("2")
+    await h.server.add([.workspace(.full(try #require(Workspace(.object(changed))), owner: "one"))])
+    await h.model.refresh()
+    try await soon { h.model.workspace?.revision == 2 }
+  }
+
+  /// The jump waits while the day screen is away and is taken at its first draw after the Today tab appears: in the
+  /// turn `pendingJump` is seen taken, the screen is in its window and the line is tinted.
+  private func expectTakenAtTheFirstDrawInItsWindow(
+    _ dayScreen: DayViewController, _ blockId: String, sourceLocation: SourceLocation = #_sourceLocation
+  ) async throws {
+    var inWindowThen = false
+    var tintedThen = false
+    try await soon {
+      guard dayScreen.pendingJump == nil else { return false }
+      inWindowThen = dayScreen.viewIfLoaded?.window != nil
+      tintedThen = tintIsOver(blockId, in: dayScreen)
+      return true
+    }
+    #expect(inWindowThen, "the jump was taken while the day screen was away", sourceLocation: sourceLocation)
+    #expect(tintedThen, "the line is not tinted at that draw", sourceLocation: sourceLocation)
+  }
+
+  @Test func a_blockers_line_opens_on_today_already_on_that_day() async throws {
+    let h = try await TasksScreen.harness(world: try TasksFixtures.linkedWorkspace())
+    let (tabBar, window) = try await tasksShownOverToday(h, on: tomorrow)
+    let dayScreen = tabBar.dayScreen
+    let onOpenLine = try #require(tabBar.tasksScreen.onOpenLine, "the tab bar hands Tasks its way to a line")
+
+    onOpenLine(tomorrow, "row-flights")
+
+    #expect(tabBar.selectedTab === tabBar.tabs.first)
+    #expect(dayScreen.pendingJump?.blockId == "row-flights", "not taken at once")
+    #expect(try editor(of: dayScreen).tintView == nil)
+    try await expectTakenAtTheFirstDrawInItsWindow(dayScreen, "row-flights")
+    #expect(dayScreen.date == tomorrow)
+    window.isHidden = true
+  }
+
+  @Test func a_blockers_line_opens_on_today_left_on_another_day() async throws {
+    let h = try await TasksScreen.harness(world: try TasksFixtures.linkedWorkspace())
+    let (tabBar, window) = try await tasksShownOverToday(h)
+    let dayScreen = tabBar.dayScreen
+    #expect(dayScreen.date == TasksFixtures.today)
+
+    try #require(tabBar.tasksScreen.onOpenLine)(tomorrow, "row-flights")
+
+    #expect(tabBar.selectedTab === tabBar.tabs.first)
+    #expect(dayScreen.date == tomorrow, "the day screen shows the line's day")
+    #expect(dayScreen.pendingJump?.blockId == "row-flights")
+    try await expectTakenAtTheFirstDrawInItsWindow(dayScreen, "row-flights")
+    guard case .page(let shownPage)? = dayScreen.content else {
+      Issue.record("no page drawn")
+      return
+    }
+    #expect(shownPage.date == tomorrow)
+    window.isHidden = true
+  }
+
+  /// A state published while Tasks shows leaves the day screen's jump waiting: nothing draws the day screen off its
+  /// window (measured, Corrections), and it is taken once the Today tab is selected.
+  @Test func a_jump_set_while_the_day_screen_is_away_waits_for_its_first_draw() async throws {
+    let h = try await TasksScreen.harness(world: try TasksFixtures.linkedWorkspace())
+    let (tabBar, window) = try await tasksShownOverToday(h)
+    let dayScreen = tabBar.dayScreen
+    let tasksScreen = tabBar.tasksScreen
+    let readings = tasksScreen.reader.readingsApplied
+
+    dayScreen.openLine("row-flights", on: tomorrow)
+    let renamed = try TasksFixtures.linkedWorkspace(changing: ["seats": ["title": .string("Choose window seats")]])
+    try await publish(h, try #require(renamed.json().objectValue))
+    try await soon { tasksScreen.reader.readingsApplied > readings }
+    try await turns()
+
+    #expect(dayScreen.pendingJump?.blockId == "row-flights", "still waiting while away")
+    #expect(try editor(of: dayScreen).tintView == nil)
+    #expect(tabBar.selectedTab === tabBar.tabs[1], "no tab change")
+
+    tabBar.selectedTab = tabBar.tabs.first
+    try await expectTakenAtTheFirstDrawInItsWindow(dayScreen, "row-flights")
+    window.isHidden = true
+  }
+
+  @Test func a_blockers_line_gone_by_the_draw_says_couldnt_find_that_line() async throws {
+    let h = try await TasksScreen.harness(world: try TasksFixtures.linkedWorkspace())
+    let (tabBar, window) = try await tasksShownOverToday(h)
+    let dayScreen = tabBar.dayScreen
+    // Tomorrow's page loses the flights' row (and its sub-task's) while Tasks shows.
+    var object = try #require(try TasksFixtures.linkedWorkspace().json().objectValue)
+    let pages = try #require(object["pages"]?.arrayValue).map { page -> JSONValue in
+      guard var fields = page.objectValue, fields["id"]?.stringValue == "day:2026-11-27" else { return page }
+      fields["document"] = .string(Document.write([]))
+      return .object(fields)
+    }
+    object["pages"] = .array(pages)
+    try await publish(h, object)
+
+    try #require(tabBar.tasksScreen.onOpenLine)(tomorrow, "row-flights")
+
+    try await soon { dayScreen.notice.shown?.text == "Couldn't find that line" }
+    #expect(dayScreen.notice.shown == Notice(text: "Couldn't find that line", kind: .notFound, undoing: nil))
+    #expect(dayScreen.date == tomorrow)
+    #expect(try editor(of: dayScreen).tintView == nil)
     window.isHidden = true
   }
 
