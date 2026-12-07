@@ -4,6 +4,17 @@ import DaythreadCore
 enum TasksSheet: Equatable, Sendable {
   case repeatEditor(taskId: String)
   case blockerPicker(taskId: String)
+
+  /// The same sheet of the same id by code units: a synthesised `==` would compare the ids canonically, and keep a
+  /// reading asked for one to-do for another whose id differs only in its Unicode form.
+  static func == (lhs: TasksSheet, rhs: TasksSheet) -> Bool {
+    switch (lhs, rhs) {
+    case (.repeatEditor(let one), .repeatEditor(let other)), (.blockerPicker(let one), .blockerPicker(let other)):
+      one.hasSameCodeUnits(as: other)
+    default:
+      false
+    }
+  }
 }
 
 /// That sheet's part of a reading: nil value, the to-do gone or not open (the editor closes), or no to-do of the id
