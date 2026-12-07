@@ -174,6 +174,8 @@
 | Plan today, Bring back to today, Not today | The first item of a Tasks row's menu, context menu and custom actions: `Not today` when the to-do is planned today, `Bring back to today` in `Not today`, else `Plan today`; then `Another day` with its days and `Pick date…` |
 | Plan today, Bring back, Not today; More | A Tasks row's trailing swipe: the first item with its short title, then `More` |
 | Tomorrow · Fri 11/27, This weekend · Sat 11/28, Next week · Mon 11/30, Pick date…, Cancel | `More` in a Tasks row's swipe (slice 1e.1): the system's action sheet (`UIAlertController`, `.actionSheet`, default look) with the row's `Another day` items in the web's order and the system's `Cancel`; a popover from the row's trailing square (where `⋯` is drawn), from the middle of the list when the row is not drawn. Nothing destructive: a Tasks row has no `Cancel task`. Seen on the simulator (slice 1e.1, Task 11): iOS 26 draws this sheet on a phone as a menu of three rounded buttons over the list, with no `Cancel` button drawn (a tap outside cancels); it stands beside the row with its arrow at the row's `⋯` (the anchor's x is the list's own, since an open swipe slides the row's layout; retaken after the fix wave) |
+| Repeat…, Repeat · Every week… | A Tasks row's third group (slice 1e.3a, §17.4): after `Another day`, untitled, one item, `Repeat…`, or the rule's words when it repeats (`Repeat · Every week…`, `repeatMenuLabel`); in `⋯`'s menu as a section of its own, in the context menu inline, as VoiceOver's last custom action, and in `More`'s sheet after `Pick date…` (D49: the web's Tasks has no swipe). It opens the repeat editor for the row's to-do. Matched on its action alone when chosen (its words change with the rule while the menu is open: a rule changed meanwhile still opens the editor); every other item is matched whole, title included. Not offered on a held row or while any action is out |
+| Repeats every week | A Tasks row's repeat mark (slice 1e.3a, D46): a button, the `repeat` symbol at the footnote's size in the tertiary colour, its target the glyph plus 8 points each side wide and at least 44 points tall, beside `⋯` and level with the words' first line below the accessibility sizes; from them on the tag's line under the words, after the tag (alone at the words' leading edge when there is none), so the words keep their column (beside `⋯` its target and `⋯`'s took some 146 of a 402-point row there; ruled in review). Its VoiceOver label is the repeat's name (`Repeats every 2 weeks on Mon, Thu`, …), its own element between the words and `⋯`; the words no longer say it. A tap opens the repeat editor, as `Repeat…`; disabled (the system's dimmed look) while the row's actions are held. Not drawn while a tick is held. The day page's mark (above) is unchanged until 1e.3c |
 | On today | The Tasks screen's notice (slice 1e.1) after `Plan today`, `Bring back to today`, or today picked in a Tasks row's calendar: `plan-task` with today and no `from`. 8 seconds, with `Undo` while the server's slot holds it |
 | Moved to Sat 11/28 | The Tasks screen's notice after a day of a Tasks row's `Another day`, or a later day picked in its calendar: the short form, as the strip's. The to-do leaves the lists it is no longer in with the state holding the answer; one planned today stays in `Today`, its first item `Plan today` again (D25: no `from` is sent, so today's row stays as history) |
 | Not today — won’t carry over (· due Thu still tracked), Removed from Thu · still planned for Fri | The Tasks screen's notice after a Tasks row's `Not today`, the day row's words: it sends the day row's `not-today` with today and `onlyThisDay`; `Removed from …` when another device had planned it elsewhere meanwhile. 8 seconds, with `Undo` while the server's slot holds it |
@@ -380,20 +382,25 @@ editable text, `native-app.md` §4):
   its height; the words have 9 points above and below. **Inks:** the words in the label colour; secondary when the
   list's row is set aside; tertiary when an action on its to-do is out; tertiary and struck through while a tick is
   held. **The tag** (footnote, secondary; the system's red when its Due date has passed), then ` · Not today` for a
-  set-aside to-do in `Upcoming`, then the `repeat` symbol in the tertiary colour (gone while a tick is held): at the
-  line's end, level with the words' first line, never cut, below the accessibility sizes; under the words, at their
-  leading edge and wrapping, from them. `⋯` is the `ellipsis` symbol in the secondary colour, a target of at least 44
+  set-aside to-do in `Upcoming`: at the line's end, level with the words' first line, never cut, below the
+  accessibility sizes; under the words, at their leading edge and wrapping, from them. **The repeat mark** (slice
+  1e.3a, D46) is a button: the `repeat` symbol in the tertiary colour, gone while a tick is held, its target the glyph
+  plus 8 points each side and at least 44 points tall; before `⋯`, level with the words' first line, below the
+  accessibility sizes, and from them after the tag on its line under the words (alone there at the words' leading edge
+  when there is no tag); a tap opens the repeat editor. VoiceOver meets it after the words and before `⋯` at every
+  size. `⋯` is the `ellipsis` symbol in the secondary colour, a target of at least 44
   points that grows with the glyph and keeps 8 points each side of it (so the words and a tag under them stay at
   least 8 points from its ink at every size), level with the words' first line; its menu is the row's first group, then a
-  section titled `Another day`. **VoiceOver:** three elements, the circle (`Mark <words> done`, value `not done` or
-  `done`), the words read as one element (`under <parent>, ` first when there is a parent line, then the words, the
-  tag, `Not today`, the repeat's name, `Blocked by …`) carrying the menu's items as custom actions in the menu's
-  order (SwiftUI hands them over in the reverse of their declaration, so they are declared last to first), and `⋯`
-  (`Actions for <words>`).
+  section titled `Another day`, then (slice 1e.3a) an untitled section holding `Repeat…`. **VoiceOver:** three
+  elements, four on a row that repeats: the circle (`Mark <words> done`, value `not done` or `done`), the words read as
+  one element (`under <parent>, ` first when there is a parent line, then the words, the tag, `Not today`, `Blocked by
+  …`) carrying the menu's items as custom actions in the menu's order (SwiftUI hands them over in the reverse of their
+  declaration, so they are declared last to first), the repeat mark (a button named for the repeat, `Repeats every
+  week`), and `⋯` (`Actions for <words>`).
 - **Its actions:** the list's trailing swipe (the first item with its short title, then `More`; no full swipe), the
-  list's context menu on a touch and hold (the first group inline, then an `Another day` submenu), `⋯`'s menu and the
-  custom actions all run one entry point; none is offered while the row is held or any action is out (`⋯` keeps the
-  system's disabled look). A tap on a SwiftUI circle does not close a swipe open on another row as a UIKit control
+  list's context menu on a touch and hold (the first group inline, then an `Another day` submenu, then `Repeat…`
+  inline), `⋯`'s menu, the custom actions and the repeat mark all run one entry point; none is offered while the row is
+  held or any action is out (`⋯` and the mark keep the system's disabled look). A tap on a SwiftUI circle does not close a swipe open on another row as a UIKit control
   would, so a tick, or an item chosen from a row, first ends any open swipe (the list leaves editing, which UIKit
   answers by closing it).
 

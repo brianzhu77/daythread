@@ -204,14 +204,15 @@
       return step
     }
 
-    /// The menu `row`'s actions come from, when they are offered now.
+    /// The menu `row`'s actions come from, with its third group, when they are offered now; built when asked (a lookup
+    /// of its key's menu and one group appended), never stored per row.
     private func offeredMenu(of item: TaskLists.ItemID) -> RowMenu? {
       guard let lists, let row = lists.row(item), look(of: item)?.actionsEnabled == true else { return nil }
-      return lists.menus[row.menuKey]
+      return lists.menu(of: row)
     }
 
     /// The one entry point that runs a row's item, whichever way it was chosen (the row's `⋯`, the swipe, the context
-    /// menu, VoiceOver's custom actions, `More`'s sheet): `onChoose(itemID, item, lists.today)`. Nothing only while an
+    /// menu, VoiceOver's custom actions, `More`'s sheet, the repeat mark): `onChoose(itemID, item, lists.today)`. Nothing only while an
     /// action is out (the gate, which the rows draw held, as on the day page); a row gone, held, or whose menu no longer
     /// holds the item is the screen's to refuse, with words, since a menu left open keeps its items through a redraw.
     func perform(_ item: RowMenu.Item, on itemID: TaskLists.ItemID) {
@@ -237,7 +238,8 @@
       collectionView.isEditing = false
     }
 
-    /// The context menu of a row: the menu's groups (`Another day` titled), nil when held or not enabled.
+    /// The context menu of a row: the menu's groups (`Another day` titled, the third group inline), nil when held or not
+    /// enabled.
     func contextMenu(of item: TaskLists.ItemID) -> UIMenu? {
       guard let menu = offeredMenu(of: item) else { return nil }
       return UIMenu(
@@ -337,7 +339,9 @@
       }
       let rows = UICollectionView.CellRegistration<UICollectionViewListCell, TaskLists.ItemID> {
         [weak self] cell, _, item in
-        guard let self, let drawn = look(of: item), let menu = lists?.menus[drawn.row.menuKey] else {
+        // The row's menu with its third group, built as the cell is configured (one lookup and one group), so the
+        // lists keep at most four menus and nothing per row.
+        guard let self, let drawn = look(of: item), let menu = lists?.menu(of: drawn.row) else {
           cell.contentConfiguration = nil
           return
         }

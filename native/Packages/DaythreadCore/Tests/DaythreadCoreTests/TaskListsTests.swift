@@ -216,20 +216,21 @@ import Testing
   @Test func spoken_words() throws {
     let open = try Self.listCase("open-in-workspace-order").made()
     let fence = try Self.listedRow("editor-task:pf", in: open)
-    #expect(fence.spoken(showingRepeat: true) == "Paint the fence, Unscheduled, Blocked by Buy paint")
+    #expect(fence.spoken == "Paint the fence, Unscheduled, Blocked by Buy paint")
     #expect(fence.circleLabel == "Mark Paint the fence done")
     #expect(fence.menuLabel == "Actions for Paint the fence")
     let boxes = try Self.listedRow("editor-task:sb", in: open)
-    #expect(boxes.spoken(showingRepeat: true) == "under Clean the garage, Sort the boxes")
+    #expect(boxes.spoken == "under Clean the garage, Sort the boxes")
 
+    // The repeat's name is the mark's own element (a button), never the words' (1e.3a, Task 8).
     let today = try Self.listCase("today-in-document-order").made()
     let bins = try Self.listedRow("editor-task:tb", in: today)
-    #expect(bins.spoken(showingRepeat: true) == "Take out the bins, Repeats every week")
-    #expect(bins.spoken(showingRepeat: false) == "Take out the bins")
+    #expect(bins.repeatName == "Repeats every week")
+    #expect(bins.spoken == "Take out the bins")
 
     let upcoming = try Self.listCase("upcoming").made()
     let plants = try Self.listedRow("editor-task:plants", in: upcoming)
-    #expect(plants.spoken(showingRepeat: true) == "Water the plants, Due, Not today")
+    #expect(plants.spoken == "Water the plants, Due, Not today")
   }
 
   @Test func the_answer_moves_the_to_do_between_the_lists() throws {

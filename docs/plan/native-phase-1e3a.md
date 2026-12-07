@@ -320,7 +320,11 @@ Each names the option taken, the other, and what it costs if wrong.
 10. **The mark stands beside `⋯` at every size**, its own element in the row's line, centred on the words' first line
     as `⋯` is (§17.4's "level with the words' first line"); from the accessibility sizes the tag still goes under the
     words (D6), the mark no longer with it. The other: the mark under the words with the tag, where its 44-point target
-    would add a line's height under every repeating row. If wrong: one view moved.
+    would add a line's height under every repeating row. If wrong: one view moved. **Overruled in Task 8's review:**
+    built beside `⋯`, at the largest size the two targets took some 146 of a 402-point row and a repeating row's words
+    wrapped a word a line (`row-largest.png`), where the web's mark costs about 34 pixels at any zoom. So beside `⋯`
+    below the accessibility sizes only; from them the mark goes under the words after the tag, on its line (alone at
+    the words' leading edge with no tag), a button still, its own VoiceOver element after the words (Task 8's entry).
 11. **The popover is `RepeatEditorController.popoverSize`, 320 by 480 points** (§17.5 gives the width; the height is
     the form's at the default size with `Ends on` shown, rounded up; the form scrolls beyond). The other: the hosting
     controller's `preferredContentSize` from its content. If wrong: one size; the iPad and the Mac only.
@@ -1930,3 +1934,150 @@ Inside the lock after each run: `content_size large`, `appearance light`, read b
   reaches the model before UIKit's dismissal ends), so a swipe abandoned halfway still commits; D37 allows it.
   `repeatEditor` is an internal `var` because the extension that sets it is in another file. `turns()` is used only
   for "nothing more happened" checks, after a positive wait.
+
+### Task 8
+
+**Counts.** Core: `Test run with 518 tests in 65 suites passed` (the base's count: the four `spoken` expectations
+changed in place, no test added). The app's unit suite in full: `Test run with 798 tests in 59 suites passed` with 1 known
+issue (787 + 11: `TaskRowLookTests` 2, `TasksListTests` 3, `TasksActionTests` 5, `TasksVoiceOverTests` 1, the last
+skipped unless asked), 28 XCTest with 5 skipped and 0 failures, in 410 s, the load average 6.4 to 7.1. On request
+(`TEST_RUNNER_TASKS_VOICEOVER_ORDER=1`): `TasksVoiceOverTests` 2 passed, the app's accessibility read `false` before
+each and put back to `false`. The Mac Catalyst build succeeds.
+
+**What was left by Tasks 4 and 7, gone.** `case .editRepeat: break` is now `presentRepeatEditor(for: itemID)`
+(`TasksViewController+Actions.swift`, `choose`); the guard that required the chosen item to be in
+`menus[row.menuKey]` is now `Self.offers(lists.menu(of: shownRow), item)`, which matches an `.editRepeat` item on its
+action and every other item whole.
+
+**Decisions the brief left open, or the code changed under it:**
+
+- **The menu a cell draws is `lists.menu(of: row)`, built as the cell is configured** (a lookup of its key's menu and one
+  group appended), and again by `offeredMenu` for the swipe and the context menu, by `presentMore` and by `choose`: nothing
+  is stored per row, the lists keep their four keyed menus, nothing per row searches the workspace. No counter was added:
+  `menu(of:)` reads no workspace and no index, so there is no search to bound. If wrong: a menu built a few times per
+  row drawn, each a few items.
+- **`repeatItem(of:)` looks in the menu's last group only**, as the brief words it; the keyed menu (no third group)
+  answers nil. If wrong: none while the third group is last (1e.3b puts `Blocked by…` before `Repeat…` in the same group).
+- **The mark's button is `.borderless` with `.tint(Color(uiColor: .tertiaryLabel))`**, as `⋯`'s menu is tinted
+  `secondaryLabel`, so the disabled state is the system's dimming of a tinted control, not an opacity of ours; the brief's
+  "in the tertiary colour" holds. Its action does nothing when the menu holds no `Repeat…` (unreachable: a row with a
+  repeat always has a label). If wrong: the mark's ink a shade off the web's, one modifier.
+- **The tag and the mark.** `marks` keeps the tag and ` · Not today` (still `.padding(.leading, 8)` before the tag); the
+  mark is its own view after it, its 8 points of padding making the gap from the tag's ink. (As first
+  built the mark stayed beside `⋯` at the accessibility sizes, Questions 10; the review round below moved it under the
+  words there.) If wrong: one view moved.
+- **`a_menu_item_of_another_title_still_needs_its_title` chooses two items kept across midnight**: the brief's
+  `Tomorrow · Fri 11/27` and Thursday's `This weekend · Sat 11/28`. The first is refused under either rule (Friday's menu
+  holds no `.move(11/27)`), so it cannot tell a whole-item match from an action match; the second can, since Friday's
+  menu holds the same action as `Tomorrow · Sat 11/28` (asserted in the test). The notice is dismissed between the two.
+  If wrong: one item more than asked.
+- **The drawn test reads the mark's ink at a fainter threshold.** `Ink` counts a pixel as ink under a luminance of 0.75,
+  which the tertiary colour on a light page is not (about 0.77); `inkRows` and `inkColumns` gained `darkerThan:` (default
+  0.75, every existing caller unchanged) and the test reads at 0.95. **It also checks the mark's ink ends at least
+  `moreInset` before `⋯`'s target** (`content.maxX - moreWidth`), beside the brief's "the two inks at least `2 *
+  moreInset - 2` apart": the mutation below showed the brief's check alone does not bite, since `⋯`'s own target keeps
+  14 points before its dots at the default size and 12 at the largest (measured: without the mark's padding the inks
+  stood 16 and 17 points apart). Changed after the red commit; no expectation of the brief's was dropped.
+- **Existing tests the third group changes**, updated with it: `TasksListTests.the_context_menu_holds_the_menus_groups`
+  (three children now, `Another day` the second) and `perform_is_the_one_entry_point` (`Another day` read as the second
+  child); `TasksActionTests.more_holds_another_day_and_pick_date_then_cancel`, renamed
+  `more_holds_another_day_pick_date_and_repeat_then_cancel` (`Repeat…` before `Cancel`).
+- **`TasksVoiceOverTests`' on-request switch moved from the test to the suite** (`.enabled(if:)` on `@Suite`), so both
+  tests run only when asked, through one helper that sets and puts back the app's accessibility per test. The words'
+  strings are compared as before; the mark's button trait is read beside them.
+- **Words changed for VoiceOver.** The words of a repeating row no longer end `, Repeats every week`
+  (`Take out the bins, Repeats every week` is now `Take out the bins`); the mark is its own element labelled
+  `Repeats every week` with the button trait. Used by: `native/Tests/TaskRowLookTests.swift` (changed) and the Core's
+  `TaskListsTests.spoken_words` (changed); nothing in `native/UITests` read the old label (the UI tests find rows by
+  `Pack the bag`, `Call the bank, Due today`, `Fix the bike, Unscheduled` and the like, none repeating).
+
+**Mutations (each not committed, put back; the source diff checked after):**
+
+- `choose` matching the whole item for `Repeat…` too (`offered == item`): `TasksActionTests` 1 of 39 failed,
+  `repeat_from_a_menu_whose_title_changed_is_taken` (the wait for the editor in `TasksScreen.editor()` timed out,
+  `TasksFixtures.swift:349`, then its `#require` of the presented navigation controller, `:353`; the call at
+  `TasksActionTests.swift:1103`).
+- Extra: every item matched on its action alone (`offered.action == item.action`): `TasksActionTests` 1 of 39 failed,
+  `a_menu_item_of_another_title_still_needs_its_title` at `:1140` (`server.sent.isEmpty`: Thursday's `This weekend · Sat
+  11/28` was sent on Friday). The old midnight test (`a_choice_from_a_menu_made_before_midnight_says_not_done`) passed
+  under it, as read above.
+- The mark's padding removed: first with the brief's checks only, `the_marks_target_is_drawn_44_tall_…` failed only on
+  the tag's gap at the default size (`markInk.lowerBound - tagInk.upperBound >= 8`: 2 points); with the check against
+  `⋯`'s target added, it failed at that check at both sizes (`TasksListTests.swift:646`) and on the tag's gap (`:651`).
+
+**`TasksUITests` through `ui-test.sh`.** First run (00:08 local): the first three tests failed at `openTasks`' wait for
+`Mark Pack the bag done` (`TasksUITests.swift:479`), and the run was stopped. Measured, not this task's: between local
+midnight and 01:00 the simulator's (and macOS's) America/Vancouver is UTC−7 (`MST`, permanent) while the seeding
+server's Node reads it as UTC−8 (`11 p.m. PST`), so the seed's today was Dec 6 and the app's Dec 7 (the scratch look,
+run then, saw `Book the flights`, seeded on the server's tomorrow, in `Today`). Rerun at 01:02, when both read Dec 7:
+`Executed 12 tests, with 0 failures`, `** TEST SUCCEEDED **`, the load average 4.4 to 5.7. Any seeded UI run between
+00:00 and 01:00 local meets this until the two tzdata agree.
+
+**The look, on the real screen** (scratch UI test through `ui-test.sh` against 3747, not committed and deleted; the
+server's to-dos and repeat records read before and after, equal; nothing sent: menus opened and dismissed, the editor
+opened four ways and closed with `Done`, nothing changed). Measured from the accessibility tree at the default size: the
+mark's target 33 × 44 at x 309 to 342, `⋯`'s 44 × 44 from 342 (the two targets abut; the glyphs stand about 20 points
+apart); at the largest size the mark's target 72.7 × 44.7 at x 239.7 to 312.3, `⋯`'s 73.7 wide from 312.3, both level
+with the words' first line, the words (`Take out the bins`) in their column to the left, four lines. Seen:
+
+- *The row, light and dark* (`row-light.png`, `row-dark.png`): `Take out the bins`, then at the line's end the `repeat`
+  glyph in a pale grey, then `⋯` in the secondary grey; the mark sits a little to the left of where `Due today` ends
+  on `Call the bank` above, so the line's end is the mark's target, as the web's phone row puts its quiet repeat button
+  before `⋯`. In dark the glyph is a dim grey on black. Nothing else of the list moved.
+- *`⋯`'s menu* (`menu-bins-light.png`, `menu-pack-light.png`): `Not today`; a separator; `Another day` (small grey
+  title), `Tomorrow · Tue 12/8`, `This weekend · Sat 12/12`, `Next week · Mon 12/14`, `Pick date…`; a separator; then
+  `Repeat · Every week…` on `Take out the bins`, `Repeat…` on `Pack the bag`.
+- *The swipe's `More`* (`swipe-pack-light.png`, `more-pack-light.png`): the action sheet drawn as iOS 26's menu of
+  rounded buttons over the list, its arrow at `Pack the bag`'s `⋯`: the three days, `Pick date…`, `Repeat…`.
+- *The context menu* (`context-bins-light.png`): the row lifted as its preview (circle, words, mark, `⋯`), then `Not
+  today`, `Another day >` (a submenu, as before), `Repeat · Every week…` inline. Chosen, it opened the editor
+  (`editor-from-context-light.png`).
+- *The editor from the mark* (`editor-from-mark-light.png`, `-dark.png`): the sheet at its medium detent over the
+  dimmed list, `Repeat` over `Take out the bins`, `Done`; `Weekly`, `Every 1 week`, the toggles with `M` (the seed's
+  slot today, a Monday) on, `Its day`, `Never`, `Next Mon, Dec 14`. At the largest size (`row-largest.png`,
+  `editor-from-mark-largest.png`): the mark, at about the size of `⋯`'s dots, stands beside `⋯` on the words' first
+  line while `Due today` on the row above goes under its words; the words of `Take out the bins` wrap a word a line in
+  the column the two targets leave; the editor starts at its large detent.
+- *Beside the web's phone layout:* the arrangement is the web's (the quiet mark before `⋯`). Two things for his eye:
+  the anchor of a popover opened from the mark is still `⋯`'s square (`anchorRect(of:)`; on the phone it is a sheet,
+  so unseen here; 1e.3b's anchor work); and at the largest size the two targets take some 146 points of a 402-point
+  row, so a repeating row's words wrap more than another's.
+
+Inside the lock after each run: `content_size large`, `appearance light`, read back as `large` and `light`.
+
+**The review's round** (approved; one round before the merge):
+
+- **From the accessibility sizes the mark goes under the words, on the tag's line, after the tag** (the controller's
+  ruling, overruling Questions 10, above): the words' column holds the words' VoiceOver element (the parent line, the
+  words, `Blocked by …`, and the tag when the row does not repeat) and, under it, a line of the tag (hidden from
+  VoiceOver, its words in `spoken`) and the mark, a button still, 44 points tall and its glyph plus `moreInset` each side
+  wide; with no tag the mark stands alone at the words' leading edge. Below those sizes nothing changed. The tag drawn
+  on the mark's line is outside the words' element's frame (VoiceOver's focus ring covers the words, not the tag); its
+  words are still read with them. **VoiceOver orders a hosted SwiftUI row's elements by place**: with the mark under the
+  words it read circle, words, `⋯`, mark at the largest size; `⋯` now carries `.accessibilitySortPriority(-1)`, and the
+  on-request test reads circle, words, `Repeats every week` (button), `Actions for Take out the bins` at the default
+  size and at AccessibilityXXXL. If wrong: one layout branch.
+- **`repeatMarkWidth(glyph:)` is the drawn test's expected target width** (the `repeat` symbol measured at the
+  footnote style for the size), not used by the view, which pads by `moreInset`: at the default size the mark's ink lies
+  inside a target of that width ending at `⋯`'s; at the accessibility sizes inside one starting at the words' leading
+  edge.
+- **The target's 44 points, pinned from the ink** at the accessibility sizes: the mark alone under the words has its
+  middle 2 + 22 points under the words' last line. Mutation (`.frame(minHeight: 44)` dropped, put back): the test
+  failed at `TasksListTests.swift:734` (the middle), at AccessibilityMedium only; at AccessibilityXXXL the glyph alone
+  is about 40 points tall and the middle moves under 2 points. Beside `⋯` below the accessibility sizes the target's
+  height is not pinned (the row's height is the circle's; a hosted test gets no accessibility frame); listed.
+- **`every_row_that_draws_its_mark_offers_the_item_it_chooses`** (`TaskRowLookTests`): over every row of the four
+  fixture lists that draws its mark, `repeatItem(of: menu(of:))` is `.editRepeat` (green at once: a guard for 1e.3b).
+- **Red** (`f31ec334`): `the_marks_target_is_drawn_…` failed at the accessibility sizes, 8 issues: `:679` (the mark
+  after the tag, at both sizes), `:711` (the words' rightmost ink against the same words on a row with no repeat),
+  `:722` (the mark's ink in its target from the words' leading edge), `:734` (the target's middle), each at
+  AccessibilityMedium and XXXL; the default size passed. `parity`'s note on `closeOpenSwipe` names the mark.
+- **Counts.** Core 518 in 65, passed. The app's unit suite: `Test run with 799 tests in 59 suites passed` with 1 known
+  issue (798 + 1), 28 XCTest with 5 skipped, in 409 s, the load 5.6 to 6.1. On request, `TasksVoiceOverTests` 2 (the
+  mark's test with two cases) passed, the app's accessibility `false` before and after. Mac Catalyst succeeds.
+  `TasksUITests` through `ui-test.sh` at 01:30 local: 12 tests, 0 failures (beside one scratch look, not committed).
+- **Retaken** (`row-largest-r2.png`, AccessibilityXXXL, 3747, nothing sent): `Call the bank` / `Due today` under it /
+  `⋯`; `Take out the bins` now on two lines (`Take out`, `the bins`), as wide as `Call the bank`'s column, the `repeat`
+  glyph in pale grey alone under them at their leading edge (its target at x 94 to 167, 44 points tall), `⋯` on the
+  first line; tapped, the editor opened at its large detent. A row with a tag and a repeat is not in 3747's seed: seen
+  only in the hosted drawing (the tag, then 8 points or more, then the mark, on one line).

@@ -45,7 +45,8 @@ struct TaskRowLook: Equatable, Sendable {
   /// `Blocked by …`; `""` (an empty line of the footnote's height) when kept; nil when neither.
   var blockedLine: String? { row.blockedBy ?? (keepsBlockedLine ? "" : nil) }
 
-  /// The tag (and ` · Not today`, the repeat) under the words, at the words' leading edge (D6).
+  /// The tag (and ` · Not today`) under the words, at the words' leading edge (D6), the repeat mark after it on
+  /// that line.
   var tagUnderWords: Bool { accessibilitySize }
 
   /// One outline level from the accessibility sizes: the day page editor's own indentation
@@ -59,12 +60,25 @@ struct TaskRowLook: Equatable, Sendable {
 
   var circleValue: String { drawnDone ? "done" : "not done" }
 
-  var spoken: String { row.spoken(showingRepeat: showsRepeat) }
+  /// The words' VoiceOver label; the repeat's name is the mark's own (`row.repeatName`).
+  var spoken: String { row.spoken }
 
   /// The menu's items flattened, in its order: VoiceOver's custom actions. Empty when not `actionsEnabled`.
   func customActions(of menu: RowMenu) -> [RowMenu.Item] {
     actionsEnabled ? menu.groups.flatMap(\.items) : []
   }
+
+  /// The menu's `Repeat…` item (the last group's, action `.editRepeat`), which the mark's tap chooses; nil when none.
+  func repeatItem(of menu: RowMenu) -> RowMenu.Item? {
+    menu.groups.last?.items.first { $0.action == .editRepeat }
+  }
+
+  /// The mark's button is enabled when the row's actions are (held, or an action out: the system's dimmed look).
+  var markEnabled: Bool { actionsEnabled }
+
+  /// The mark's target width: the `repeat` glyph at the footnote's size and `moreInset` each side (D46); its height is
+  /// at least 44 points, as `⋯`'s.
+  static func repeatMarkWidth(glyph: CGFloat) -> CGFloat { glyph + 2 * moreInset }
 
   /// `max(44, circleWidth)`: `TodoBlockCell`'s target rule, the circle's width at the body style for the text size.
   static func step(circleWidth: CGFloat) -> CGFloat { max(44, circleWidth) }
