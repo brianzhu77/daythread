@@ -64,7 +64,7 @@
     private var words: some View {
       VStack(alignment: .leading, spacing: 2) {
         spokenWords
-        if look.tagUnderWords, look.showsRepeat {
+        if tagAndMarkUnderWords {
           HStack(alignment: .center, spacing: 0) {
             if hasMarks {
               marks.fixedSize(horizontal: false, vertical: true)
@@ -73,9 +73,13 @@
           }
         }
       }
-      .padding(.vertical, 9)
+      .padding(.bottom, tagAndMarkUnderWords ? 9 : 0)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    /// From the accessibility sizes a repeating row's tag and mark stand on their own line under the words: the words'
+    /// bottom padding goes under that line, so no gap opens between the words and it.
+    private var tagAndMarkUnderWords: Bool { look.tagUnderWords && look.showsRepeat }
 
     /// One VoiceOver element: the parent line, the words, `Blocked by …` and the tag (`look.spoken`), with the menu's
     /// items as its custom actions.
@@ -98,7 +102,12 @@
           marks.fixedSize(horizontal: false, vertical: true)
         }
       }
+      // The element's frame (VoiceOver's focus ring and touch area) holds the words' padding: inside it, and the
+      // element's shape the whole padded column (measured: without the shape SwiftUI frames the text alone).
+      .padding(.top, 9)
+      .padding(.bottom, tagAndMarkUnderWords ? 0 : 9)
       .frame(maxWidth: .infinity, alignment: .leading)
+      .contentShape(.accessibility, Rectangle())
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(look.spoken)
       .accessibilityActions {
