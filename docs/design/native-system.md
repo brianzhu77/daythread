@@ -189,6 +189,11 @@
 | Ends; Never, On a date; Ends on | The editor's `Ends` row: a menu `Picker`; with `On a date`, a compact `DatePicker` labelled `Ends on` offering days from the later of the repeat's own day and today (D47) |
 | Next Mon, Dec 7; Next Sun, Nov 29 if done today; Next Wed, Nov 24, 2027; Ends after this one | The editor's section footer (the system's footnote), when it repeats: `nextLine`, the year only when not today's |
 | Repeats every week, Repeats every 2 weeks on Mon, Thu, Repeats every 5 days, from when it's done, Repeat off | The Tasks screen's notice after a repeat change: the server's receipt; for an `already-applied` answer, which has none, the same words composed from the rule sent. 8 seconds, with `Undo` while the server's slot holds it; under the sheet's dimming while the sheet is up, its `Undo` reachable once the sheet goes (D36). A refused or failed change says `Not done · your text is kept` (D42: the web says the server's words), and so does a change whose to-do is no longer open, or has neither words nor a repeat, once his words are handed over |
+| Blocked by…, Blocked by 2… | A Tasks row's third group (slice 1e.3b, §17.4): before `Repeat…`, `Blocked by…`, or the count of its links (`blockedByLabel`); in `⋯`'s menu, the context menu, VoiceOver's custom actions and `More`'s sheet (after `Pick date…`, before `Repeat…`). It opens the blocker picker for the row's to-do. Matched on its action alone when chosen, as `Repeat…` (R6: a link made elsewhere while the menu is open still opens the picker) |
+| Blocked by; Fix the bike (Untitled); Done | The blocker picker's navigation bar (slice 1e.3b, §17.6): the title `Blocked by`, iOS 26's subtitle the to-do's words as stored (`Untitled` when blank), one plain bar button `Done` (D38), as the repeat editor's |
+| Search; Search Blocked by; No options yet | The picker's search field (a `UISearchController` stacked under the title; its Cancel is the system's), its VoiceOver label, and the words shown when the to-do has nothing to offer and nothing is typed. A query with no match is an empty list, no words |
+| Waits on this one, Would make a loop through Order tiles (deleted), Would make a loop through a to-do (deleted) | An option that would close a loop: greyed (the tertiary colour) with its reason under its words, not tappable |
+| Blocked by Buy paint, Unblocked, 2 blockers taken off, Blockers changed | The Tasks screen's notice after the picker: the server's receipt; for an `already-applied` answer, which has none, the same words composed from the change sent (the one added's title from the reading the picker showed). 8 seconds, with `Undo` while the server's slot holds it, said once the sheet has gone. A refused or failed change, one whose to-do is gone by then, or one the app-wide gate refuses says `Not done · your text is kept`; closing it with nothing changed (nothing ticked, or a tick taken back) sends nothing and says nothing |
 
 The sign-in lines are the web's (`src/routes/sign-in.tsx`).
 
@@ -454,6 +459,16 @@ outside close it. **It closes from elsewhere:** a reading in which its to-do is 
 or removed elsewhere) dismisses it, animated, nothing sent or said; another account dismisses it at once, by
 the Tasks screen's reset, nothing sent, and a control of it reached afterwards does nothing (it checks the account it
 was made under).
+
+The blocker picker (slice 1e.3b, §17.6), presented by the Tasks screen for one to-do through the same helper as the
+repeat editor (the same popover from the row's trailing square, 320 by 480 at regular width; at compact width a sheet
+with a medium and a large detent, at large from the accessibility sizes, the grabber shown), the screen staying in its
+window under it. It opens at once with an empty list and no words of loading, filled when the reading of its to-do
+lands; every later reading of that to-do redraws it, his ticks kept by id. At compact width the search field is not
+focused when it opens. **Nothing is sent while it is up.** `Done`, a swipe down or a tap outside close it and, once
+the sheet has gone, send one `link-tasks` with what he changed against the links the latest reading holds, waited for
+as a Tasks action (D36); a second way out reported late finds no picker and sends nothing. It closes from elsewhere,
+animated, nothing sent or said: a reading in which no to-do has its id, or another account.
 
 The Calendar list (`CalendarList`, in `native/Packages/DaythreadUI`, slice 1e.2): ten days as one plain list, read
 only; it acts on nothing.

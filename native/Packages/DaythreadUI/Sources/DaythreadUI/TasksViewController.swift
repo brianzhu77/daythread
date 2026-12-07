@@ -111,9 +111,9 @@
     private(set) lazy var reader = OffMainReader<TasksAsked, TasksReading>(
       model: model,
       read: { [read] from, previous in await TasksViewController.readReading(from, previous, read) },
-      applied: { [weak self] reading, _, readAt in
+      applied: { [weak self] reading, owner, readAt in
         self?.applied(reading.lists)
-        self?.sheetApplied(reading.sheet, at: readAt)
+        self?.sheetApplied(reading.sheet, of: owner, at: readAt)
       },
       needsUpdate: { [weak self] in self?.setNeedsUpdateProperties() },
       moved: { [weak self] readAt in self?.moved(to: readAt) })
@@ -134,6 +134,10 @@
     /// `TasksViewController+Repeat.swift`, so not `private(set)`.
     var repeatEditor: RepeatEditorModel?
     weak var repeatNavigation: UINavigationController?
+    /// The blocker picker up, and its navigation controller while presented; set by the extension in
+    /// `TasksViewController+Blockers.swift`.
+    var blockerPicker: BlockerPickerModel?
+    weak var blockerNavigation: UINavigationController?
 
     /// From `viewIsAppearing` until `viewDidDisappear`: only then does a reading start.
     var inWindow: Bool { reader.inWindow }
@@ -268,14 +272,14 @@
     }
 
     /// A reading's sheet part, kept only when it was asked for the sheet open now: a reading out when the sheet changed
-    /// or closed returns with the last one's, whose value (nil included) is not the open sheet's.
-    private func sheetApplied(_ read: TasksReading.Sheet?, at readAt: ReadAt) {
+    /// or closed returns with the last one's, whose value (nil included) is not the open sheet's. `owner`: the account
+    /// the reading was made under.
+    private func sheetApplied(_ read: TasksReading.Sheet?, of owner: String?, at readAt: ReadAt) {
       guard let read, let sheet, read.asked == sheet else { return }
       sheetReading = (sheet, read.reading, readAt)
       switch sheet {
       case .repeatEditor: repeatEditorRead(read.reading, at: readAt)
-      // Nothing presents the picker yet (1e.3b's Task 5).
-      case .blockerPicker: break
+      case .blockerPicker: blockerPickerRead(read.reading, of: owner, at: readAt)
       }
     }
 
@@ -286,7 +290,8 @@
       self.sheetReading = (sheetReading.sheet, sheetReading.reading, readAt)
       switch sheetReading.sheet {
       case .repeatEditor: repeatEditorRead(nil, at: readAt)
-      case .blockerPicker: break
+      // The shown reading's owner: inside `moved`, `shown` is already of this state.
+      case .blockerPicker: blockerPickerRead(nil, of: appliedOwner, at: readAt)
       }
     }
 
@@ -383,7 +388,8 @@
     /// Another account, or none: `Today` from the top, nothing of the last account's held, kept or said. It may run
     /// while the screen is off its window, its view not even loaded (the tab bar's reset).
     private func accountChanged() {
-      // The editor first: nothing of the last account's is sent from it (its controls check its owner too).
+      // The sheets first: nothing of the last account's is sent from them (their sends check their owner too).
+      dismissBlockerPicker()
       dismissRepeatEditor()
       accountResets += 1
       for timer in holdTimers.values { timer.wait.cancel() }

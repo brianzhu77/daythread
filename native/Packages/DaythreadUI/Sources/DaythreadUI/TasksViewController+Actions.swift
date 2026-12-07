@@ -27,7 +27,8 @@
     }
 
     /// An item of a row's menu, swipe, context menu, custom actions or repeat mark (`TasksList.onChoose`); `madeFor` the
-    /// lists' today. `Repeat…` presents the repeat editor (`presentRepeatEditor(for:)`).
+    /// lists' today. `Repeat…` presents the repeat editor (`presentRepeatEditor(for:)`), `Blocked by…` the blocker
+    /// picker (`presentBlockerPicker(for:)`).
     func choose(_ item: RowMenu.Item, on itemID: TaskLists.ItemID, madeFor: LocalDate) {
       guard let owner = startable(itemID.taskId) else { return }
       let today = model.today
@@ -52,18 +53,19 @@
       case .editRepeat:
         presentRepeatEditor(for: itemID)
       case .pickBlockers:
-        // The blocker picker is not built yet (slice 1e.3b, Task 5 replaces this).
-        sayNotDone()
+        presentBlockerPicker(for: itemID)
       }
     }
 
-    /// Whether the row's menu now still offers `item`: the third group's item by its action alone, since its words are
-    /// live (`Repeat · Every week…` changes with the rule while the menu is open, §17.4's R6); every other item whole,
-    /// title included (a menu made for another today holds other days under the same actions).
+    /// Whether the row's menu now still offers `item`: the third group's items by their action alone, since their words
+    /// are live (`Repeat · Every week…` changes with the rule, `Blocked by 2…` with the links, while the menu is open,
+    /// §17.4's R6); every other item whole, title included (a menu made for another today holds other days under the
+    /// same actions).
     private static func offers(_ menu: RowMenu, _ item: RowMenu.Item) -> Bool {
-      menu.groups.contains { group in
+      let byActionAlone = item.action == .editRepeat || item.action == .pickBlockers
+      return menu.groups.contains { group in
         group.items.contains { offered in
-          item.action == .editRepeat ? offered.action == item.action : offered == item
+          byActionAlone ? offered.action == item.action : offered == item
         }
       }
     }

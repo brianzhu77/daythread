@@ -37,9 +37,10 @@
 
     /// A sheet of this screen presented for the item's row: a popover from the row at regular width; at compact width
     /// UIKit adapts it to a sheet, which leaves this screen in its window (a full-screen presentation would end its
-    /// readings, and the hold with them). False, presenting nothing, while something is presented or an action is out.
+    /// readings, and the hold with them). False, presenting nothing, while something is presented, an action is out or
+    /// the screen is off its window.
     func presentSheet(_ navigation: UINavigationController, for itemID: TaskLists.ItemID) -> Bool {
-      guard presentedViewController == nil, !model.actionIsOut else { return false }
+      guard presentedViewController == nil, !model.actionIsOut, inWindow else { return false }
       navigation.navigationBar.prefersLargeTitles = false
       navigation.modalPresentationStyle = .popover
       if let popover = navigation.popoverPresentationController {
@@ -77,8 +78,10 @@
       }
     }
 
-    /// A swipe down or a tap outside (UIKit has dismissed it): the pending `Every` sent; the editor forgotten.
+    /// A swipe down or a tap outside (UIKit has dismissed it): the picker's change sent (`blockerPickerDismissed`), or
+    /// the editor's pending `Every`; the sheet forgotten.
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+      if blockerPickerDismissed(presentationController) { return }
       guard let editor = repeatEditor, presentationController.presentedViewController === repeatNavigation else {
         return
       }

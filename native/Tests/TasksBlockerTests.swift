@@ -318,6 +318,10 @@ enum BlockedByWayIn: CaseIterable, Sendable {
     tasks.screen.closeBlockerPicker()
     tasks.screen.presentationControllerDidDismiss(presentation)
     try await soon { tasks.screen.presentedViewController == nil }
+    // A second way out taken would meet the first's action out (the gate) and say `Not done` while it is held.
+    try await turns()
+    #expect(tasks.notice == nil, "no second way out was taken")
+    #expect(await h.server.sent.filter { type(of: $0) == "link-tasks" }.count == 1)
     let operationId = try await answerHeld(h) {
       applied(
         try changes(from: 1, to: 2, undo: $0, links: [paintByBuy, (blocked: "bike", blocker: "pack")]),
