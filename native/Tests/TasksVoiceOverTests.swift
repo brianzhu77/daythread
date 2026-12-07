@@ -113,6 +113,8 @@ struct TasksVoiceOverTests {
     }
 
     let packElements = try await handed("pack", count: 3, size: size)
+    // The element read is the words': its label starts with the row's title.
+    #expect(packElements[1].read.hasPrefix("Pack the bag="), "\(size.rawValue): \(packElements[1].read)")
     let packWords = packElements[1].frame
     let packDrawn = drawnHeight("Pack the bag", width: packWords.width)
     print("TasksVoiceOverTests: \(size.rawValue) pack's words element \(packWords), the words drawn \(packDrawn) tall")
@@ -122,8 +124,13 @@ struct TasksVoiceOverTests {
       "\(size.rawValue): pack's words element \(packWords.height) tall, the words drawn \(packDrawn)")
 
     let binsElements = try await handed("bins", count: 4, size: size)
+    #expect(binsElements[1].read.hasPrefix("Take out the bins="), "\(size.rawValue): \(binsElements[1].read)")
     let binsWords = binsElements[1].frame
     let binsDrawn = drawnHeight("Take out the bins", width: binsWords.width)
+    // The element read as the mark is the repeat mark: a button named for the repeat.
+    #expect(
+      binsElements[2].read == "Repeats every week={}" && binsElements[2].button,
+      "\(size.rawValue): \(binsElements[2].read), a button \(binsElements[2].button)")
     let mark = binsElements[2].frame
     print(
       "TasksVoiceOverTests: \(size.rawValue) bins' words element \(binsWords), the words drawn \(binsDrawn) tall;"
