@@ -72,7 +72,7 @@ struct TasksVoiceOverTests {
     #expect(
       packElements.map(\.read) == [
         "Mark Pack the bag done=not done{}",
-        "Pack the bag={Not today;Tomorrow · Fri 11/27;This weekend · Sat 11/28;Next week · Mon 11/30;Pick date…;Repeat…}",
+        "Pack the bag={Not today;Tomorrow · Fri 11/27;This weekend · Sat 11/28;Next week · Mon 11/30;Pick date…;Blocked by…;Repeat…}",
         "Actions for Pack the bag={}",
       ])
   }
@@ -88,7 +88,7 @@ struct TasksVoiceOverTests {
       binsElements.map(\.read) == [
         "Mark Take out the bins done=not done{}",
         "Take out the bins={Not today;Tomorrow · Fri 11/27;This weekend · Sat 11/28;Next week · Mon 11/30;Pick date…;"
-          + "Repeat · Every week…}",
+          + "Blocked by…;Repeat · Every week…}",
         "Repeats every week={}",
         "Actions for Take out the bins={}",
       ])

@@ -1214,6 +1214,31 @@ a state's `Open` 118.514, `Upcoming` 156.559, the index whole 186.919, reusing 7
 
 ### Task 2
 
+- **`todoLine`'s order, checked in `TodoIndex`:** `rows(of:)` appends each row as `init` walks `workspace.pages` in
+  order (live pages only) and, within a page, `rows(in:)` depth first (a row, then its children, then the next), which
+  is `taskRows`' page order then document order. `TaskLists.todoLine(of:index:)` (private) takes the first row whose page
+  id equals the first to-do of the id's `sourcePageId` by code units (a `sourcePageId` that is not a string reads nil and
+  matches nothing, as `===` would), else the first row; nil when the id has no to-do or no row on a live page. `day` is
+  the row's (`page.date` of a `daily` page), so `opens` is nil for a line on any other page.
+  `a_blockers_own_page_wins_for_its_line` pins both branches (today's page when it is the source, yesterday's, the first,
+  when there is none); with the source preference taken out (a change not committed) it failed on its three line checks.
+- **The third group is built in `menu(of:)` alone**, never stored per row: `[Blocked by…] + [Repeat…]?`, appended to the
+  groups and to `more`; `Repeat…` stays the last group's last item, so `TaskRowLook.repeatItem(of:)` and
+  `every_row_that_draws_its_mark_offers_the_item_it_chooses` are unchanged. The four stored menus still hold neither item
+  (`the_four_stored_menus_hold_no_repeat` now checks `.pickBlockers` too).
+- **`blockedByLabel` counts `index.linkedBlockers(of:)`** (every link to a to-do of the workspace, in force or not, a
+  link repeated twice), through `BlockerPicker.label(linkedCount:)`; `blockers` is `index.blockers(of:)` (in force, link
+  order), from the same array `blockedBy` words, read once per row.
+- **Existing tests whose expectations changed, all for the new item:** `TaskMenuTests.a_rows_menu_holds_repeat_in_its_third_group`
+  (Core; not in the brief's list: it reads the third group and `more` exactly); `TasksListTests` (the context menu's third
+  group `[Blocked by…, Repeat…]` for `bins` and `pack`, the repeat action now the group's last child; the blocked-by action
+  checked to report `.pickBlockers`); `TasksActionTests` (`More`'s titles, twice, and its styles one `.default` longer;
+  `repeat_from_a_menu_whose_title_changed_is_taken` reads the last group's LAST item, `Repeat…`, where it read the first);
+  `TasksVoiceOverTests` (`;Blocked by…` before `;Repeat…` for `pack` and `bins`; no VoiceOver test reads `paint`, so no
+  `Blocked by 1…` there). `TaskWordsTests`' hand-made row gains the two fields. `TasksFixtures.workspace` gains
+  `links:` (default the one link), which no test of this task passes yet.
+- **Counts:** Core 541 tests in 69 suites before, 548 after (six in `TaskListsTests`, one in `RowCommandTests`).
+
 ### Task 3
 
 ### Task 4

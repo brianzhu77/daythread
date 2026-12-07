@@ -24,7 +24,8 @@ public struct Receipt: Hashable, Sendable {
 /// The words a row says after an action (`row-notices.ts`).
 public enum RowNotice {
   /// `rowNoticeText`. `task` is the to-do as it was before the action; `plannedAfter` its planned day in the
-  /// workspace after the answer. `pickDate` and `editRepeat` are never sent, so they never have a notice: it reads empty.
+  /// workspace after the answer. `pickDate`, `editRepeat` and `pickBlockers` are never sent, so they never have a
+  /// notice: it reads empty.
   public static func text(
     after action: RowAction, task: TodoTask, pageDate: LocalDate, today: LocalDate, receipt: Receipt,
     plannedAfter: LocalDate?
@@ -42,7 +43,7 @@ public enum RowNotice {
       // The next to-do's day, when the command made exactly one (`noticeWithNext`).
       receipt.onlyNextTodo.map { "Cancelled · Next \(DayWords.nextDayLabel($0, today: today))" } ?? "Cancelled"
     case .restore: "Restored"
-    case .pickDate, .editRepeat: ""
+    case .pickDate, .editRepeat, .pickBlockers: ""
     }
   }
 

@@ -76,6 +76,126 @@ import Testing
     }
   }
 
+  /// A blocker as the shared case words it: `line` null reads as no page and no line.
+  private struct SeenBlocker: Equatable {
+    let taskId: String?
+    let words: String?
+    let pageId: String?
+    let lineId: String?
+  }
+
+  @Test func rows_read_blocked_by_and_its_blockers_of_every_shared_case() throws {
+    let cases = try Self.listCases()
+    #expect(cases.count == 13)
+    for found in cases {
+      let lists = found.made()
+      let wantedRows = (found.entry["sections"]?.arrayValue ?? []).compactMap(\.objectValue)
+        .flatMap { ($0["rows"]?.arrayValue ?? []).compactMap(\.objectValue) }
+      let shownRows = lists.sections.flatMap(\.rows)
+      #expect(shownRows.count == wantedRows.count, "\(found.name)")
+      for (shown, expected) in zip(shownRows, wantedRows) {
+        let which = "\(found.name): \(shown.taskId)"
+        #expect(shown.blockedByLabel == expected["blockedByLabel"]?.stringValue, "\(which)")
+        let wanted = (expected["blockers"]?.arrayValue ?? []).compactMap(\.objectValue).map { blocker in
+          let line = blocker["line"]?.objectValue
+          return SeenBlocker(
+            taskId: blocker["taskId"]?.stringValue, words: blocker["words"]?.stringValue,
+            pageId: line?["pageId"]?.stringValue, lineId: line?["lineId"]?.stringValue)
+        }
+        let seen = shown.blockers.map {
+          SeenBlocker(taskId: $0.taskId, words: $0.words, pageId: $0.line?.pageId, lineId: $0.line?.blockId)
+        }
+        #expect(seen == wanted, "\(which)")
+      }
+    }
+  }
+
+  private static func hangTheShelf() throws -> (lists: TaskLists, row: TaskLists.Row) {
+    let lists = try Self.listCase("the-third-group").made()
+    return (lists, try Self.listedRow("editor-task:hs", in: lists))
+  }
+
+  @Test func the_third_group_holds_blocked_by_then_repeat() throws {
+    let (lists, hs) = try Self.hangTheShelf()
+    #expect(hs.blockedByLabel == "Blocked by 2…")
+    let hsMenu = lists.menu(of: hs)
+    let keyed = try #require(lists.menus[hs.menuKey])
+    let third = [hs.blockedByLabel] + (hs.repeatLabel.map { [$0] } ?? [])
+    #expect(hsMenu.groups.count == keyed.groups.count + 1)
+    #expect(Array(hsMenu.groups.prefix(keyed.groups.count)) == keyed.groups)
+    #expect(hsMenu.groups.last?.title == nil)
+    #expect(hsMenu.groups.last?.items.map(\.title) == third)
+    #expect(hsMenu.groups.last?.items.map(\.action) == [.pickBlockers, .editRepeat])
+    #expect(hsMenu.groups.last?.items.allSatisfy { !$0.destructive } == true)
+    #expect(hsMenu.more.count == keyed.more.count + 2)
+    #expect(keyed.more.last?.title == "Pick date…")
+    #expect(Array(hsMenu.more.prefix(keyed.more.count)) == keyed.more)
+    #expect(hsMenu.more.suffix(2).map(\.title) == third)
+    #expect(hsMenu.more.suffix(2).map(\.action) == [.pickBlockers, .editRepeat])
+    #expect(hsMenu.swipe == keyed.swipe)
+  }
+
+  @Test func a_blank_title_offers_blocked_by_alone() throws {
+    // A list holds no to-do with no words, so the row is made by hand: its `repeatLabel` is nil.
+    let (lists, hs) = try Self.hangTheShelf()
+    let blank = TaskLists.Row(
+      id: hs.id, taskId: hs.taskId, words: "", depth: hs.depth, parentWords: hs.parentWords, tag: hs.tag,
+      tagPassed: hs.tagPassed, setAside: hs.setAside, repeatName: nil, repeatLabel: nil, blockedBy: hs.blockedBy,
+      blockedByLabel: "Blocked by…", blockers: [], menuKey: hs.menuKey)
+    let blankMenu = lists.menu(of: blank)
+    #expect(blankMenu.groups.last?.items == [RowMenu.Item(title: "Blocked by…", action: .pickBlockers, destructive: false)])
+    #expect(blankMenu.more.last == RowMenu.Item(title: "Blocked by…", action: .pickBlockers, destructive: false))
+  }
+
+  @Test func a_blocker_on_a_document_page_does_not_open() throws {
+    let (_, hs) = try Self.hangTheShelf()
+    let paint = try #require(hs.blockers.first { $0.taskId == "editor-task:bp" })
+    #expect(paint.line?.pageId == "errands")
+    #expect(paint.line?.day == nil)
+    #expect(paint.opens == nil)
+    let tiles = try #require(hs.blockers.first { $0.taskId == "editor-task:ot" })
+    #expect(tiles.opens?.day == LocalDate("2026-11-26"))
+    #expect(tiles.opens?.blockId == "ot")
+    #expect(tiles.line?.day == LocalDate("2026-11-26"))
+  }
+
+  @Test func a_done_blocker_counts_but_draws_no_line() throws {
+    // `blockedByLabel` counts `linkedBlockers` (in force or not); the line and `blockers` are the blockers in force.
+    let workspace = try Self.world(
+      today: [TestWorkspace.row("t"), TestWorkspace.row("b")],
+      tasks: [TestWorkspace.task("t", title: "Tile"), TestWorkspace.task("b", title: "Buy", status: "done")],
+      rest: [("links", .array([TestWorkspace.link(blocked: "t", blocker: "b")]))])
+    let today = try #require(LocalDate("2026-11-26"))
+    let lists = TaskLists.of(.open, in: workspace, index: TodoIndex(workspace, ancestry: true), today: today, holding: [])
+    let tile = try Self.listedRow("t", in: lists)
+    #expect(tile.blockedByLabel == "Blocked by 1…")
+    #expect(tile.blockers.isEmpty)
+    #expect(tile.blockedBy == nil)
+  }
+
+  @Test func a_blockers_own_page_wins_for_its_line() throws {
+    // `todoLine` (`todos-source.ts`): the row on the to-do's `sourcePageId` page, else its first in page order.
+    func task(_ id: String, title: String, sourcePageId: String?) -> JSONValue {
+      guard case .object(var object) = TestWorkspace.task(id, title: title) else { return .null }
+      if let sourcePageId { object["sourcePageId"] = .string(sourcePageId) }
+      return .object(object)
+    }
+    for (source, wantedDay) in [("day:2026-11-26", "2026-11-26"), (nil, "2026-11-25")] as [(String?, String)] {
+      let workspace = try Self.world(
+        today: [TestWorkspace.row("t"), TestWorkspace.row("b")], yesterday: [TestWorkspace.row("b")],
+        tasks: [TestWorkspace.task("t", title: "Tile"), task("b", title: "Buy", sourcePageId: source)],
+        rest: [("links", .array([TestWorkspace.link(blocked: "t", blocker: "b")]))])
+      let today = try #require(LocalDate("2026-11-26"))
+      let lists = TaskLists.of(.open, in: workspace, index: TodoIndex(workspace, ancestry: true), today: today, holding: [])
+      let tile = try Self.listedRow("t", in: lists)
+      let line = try #require(tile.blockers.first?.line, "source \(source ?? "none")")
+      #expect(line.pageId == "day:\(wantedDay)", "source \(source ?? "none")")
+      #expect(line.blockId == "row:b:plan")
+      #expect(line.day == LocalDate(wantedDay))
+      #expect(tile.blockers.first?.opens?.day == LocalDate(wantedDay))
+    }
+  }
+
   @Test func holds_agrees_with_the_lists() throws {
     for found in try Self.listCases() {
       // Read for one to-do alone, from an index that never walked for ancestry.
@@ -128,14 +248,15 @@ import Testing
   // Rules no shared case pins, on small worlds. Today is Thu 2026-11-26.
 
   private static func world(
-    today rows: [Block] = [], tomorrow: [Block] = [], yesterday: [Block] = [], tasks: [JSONValue]
+    today rows: [Block] = [], tomorrow: [Block] = [], yesterday: [Block] = [], tasks: [JSONValue],
+    rest: [(String, JSONValue)] = []
   ) throws -> Workspace {
     try TestWorkspace.make(
       pages: [
         TestWorkspace.day("2026-11-25", rows: yesterday), TestWorkspace.day("2026-11-26", rows: rows),
         TestWorkspace.day("2026-11-27", rows: tomorrow),
       ],
-      tasks: tasks)
+      tasks: tasks, rest: rest)
   }
 
   private static func ids(_ view: TaskLists.View, in workspace: Workspace, holding held: Set<String> = []) throws
