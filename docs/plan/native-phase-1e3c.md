@@ -1166,6 +1166,34 @@ those writes are his to make. Nothing in Tasks 1 to 9 runs against production.
 
 ### Task 4, M1 and M2
 
+**M1 restated by the controller: layout within 1, ink contained, excess at most 6 a side, after trailing space is
+dropped; ink rects not taken.** Under it (fix round 1, `MarksReplica` dropping a line's trailing space), **M1 passes:
+174 / 174**. Layout = the largest difference on any edge between the replica's own TextKit 2 drawing of the range and
+the label's ink (rule ≤ 1); excess = how far the rect reaches past the label's ink across, on the worse side (rule
+≤ 6); the label's ink lies inside the rect grown by 1 and inside the lines' typographic box in every measurement.
+
+| Case | Part | Pass / run | Worst layout (where) | Worst excess (where) |
+|---|---|---|---|---|
+| a repeat among three marks | repeat | 15 / 15 | 0.67 (`.large` bold, 320) | 5.42 (axXXXL, 820) |
+| a date tag that wraps | repeat | 15 / 15 | 0.67 (`.large` bold, 320) | 5.50 (axXXXL, 820) |
+| the attachment alone on its last line | repeat | 15 / 15 | 0.67 (`.large` bold, 320) | 5.33 (axXXXL, 320) |
+| `Blocked by Buy paint` | blockedBy | 15 / 15 | 0.33 | 3.00 (axXXXL, 320) |
+| `Blocked by` of two lines | blockedBy | 15 / 15 | 0.33 | 3.31 (axXXXL, 390) |
+| a wrap leaving one word on the last line | blockedBy | 15 / 15 | 0.33 | 2.67 (axXXXL, 390) |
+| Chinese title | blockedBy | 15 / 15 | 0.33 | 3.00 (axXXXL, 320) |
+| emoji title (colour ink counted) | blockedBy | 15 / 15 | 0.33 | 3.46 (axXXXL, 390) |
+| Hebrew (right-to-left) title | blockedBy | 15 / 15 | 0.33 | 3.47 (axXXXL, 320) |
+| `Reference` before it (regular) | blockedBy | 15 / 15 | 0.33 | 3.00 (axXXXL, 320) |
+| `Moved to Fri 11/27` before it (regular) | blockedBy | 15 / 15 | 0.33 | 3.00 (axXXXL, 320) |
+| after a rotation (390x844, 844x390) | repeat / blockedBy | 4 / 4 | 0.00 / 0.33 | 1.78 / 1.33 |
+| after a reuse, and a fresh cell | repeat / blockedBy | 4 / 4 | 0.00 / 0.33 | 1.78 / 1.33 |
+| the first paragraph (`Due tomorrow\nBlocked by…`) | blockedBy | 1 / 1 | 0.33 | 1.33 |
+
+The largest excess is the repeat symbol's own margin at axXXXL (5.33 to 5.50 a side); the text's is the first glyph's
+bearing (up to 3.00) and, on a right-to-left or emoji last word, up to 3.47.
+
+**The first measurement, under M1 as first written (before the ruling and before the trailing space was dropped):**
+
 Measured on `iPhone 17` / iOS 26.5 (scale 3), `MarksReplicaTests`, 174 measurements (each argument of the parameterised
 tests, every case). **M1 FAILS as written, on its horizontal edges only, in every case but nine.** The label's settings
 read back from the configuration and from the label itself, at every size and width: `lineBreakMode`
@@ -1215,16 +1243,29 @@ containment (ink inside the rect grown by 1) and the vertical rule hold in all 1
 | `.large` | 34.67; 17.00 by 13.33 | 34.67; 126.99 by 18.00 | 52.67; 17.00 by 13.33, 126.99 by 18.00 | beside (87 by 44), band 52.67 |
 | xxxLarge | 42.00; 24.67 by 19.33 | 42.00; 176.89 by 24.00 | 66.00; 24.67 by 19.33, 176.89 by 24.00 | beside (119 by 44), band 66.00 |
 | axMedium | 46.67; 30.00 by 23.33 | 46.67; 207.10 by 29.00 | 75.67; 30.00 by 23.33, 207.10 by 29.00 | under (131 by 44), band 60.67; the line's rect ends 1.34 below the button's top |
-| axXXXLarge | 71.67; 56.67 by 44.33 | 123.67; 215.12 by 104.51 (two lines) | 175.67; 56.67 by 44.33, 215.12 by 104.00 | under (249 by 52), band 160.67 |
+| axXXXLarge | 71.67; 56.67 by 44.33 | 123.67; 205.73 by 104.51 (two lines) | 175.67; 56.67 by 44.33, 205.73 by 104.00 | under (249 by 52), band 160.67 |
+
+(After fix round 1. Dropping the trailing space changed one figure: at axXXXLarge the two-line `Blocked by Buy paint`
+rect is 205.73 wide, 215.12 before; every other rect and band is unchanged.)
 
 D53's areas as the test computes them (each rect grown toward 44 by 44, centred, clipped to the band and the cell, its
 leading edge kept off the circle where they overlap down, off a plan button beside; with both, split at the midpoint
-between the repeat rect's bottom and the line's top), width by height: mark alone 36.50 by 33.71, 44.00 by 37.42,
-44.00 by 39.90, 56.67 by 44.33; line alone 126.99 by 34.67, 176.89 by 38.00, 207.10 by 40.50, 215.12 by 104.51; both
-stacked, repeat 36.50 by 20.19, 44.00 by 26.55, 44.00 by 31.28, 56.67 by 44.33 and line 126.99 by 32.48, 176.89 by
-35.45, 207.10 by 38.22, 215.12 by 104.00; the reference row as both at `.large` and xxxLarge, and at axMedium the line
-29.38 tall (clipped at the plan button's top). These are for the replica as built (typographic rects); Task 5's expected
-values stand only if the controller keeps it.
+between the repeat rect's bottom and the line's top), width by height, `.large`, xxxLarge, axMedium, axXXXLarge: mark
+alone 36.50 by 33.71, 44.00 by 37.42, 44.00 by 39.90, 56.67 by 44.33; line alone 126.99 by 34.67, 176.89 by 38.00,
+207.10 by 40.50, 205.73 by 104.51; both stacked, repeat 36.50 by 20.19, 44.00 by 26.55, 44.00 by 31.28, 56.67 by 44.33
+and line 126.99 by 32.48, 176.89 by 35.45, 207.10 by 38.22, 205.73 by 104.00; the reference row as both at `.large` and
+xxxLarge and axXXXLarge, and at axMedium the line 29.38 tall (clipped at the plan button's top). Task 5 reads these as
+its expected values (within 0.5).
+
+**The axMedium reference row, the line under the plan button (recorded, not a test).** In the cell's space at 390:
+the `Blocked by` rect is (64.67, 81.67, 207.10 by 29.00), its bottom edge at 110.67; the plan button, under the marks,
+is (64.67, 109.33, 131.00 by 44.00), its top edge at 109.33. So the rect's BOTTOM edge lies 1.34 below the button's TOP
+edge, across the button's whole width (64.67 to 195.67; the rect runs on to 271.77). The label's ink of the line ends
+3.00 above the rect's bottom (at 107.67), so no drawn pixel is under the button: the overlap is the last line's descent
+and leading (29.00 = `lineHeight` 27.45 + `leading` 1.55). Nowhere else at the four sizes does a rect reach the button
+(axXXXLarge: the rect ends at 300.84, the button begins at 301.00). `MarksReplica` does not expose the band: its rects
+are the text's alone; the band (the words' frame's bottom to the cell's bottom, or to the plan button's top) is the
+cell's to take, and Task 5 clips the control's area to it, as D53 says.
 
 ### Task 8, M5 turn about, the per-state figure, the rects, M6
 
@@ -1240,7 +1281,16 @@ values stand only if the controller keeps it.
 
 ### Task 4
 
-- **M1 failed (Cost, measured, Task 4); the plan stops here for the controller's ruling.** The `MarksReplicaTests`
+- **M1 restated by the controller: layout within 1, ink contained, excess at most 6 a side, after trailing space is
+  dropped; ink rects not taken.** The replica stands; Task 4b is not built. Every M1 test asserts the three checks
+  (and the vertical box rule as before) and passes, 174 / 174.
+- **Fix round 1, correction (a):** each line's rect ends at the rightmost caret position among its characters before
+  the spaces that end it (`NSTextLineFragment.locationForCharacter(at:)`), not at its typographic width. Subtracting
+  the space's width would not do: TextKit caps a wrapped line's width at the container's (seen: 240.00 for words 239.66
+  wide plus a space), so the caret is read instead, over every character so that a right-to-left word ending the line
+  is still covered. Pinned by `a_wrapped_line_s_rect_ends_at_its_last_word` (red at axXXXLarge: 240.00 against
+  230.98).
+- (First run, before the ruling.) **M1 failed (Cost, measured, Task 4); the plan stopped here for the controller's ruling.** The `MarksReplicaTests`
   M1 tests are left failing on `measured.horizontal <= 1` alone (160 issues); nothing was loosened. Every other
   expectation holds: containment in the rect grown by 1, the vertical rule, the reuse and rotation equalities, the
   paragraphs, M2.

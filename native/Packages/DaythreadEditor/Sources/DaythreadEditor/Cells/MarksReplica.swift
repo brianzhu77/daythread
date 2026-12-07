@@ -51,7 +51,7 @@
         for line in fragment.textLineFragments {
           let first = start + line.characterRange.location
           let range = NSRange(location: first, length: line.characterRange.length)
-          let bounds = line.typographicBounds.offsetBy(dx: origin.x, dy: origin.y)
+          let bounds = wordsBounds(of: line).offsetBy(dx: origin.x, dy: origin.y)
           if first < marksEnd { rects.marks = rects.marks.map { $0.union(bounds) } ?? bounds }
           if let blockedStart, first >= blockedStart {
             rects.blockedBy = rects.blockedBy.map { $0.union(bounds) } ?? bounds
@@ -66,6 +66,27 @@
         return true
       }
       return rects
+    }
+
+    /// A line's typographic box without the spaces that end it: a wrapped line keeps the space it broke at, which
+    /// draws nothing (and TextKit counts it in the line's width, up to the container's). The box ends at the
+    /// rightmost caret position among the line's other characters, so a right-to-left word anywhere in it (its
+    /// visual right edge is where it begins) is still covered. The marks' paragraphs run left to right: each begins
+    /// with a mark's words or `Blocked by`.
+    private static func wordsBounds(of line: NSTextLineFragment) -> CGRect {
+      let bounds = line.typographicBounds
+      let string = line.attributedString.string as NSString
+      let range = line.characterRange
+      var end = NSMaxRange(range)
+      while end > range.location, let scalar = Unicode.Scalar(string.character(at: end - 1)),
+        CharacterSet.whitespacesAndNewlines.contains(scalar)
+      {
+        end -= 1
+      }
+      guard end < NSMaxRange(range), end > range.location else { return bounds }
+      var right = bounds.minX
+      for index in range.location...end { right = max(right, line.locationForCharacter(at: index).x) }
+      return CGRect(x: bounds.minX, y: bounds.minY, width: min(bounds.width, right - bounds.minX), height: bounds.height)
     }
 
     /// The marks laid out as `rects` lays them out, made and let go with each call.
