@@ -51,6 +51,9 @@
         sayNotDone()
       case .editRepeat:
         presentRepeatEditor(for: itemID)
+      case .pickBlockers:
+        // The blocker picker is not built yet (slice 1e.3b, Task 5 replaces this).
+        sayNotDone()
       }
     }
 
