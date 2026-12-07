@@ -2109,24 +2109,23 @@ Minor: the words' VoiceOver frame (A1), `askWaiting` across a reset (A2), and wo
 
 **What this wave did.**
 
-- **A1, the words element's VoiceOver frame: NOT settled.** Task 8's round had moved `.padding(.vertical, 9)` outside
-  the element that carries `.accessibilityElement(children: .ignore)`. The padding is back inside it (`.padding(.top,
-  9)`, and `.padding(.bottom, 9)` except when the tag and the mark stand on their own line under the words, where the
-  bottom padding stays on the outer column); nothing drawn moved (`TasksListTests` unchanged and passing). **Measured:
-  that alone changes no frame**: SwiftUI frames such an element by its text, padding inside or not (the layout before
-  Task 8's round had it inside too, so the review's "18 points shorter than it was" did not hold): `Pack the bag` 20.33
-  tall at the default size and 125.33 at AccessibilityXXXL, `Take out the bins` the same, each its words' drawn height.
-  `.contentShape(.accessibility, Rectangle())` on the element made its frame the padded column (38.33 and 143.33 for
-  `Pack the bag`; 38.33 and 134.33 for `Take out the bins`, the top 9 only there; and the column's width, 282 for 99.33)
-  and passed the on-request test, but UI automation then read the words' text, `Call the bank`, with the whole column's
-  frame (198 points tall) and `TasksUITests.test_tasks_as_it_looks` failed at `TasksUITests.swift:435` (the tag under
-  the words); it was taken out again (`b2012c10`), that file being Task 9's. So
-  `TasksVoiceOverTests.the_words_element_holds_their_padding_and_the_mark_is_44_tall` (on request only) still fails on
-  the words' frames, at both sizes, for both rows; its mark expectations pass: the repeat mark's frame is 44 tall at
-  the default size (beside `⋯`) and 44.33 at AccessibilityXXXL (under the words), parked item 23 pinned. Left for the
-  controller: the shape with `test_tasks_as_it_looks` reading the words' frame another way, or the frame accepted as
-  the text's and the test's words expectations dropped. Red `0e3afb7a`, feat `88358144` (padding and shape) and
-  `b2012c10` (shape out).
+- **A1, the words element's VoiceOver frame: the review's premise was wrong.** It held that Task 8's round, moving
+  `.padding(.vertical, 9)` outside the element that carries `.accessibilityElement(children: .ignore)`, made that
+  element's frame 18 points shorter. Measured: SwiftUI frames such an element by its text, wherever the padding sits:
+  20.33 tall at the default size and 125.33 at AccessibilityXXXL, for `Pack the bag` and for `Take out the bins`, with
+  the padding inside the element or outside it (the layout before Task 8's round had it inside too, so nothing was
+  lost). The padding is back inside the element as the brief asked (`.padding(.top, 9)`, and `.padding(.bottom, 9)`
+  except when the tag and the mark stand on their own line under the words); nothing drawn moved (`TasksListTests`
+  unchanged and passing). **Tried:** `.contentShape(.accessibility, Rectangle())` on the element made its frame the
+  padded column (38.33 at the default size, 143.33 at AccessibilityXXXL for `Pack the bag`), but UI automation then
+  read the words' text with the whole column's frame and `TasksUITests.test_tasks_as_it_looks` failed at `:435` (the
+  tag under the words); it was taken out (`b2012c10`). **What stands** (the controller's ruling): the words element's
+  frame is the text's own; the repeat mark's frame is 44.0 tall at the default size (beside `⋯`) and 44.33 at
+  AccessibilityXXXL (under the words), parked item 23 pinned. Pinned on request by
+  `TasksVoiceOverTests.the_words_element_holds_its_words_and_the_marks_target_is_44_tall` (the words' frame at least
+  their drawn height, the mark's at least 44, at both sizes). If wrong: VoiceOver's focus ring on a row's words is the
+  text's height, as it was before this slice. Commit `88358144`'s message (the frame holding the padding) is
+  overtaken by `b2012c10`. Red `0e3afb7a`; feat `88358144` and `b2012c10`; the test as ruled `cce92487`.
 - **A2, `OffMainReader.accountChanged()` clears `askWaiting`**, so a reading dropped by the reset goes to the branch
   that forgets the last ask and asks an update, instead of starting the forgotten waiting ask (which started nothing
   and asked nothing). Pinned by `an_ask_waiting_across_an_account_change_is_dropped_and_an_update_asked`, which failed

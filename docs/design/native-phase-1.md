@@ -4178,7 +4178,10 @@ goes in 1e.3b).
 - **A new to-do made from the picker**: the web's to-do picker makes none.
 - **A second to-do of one id** in the picker (the web lists both; the app the first, §17.6).
 - **Lowercasing in search**: `lowercased()`, not `toLocaleLowerCase('en-US')`: the same but for a few letters (the
-  dotted capital `İ`), pinned by `blockers/search.json` with the app's answer stated.
+  dotted capital `İ`), pinned by `blockers/search.json` with the app's answer stated. *As built in the web's half
+  (1e.3a, overruled in review): the app is to match as the web does (lowercased strings compared by UTF-16 code units,
+  the query trimmed as JavaScript's `trim`); the 14 shared cases of `blockers/search.json` can fail an app that does
+  not, and they carry no `app` key.*
 
 **Left out of both**: the day page's `Blocked by…`, `Repeat…`, repeat mark and `Blocked by` line: 1e.3c (§17.15); the
 web's day row has them, the native one does not until then (**D45**). 1e.1's and 1e.2's other leftovers not named here
