@@ -983,10 +983,10 @@ private enum Answer {
     #expect(sheet.preferredStyle == .actionSheet)
     #expect(
       sheet.actions.map(\.title) == [
-        "Tomorrow · Fri 11/27", "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…", "Repeat…",
-        "Cancel",
+        "Tomorrow · Fri 11/27", "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…", "Blocked by…",
+        "Repeat…", "Cancel",
       ])
-    #expect(sheet.actions.map(\.style) == [.default, .default, .default, .default, .default, .cancel])
+    #expect(sheet.actions.map(\.style) == [.default, .default, .default, .default, .default, .default, .cancel])
     #expect(await h.server.sent.isEmpty, "opening it sends nothing")
     tasks.close()
   }
@@ -1068,8 +1068,8 @@ private enum Answer {
     let sheet = try #require(tasks.screen.presentedViewController as? UIAlertController)
     #expect(
       sheet.actions.map(\.title) == [
-        "Tomorrow · Fri 11/27", "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…", "Repeat…",
-        "Cancel",
+        "Tomorrow · Fri 11/27", "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…", "Blocked by…",
+        "Repeat…", "Cancel",
       ])
 
     try await chooseInAlert("Repeat…", on: tasks.screen)
@@ -1088,7 +1088,7 @@ private enum Answer {
     try await soon { isListed(tasks, .today, "pack") }
     let before = try #require(tasks.screen.list.lists)
     let packRow = try #require(before.row(try tasks.item("pack")))
-    let oldChoice = try #require(before.menu(of: packRow).groups.last?.items.first)
+    let oldChoice = try #require(before.menu(of: packRow).groups.last?.items.last)
     #expect(oldChoice.title == "Repeat…")
     #expect(oldChoice.action == .editRepeat)
 

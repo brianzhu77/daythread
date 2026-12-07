@@ -53,8 +53,12 @@ enum TasksFixtures {
   }
 
   /// The world, each to-do's fields in `changing` laid over its own (`["bank": ["deadlineOn": …]]`). `grandchild`
-  /// nests `cream` (`Buy sun cream`) under `sun` on today's page, a row at depth 2.
-  static func workspace(changing changes: [String: JSONObject] = [:], grandchild: Bool = false) throws -> Workspace {
+  /// nests `cream` (`Buy sun cream`) under `sun` on today's page, a row at depth 2. `links` are the world's, in order:
+  /// by default the one, `paint` blocked by `buy`.
+  static func workspace(
+    changing changes: [String: JSONObject] = [:], grandchild: Bool = false,
+    links: [(blocked: String, blocker: String)] = [(blocked: "paint", blocker: "buy")]
+  ) throws -> Workspace {
     let today = "2026-11-26"
     let sunChildren = grandchild ? [row("cream", on: today)] : []
     let pages: [JSONValue] = [
@@ -92,11 +96,13 @@ enum TasksFixtures {
           "createdAt": .string("2026-11-20T09:00:00.000Z"),
         ])
       ]),
-      "links": .array([
-        .object([
-          "blockedId": .string("paint"), "blockerId": .string("buy"), "createdAt": .string("2026-11-20T09:00:00.000Z"),
-        ])
-      ]),
+      "links": .array(
+        links.map { link in
+          .object([
+            "blockedId": .string(link.blocked), "blockerId": .string(link.blocker),
+            "createdAt": .string("2026-11-20T09:00:00.000Z"),
+          ])
+        }),
     ]
     return try #require(Workspace(.object(world)))
   }

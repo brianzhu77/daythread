@@ -61,17 +61,19 @@ import Testing
 
     let binsMenu = lists.menu(of: bins)
     #expect(binsMenu.groups.map(\.title) == [nil, "Another day", nil])
+    let blockedBy = RowMenu.Item(title: "Blocked by…", action: .pickBlockers, destructive: false)
     #expect(
       binsMenu.groups.last?.items == [
-        RowMenu.Item(title: "Repeat · Every week…", action: .editRepeat, destructive: false)
+        blockedBy, RowMenu.Item(title: "Repeat · Every week…", action: .editRepeat, destructive: false),
       ])
 
     let bagMenu = lists.menu(of: bag)
     #expect(
-      bagMenu.groups.last?.items == [RowMenu.Item(title: "Repeat…", action: .editRepeat, destructive: false)])
+      bagMenu.groups.last?.items == [blockedBy, RowMenu.Item(title: "Repeat…", action: .editRepeat, destructive: false)])
     #expect(
       bagMenu.more.map(\.title) == [
-        "Tomorrow · Fri 11/27", "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…", "Repeat…",
+        "Tomorrow · Fri 11/27", "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…", "Blocked by…",
+        "Repeat…",
       ])
 
     let keyed = try #require(lists.menus[bag.menuKey])
@@ -85,6 +87,8 @@ import Testing
     for menu in lists.menus.values {
       #expect(!menu.groups.contains { $0.items.contains { $0.action == .editRepeat } })
       #expect(!menu.more.contains { $0.action == .editRepeat })
+      #expect(!menu.groups.contains { $0.items.contains { $0.action == .pickBlockers } })
+      #expect(!menu.more.contains { $0.action == .pickBlockers })
     }
   }
 }

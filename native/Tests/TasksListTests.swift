@@ -321,7 +321,7 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     let shown = try ShownList(shownLists)
     let read = try TasksFixtures.item("read", in: shownLists)
     let context = try #require(shown.list.contextMenu(of: read))
-    // Then the third group, `Repeat…` (`the_context_menu_holds_repeat_in_its_third_group`).
+    // Then the third group, `Blocked by…` and `Repeat…` (`the_context_menu_holds_repeat_in_its_third_group`).
     #expect(context.children.count == 3)
     let first = try #require(context.children.first as? UIMenu)
     #expect(first.options.contains(.displayInline))
@@ -357,14 +357,18 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     let third = try #require(context.children.last as? UIMenu)
     #expect(third.options.contains(.displayInline))
     #expect(third.title.isEmpty)
-    #expect(titles(third) == ["Repeat · Every week…"])
-    let repeatAction = try #require(third.children.first as? UIAction)
+    #expect(titles(third) == ["Blocked by…", "Repeat · Every week…"])
+    let repeatAction = try #require(third.children.last as? UIAction)
     repeatAction.performWithSender(nil, target: nil)
     #expect(reports.choices.last?.0 == bins)
     #expect(reports.choices.last?.1.action == .editRepeat)
+    let blockedByAction = try #require(third.children.first as? UIAction)
+    blockedByAction.performWithSender(nil, target: nil)
+    #expect(reports.choices.last?.0 == bins)
+    #expect(reports.choices.last?.1.action == .pickBlockers)
 
     let pack = try #require(shown.list.contextMenu(of: try TasksFixtures.item("pack", in: shownLists)))
-    #expect((pack.children.last as? UIMenu).map(titles) == ["Repeat…"])
+    #expect((pack.children.last as? UIMenu).map(titles) == ["Blocked by…", "Repeat…"])
     shown.close()
   }
 
