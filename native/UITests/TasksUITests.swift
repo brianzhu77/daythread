@@ -465,9 +465,10 @@ final class TasksUITests: XCTestCase {
 
   /// The evidence of `native-phase-1e3b`'s Task 5, of the device's screen, reading 3747 and writing nothing: `Blocked
   /// by…` in `⋯`'s menu of a row with no blockers, the picker as it opens (the keyboard down), a search typed (`a`), a
-  /// row ticked; the same in dark and at the largest text size (the large detent). Every tick is taken back before
-  /// `Done`, so nothing is sent: the row's words and the server's links are as they were. The popover at regular width
-  /// is not shown: an iPhone 17 is compact in both orientations.
+  /// row ticked; the same in dark and at the largest text size (the large detent). Each look ends with its tick shown:
+  /// the app is ended there, so no `Done` sends it. Then once more the picker opened and closed with `Done` and no tick,
+  /// which sends nothing: the row's words and the server's links, read before and after, are as they were. The
+  /// popover at regular width is not shown: an iPhone 17 is compact in both orientations.
   @MainActor
   func test_the_blocker_picker_looks() async throws {
     let server = try tasksServer()
@@ -495,12 +496,17 @@ final class TasksUITests: XCTestCase {
     try lookAtThePicker(of: "Pack the bag", onOpen: false, in: largest, named: ", largest text")
     largest.terminate()
 
+    let linksBeforeDone = try await server.links()
+    XCTAssertEqual(linksBeforeDone, linksBefore, "the ended looks sent nothing")
+    let closing = try openTasks()
+    try openThePickerAndCloseItWithNoTick(of: title, in: closing)
+    closing.terminate()
     let linksAfter = try await server.links()
     XCTAssertEqual(linksAfter, linksBefore, "nothing was sent: the links are as they were")
   }
 
-  /// On `Open` (or `Today`), `title`'s `⋯` menu, then its picker: opened, searched, `Call the bank` ticked and
-  /// unticked, then `Done`; each step kept as a screenshot named with `suffix`.
+  /// On `Open` (or `Today`), `title`'s `⋯` menu, then its picker: opened, searched, `Call the bank` ticked; each step
+  /// kept as a screenshot named with `suffix`. It ends with the tick on screen: the caller ends the app.
   @MainActor
   private func lookAtThePicker(
     of title: String, onOpen: Bool = true, in app: XCUIApplication, named suffix: String
@@ -508,7 +514,6 @@ final class TasksUITests: XCTestCase {
     if onOpen { app.collectionViews.buttons["Open"].tap() }
     let row = words(title, prefix: true, in: app)
     XCTAssertTrue(row.waitForExistence(timeout: 10))
-    let labelBefore = row.label
     let more = app.buttons["Actions for \(title)"]
     XCTAssertTrue(more.waitForExistence(timeout: 10))
     more.tap()
@@ -544,10 +549,28 @@ final class TasksUITests: XCTestCase {
     let ticked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: option)
     XCTAssertEqual(waited(ticked, 10), .completed, "the row ticked: \(option.debugDescription)")
     keepScreenshot("picker, a row ticked\(suffix)")
-    option.tap()
-    let unticked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == false"), object: option)
-    XCTAssertEqual(waited(unticked, 10), .completed, "the tick taken back")
+  }
 
+  /// On `Open`, `title`'s picker opened and its list filled, then `Done` with nothing ticked: it closes with no notice
+  /// and the row's words and line are as they were.
+  @MainActor
+  private func openThePickerAndCloseItWithNoTick(of title: String, in app: XCUIApplication) throws {
+    app.collectionViews.buttons["Open"].tap()
+    let row = words(title, prefix: true, in: app)
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
+    let labelBefore = row.label
+    let more = app.buttons["Actions for \(title)"]
+    XCTAssertTrue(more.waitForExistence(timeout: 10))
+    more.tap()
+    let blockedBy = app.buttons["Blocked by…"]
+    XCTAssertTrue(blockedBy.waitForExistence(timeout: 10), "⋯'s menu holds Blocked by…")
+    blockedBy.tap()
+
+    let bar = app.navigationBars["Blocked by"]
+    XCTAssertTrue(bar.waitForExistence(timeout: 10), "the picker")
+    let option = app.cells.containing(.staticText, identifier: "Call the bank").firstMatch
+    XCTAssertTrue(option.waitForExistence(timeout: 10), "its list, filled")
+    XCTAssertFalse(option.isSelected, "nothing ticked")
     bar.buttons["Done"].tap()
     XCTAssertTrue(bar.waitForNonExistence(timeout: 10), "closed")
     XCTAssertFalse(app.buttons["Undo"].waitForExistence(timeout: 3), "nothing changed: no notice")

@@ -220,8 +220,12 @@ final class RepeatBlockerUITests: XCTestCase {
     // one.
     bar.buttons["Done"].tap()
     XCTAssertTrue(app.showsNotice("Blocked by Order tiles", timeout: 10), "the notice")
+    // The row's own line, a button in the list (the notice is not in it): `Plan the trip` had no blocker before.
+    let rowsLine = app.collectionViews.firstMatch.buttons["Blocked by Order tiles"]
+    XCTAssertTrue(rowsLine.waitForExistence(timeout: 3), "the row's line with the answer")
     tapUndo(in: app)
     XCTAssertTrue(app.showsNotice("Undone", timeout: 30))
+    XCTAssertTrue(rowsLine.waitForNonExistence(timeout: 10), "the row's line gone with Undo")
     try await server.requireSoon("the seed's links", timeout: 30) {
       try await server.blockerLinks() == Self.seedLinks
     }
