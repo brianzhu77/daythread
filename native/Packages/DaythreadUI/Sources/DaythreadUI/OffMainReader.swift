@@ -153,6 +153,8 @@
       lastIndex = nil
       shown = nil
       lastAsked = nil
+      // A waiting ask is of the screen's choice before the reset: the reading out, dropped, asks an update instead.
+      askWaiting = false
       appliedOwner = nil
     }
 
