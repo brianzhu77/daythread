@@ -2114,9 +2114,9 @@ Minor: the words' VoiceOver frame (A1), `askWaiting` across a reset (A2), and wo
   element's frame 18 points shorter. Measured: SwiftUI frames such an element by its text, wherever the padding sits:
   20.33 tall at the default size and 125.33 at AccessibilityXXXL, for `Pack the bag` and for `Take out the bins`, with
   the padding inside the element or outside it (the layout before Task 8's round had it inside too, so nothing was
-  lost). The padding is back inside the element as the brief asked (`.padding(.top, 9)`, and `.padding(.bottom, 9)`
-  except when the tag and the mark stand on their own line under the words); nothing drawn moved (`TasksListTests`
-  unchanged and passing). **Tried:** `.contentShape(.accessibility, Rectangle())` on the element made its frame the
+  lost). The padding was put back inside the element as the brief asked (nothing drawn moved); then, its place
+  changing no frame, `TaskRowView.swift` was put back exactly as at `ccf9028b` (`9559eb54`), so this wave leaves that
+  view unchanged. **Tried:** `.contentShape(.accessibility, Rectangle())` on the element made its frame the
   padded column (38.33 at the default size, 143.33 at AccessibilityXXXL for `Pack the bag`), but UI automation then
   read the words' text with the whole column's frame and `TasksUITests.test_tasks_as_it_looks` failed at `:435` (the
   tag under the words); it was taken out (`b2012c10`). **What stands** (the controller's ruling): the words element's
@@ -2125,7 +2125,10 @@ Minor: the words' VoiceOver frame (A1), `askWaiting` across a reset (A2), and wo
   `TasksVoiceOverTests.the_words_element_holds_its_words_and_the_marks_target_is_44_tall` (the words' frame at least
   their drawn height, the mark's at least 44, at both sizes). If wrong: VoiceOver's focus ring on a row's words is the
   text's height, as it was before this slice. Commit `88358144`'s message (the frame holding the padding) is
-  overtaken by `b2012c10`. Red `0e3afb7a`; feat `88358144` and `b2012c10`; the test as ruled `cce92487`.
+  overtaken by `b2012c10`. No A1 red exists, the premise being wrong: `0e3afb7a`'s A1 expectations (the frame
+  holding the padding) were replaced in `cce92487` by the ones above, which name what they measure (the words'
+  element by the row's title, the mark by its name and button trait) from `964b918a`. Code: `88358144` and
+  `b2012c10`, then `9559eb54` (the file as at `ccf9028b`).
 - **A2, `OffMainReader.accountChanged()` clears `askWaiting`**, so a reading dropped by the reset goes to the branch
   that forgets the last ask and asks an update, instead of starting the forgotten waiting ask (which started nothing
   and asked nothing). Pinned by `an_ask_waiting_across_an_account_change_is_dropped_and_an_update_asked`, which failed
@@ -2133,7 +2136,7 @@ Minor: the words' VoiceOver frame (A1), `askWaiting` across a reset (A2), and wo
 - **B1 to B4**, the notes named above, "trashed" dropped from what closes the editor from elsewhere
   (`native-system.md` and `repeatEditorRead`'s comment: a to-do whose page goes to Trash stays open, and the web's
   editor does not close either), and `TaskMenuTests.the_four_stored_menus_hold_no_repeat` (renamed from
-  `the_four_menus_by_key_are_unchanged`, body unchanged): this entry's `docs(native)` commit.
+  `the_four_menus_by_key_are_unchanged`, body unchanged): `48d32a52`.
 
 **Left after the fix wave**, one line each:
 
