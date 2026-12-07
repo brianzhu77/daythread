@@ -1896,3 +1896,37 @@ nothing for). Seen, described plainly:
   width (the iPhone does not turn the app); its presentation is the hosted test's.
 
 Inside the lock after each run: `content_size large`, `appearance light`, read back as `large` and `light`.
+
+**The review's round** (approved; small things before the merge):
+
+- **`1 week` at the accessibility sizes:** the field's text is leading-aligned there (`dynamicTypeSize.isAccessibilitySize`),
+  trailing below them. Retaken (`r2-bins-largest-1.png`): `Every` over `1` at the row's leading edge; the field's own
+  width (44 points scaled, room for three digits) still stands between `1` and `week`, so the unit sits well to its
+  right. Below the accessibility sizes unchanged.
+- **The weekday row's separator** starts where the others do (`.alignmentGuide(.listRowSeparatorLeading)` on the row).
+  Retaken (`r2-bins-medium-light.png`): the line under the letters begins at the rows' text inset, as `Every`'s and
+  `From`'s do.
+- **The gap under the bar** is left as the system draws it (the controller's ruling), listed for his eye.
+- **`closeRepeatEditor` sends a pending `Every` at once when nothing presents the sheet any more** (the dismissal's
+  completion would never run), and in the completion only when no account change came meanwhile (the screen's reset
+  count, so an account going away and back inside the 0.3 s dismissal sends nothing) and no other editor is up. Red
+  first: `closing_after_the_sheet_has_gone_still_sends_every` (the sheet dismissed from code, which tells the screen
+  nothing, then `closeRepeatEditor()`) failed at `:579`, nothing sent. The reset-count check is not tested: an account
+  change through the fake server cannot be held inside a dismissal's animation; the owner check (`sheetStartable`) was
+  already there for a plain change.
+- **The load-failed path, tested** (`an_answer_whose_load_failed_opens_the_form_on_the_old_rule`): an applied answer
+  whose changes the copy cannot apply (from a revision it does not hold), so the engine loads the copy whole, and that
+  load unanswered. Passed at once on the form: `.open`, `pending` nil, the old rule shown (`every == .week`), the
+  notice `Repeats every day`; a later full copy holding the day rule is read, and the next change is built from it
+  (`{"every":"day","interval":3,"from":"schedule"}`). **The notice offers no `Undo` there** (the review expected one):
+  `offersUndo` reads the copy's slot, and the copy did not get the answer; the test records that (`undoing == nil`).
+- **The date picker's zone, on the simulator as it is** (its zone America/Vancouver, UTC−7; no device setting
+  changed; scratch hook and UI test not committed): `Ends` → `On a date` on `Take out the bins` (seed slot 2026-12-06)
+  stored `until` 2027-01-03 (28 days on, as expected); the compact picker drew `Jan 3, 2027`; a day picked in its
+  calendar, 2027-01-05, sent `until` 2027-01-05. None off by one. The seed was put back with the throwing helpers
+  (`require` a `set-todo-repeat` of the seed's rule, `requireSoon` the server's `todoRepeats` byte for byte as before
+  the run): it landed.
+- **Recorded:** a swipe down commits `Every` when the keyboard resigns, while the sheet is still up (the focus change
+  reaches the model before UIKit's dismissal ends), so a swipe abandoned halfway still commits; D37 allows it.
+  `repeatEditor` is an internal `var` because the extension that sets it is in another file. `turns()` is used only
+  for "nothing more happened" checks, after a positive wait.

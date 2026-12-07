@@ -11,6 +11,7 @@
     /// Room for three digits at the text size: a field sized to its text left no room for the unit at the
     /// accessibility sizes, which went off the row's end (seen on the simulator).
     @ScaledMetric(relativeTo: .body) private var everyWidth: CGFloat = 44
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
       Form {
@@ -65,7 +66,9 @@
         HStack {
           TextField(RepeatEditor.everyHowMany, text: $editor.everyText)
             .keyboardType(.numberPad)
-            .multilineTextAlignment(.trailing)
+            // From the accessibility sizes the row stacks its value under its label, at the leading edge: a digit at
+            // the field's far end read as centred there.
+            .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
             .focused($everyFocused)
             .frame(width: everyWidth)
             .accessibilityLabel(RepeatEditor.everyHowMany)
@@ -88,6 +91,8 @@
         }
       }
       .frame(maxWidth: .infinity)
+      // The row's separator starts where the others do, not at its first letter.
+      .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
       .accessibilityElement(children: .contain)
       .accessibilityLabel(RepeatEditor.onTheseDays)
       .endsEveryOnTap(editor)

@@ -50,14 +50,23 @@
       sheet = .repeatEditor(taskId: taskId)
     }
 
-    /// The sheet's `Done`: a pending `Every` taken, the sheet dismissed, that edit sent once it has gone.
+    /// The sheet's `Done`: a pending `Every` taken, the sheet dismissed, that edit sent once it has gone (at once when
+    /// nothing presents it any more). Not sent when the account changed meanwhile, even back to the editor's own (an
+    /// account going away and back inside the dismissal), nor when another editor is up by then.
     func closeRepeatEditor() {
-      guard let editor = repeatEditor, let navigation = repeatNavigation else { return }
+      guard let editor = repeatEditor else { return }
+      let navigation = repeatNavigation
       let pending = editor.endEditingEvery()
       forgetRepeatEditor()
-      navigation.presentingViewController?.dismiss(animated: true) { [weak self] in
-        guard let self, let pending else { return }
+      let resets = accountResets
+      let sendPending = { [weak self] in
+        guard let self, let pending, accountResets == resets, repeatEditor == nil else { return }
         sendRepeat(pending, editor: editor)
+      }
+      if let presenting = navigation?.presentingViewController {
+        presenting.dismiss(animated: true, completion: sendPending)
+      } else {
+        sendPending()
       }
     }
 
