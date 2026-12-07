@@ -78,6 +78,20 @@ export function listRowThirdGroup(o: { blockedByLabel: string; repeatLabel: stri
   }
 }
 
+/**
+ * The two labels of a row's third group: `blockedByLabel(ws, id)`; the repeat's label when the to-do repeats or has
+ * words (`repeatMenuLabel(repeat)`), else null (a to-do with no words can't repeat).
+ */
+export function thirdGroupLabels(ws: Workspace, task: Task): { blockedByLabel: string; repeatLabel: string | null } {
+  const repeat = repeatsIn(ws).get(task.id)
+  return { blockedByLabel: blockedByLabel(ws, task.id), repeatLabel: repeat || task.title.trim() ? repeatMenuLabel(repeat) : null }
+}
+
+/** A day row's third group: null unless the to-do is open. */
+export function rowThirdGroup(ws: Workspace, task: Task): ReturnType<typeof listRowThirdGroup> | null {
+  return task.status === 'open' ? listRowThirdGroup(thirdGroupLabels(ws, task)) : null
+}
+
 /** One of a row's blockers in force, with the line opening it goes to (`todoLine`; null when none is left). */
 export interface TaskListBlocker { taskId: string; words: string; line: { pageId: string; lineId: string } | null }
 export interface TaskListRow {
