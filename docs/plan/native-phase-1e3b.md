@@ -1337,6 +1337,36 @@ the options beyond the filter and `reloadData`.
 
 ### Task 5
 
+- **The lift's proof:** `RepeatEditorTests`, `TasksActionTests` and `TasksListTests` (there is no `TasksRepeatTests`,
+  Task 3's entry) read `Test run with 97 tests in 3 suites passed` before the lift and after it. The lift moved the
+  popover, its adaptive sheet and the presentation only; the off-window guard (`inWindow`) was added in the feat
+  commit, after `neither_sheet_presents_off_its_window` was committed red, so the editor's `repeatEditor` and `sheet`
+  now stay nil off the window where they were set before (UIKit itself refuses the presentation there).
+- **`sendLinks` does not call `sheetStartable(owner:)`**: that guard is silent while an action is out, and the brief
+  (and Questions 18) want `Not done · your text is kept` when the gate refuses the commit. Its own guards: another owner
+  shown, silent; no copy shown, or `beginAction` false, `Not done`. Owners are compared by code units throughout.
+- **`blockerPickerRead` takes the reading's owner** (`blockerPickerRead(_:of:at:)`, not the brief's two arguments): a
+  reading is shown only while the open sheet is this picker's (`TasksSheet`'s code-unit `==`) and the reading was made
+  under the picker's account. `sheetApplied` passes the reader's `applied` owner; `moved` passes `appliedOwner`, which
+  inside `moved` is already the shown reading's. The Tasks reading is unchanged: no work added with no picker open.
+- **The subtitle at presentation** is the to-do's title from the shown index, `Untitled` when `BlockerPicker.key(title)`
+  is empty (empty exactly when blank after JavaScript's trim, the reading's own rule; `JavaScriptSpace` is internal to
+  the Core); the controller's `show` replaces it with each reading's `title`.
+- **Forgetting the picker leaves the editor's sheet alone** (`sheet` set nil only when it is `.blockerPicker`), since
+  `accountChanged()` dismisses both and calls the picker's first.
+- **`Done`'s completion is guarded as the editor's**: the account-reset count unchanged and no picker up again.
+- **The gate test holds the action with a holder object** (`beginAction(for:)`), as the editor's
+  `while_another_action_is_out_the_controls_are_held`, not with a held `plan-task`: the picker's sheet keeps every row
+  action from starting while it is up, and the gate is the same either way.
+- **Bites, shown with the rule turned off (changes not committed, put back):** `dismissBlockerPicker()` taken out of
+  `accountChanged()`: `an_account_change_dismisses_the_picker_and_hands_nothing` failed (timed out waiting for the
+  dismissal; `blockerPicker == nil` and `blockerNavigation == nil` failed). The forgetting moved from `Done` into its
+  dismissal's completion: `done_then_a_late_dismissal_sends_one_link_tasks` still read one `link-tasks` (the second way
+  out met the first's action out, the gate), so the test was strengthened in the feat commit to assert no notice while
+  the first is held; with the mutation it then failed on `tasks.notice == nil`.
+- The merge of Task 6 (`48f2367d`) carries git's default message, without the Co-Authored-By line (no history
+  rewritten).
+
 ### Task 6
 
 - **Measured first (Corrections, the jump's guard):** with a counter of `showDay` calls and of those with
