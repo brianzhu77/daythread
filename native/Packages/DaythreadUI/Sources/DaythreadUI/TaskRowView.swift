@@ -61,6 +61,10 @@
       .foregroundStyle(look.drawnDone ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
       .accessibilityLabel(look.row.circleLabel)
       .accessibilityValue(look.circleValue)
+      // VoiceOver's order is set, not left to place (Questions 9): the circle 3, the words 2, the `Blocked by` line 1,
+      // the repeat mark 0, `⋯` -1. At the smallest sizes the line's target reaches above the words' top (at
+      // ExtraSmall by 2.67 points), and by place VoiceOver met the line before the words (measured).
+      .accessibilitySortPriority(3)
     }
 
     /// The words' column: the words' element, the `Blocked by` line under it (its own element), and from the
@@ -71,7 +75,7 @@
     private var words: some View {
       VStack(alignment: .leading, spacing: 2) {
         spokenWords
-        blockedLine
+        blockedLine.accessibilitySortPriority(1)
         if look.tagUnderWords, look.showsRepeat || (hasMarks && !tagInsideWords) {
           HStack(alignment: .center, spacing: 0) {
             if hasMarks {
@@ -110,6 +114,7 @@
       .frame(maxWidth: .infinity, alignment: .leading)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(look.spoken)
+      .accessibilitySortPriority(2)
       .accessibilityActions {
         // SwiftUI hands VoiceOver these in the reverse of their declaration (Task 6): declared last to first, they
         // reach him in the menu's order. Pinned only by an on-request test (`TasksVoiceOverTests`,
@@ -214,8 +219,6 @@
       .tint(Color(uiColor: .tertiaryLabel))
       .disabled(!look.markEnabled)
       .accessibilityLabel(look.row.repeatName ?? "")
-      // No sort priority: though the mark stands above the `Blocked by` line below the accessibility sizes, SwiftUI
-      // hands VoiceOver the words' column (the words, then the line) before the mark (measured, Questions 9).
     }
 
     /// The tag, red when its Due date has passed, then ` · Not today` in the secondary colour: the mark only ever
@@ -247,8 +250,8 @@
       .tint(Color(uiColor: .secondaryLabel))
       .disabled(!look.actionsEnabled)
       .accessibilityLabel(look.row.menuLabel)
-      // VoiceOver orders by place: from the accessibility sizes the mark stands under the words, below `⋯`, and would
-      // come after it. `⋯` is the row's last element at every size (§17.10).
+      // Last at every size (§17.10; the circle's comment): from the accessibility sizes the mark stands under the
+      // words, below `⋯`, and by place would come after it.
       .accessibilitySortPriority(-1)
     }
 
