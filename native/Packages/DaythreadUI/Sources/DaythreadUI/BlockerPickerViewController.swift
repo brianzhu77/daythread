@@ -111,19 +111,20 @@
       redraw(model.tap(indexPath.item))
     }
 
-    private func isAvailable(_ row: Int) -> Bool { model.option(atRow: row)?.why == nil }
+    private func isAvailable(_ row: Int) -> Bool { model.option(atRow: row).map(model.isAvailable) ?? true }
 
     private static func configure(_ cell: UICollectionViewListCell, row: Int, model: BlockerPickerModel) {
       guard let option = model.option(atRow: row) else { return }
+      let picked = model.isPicked(option)
       var content = UIListContentConfiguration.valueCell()
       content.text = option.words
-      content.secondaryText = option.why
-      if option.why != nil {
+      // The reason and the dimming only while it is unavailable: not when picked.
+      if !model.isAvailable(option) {
+        content.secondaryText = option.why
         content.textProperties.color = .tertiaryLabel
         content.secondaryTextProperties.color = .tertiaryLabel
       }
       cell.contentConfiguration = content
-      let picked = model.isPicked(option)
       cell.accessories = picked ? [.checkmark()] : []
       if picked {
         cell.accessibilityTraits.insert(.selected)

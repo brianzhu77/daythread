@@ -78,7 +78,7 @@ final class BlockerPickerModel {
   func tap(_ row: Int) -> Redraw {
     guard let value, matches.indices.contains(row) else { return .nothing }
     let option = value.options[matches[row]]
-    guard option.why == nil else { return .nothing }
+    guard isAvailable(option) else { return .nothing }
     picks.toggle(option.taskId, linked: value.linked)
     pickedKeys = Self.keys(of: picks.picked(linked: value.linked))
     return reconfigured([option.taskId])
@@ -91,6 +91,10 @@ final class BlockerPickerModel {
   }
 
   func isPicked(_ option: BlockerPicker.Option) -> Bool { pickedKeys.contains(Array(option.taskId.utf16)) }
+
+  /// Unavailable is "would close a loop, not picked" (§17.6): a picked option is always available, so he can untick
+  /// one that a later reading finds closing a loop, and its reason is drawn only once it is not picked.
+  func isAvailable(_ option: BlockerPicker.Option) -> Bool { option.why == nil || isPicked(option) }
 
   /// What his commit sends against the latest reading's links; nil without a reading, or when nothing would change.
   var change: BlockerPicker.Change? {
