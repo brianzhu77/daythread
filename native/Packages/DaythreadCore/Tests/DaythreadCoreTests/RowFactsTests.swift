@@ -197,8 +197,9 @@ import Testing
   }
 
   @Test func a_day_rows_facts_hold_its_labels() throws {
+    // A blocker is in force only while a row of it is on a live page.
     let repeating = try TestWorkspace.make(
-      pages: [TestWorkspace.day(Self.today, rows: [TestWorkspace.row("t")])],
+      pages: [TestWorkspace.day(Self.today, rows: [TestWorkspace.row("t"), TestWorkspace.row("open")])],
       tasks: [
         TestWorkspace.task("t", title: "Water the plants"), TestWorkspace.task("open"),
         TestWorkspace.task("finished", status: "done"),
