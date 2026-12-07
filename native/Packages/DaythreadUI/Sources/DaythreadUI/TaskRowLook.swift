@@ -45,7 +45,8 @@ struct TaskRowLook: Equatable, Sendable {
   /// `Blocked by …`; `""` (an empty line of the footnote's height) when kept; nil when neither.
   var blockedLine: String? { row.blockedBy ?? (keepsBlockedLine ? "" : nil) }
 
-  /// The tag (and ` · Not today`) under the words, at the words' leading edge (D6); the repeat mark stays beside `⋯`.
+  /// The tag (and ` · Not today`) under the words, at the words' leading edge (D6), the repeat mark after it on
+  /// that line.
   var tagUnderWords: Bool { accessibilitySize }
 
   /// One outline level from the accessibility sizes: the day page editor's own indentation
