@@ -1242,6 +1242,27 @@ a state's `Open` 118.514, `Upcoming` 156.559, the index whole 186.919, reusing 7
   nothing else of that suite changed. `repeatEditorRead`'s `switch` gained `case .blockerPicker: break`, unreachable
   behind its guard. There is no `TasksRepeatTests` suite; the repeat editor's suite is `RepeatEditorTests`, run within
   the whole unit suite.
+- **The review's round.** (1) `TasksSheet`'s `==` is written by hand: the same case and the ids equal by code units,
+  through the Core's `String.hasSameCodeUnits(as:)`, made `public` for it (no new comparison). Nothing holding a
+  `TasksSheet` is `Hashable`, so no hash had to agree. `TasksAsked`'s synthesised `==` now compares through it. Red
+  first (`two_ids_of_one_letter_in_two_forms_are_two_sheets`, the ids `"\u{E9}"` and `"e\u{301}"`): it failed on both
+  sheets' `!=`, on `sheetReading == nil` after the composed id's held reading returned into the decomposed id's sheet,
+  and timed out twice in `backAndRead`, since the decomposed id's sheet asked no reading of its own.
+  (2) The model keeps the picked ids as a set of code units (`pickedKeys`), made again from `Picks` after each reading
+  and each tap. A row's check is one lookup, and `show` looks ids up only when the picked set turned over (its
+  symmetric difference with the last one is not empty), then once a matched row at most. `pickLookups` counts those
+  lookups, and a test bounds them: none for a title changed, at most the options' count when a link was made elsewhere.
+  `Picks` stays the truth for the change sent.
+  (3) The cell registration is a `let` made before `super.init`; its handler captures the model, and the cell is
+  configured by a static function through `model.option(atRow:)`. No force unwrap is left.
+  (4) Tests added: an in-range offset kept across a reload (300 points, one option fewer of 79); Cancel with nothing
+  typed filters and reloads nothing; Cancel with a query clears the bar's text and the query to every option, in one
+  filter; a reconfigure skips an id off screen, counted by the controller's `rowsReconfigured`. **Cancel, measured:** a
+  hosted window draws no Cancel control (no control labelled `Cancel`, `showsCancelButton` false, no bar delegate,
+  even with the field focused), so the tests end the search with `isActive = false`, which (measured) clears the text
+  to `""` and hands it to `updateSearchResults`, as the Cancel does. After the red commit the Cancel test was split in
+  two, because re-activating the search right after a deactivation never took the focus, and the helper was changed
+  to `isActive = false`.
 
 ### Task 4
 

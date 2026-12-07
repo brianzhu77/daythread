@@ -129,6 +129,22 @@ private struct PickerScreen {
     controller.updateSearchResults(for: searching)
   }
 
+  /// The search ended as its Cancel ends it. A hosted window draws no Cancel control (measured: no control labelled
+  /// `Cancel`, `showsCancelButton` false, no bar delegate), so the search controller is made inactive, which clears the
+  /// bar's text and hands it to `updateSearchResults`, as the Cancel does.
+  func cancel() throws {
+    try #require(search).isActive = false
+  }
+
+  /// The field focused in an active search.
+  func focus() async throws {
+    let searching = try #require(search)
+    let searchField = try #require(field)
+    searching.isActive = true
+    searchField.becomeFirstResponder()
+    try await soon { searching.isActive && searchField.isFirstResponder }
+  }
+
   func close() {
     search?.isActive = false
     window.isHidden = true
@@ -338,6 +354,94 @@ private struct PickerScreen {
     screen.controller.show(try pickerReading(of: "bike", in: try linkedWorld([("bike", "pack"), ("bike", "flights")])))
     #expect(screen.model.change == BlockerPicker.Change(add: ["bank"], remove: []))
     #expect(try screen.cell(of: "flights").accessories.count == 1)
+    screen.close()
+  }
+
+  @Test func a_reading_looks_up_the_checks_only_when_what_is_picked_changes() throws {
+    let alone = BlockerPickerModel(taskId: "bike", owner: "one")
+    _ = alone.show(try pickerReading(of: "bike", in: try linkedWorld([("bike", "pack")])))
+    let looked = alone.pickLookups
+    let retitled: [String: JSONObject] = ["bank": ["title": .string("Call the banks")]]
+    #expect(
+      alone.show(try pickerReading(of: "bike", in: try linkedWorld([("bike", "pack")], changing: retitled)))
+        == .reconfigure(["bank"]))
+    #expect(alone.pickLookups == looked, "no check changed: no id looked up")
+
+    let relinked = try pickerReading(
+      of: "bike", in: try linkedWorld([("bike", "pack"), ("bike", "flights")], changing: retitled))
+    #expect(alone.show(relinked) == .reconfigure(["flights"]))
+    #expect(alone.pickLookups - looked <= relinked.options.count, "one lookup a row at most")
+  }
+
+  @Test func an_offset_the_new_list_allows_is_kept_across_a_reload() throws {
+    let todos = manyTodos(80)
+    let screen = try PickerScreen(taskId: "t0", subtitle: "Book 0")
+    screen.controller.show(try pickerReading(of: "t0", in: try listWorld(todos)))
+    let shownList = screen.controller.list
+    screen.window.layoutIfNeeded()
+    shownList.contentOffset = CGPoint(x: 0, y: 300)
+    screen.window.layoutIfNeeded()
+    let reloaded = screen.model.reloads
+
+    screen.controller.show(try pickerReading(of: "t0", in: try listWorld(Array(todos.dropLast()))))
+    screen.window.layoutIfNeeded()
+    #expect(screen.model.reloads == reloaded + 1)
+    #expect(shownList.contentOffset.y == 300)
+    screen.close()
+  }
+
+  @Test func cancel_with_nothing_typed_filters_nothing() async throws {
+    let screen = try PickerScreen()
+    screen.controller.show(try pickerReading(of: "bike", in: try TasksFixtures.workspace()))
+    try await screen.focus()
+    let untyped = screen.model.filters
+    let reloaded = screen.model.reloads
+    try screen.cancel()
+    try await soon { screen.search?.isActive == false }
+    #expect(screen.model.filters == untyped)
+    #expect(screen.model.reloads == reloaded)
+    screen.close()
+  }
+
+  @Test func cancel_with_a_query_clears_it_to_every_option() async throws {
+    let screen = try PickerScreen()
+    screen.controller.show(try pickerReading(of: "bike", in: try TasksFixtures.workspace()))
+    let everything = screen.texts
+    try await screen.focus()
+    try screen.type("pa")
+    #expect(screen.texts == ["Pack the bag", "Paint the fence", "Buy paint"])
+    let typed = screen.model.filters
+    try screen.cancel()
+    try await soon { screen.search?.isActive == false }
+    #expect(screen.search?.searchBar.text == "")
+    #expect(screen.model.query == "")
+    #expect(screen.model.filters == typed + 1, "one filter")
+    #expect(screen.texts == everything)
+    #expect(screen.itemCount == everything.count)
+    screen.close()
+  }
+
+  @Test func a_reconfigure_skips_rows_off_screen() throws {
+    let todos = manyTodos(80)
+    let screen = try PickerScreen(taskId: "t0", subtitle: "Book 0")
+    screen.controller.show(try pickerReading(of: "t0", in: try listWorld(todos)))
+    screen.window.layoutIfNeeded()
+    let redrawn = screen.controller.rowsReconfigured
+    let reconfigured = screen.model.reconfigures
+
+    var lastRenamed = todos
+    lastRenamed[79].title = "Pay 79, later"
+    screen.controller.show(try pickerReading(of: "t0", in: try listWorld(lastRenamed)))
+    #expect(screen.model.reconfigures == reconfigured + 1)
+    #expect(screen.controller.rowsReconfigured == redrawn, "the last row is off screen")
+
+    // `t79` named back as well: two ids, one row on screen.
+    var firstRenamed = todos
+    firstRenamed[1].title = "Pay 1, sooner"
+    screen.controller.show(try pickerReading(of: "t0", in: try listWorld(firstRenamed)))
+    #expect(screen.model.reconfigures == reconfigured + 2)
+    #expect(screen.controller.rowsReconfigured == redrawn + 1)
+    #expect(try screen.content(of: "t1").text == "Pay 1, sooner")
     screen.close()
   }
 
