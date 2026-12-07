@@ -138,6 +138,120 @@ private func tasksWorldAt(revision: Int) throws -> Workspace {
     tasks.close()
   }
 
+  @Test func a_reading_found_unchanged_with_no_sheet_hands_no_sheet_reading() async throws {
+    let h = try await TasksScreen.harness()
+    let tasks = try TasksScreen(h)
+    try await soon { tasks.screen.readingsApplied == 1 }
+    await h.model.refresh()
+    try await soon { h.model.state.offline }
+    try await soon {
+      tasks.drawn()
+      return tasks.screen.shown?.readAt == tasks.screen.readAtNow
+    }
+    #expect(tasks.screen.sheetReading == nil)
+    tasks.close()
+  }
+
+  // MARK: A reading is kept only for the sheet it was asked for
+
+  /// The screen over the Tasks world, read through `gate`, its first lists applied.
+  private func gatedScreen(_ gate: ReadGate) async throws -> TasksScreen {
+    let tasks = try TasksScreen(try await TasksScreen.harness(), read: gate.read)
+    try await eventually {
+      await gate.releaseAll()
+      tasks.drawn()
+      return tasks.screen.readingsApplied == 1
+    }
+    return tasks
+  }
+
+  /// `sheet` asked and its reading held by `gate` (call number `number`); then the screen off its window, so the
+  /// change the test makes next asks nothing until it is back, and the held reading returns into it.
+  private func heldThenAway(
+    _ tasks: TasksScreen, _ gate: ReadGate, asking sheet: TasksSheet?, number: Int
+  ) async throws {
+    tasks.screen.sheet = sheet
+    tasks.drawn()
+    try await eventually { await gate.waits.requested.count == number + 1 }
+    tasks.away()
+    try await soon { !tasks.screen.inWindow }
+  }
+
+  /// Back in the window: the reading it asks (call number `number`) released and applied.
+  private func backAndRead(_ tasks: TasksScreen, _ gate: ReadGate, number: Int) async throws {
+    tasks.back()
+    try await eventually {
+      tasks.drawn()
+      return await gate.waits.requested.count == number + 1
+    }
+    let applied = tasks.screen.readingsApplied
+    await gate.waits.release(number)
+    try await soon { tasks.screen.readingsApplied == applied + 1 }
+  }
+
+  @Test func a_reading_of_the_last_sheet_is_not_kept_for_the_new_one() async throws {
+    let gate = ReadGate()
+    let tasks = try await gatedScreen(gate)
+    try await heldThenAway(tasks, gate, asking: .repeatEditor(taskId: "bins"), number: 1)
+
+    tasks.screen.sheet = .repeatEditor(taskId: "bank")
+    await gate.waits.release(1)
+    try await soon { tasks.screen.readingsApplied == 2 }
+    #expect(tasks.screen.sheetReading == nil, "bins' reading is not bank's")
+
+    try await backAndRead(tasks, gate, number: 2)
+    let kept = try #require(tasks.screen.sheetReading)
+    #expect(kept.sheet == .repeatEditor(taskId: "bank"))
+    let editorValue: RepeatEditor.Value? =
+      switch kept.reading {
+      case .repeatEditor(let found): found
+      }
+    #expect(editorValue?.taskId == "bank")
+    tasks.close()
+  }
+
+  @Test func a_sheet_closed_with_its_reading_out_gets_no_reading_back() async throws {
+    let gate = ReadGate()
+    let tasks = try await gatedScreen(gate)
+    tasks.screen.sheet = .repeatEditor(taskId: "bins")
+    try await eventually {
+      await gate.releaseAll()
+      tasks.drawn()
+      return tasks.screen.sheetReading != nil
+    }
+    // Another reading of the same sheet, held.
+    tasks.screen.select(.open)
+    tasks.drawn()
+    try await eventually { await gate.waits.requested.count == 3 }
+    tasks.away()
+    try await soon { !tasks.screen.inWindow }
+
+    tasks.screen.sheet = nil
+    #expect(tasks.screen.sheetReading == nil, "at once")
+    await gate.waits.release(2)
+    try await soon { tasks.screen.readingsApplied == 3 }
+    #expect(tasks.screen.sheetReading == nil)
+    tasks.close()
+  }
+
+  @Test func the_last_sheets_to_do_gone_is_not_the_new_sheets() async throws {
+    let gate = ReadGate()
+    let tasks = try await gatedScreen(gate)
+    // `garage` is done: its reading is the editor's nil.
+    try await heldThenAway(tasks, gate, asking: .repeatEditor(taskId: "garage"), number: 1)
+
+    tasks.screen.sheet = .repeatEditor(taskId: "bins")
+    await gate.waits.release(1)
+    try await soon { tasks.screen.readingsApplied == 2 }
+    #expect(tasks.screen.sheetReading == nil, "garage's nil does not close bins' editor")
+
+    try await backAndRead(tasks, gate, number: 2)
+    let kept = try #require(tasks.screen.sheetReading)
+    #expect(kept.sheet == .repeatEditor(taskId: "bins"))
+    #expect(kept.reading != .repeatEditor(nil))
+    tasks.close()
+  }
+
   @Test func an_account_change_forgets_the_sheet() async throws {
     let h = try await TasksScreen.harness()
     let tasks = try TasksScreen(h)

@@ -341,9 +341,14 @@ struct OffMainReaderTests {
     await probe.harness.model.refresh()
     try await soon { probe.model.state.offline }
     probe.reader.ask(TasksFixtures.today)
+    let asked = probe.reader.readAtNow
+    // In the ask's turn, before the reading can return: a tick's record replayed, so the state drawn moves on.
+    #expect(probe.model.tick(taskId: "bank"))
+    #expect(probe.reader.readAtNow != asked)
 
-    try await soon { probe.moved == [probe.reader.readAtNow] }
-    #expect(probe.reader.readAtNow != first, "the state moved on from the one applied")
+    try await soon { !probe.moved.isEmpty }
+    #expect(probe.moved == [asked], "the state the reading read, not the one drawn when it returned")
+    #expect(asked != first, "the state moved on from the one applied")
     #expect(probe.applied.count == 1)
     #expect(probe.appliedAt == [first])
     #expect(probe.reader.readingsApplied == 1)
