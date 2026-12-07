@@ -1,4 +1,3 @@
-import DaythreadCore
 import DaythreadSync
 import Foundation
 import Synchronization
@@ -6,6 +5,7 @@ import UIKit
 import XCTest
 
 @testable import Daythread
+@testable import DaythreadCore
 @testable import DaythreadEditor
 @testable import DaythreadUI
 
@@ -551,6 +551,147 @@ final class TypingFeelTests: XCTestCase {
         "TypingFeel: tasks list \(TaskLists.label(view)), a to-do set aside: apply and layout runs",
         "\(Self.shown(leavingRuns)), median \(Self.shown([Self.median(leavingRuns)])) ms")
     }
+  }
+
+  /// The bars of the picker's cost (§17.8's 1e.3b rows), in milliseconds, held only where the budget is enforced: a
+  /// state's reading with the picker open (the index reusing, `Open` and the picker), the list's first `show` and its
+  /// layout, a keystroke, and a reading with one title changed.
+  private static let pickerBars = (reading: 150.0, firstShow: 100.0, keystroke: 16.0, reconfigure: 16.0)
+
+  /// The Tasks screen's reading with the blocker picker of `todo-1` open, on the linked fixture
+  /// (`largeWorkspace(tasks: true, linked: true)`, Task 3 of `native-phase-1e3b.md`). Each run, off the main thread as
+  /// the screen's reader runs: the index reusing the one before, `Open`, then the picker's value alone; per run and
+  /// medians, and their sum against its bar. The links the loops' walk visits are counted and bounded: the walk from the
+  /// to-do once over the 602 links, and one walk back for each of the 20 options it reaches.
+  func test_the_tasks_reading_with_the_picker_open_on_a_large_workspace() async throws {
+    let workspace = try Self.largeWorkspace(tasks: true, linked: true)
+    let today = Self.today
+    let count = Self.runs
+    let runs = await Task.detached { Self.timeTheReadingWithThePicker(of: workspace, today: today, runs: count) }.value
+    for run in runs {
+      print(
+        "TypingFeel: picker reading, index reusing \(Self.shown([run.reusing])) ms, Open \(Self.shown([run.open])) ms,",
+        "picker \(Self.shown([run.picker])) ms, \(run.options) options, walked \(run.walked) links")
+    }
+    let sums = runs.map { $0.reusing + $0.open + $0.picker }
+    let medianSum = Self.median(sums)
+    print(
+      "TypingFeel: picker reading medians, index reusing \(Self.shown([Self.median(runs.map(\.reusing))])) ms, Open",
+      "\(Self.shown([Self.median(runs.map(\.open))])) ms, picker \(Self.shown([Self.median(runs.map(\.picker))])) ms;",
+      "a state with the picker open (index reusing, Open and the picker): runs \(Self.shown(sums)), median",
+      "\(Self.shown([medianSum])) ms (bar \(Self.pickerBars.reading)); walked \(runs.first?.walked ?? -1) links")
+    for run in runs {
+      XCTAssertEqual(run.options, 2_999, "every live to-do but todo-1")
+      XCTAssertLessThanOrEqual(run.walked, 602 * 21, "the walk from the to-do once and one back for each it reaches")
+    }
+    if Self.budgetIsEnforced {
+      XCTAssertLessThanOrEqual(medianSum, Self.pickerBars.reading, "ms, a state with the picker open")
+    }
+  }
+
+  /// The picker's list on the main actor (a phone-wide window, the controller in a navigation controller), with the
+  /// linked fixture's picker of `todo-1`: each run a new controller, then the first `show` of its 2,999 options and the
+  /// layout after it; a keystroke `o` (the filter, `reloadData`, the layout); a reading with one title changed (the row
+  /// reconfigured, the layout). The readings are made once, before the runs, as the screen's reader makes them off the
+  /// main actor. Per run and medians, each against its bar.
+  func test_the_pickers_list_on_a_large_workspace() throws {
+    let workspace = try Self.largeWorkspace(tasks: true, linked: true)
+    let opened = try XCTUnwrap(
+      BlockerPicker.Value.of(taskId: "todo-1", in: workspace, index: TodoIndex(workspace, ancestry: true)))
+    let retitled = try Self.retitling("todo-2", to: "A to-do, now renamed", in: workspace)
+    let renamed = try XCTUnwrap(
+      BlockerPicker.Value.of(taskId: "todo-1", in: retitled, index: TodoIndex(retitled, ancestry: true)))
+    XCTAssertTrue(opened.sameOptionIds(as: renamed))
+    let clock = ContinuousClock()
+    var firstRuns: [Double] = []
+    var keystrokeRuns: [Double] = []
+    var reconfigureRuns: [Double] = []
+    var matched = 0
+    for _ in 0..<Self.runs {
+      let window = try testWindow(width: 402)
+      let model = BlockerPickerModel(taskId: "todo-1", owner: "one")
+      let controller = BlockerPickerViewController(model: model, subtitle: opened.title)
+      let navigation = UINavigationController(rootViewController: controller)
+      window.rootViewController = navigation
+      window.makeKeyAndVisible()
+      defer { window.isHidden = true }
+      window.layoutIfNeeded()
+      let searching = try XCTUnwrap(controller.navigationItem.searchController)
+
+      let first = clock.measure {
+        controller.show(opened)
+        window.layoutIfNeeded()
+      }
+      XCTAssertGreaterThan(controller.list.visibleCells.count, 10, "a screen of rows is drawn")
+      let reloads = model.reloads
+      let filters = model.filters
+      // Setting the text hands it to `updateSearchResults` (UIKit's own call); the call after it is the same text.
+      let keystroke = clock.measure {
+        searching.searchBar.text = "o"
+        controller.updateSearchResults(for: searching)
+        window.layoutIfNeeded()
+      }
+      XCTAssertEqual(model.reloads, reloads + 1, "one reload a keystroke")
+      XCTAssertEqual(model.filters, filters + 1, "one filter a keystroke")
+      matched = model.matches.count
+      let reconfigures = model.reconfigures
+      let reconfigure = clock.measure {
+        controller.show(renamed)
+        window.layoutIfNeeded()
+      }
+      XCTAssertEqual(model.reloads, reloads + 1, "a title changed reloads nothing")
+      XCTAssertEqual(model.reconfigures, reconfigures + 1, "a title changed reconfigures its row")
+      firstRuns.append(first / .milliseconds(1))
+      keystrokeRuns.append(keystroke / .milliseconds(1))
+      reconfigureRuns.append(reconfigure / .milliseconds(1))
+    }
+    let medians = (Self.median(firstRuns), Self.median(keystrokeRuns), Self.median(reconfigureRuns))
+    print(
+      "TypingFeel: picker list, \(opened.options.count) options; first show and layout runs \(Self.shown(firstRuns)),",
+      "median \(Self.shown([medians.0])) ms (bar \(Self.pickerBars.firstShow)); keystroke o, \(matched) matches, runs",
+      "\(Self.shown(keystrokeRuns)), median \(Self.shown([medians.1])) ms (bar \(Self.pickerBars.keystroke)); a title",
+      "changed, reconfigured, runs \(Self.shown(reconfigureRuns)), median \(Self.shown([medians.2])) ms (bar",
+      "\(Self.pickerBars.reconfigure))")
+    if Self.budgetIsEnforced {
+      XCTAssertLessThanOrEqual(medians.0, Self.pickerBars.firstShow, "ms, the first show and its layout")
+      XCTAssertLessThanOrEqual(medians.1, Self.pickerBars.keystroke, "ms, a keystroke")
+      XCTAssertLessThanOrEqual(medians.2, Self.pickerBars.reconfigure, "ms, a title changed")
+    }
+  }
+
+  /// Each run of the reading with the picker open, in milliseconds: the index reusing the one before (built whole once,
+  /// untimed), `Open` from it, then the picker's value alone, with its options and the links its walks visited. Off
+  /// the main actor, as the screen's reader is.
+  nonisolated private static func timeTheReadingWithThePicker(of workspace: Workspace, today: LocalDate, runs: Int)
+    -> [(reusing: Double, open: Double, picker: Double, options: Int, walked: Int)]
+  {
+    let clock = ContinuousClock()
+    func timed<Value>(_ work: () -> Value) -> (Value, Double) {
+      var value: Value?
+      let duration = clock.measure { value = work() }
+      return (value!, duration / .milliseconds(1))
+    }
+    var before = TodoIndex(workspace, ancestry: true)
+    return (0..<runs).map { _ in
+      let (reusing, reusingTime) = timed { TodoIndex(workspace, reusing: before, ancestry: true) }
+      before = reusing
+      let (_, openTime) = timed { TaskLists.of(.open, in: workspace, index: reusing, today: today, holding: []) }
+      var walked = 0
+      let (read, pickerTime) = timed {
+        BlockerPicker.of(taskId: "todo-1", in: workspace, index: reusing, walked: &walked)
+      }
+      return (reusingTime, openTime, pickerTime, read?.options.count ?? -1, walked)
+    }
+  }
+
+  /// `workspace` with the to-do `id` titled `title`.
+  private static func retitling(_ id: String, to title: String, in workspace: Workspace) throws -> Workspace {
+    var copy = workspace
+    let place = try XCTUnwrap(copy.tasks.firstIndex { $0.id == id })
+    var raw = copy.tasks[place].raw
+    raw["title"] = .string(title)
+    copy.tasks[place] = try XCTUnwrap(TodoTask(.object(raw)))
+    return copy
   }
 
   /// Each run of the reading, in milliseconds: the index whole, the index reusing it, then `Open` and `Upcoming` read

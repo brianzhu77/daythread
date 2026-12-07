@@ -1157,6 +1157,22 @@ a state's `Open` 118.514, `Upcoming` 156.559, the index whole 186.919, reusing 7
 
 ### Task 4, the picker
 
+On the head `53a999a1` (Task 3 with its review round merged; WITHOUT Task 2's row fields `blockedByLabel` and
+`blockers`, which this base does not hold). `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`, the two picker tests alone inside the
+simulator's lock, no other `xcodebuild` running at the start of either run, 2026-12-07 about 07:06 local, after a
+warm-up run (which read the same: a state 135.692, first show 7.608, keystroke 7.373, a title changed 8.206). Medians of
+five runs, in ms; `** TEST SUCCEEDED **` both times.
+
+| Run | Load average before (1, 5, 15 min) | Index reusing | `Open` | Picker | A state with the picker open (bar 150) | First `show` and layout (bar 100) | Keystroke `o` (bar 16) | A title changed, reconfigured (bar 16) |
+|---|---|---|---|---|---|---|---|---|
+| First | 7.19 6.84 6.62 | 78.907 | 46.145 | 7.528 | 132.164 | 7.350 | 7.290 | 8.100 |
+| Second | 7.01 6.81 6.61 | 79.808 | 46.438 | 7.694 | 134.385 | 7.253 | 7.140 | 8.090 |
+
+The picker of `todo-1` holds 2,999 options; its walks visited 152 links in every run (bound 602 × 21 = 12,642). The
+keystroke `o` matches all 2,999 (every title of the fixture is `A to-do`), so it is the heaviest a keystroke can be: a
+reload of every row. The first `show` and the keystroke lay out only the rows on screen; their cost does not grow with
+the options beyond the filter and `reloadData`.
+
 ### Task 8, read inside the whole unit suite
 
 ## Decisions made while building
@@ -1297,6 +1313,27 @@ a state's `Open` 118.514, `Upcoming` 156.559, the index whole 186.919, reusing 7
   to `isActive = false`.
 
 ### Task 4
+
+- **Built on Task 3's review head** (`abbc93dd`, merged into `claude/native-1e3b-t4` as `53a999a1`), so the cost is
+  that of the fixed model: picked ids looked up from one set, the registration made before `init`.
+- **The figures are without Task 2's row fields** (this base does not hold them); `Open` here, 46 ms a median, is
+  `TaskLists.of(.open, …)` on the linked fixture before `blockedByLabel` and `blockers` join each row.
+- **What is timed.** The reading: the index built whole once and not timed, then per run the index reusing the one
+  before, `Open` from it, and the picker's value alone through the Core's internal `BlockerPicker.of(taskId:in:index:
+  walked:)` (`@testable import DaythreadCore`, for `walked`), off the main thread in a detached task. The list: each run
+  a new model and controller in a navigation controller in a 402-point window; the readings made once, before the
+  runs. The keystroke sets the bar's text, which UIKit hands to `updateSearchResults` itself, then the test's own call
+  with the same text, which filters nothing; the test asserts one filter and one reload a keystroke. The title changed
+  is `todo-2`'s, on screen, its words still holding `o`, so the matches stay the same and the row is reconfigured: the
+  test asserts no reload and one reconfigure.
+- **The brief's 3,009 options read as the 2,999 the fixture offers** (Task 3's entry; the controller's ruling).
+- **Each bar shown to fail once** with all four limits at 0.001 ms (a change not committed, put back): `XCTAssertLessThan
+  OrEqual failed: ("133.288293") is greater than ("0.001") - ms, a state with the picker open`, `("7.24875") … the first
+  show and its layout`, `("7.298208") … a keystroke`, `("8.164") … a title changed`, `** TEST FAILED **`.
+- `walked` (a count, not a time) and the 2,999 options are asserted on every run, budget or not; the four times only
+  with `DAYTHREAD_FEEL_BUDGET=1`.
+- The merge commit `53a999a1` carries git's default message, without the Co-Authored-By line; it is left as it is (no
+  history rewritten).
 
 ### Task 5
 
