@@ -167,7 +167,7 @@
 | Do, Start, Due (Do · Due, Do · Start · Due) | An `Upcoming` row's label, in place of its tag; red under the tag's rule |
 | · Not today | After an `Upcoming` row's label, for a to-do set aside |
 | ↳ Clean the garage | A Tasks row's parent line, above its words, when no ancestor of the to-do is in the list |
-| Blocked by Buy paint, Blocked by 2 | A Tasks row's line under its words |
+| Blocked by Buy paint, Blocked by 2 | A Tasks row's line under its words (from the accessibility sizes, above the tag's line). From slice 1e.3b a control, its words and place unchanged (footnote, secondary, one line cut at its end): for one blocker whose line is on a live day page a plain button, for several a menu (a SwiftUI `Menu`, no indicator) of the blockers' titles in link order, an item whose line is on no day page disabled; one blocker that cannot open stays words. A tap opens the blocker's line on the Today tab (that day shown, the line a third of the way down and tinted at the day's first draw; `Couldn't find that line` when it is gone by then). Its target is at least 44 points tall, grown over the words' last line and the column's padding below, so nothing drawn moves. Never disabled: opening a line is not an action. VoiceOver meets it as its own element after the words: a button `Blocked by Buy paint`, a pop-up button `Blocked by 2`, or static text |
 | Mark Buy paint done; not done, done | A Tasks row's circle's VoiceOver label and value |
 | Actions for Buy paint | A Tasks row's `⋯` VoiceOver label |
 | under Clean the garage | Before a Tasks row's words for VoiceOver, when the row has a parent line |
@@ -388,20 +388,24 @@ editable text, `native-app.md` §4):
   list's row is set aside; tertiary when an action on its to-do is out; tertiary and struck through while a tick is
   held. **The tag** (footnote, secondary; the system's red when its Due date has passed), then ` · Not today` for a
   set-aside to-do in `Upcoming`: at the line's end, level with the words' first line, never cut, below the
-  accessibility sizes; under the words, at their leading edge and wrapping, from them. **The repeat mark** (slice
+  accessibility sizes; under the words, at their leading edge and wrapping, from them, and there under the `Blocked by`
+  line when there is one, outside the words' element but read with the words, so VoiceOver's focus ring on the words
+  does not enclose it (slice 1e.3b, its plan's Question 8). **The repeat mark** (slice
   1e.3a, D46) is a button: the `repeat` symbol in the tertiary colour, gone while a tick is held, its target the glyph
   plus 8 points each side and at least 44 points tall; before `⋯`, level with the words' first line, below the
   accessibility sizes, and from them after the tag on its line under the words (alone there at the words' leading edge
-  when there is no tag); a tap opens the repeat editor. VoiceOver meets it after the words and before `⋯` at every
-  size. `⋯` is the `ellipsis` symbol in the secondary colour, a target of at least 44
+  when there is no tag); a tap opens the repeat editor. VoiceOver meets it after the words and the `Blocked by` line,
+  before `⋯`, at every size. `⋯` is the `ellipsis` symbol in the secondary colour, a target of at least 44
   points that grows with the glyph and keeps 8 points each side of it (so the words and a tag under them stay at
   least 8 points from its ink at every size), level with the words' first line; its menu is the row's first group, then a
   section titled `Another day`, then (slice 1e.3a) an untitled section holding `Repeat…`. **VoiceOver:** three
-  elements, four on a row that repeats: the circle (`Mark <words> done`, value `not done` or `done`), the words read as
-  one element (`under <parent>, ` first when there is a parent line, then the words, the tag, `Not today`, `Blocked by
-  …`) carrying the menu's items as custom actions in the menu's order (SwiftUI hands them over in the reverse of their
-  declaration, so they are declared last to first), the repeat mark (a button named for the repeat, `Repeats every
-  week`), and `⋯` (`Actions for <words>`).
+  elements, one more for a `Blocked by` line and one more on a row that repeats: the circle (`Mark <words> done`, value
+  `not done` or `done`), the words read as one element (`under <parent>, ` first when there is a parent line, then the
+  words, the tag, `Not today`; from slice 1e.3b no longer `Blocked by …`) carrying the menu's items as custom actions
+  in the menu's order (SwiftUI hands them over in the reverse of their declaration, so they are declared last to
+  first), the `Blocked by` line as its own element after the words (a button `Blocked by Book the flights`, a pop-up
+  button `Blocked by 2`, static text when it cannot open), the repeat mark (a button named for the repeat, `Repeats
+  every week`), and `⋯` (`Actions for <words>`).
 - **Its actions:** the list's trailing swipe (the first item with its short title, then `More`; no full swipe), the
   list's context menu on a touch and hold (the first group inline, then an `Another day` submenu, then `Repeat…`
   inline), `⋯`'s menu, the custom actions and the repeat mark all run one entry point; none is offered while the row is

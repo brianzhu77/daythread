@@ -793,6 +793,17 @@
       }
     }
 
+    /// A blocker's line, from a Tasks row (§17.7): that day shown, if it is not the day drawn, and the jump left for the
+    /// first draw, which runs once the screen is in its window. Never taken here: the screen is away when the tab bar
+    /// calls this, its list not laid out, and nothing draws it while it is away (measured: no `showDay` ran for a state
+    /// published while Tasks showed, so `takePendingJump` needs no guard of its own). Set last, after `open`, which drops
+    /// a jump of another day.
+    func openLine(_ blockId: String, on day: LocalDate) {
+      if day != date { open(day == model.today ? nil : day) }
+      pendingJump = (day, blockId)
+      setNeedsUpdateProperties()
+    }
+
     /// The jump, taken at the first draw at which no merge is being handed over, and no longer kept: on its day's live
     /// page, unless a line took the keyboard since the tap (he went on doing something else), the line a third of the
     /// way down and tinted, or `Couldn't find that line`; at any other draw (another day, no live page) dropped.

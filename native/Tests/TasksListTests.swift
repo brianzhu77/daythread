@@ -742,6 +742,88 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     }
   }
 
+  /// The `Blocked by` line as a control draws exactly what the same line drawn as words does (Questions 7): its 44-point
+  /// target grows over the words and the row's padding, never the row. `bank`'s one blocker opens in the world with
+  /// links; with tomorrow's page made a document its line is words, the same words in the same place. At the largest
+  /// size the line stands under the words and above the tag (Questions 8). The menu of several (`bike`) keeps the row
+  /// and the line where a line of words (`paint`) has them.
+  @Test(arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+  func the_line_as_a_control_moves_nothing_drawn(size: UIContentSizeCategory) throws {
+    let linked = try TasksFixtures.linkedWorkspace()
+    var object = try #require(linked.json().objectValue)
+    object["pages"] = .array(
+      try #require(object["pages"]?.arrayValue).map { page in
+        guard var fields = page.objectValue, fields["id"]?.stringValue == "day:2026-11-27" else { return page }
+        fields["type"] = .string("document")
+        fields["date"] = nil
+        fields["title"] = .string("Trip")
+        return .object(fields)
+      })
+    let wordsWorld = try #require(Workspace(.object(object)))
+    let controlLists = try TasksFixtures.lists(.today, in: linked)
+    let wordsLists = try TasksFixtures.lists(.today, in: wordsWorld)
+    let bankItem = try TasksFixtures.item("bank", in: controlLists)
+
+    let asControl = try ShownList(controlLists, size: size)
+    let asWords = try ShownList(wordsLists, size: size)
+    guard case .one = try #require(asControl.list.look(of: bankItem)).blockedControl else {
+      Issue.record("bank's line is no button")
+      return
+    }
+    #expect(try #require(asWords.list.look(of: bankItem)).blockedControl == .words("Blocked by Book the flights"))
+    let controlInk = try Ink.ofEveryCellClippedOrNot(asControl.list.collectionView)
+    let wordsInk = try Ink.ofEveryCellClippedOrNot(asWords.list.collectionView)
+    let controlRow = try DrawnRow(bankItem, in: asControl)
+    let wordsRow = try DrawnRow(bankItem, in: asWords)
+    print("TasksListTests: \(size.rawValue) bank's row as a control \(controlRow.frame), as words \(wordsRow.frame)")
+    #expect(abs(controlRow.frame.height - wordsRow.frame.height) <= 0.5, "\(size.rawValue)")
+    #expect(abs(controlRow.frame.minY - wordsRow.frame.minY) <= 0.5, "\(size.rawValue)")
+    #expect(controlInk.width == wordsInk.width && controlInk.height == wordsInk.height, "\(size.rawValue)")
+    #expect(controlInk.bytes == wordsInk.bytes, "\(size.rawValue): the list drawn with the control differs from words")
+
+    if size.isAccessibilityCategory {
+      // Under the words two lines of ink: the line, then the tag (`Due today`, the narrower).
+      let wordsBottom = controlRow.frame.minY + 9 + controlRow.wordsHeight("Call the bank", besides: 0)
+      let under = controlInk.inkRows(
+        columns: controlRow.wordsColumns(besides: 0), rows: Int(wordsBottom)..<Int(controlRow.frame.maxY))
+      var bands: [Range<Int>] = []
+      for y in under {
+        if let last = bands.last, last.upperBound == y {
+          bands[bands.count - 1] = last.lowerBound..<(y + 1)
+        } else {
+          bands.append(y..<(y + 1))
+        }
+      }
+      try #require(bands.count == 2, "\(size.rawValue): ink under the words \(bands)")
+      let lineEnd = try #require(controlInk.inkColumns(rows: bands[0]).last).upperBound
+      let tagEnd = try #require(controlInk.inkColumns(rows: bands[1]).last).upperBound
+      #expect(lineEnd > tagEnd, "\(size.rawValue): the first line under the words ends at \(lineEnd), the second \(tagEnd)")
+    } else {
+      let openLists = try TasksFixtures.lists(.open, in: linked)
+      let open = try ShownList(openLists, size: size)
+      let openInk = try Ink.ofEveryCellClippedOrNot(open.list.collectionView)
+      let bikeItem = try TasksFixtures.item("bike", in: openLists)
+      let paintItem = try TasksFixtures.item("paint", in: openLists)
+      guard case .several = try #require(open.list.look(of: bikeItem)).blockedControl else {
+        Issue.record("bike's line is no menu")
+        return
+      }
+      let bike = try DrawnRow(bikeItem, in: open)
+      let paint = try DrawnRow(paintItem, in: open)
+      #expect(abs(bike.frame.height - paint.frame.height) <= 0.5, "\(bike.frame) against \(paint.frame)")
+      // The line's ink, from the row's top: under the words' first line, the same rows for the menu and for words.
+      func lineInk(_ row: DrawnRow) -> [Int] {
+        let below = Int(row.frame.minY + 9 + row.body.lineHeight)..<Int(row.frame.maxY)
+        return openInk.inkRows(columns: row.wordsColumns(besides: 0), rows: below).map { $0 - Int(row.frame.minY) }
+      }
+      #expect(!lineInk(paint).isEmpty)
+      #expect(lineInk(bike) == lineInk(paint), "the menu's line \(lineInk(bike)), the words' \(lineInk(paint))")
+      open.close()
+    }
+    asControl.close()
+    asWords.close()
+  }
+
   /// A word wider than its column breaks by letter (the system's), filling each line to the column's end: the column
   /// ends 8 points before `⋯`'s ink, at the largest size and at the default.
   @Test func a_word_broken_by_letter_keeps_its_distance_from_more() throws {

@@ -54,6 +54,7 @@
       // Set here, not in the screen's init: the closure names the tab bar, which exists only from `super.init`.
       calendarScreen.onOpenDay = { [weak self] day in self?.openDay(day) }
       calendarScreen.onCreatePage = { [weak self] day in self?.createPage(day) }
+      tasksScreen.onOpenLine = { [weak self] day, blockId in self?.openLine(blockId, on: day) }
     }
 
     @available(*, unavailable)
@@ -86,6 +87,13 @@
     func createPage(_ day: LocalDate) {
       openDay(day)
       dayScreen.createPage(on: day)
+    }
+
+    /// A Tasks row's `Blocked by` line (§17.7): the Today tab first, which makes Tasks disappear and never the day
+    /// screen, so nothing clears the jump set after; the day screen takes it at its first draw in its window.
+    func openLine(_ blockId: String, on day: LocalDate) {
+      selectedTab = todayTab
+      dayScreen.openLine(blockId, on: day)
     }
 
     // MARK: UITabBarControllerDelegate
