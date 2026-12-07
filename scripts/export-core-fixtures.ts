@@ -785,16 +785,16 @@ const carryIn = (h: World, date: string, taskId: string) => {
   const cases: unknown[] = []
   const todayPage = dayId(TODAY)
   const weekly = { every: 'week', interval: 1, from: 'schedule' } as const
-  const groupCase = (name: string, h: World, blockId: string, want: string[] | null) => {
+  const groupCase = (name: string, h: World, blockId: string, want: string[] | null, pageDate = TODAY) => {
     const ws = forBrowser(h.ws)
-    const node = flatNodes(pageNodes(ws.pages.find(p => p.id === todayPage)!)).find(n => n.id === blockId)
-    if (!node) throw new Error(`rows/third-group ${name}: no block ${blockId} on ${todayPage}`)
+    const node = flatNodes(pageNodes(ws.pages.find(p => p.id === dayId(pageDate))!)).find(n => n.id === blockId)
+    if (!node) throw new Error(`rows/third-group ${name}: no block ${blockId} on ${dayId(pageDate)}`)
     const taskId = String(node.props?.taskId)
     const task = ws.tasks.find(t => t.id === taskId)!
     const group = rowThirdGroup(ws, task)
     expect(`rows/third-group: ${name}`, group ? group.items.map(i => i.label) : null, want)
-    const menu = rowMenu(task, rowRole(node), plannedOn(ws, taskId), TODAY, TODAY) !== null
-    cases.push({ name, workspace: ws, pageId: todayPage, blockId, taskId, today: TODAY, menu, group })
+    const menu = rowMenu(task, rowRole(node), plannedOn(ws, taskId), pageDate, TODAY) !== null
+    cases.push({ name, workspace: ws, pageId: dayId(pageDate), blockId, taskId, today: TODAY, menu, group })
   }
   const world = (title = 'Water the plants') => { const h = rowsWorld(); saveRows(h, TODAY, plan('w', title)); return h }
   const blank = (h: World) => h.save(todayPage, d => d.map(n => (n.id === 'w' ? { ...n, content: [text('  ')] } : n)), { today: TODAY, at: stamped(4) })
@@ -815,7 +815,21 @@ const carryIn = (h: World, date: string, taskId: string) => {
   { const h = world(); h.run({ type: 'task-status', taskId: taskOf('w'), status: 'cancelled', today: TODAY }); groupCase('cancelled', h, 'w', null) }
   // Set aside takes the plan row off the page; the row is put back, a plan row of a to-do that is still set aside.
   { const h = world(); h.run({ type: 'not-today', taskId: taskOf('w'), date: TODAY }); saveRows(h, TODAY, plan('w', 'Water the plants')); groupCase('set-aside', h, 'w', ['Blocked by…', 'Repeat…']) }
-  expect('rows/third-group: the cases', cases.length, 8)
+  {
+    const past = '2026-11-24'
+    const h = rowsWorld()
+    h.day(past)
+    saveRows(h, past, plan('w', 'Water the plants', past))
+    groupCase('past-day-open', h, 'w', ['Blocked by…', 'Repeat…'], past)
+  }
+  {
+    const h = rowsWorld()
+    saveRows(h, TODAY, plan('w', 'Water the plants'), plan('p', 'Buy paint'))
+    repeat(h)
+    h.run({ type: 'link-tasks', taskId: taskOf('w'), add: [taskOf('p')], remove: [], at: stamped(3) })
+    groupCase('one-blocker-repeats', h, 'w', ['Blocked by 1…', 'Repeat · Every week…'])
+  }
+  expect('rows/third-group: the cases', cases.length, 10)
   put('rows/third-group.json', cases)
 }
 
