@@ -4345,11 +4345,11 @@ costs to change later.
 
 Written 2026-12-07 against the web as it is (`src/components/page-editor.tsx`'s row (`:286-300`) and `phoneRowBar`
 (`:2585-2612`), `blockers.tsx`'s `BlockedMark` and `noCaret`, `todo-repeat.tsx`'s `RepeatMark` and its close
-(`:27-66`), `task-lists.ts`'s `listRowThirdGroup`, the phone rules of `src/styles.css` for `.repeat-mark`,
+(`:55-66`), `task-lists.ts`'s `listRowThirdGroup`, the phone rules of `src/styles.css` for `.repeat-mark`,
 `.blocked-mark` and `.editor-date-tag`) and the app as built at main after slice 1e.3b's fix wave (`f871e51f`;
 `docs/plan/native-phase-1e3a.md` and `native-phase-1e3b.md`, their decisions while building, "Cost, measured", fix
-waves and "Left after", bind here). §17.15 is the outline this replaces. What the outline did not know, read from the
-code:
+waves and "Left after", bind here). §17.15 is the outline this replaces. Revised in place after its review (the
+controller's rulings, §18.13's last entry). What the outline did not know, read from the code:
 
 - **Most of the menu is already wired.** The circle's menu, ⌘/ (`presentRowMenu`), VoiceOver's actions
   (`showActions`) and the swipe's `More` (`trailingSwipeActions`) are all built from `RowFacts.menu`'s `groups` and
@@ -4365,27 +4365,47 @@ code:
   account's dismissal and the reading's intake are written as `TasksViewController` extensions
   (`TasksViewController+Repeat.swift`, `+Blockers.swift`) on the Tasks screen's `reader`, `sheet`, `sheetReading` and
   `sheetsPresented`. A day screen reaching them needs them lifted (§18.6, D61).
+- **A sheet's action is held per send, not for the sheet's life.** Tasks begins an action (`model.beginAction`,
+  `acting`) at each send (`TasksViewController+Repeat.swift:111-136`, `+Blockers.swift:101-128`) and ends it with the
+  answer. The repeat editor's controls are enabled only while no action is out (`RepeatEditorModel.controlsEnabled`,
+  `:84`); the day screen's `actionOut` begins the model's action in its `didSet` under a `precondition`
+  (`DayViewController.swift:263-272`). Holding an action while a sheet is up would disable the editor and refuse its
+  sends (§18.6).
 - **The day row's to-do may not be in `model.workspace` yet.** A to-do row typed a moment ago draws from
   `Workspace.drawing(draft:of:)`, which adds a predicted to-do for it; `model.workspace` holds it only once the draft is
   saved. Its menu exists before the server has the to-do (§18.7, D63).
+- **The day screen has no `accountShown`.** It checks the owner per draw: `openPage.owner`, `pendingJumpOwner`, and
+  `showDay`'s early return when no copy is shown (`DayViewController.swift:159-167`, `:496-512`, `:600-609`) (§18.6).
+- **`openLine(_:on:)` exists** (`DayViewController.swift:808-813`), made for Tasks in 1e.3b: it opens the day
+  (`open(day == model.today ? nil : day)`) when it is not the day drawn, sets `pendingJump` and
+  `pendingJumpIsABlockersLine`, and leaves the jump for the next draw, since the screen is away when Tasks calls it.
+  It does not commit a composition or end editing (§18.8).
 - **The marks line is a `UIListContentConfiguration`'s secondary text** in `TodoBlockCell`: one attributed string, the
   repeat mark an `NSTextAttachment` of the `repeat` symbol between ` · ` separators, `Blocked by` after a line break,
-  drawn by a label the configuration owns. The app cannot ask that label where a glyph is. `LineBlockCell.hitTest`
-  (`BlockCell.swift:240-244`) sends every touch that is not on a `UIControl` to the words' text view; `circle` and
-  `planButton` are controls added on the cell above the content view, placed by constraints. A tap on the marks puts
-  the caret in the words today (`native-system.md`'s marks-line paragraph).
+  drawn by a label the configuration owns, with the default line-break mode (a truncating one, `numberOfLines` 0). The
+  app cannot ask that label where a glyph is. `LineBlockCell.hitTest` (`BlockCell.swift:240-244`) sends every touch
+  that is not on a `UIControl` to the words' text view; `circle` and `planButton` are controls added on the cell above
+  the content view. A tap on the marks puts the caret in the words today (`native-system.md`'s marks-line paragraph).
+  The words already use the pattern of a clear measuring label under a drawing text view (`BlockCell`'s `LineTextView`
+  over the configuration's text, pinned by `pinWords`, `:205-220`).
+- **The line's tap cannot travel as a `RowRequest`**: a request carries a non-optional `menu`; `reportRowAction`,
+  `rowRequested` and `rowStillOffers` all need one and refuse while actions are held; a done row has none, yet draws
+  its `Blocked by` line (§18.4).
 - **The web's targets are not 44 points on the day row.** `.repeat-mark` is 24 by 24 with a touch area of
   `inset: -4px -10px` on the phone: 32 tall and 44 wide (44 by 44 only on `.task-row`, Tasks). `.blocked-mark` is one
   16-pixel line with no enlarged area, cut with an ellipsis, and held at its height until the next scroll once it goes
   (`blockers.tsx:19-37`).
-- **The `Blocked by` line of a day row already wraps at every size** (the secondary text has no line limit); Tasks'
-  line was made to wrap at the accessibility sizes in 1e.3b's fix wave (A2). The web's is one line.
+- **The `Blocked by` line of a day row already wraps at every size and is not kept** (the secondary text has no line
+  limit); Tasks' line was made to wrap at the accessibility sizes and keep its height in 1e.3b's fix wave (A2). A day
+  row already changes height while he types when another of its facts changes (a tick on the same page, a change from
+  another device).
 - **A blocker's line may be on another day.** In 3749, `Hang the shelf` waits on `Measure the wall`, whose line is on
-  tomorrow's page. "On today's page a jump within the page" (§17.15) is one case of two: the line is on the page shown,
-  or on another day page.
+  tomorrow's page. "On today's page a jump within the page" (§17.15) is one case of two.
 - **The typing budget's 10-line bar was missed on every run of 1e.3b's fix wave** and ruled the machine's (C1). A run
   before and after (§17.15) cannot tell the slice's miss from the machine's; main and the head are run turn about
   (§18.9).
+- **The web on a phone does not put focus back when the repeat editor closes** (`todo-repeat.tsx:64`: only the wide
+  layout returns focus to the opener or the row).
 
 ### 18.1 Goals, non-goals, anti-goals
 
@@ -4398,92 +4418,113 @@ code:
 3. The two sheets, their notices and `Undo`, behaving on the day screen as on Tasks, by one implementation.
 4. Typing as fast as main.
 
-**Non-goals.** A new sheet, a new command, a new string (every word shown exists, §18.11); a Pages-kind page
+**Non-goals.** A new sheet, a new command, a new string (every word shown exists, §18.5); a Pages-kind page
 (phase 3); the web's `Copy` and `Copy link to line` (§11.8); a kept `Blocked by` line after its last blocker goes.
 
-**Anti-goals.** No layout change while he types: no control is inserted into the row's stack, no row grows, no
-constraint changes on a keystroke. No second copy of either sheet's logic. No reading of a year's workspace on the main
-actor for a sheet. No change to the drawn row, byte for byte, when nothing is pressed.
+**Anti-goals.** The slice adds no layout change while he types: no control is inserted into the row's stack, no row
+grows for a control, no constraint changes on a keystroke (a row's marks changing its height is as before, D57). No
+second copy of either sheet's logic. No reading of a year's workspace on the main actor for a sheet. No change to the
+drawn row, byte for byte, when nothing is pressed.
 
 ### 18.2 The marks line's controls
 
 **D52. Controls laid over the label, the drawing unchanged.** The label keeps drawing the marks line as it does. The
 cell gains two transparent controls, `repeatControl` and `blockedControl`, added on the cell above the content view as
 `circle` and `planButton` are, so `hitTest` already gives them their own touches and the words keep every other one.
-Their frames come from a replica of the label's layout: the marks string laid out by TextKit 2
-(`NSTextLayoutManager` over an `NSTextContentStorage`, one `NSTextContainer` at the secondary guide's width, no line
-fragment padding, the label's line break mode) answers the rect of the attachment's range and of the `Blocked by`
-paragraph, in the guide's coordinates. The controls are constrained to `secondaryTextLayoutGuide`'s leading and top
-edges with those rects as constants. A control is hidden when its part is absent.
+Their frames come from a replica of the label's layout, specified so it can match:
 
-- **When the frames are computed.** Only when `MarksKey` changes (facts, width class, dimmed, content size,
-  legibility weight) or the guide's width does, in `layoutSubviews`, compared against the last key and width. A
-  keystroke that changes neither costs one compare, which `updateConfiguration` already makes for the marks text.
+- **Its text and paragraph:** the marks string as built (`marksText`), with the label's line-break mode and
+  `numberOfLines` read back from the configuration's `secondaryTextProperties` at each build, not assumed. A
+  truncating mode with `numberOfLines` 0 wraps by word in `UILabel` and truncates only a last line that does not fit;
+  copied as is into TextKit 2 it would lay one line, so the replica's paragraphs take `.byWordWrapping` in that case
+  and `lineBreakStrategy` `.standard`, which `UILabel` applies. Laid out by TextKit 2 (`NSTextLayoutManager` over an
+  `NSTextContentStorage`, one `NSTextContainer`, no line fragment padding).
+- **Its width:** the width available to the label, from the secondary guide's leading edge to the content view's
+  trailing layout margin (as `pinWords` takes the words' width), not the guide's own width, which is the text's
+  fitted width.
+- **Its rects:** the attachment's range and the `Blocked by` paragraph's, kept in the guide's space.
+- **Its frames:** set in `layoutSubviews` from the guide's frame and the kept rects; no constraint and no constraint
+  constant changes there.
+- **The guide:** read from the content view at each layout and compared by identity with the last (`guide !==`), as
+  `pinWords` and `centreOnImageSlot` re-pin; a new guide drops the kept rects; a nil guide hides both controls.
+- **When the rects are computed:** only when the frames' key changes (the marks' facts, width class, dimmed, content
+  size, legibility weight) or the available width or the guide does. A keystroke that changes none costs one compare,
+  which `updateConfiguration` already makes for the marks text. A control is hidden when its part is absent.
 - **No caret, keyboard or selection taken.** A `UIControl` does not become first responder on a tap; the text view
   keeps the caret and the keyboard while the finger is down. What the tap then does decides the rest (§18.7, §18.8).
   A long press on a control is the control's (no text selection starts under it); a drag that starts on a control and
   moves past the system's slop cancels the control's tracking and scrolls the list, as on `circle`.
-- **The alternative:** the marks line split into views (a label for the marks before the repeat, a button for the
-  repeat, a label for the rest, a button for the line), as Tasks' row is built. **Cost if wrong:** the day row's
-  drawing changes everywhere a to-do has marks, the label's own wrapping of the date tag group (one line at 390, the
-  web's `.editor-date-tag` wraps as a whole) is rebuilt by hand, and the plan button's margins (its room is taken by
-  widening the trailing margin, or the bottom at the accessibility sizes) are redone. Kept as the fallback if M1
-  fails. A hit test on the label's glyphs (a recognizer asking the label) is not available: the configuration's label
-  has no public layout, so it would need the same replica and give no control, no menu and no VoiceOver button.
+- **The alternative, and the fallback if M1 fails:** the codebase's own pattern for the words. The configuration's
+  secondary text is kept as a clear measuring label (it still sizes the row), and the marks are drawn by a
+  non-interactive TextKit 2 text view laid over it; the rects are asked of the view that draws. **Cost if wrong:** a
+  text view per marked row, the marks' drawing changed everywhere (fallback fonts and the attachment's baseline drawn
+  by another engine), each to be checked again. The replica stays primary: nothing drawn changes and no view is added
+  per row. M1 decides, before anything else is built on it.
 
 **D53. Targets as large as the band allows, never growing a row.** Each control's touch area is its part's rect grown
 toward 44 by 44 points, centred, and clipped to its band: never over the words' text view's frame, `circle`, the
-plan button or the other control, and never outside the cell. The visible part does not move. At the default size the
-marks line's band is the space between the words' last line and the cell's bottom (about 16 points of text and the
-cell's bottom margin), so the repeat mark's area is about 44 wide and short of 44 tall, the line's as wide as its
-words and as tall as its band; the web's own are 32 by 44 and 16 tall (above). M2 measures the bands at each size.
-**The alternative:** a bottom room added under a row whose marks hold a control, so each target is 44 tall. **Cost if
-wrong:** rows with a repeat or a blocker become taller than the web's and than the same row without them, and a row
-grows when a mark arrives (a layout change while he looks); undoing either way is one constant. **For his eye.**
+plan button or the other control, and never outside the cell. **A row with both** the mark and a line: the two areas
+meet at the midpoint between the repeat mark's rect and the `Blocked by` paragraph's. The visible part does not move.
+At the default size the marks line's band is about one footnote line and the cell's bottom margin, so the repeat
+mark's area is about 44 wide and short of 44 tall, the line's as wide as its words and as tall as its band; the web's
+own are 32 by 44 and 16 tall (above). M2 measures each band per size. **The alternative:** a bottom room added under a
+row whose marks hold a control, so each target is 44 tall. **Cost if wrong:** rows with a repeat or a blocker become
+taller than the web's and than the same row without them; undoing either way is one constant. **For his eye.**
 
 **D54. Pressed look: the part redrawn in the tertiary colour while held.** While a control is highlighted, the marks
 string is rebuilt with the control's range (the attachment, or the `Blocked by` paragraph) in `.tertiaryLabel`, the
-colour a dimmed row already uses, and put back on release. It is a colour change in place, no layout. **The
+colour a dimmed row already uses, and put back on release: a colour change in place, no layout. The marks' text cache
+is keyed with the pressed part; the frames' key is not, so a press does not run the replica again. **The
 alternative:** no pressed look (the web's day row has none on a phone). **Cost if wrong:** one attribute run.
 
-**D55. While a row action is out, the controls refuse in silence.** `reportRowAction` already refuses while
-`actionsHeld`; the two controls report through the same path and are refused the same way, drawn unchanged (the day
-row's other actions show no disabled look). `Blocked by`'s opening of a line is not an action (§18.8) and is not held,
-as on Tasks (`TaskRowView.swift:130-133`). Tasks' repeat mark is drawn disabled while its actions are held
-(`markEnabled`); the day row follows its own row's rule, not Tasks'. **The alternative:** the repeat control drawn
+**The pointer** on iPad and the Mac: each control has a `UIPointerInteraction` whose region is its part's rect (the
+glyph or the line's words), not the grown touch area, with the system's highlight effect; a click is a tap.
+
+**D55. While a row action is out, the repeat control refuses in silence.** It reports through `reportRowAction`,
+which refuses while `actionsHeld`, drawn unchanged (the day row's other actions show no disabled look). Tasks' mark is
+drawn disabled while its actions are held (`markEnabled`, `TaskRowView.swift:225`); the day row follows its own
+row's rule. The `Blocked by` line is not held on the page shown (§18.8). **The alternative:** the repeat control drawn
 in the dimmed colour while held, as Tasks' mark. **Cost if wrong:** one state.
 
-**D56. The `Blocked by` line's three forms, as on Tasks (§17.7).** One blocker whose line is on a live day page: a
-button opening it. Several: a `UIButton` with a `menu` and `showsMenuAsPrimaryAction`, one item per blocker in link
-order titled as Tasks' menu titles them (`TaskRowView.swift:154-160`), an item whose blocker has no line on a live day
+**D56. The `Blocked by` line's three forms, as on Tasks (§17.7, `TaskRowView.swift:130-170`).** One blocker whose
+line is on a live day page: a button opening it. Several: a `UIButton` with a `menu` and `showsMenuAsPrimaryAction`,
+one item per blocker in link order titled as Tasks' menu titles them, an item whose blocker has no line on a live day
 page disabled. One blocker with no such line: words only, the control hidden (`Mount the mirror` in 3749, whose
-blocker is on `Errands`). Each item and the button name the line they open by `Blocker.Line` (page, block, day),
-read from `RowFacts` (§18.4). **The alternative:** the web's toast, `That to-do's line is gone`, for a line that cannot
-open. **Cost if wrong:** one item state.
+blocker is on `Errands`). Each names the line it opens by `Blocker.Line` (page, block, day), read from `RowFacts`
+(§18.4). The control is on every to-do row that draws the line, whatever the row's status (the web's `BlockedMark` is
+drawn for any to-do, `page-editor.tsx:299`); the repeat mark is drawn only on an open row, so its control too.
+**The alternative:** the web's toast, `That to-do's line is gone`, for a line that cannot open. **Cost if wrong:** one
+item state.
 
-**D57. The line keeps wrapping, and is not kept after it goes.** The day row's `Blocked by` paragraph wraps at every
-size as built; the control's rect is the whole paragraph. When the last blocker goes the line goes with it, as today.
-Tasks cuts its line to one below the accessibility sizes and keeps a gone line's height (`.kept`, 1e.3b's A2); the day
-row has done neither since 1e.1, and a row that grows or shrinks when a blocker changes does so with the keyboard down
-(§18.7). **The alternative:** Tasks' and the web's: one line cut with an ellipsis, and the old words kept in the clear
-colour until the list scrolls. **Cost if wrong:** the label has one `numberOfLines` for the whole marks string, so a
-cut line needs a paragraph style's truncation on that paragraph alone (`lineBreakMode` per paragraph, to be measured)
-or D52's split views; the keep is the old words in the marks string and a scroll observer. Left out (§18.10).
+**D57. The line keeps wrapping, and is not kept after it goes: as the day row is before this slice.** The day row's
+`Blocked by` paragraph wraps at every size and goes at once with its last blocker, as built since 1e.1; the control's
+rect is the whole paragraph. A row already changes height while he types when one of its facts changes (a tick on the
+same page, a change from another device); the slice adds no new cause. Tasks cuts its line to one below the
+accessibility sizes and keeps a gone line's height (`.kept`, 1e.3b's A2). **The alternative:** Tasks' and the web's:
+one line cut with an ellipsis, the old words kept in the clear colour until the list scrolls. **Cost if wrong:** the
+label has one `numberOfLines` for the whole marks string, so a cut line needs a truncation on that paragraph alone
+(to be measured) or D52's fallback; the keep needs the old words in the marks string and a scroll observer. Left out
+(§18.10). **For his eye.**
 
 **Measured first, before any control is built** (task 4, §18.12); each with its fallback:
 
-- **M1.** The replica's rects against the label's ink: render the cell at 320 and 390 points wide and at a regular
-  width, at `.large`, `.xxxLarge`, `.accessibilityMedium`, `.accessibilityXXXLarge` and the bold-text weight, with a
-  repeat in the middle of three marks, a date tag that wraps and a `Blocked by` of two lines; the attachment's rect and
-  the paragraph's rect must hold the drawn ink to within one point. Fails: D52's alternative, its own task.
-- **M2.** The bands: the space below the words' frame and above the cell's bottom, and beside the plan button, at the
-  same sizes, so D53's areas are stated in points per size in the plan.
-- **M3.** The keyboard and the first responder under the adapted sheet: whether the text view, still first responder,
-  keeps the keyboard up behind a `.medium` detent sheet at compact width and under a popover at regular width, and
-  what the system does to the caret when the sheet goes. Decides nothing if D64 holds; recorded.
-- **M4.** VoiceOver's order and frames with the new elements (§18.3), read from `accessibilityElements` and by
-  VoiceOver on the simulator.
-- **M5** and **M6** are the cost's (§18.9).
+- **M1, the replica against the label's ink.** Pass rule, so it can fail honestly: the label rendered with only the
+  target range (the attachment, or the paragraph) in a sentinel colour and the rest clear; the ink's bounding box
+  taken from the image; the ink inside the replica's rect; the horizontal edges within 1 point; the vertical edges
+  within the line's typographic box (ascent to descent of the lines it spans). Cases: `.large`, `.xxxLarge`,
+  `.accessibilityMedium`, `.accessibilityXXXLarge` and the bold-text weight, at compact (320 and 390 points) and
+  regular width; a repeat among three marks; a date tag that wraps; a wrap leaving one word on the last line; a
+  `Blocked by` of two lines; a blocker's title in a fallback font (Chinese, emoji); a right-to-left title; `Reference`
+  and `Moved to` at regular width; after a rotation; after a cell's reuse, compared with a fresh cell. Fails: D52's
+  fallback, its own task, before task 5.
+- **M2, the bands.** The space below the words' frame and above the cell's bottom, per size, for the mark alone, the
+  line alone, both stacked, and the plan button under the marks at the accessibility sizes, so D53's areas are stated
+  in points per size in the plan.
+- **M3, the keyboard and the first responder.** Whether the text view keeps the keyboard up behind a `.medium` sheet
+  at compact width and under a popover at regular width, what the system does to the caret when the sheet goes, and
+  whether a menu opened from the line's button with the keyboard up leaves the first responder alone. Recorded; D64
+  ends editing before a sheet regardless.
+- **M4**: VoiceOver's order and frames with the new elements (§18.3). **M5** and **M6** are the cost's (§18.9).
 
 ### 18.3 VoiceOver, sizes, the Mac and iPad
 
@@ -4496,23 +4537,20 @@ repeatElement?, blockedElement?, planButton?]`:
 - `repeatElement`: the repeat control, a button labelled with the repeat's name (`Repeats every week`), no hint, as
   Tasks' mark (`TaskRowView.swift:227`).
 - `blockedElement`: the line control: a button (`Blocked by Buy paint`), a pop-up button for the menu
-  (`Blocked by 2`, `.button` with the system's pop-up trait from `showsMenuAsPrimaryAction`), or static text when it
-  opens nothing.
+  (`Blocked by 2`), or static text when it opens nothing.
 
 The row's custom actions on `line` gain the third group with the rest (they are built from `menu.groups`). The
 circle's label stays `Complete` and the words. **The alternative:** one marks element as now, its words unchanged,
 with `Repeat…` and the blockers' lines as more custom actions. **Cost if wrong:** the custom actions already hold
 `Repeat…` and `Blocked by…`, so opening a line would be the only gain of the split; folding back is one element list.
-M4 confirms the order (the repeat's element after the marks' even though the mark is drawn before `Reference` or
-`Moved to`: one element per control, read after the words they sit among).
+M4 confirms the order.
 
 **Sizes.** The controls follow the label wherever it lays out, including the accessibility sizes where the plan
-button moves below; their rects are recomputed on a content size change through `MarksKey`. Nothing about the row's
-size changes (D53).
+button moves below; the rects are recomputed on a content size change through the frames' key. Nothing about the
+row's size changes for a control (D53).
 
-**The Mac and iPad.** A pointer gets the system's highlight over a `UIButton`; a click is a tap. ⌘/ shows the row's
-menu with the group. Keyboard focus does not reach the two controls (the words' text view holds focus while he types;
-the menu reaches both sheets); the Tasks row's focus rules are not touched.
+**The Mac and iPad.** The pointer as §18.2 says. ⌘/ shows the row's menu with the group. Keyboard focus does not
+reach the two controls (the words' text view holds focus while he types; the menu reaches both sheets).
 
 ### 18.4 The menu
 
@@ -4528,38 +4566,41 @@ inside later is a refactor of one function.
 **Which rows.** The web's rule (`page-editor.tsx:292`, `:2593-2605`): an open to-do on a day page with a menu. A done
 row has no menu; a cancelled one only `Restore` (no group, as the web's bar); a reference row and a plan row get it;
 a past day's open row gets it after `Bring to today`. A to-do with no words and no repeat gets `Blocked by…` alone
-(`Repeat…` needs words, D36's rule as Tasks).
+(`Repeat…` needs words, as Tasks).
 
 **D60. Where the group stands: after `Cancel task`, in the groups and in `more`.** The web's `⋯` order: `rowMenu`'s
 groups, then the third (`:292`); its bar's `More`: the groups but Another day without the primary actions (so `Cancel
 task`), then the third (`:2605`). The day row's `more` today is `another + [pick, cancel]`; it becomes that plus the
 group. A past day's open row, whose `more` is empty today, gains `More` in its swipe holding the two (the web's bar on
 a past day has a `More` too). **The alternative:** the group before `Cancel task`, so the destructive item stays last
-(the platform's habit). **Cost if wrong:** one order, in one function; for his eye only if he prefers the platform's
-habit to the web's.
+(the platform's habit). **Cost if wrong:** one order, in one function.
 
-**`RowFacts` gains**, read from the same `TodoIndex` that makes the marks: `repeatName` (the mark's name, now held
-apart from the marks for D58), `repeatLabel` and `blockedByLabel` (as `TaskLists.Row`'s), and `blockers: [Blocker]`
-with each one's line. `TaskLists.todoLine(of:index:)` (`TaskLists.swift:180-186`, private) is lifted to Core as
+**`RowFacts` gains**, read from the same `TodoIndex` that makes the marks: `repeatName` (the mark's name, held apart
+from the marks for D58), `repeatLabel` and `blockedByLabel` (as `TaskLists.Row`'s), and `blockers: [Blocker]` with
+each one's line. `TaskLists.todoLine(of:index:)` (`TaskLists.swift:180-186`, private) is lifted to Core as
 `Blockers.line(of:index:)` and `TaskLists.Blocker` becomes Core's `Blocker`, used by both; behaviour unchanged.
-`RowFacts.spoken` drops the repeat's name and `Blocked by` (§17.10's split, as `TaskLists.Row.spoken`). `ListReading`
-reads them already through `RowFacts.of`; `MarksKey` compares `RowFacts`, so a change in a blocker's line redraws
-the marks and moves the frames, as a change in the words does.
+`RowFacts.spoken` drops the repeat's name and `Blocked by` (§17.10's split, as `TaskLists.Row.spoken`), in the task
+that adds the new elements (§18.12). `MarksKey` compares `RowFacts`, so a change in a blocker's line redraws the marks
+and moves the frames, as a change in the words does.
 
-**The web's pull request, first.** A pure `rowThirdGroup(workspace, task)` in `task-lists.ts` (or `blockers-view.ts`):
-null unless the to-do is open, else `listRowThirdGroup` with `blockedByLabel` and the repeat's label (`repeat ||
-title.trim()`); `page-editor.tsx`'s `⋯` and `phoneRowBar` and `tasks-screen.tsx` call it in place of their inline
-compositions (behaviour unchanged, the web's own tests pass). `scripts/export-core-fixtures.ts` writes
+**The web's pull request, first.** A pure `rowThirdGroup(workspace, task)` in `task-lists.ts`: null unless the to-do
+is open, else `listRowThirdGroup` with `blockedByLabel` and the repeat's label (`repeat || title.trim()`);
+`page-editor.tsx`'s `⋯` and `phoneRowBar` and `tasks-screen.tsx` call it in place of their inline compositions
+(behaviour unchanged, the web's own tests pass). `scripts/export-core-fixtures.ts` writes
 `fixtures/core/rows/third-group.json`, cases `{ name, workspace, taskId, group }`: a plain open to-do; one that
-repeats; one with no words; one with no words that repeats; one with two linked blockers of which one is done
-(`Blocked by 1…`, the count of those still to-dos); a done one (null); a cancelled one (null); a set-aside one. Core's
-tests read every case through `RowFacts.of` on a row of that to-do on today's page; `rows/menus.json` is read as
-before.
+repeats; one with no words; one with no words that repeats; one with two linked blockers of which one is done; a done
+one (null); a cancelled one (null); a set-aside one. Core's tests read every case through `RowFacts.of` on a row of
+that to-do on today's page; `rows/menus.json` is read as before.
 
 **Requests.** `rowRequested` and `presentMore` (`DayViewController.swift:1077`, `:1089`) answer `.editRepeat` with the
-repeat editor and `.pickBlockers` with the picker (§18.6); every other action as now. `RowRequest.Kind` gains
-`.openLine(Blocker.Line)` for the line's control; the screen checks it against the row's facts at the time
-(`rowStillOffers`'s form: the row still shows a blocker with that line) and refuses in silence otherwise.
+repeat editor and `.pickBlockers` with the picker (§18.6, §18.7); every other action as now. The repeat control
+reports `.action(.editRepeat)` through `reportRowAction`, like a menu item.
+
+**The line's own report path.** The line's tap is not a `RowRequest` (it has no menu and is not an action). The cell
+calls a callback of its own, the list's delegate gains `lineRequested(rowID:line:)` (`Blocker.Line`), and the
+`DocumentViewController` passes it on without `actionsHeld`'s check. The day screen checks it against the row's facts
+at the time (the list's newest reading: the row still shows a blocker with that line, its page and block compared by
+code units) and refuses in silence otherwise; then §18.8.
 
 ### 18.5 Strings
 
@@ -4578,35 +4619,57 @@ No new words. What the slice shows on a day row, each existing on Tasks (§17.14
 **D61. One implementation, lifted out of Tasks: `RowSheets`.** A main-actor class in `DaythreadUI` that owns, for one
 host screen: the presentation helper (popover from an anchor, adapted to a sheet with `.medium` and `.large`, `.large`
 at the accessibility sizes, the grabber, the delegate), both sheets' models and view controllers, closing and the
-dismissal callbacks, `sheetStartable`, the sends through `AppModel.change` with their notices and `Undo`, the keyed
-intake of readings (`read(_:readAt:)`, `moved(_:)`), `sheetsPresented` (the opening count, so a sheet reopened is a new
-ask) and `accountChanged()` (dismiss both, send nothing). The host hands in a `RowSheets.Site`: the anchor for a task
-(`sourceRect`), the page to name (§18.7), and `began`/`ended`/`answered` hooks (the Tasks screen's `actionOut` and
-the day screen's `actionOut = .row(rowID)`). What moves is the bodies of `TasksViewController+Repeat.swift` and
-`+Blockers.swift`; what stays in Tasks is its reader, its `TasksAsked`, and forwarding properties (`sheet`,
-`sheetReading`, `repeatEditor`, `blockerPicker`, `sheetsPresented`, `presentRepeatEditor(for:)`,
-`closeBlockerPicker()`, …) so that **every Tasks test compiles and passes unchanged**. `TasksSheet` and
-`TasksSheetReading` keep their names (renaming them touches every test). **The alternative:** the day screen gets its
-own copy of the two extensions. **Cost if wrong:** two copies of the hold rule, the account's dismissal and the sends
-drift; the lift is the risk of this slice for Tasks, bounded by the Tasks tests unchanged.
+dismissal callbacks, the sends through `AppModel.change` with their notices and `Undo`, the keyed intake of readings
+(`read(_:readAt:)`, `moved(_:)`), `sheetsPresented` (the opening count, so a sheet reopened is a new ask) and
+`dismissAll()` (both sheets dismissed, nothing sent). The host hands in a `RowSheets.Site`:
+
+- `anchor(taskId)`: the popover's source (`sourceRect`);
+- `pageId`: the page each send names (§18.7);
+- `began() -> Bool`: called at each send, before it goes. It is **the only code that begins an action**: the Tasks
+  site's checks `sheetStartable` and calls `model.beginAction(for:)` and sets `acting`, as today; the day site's
+  refuses when `model.actionIsOut`, else sets `actionOut = .row(rowID)` (whose `didSet` begins the model's action).
+  False: the send says `Not done · your text is kept`, as on Tasks. `RowSheets` never calls `model.beginAction`;
+- `ended()`: with the answer (`acting = nil`; `actionOut = nil`);
+- `answered(Changed)`: the notice and `Undo` on the host.
+
+No action is held while a sheet is up, only during each send, as on Tasks; so the editor's controls stay enabled
+(`controlsEnabled`) and its sends start. Nothing else needs holding meanwhile: `rowRequested` already refuses while
+anything is presented. What moves is the bodies of `TasksViewController+Repeat.swift` and `+Blockers.swift`; what
+stays in Tasks is its reader, its `TasksAsked`, and forwarding properties (`sheet`, `sheetReading`, `repeatEditor`,
+`blockerPicker`, `sheetsPresented`, `presentRepeatEditor(for:)`, `closeBlockerPicker()`, …) so that **every Tasks test
+compiles and passes unchanged**. `TasksSheet` and `TasksSheetReading` keep their names. **The alternative:** the day
+screen gets its own copy of the two extensions. **Cost if wrong:** two copies of the hold rule, the account's
+dismissal and the sends drift; the lift is the risk of this slice for Tasks, bounded by the Tasks tests unchanged.
 
 **What the Tasks tests must still prove unchanged**, by their own names: the editor's hold of one reading after each
 send (`shownAt`, `awaiting`); a reading for another sheet, or for an earlier opening of this one, applied to nothing;
 a sheet reopened is a new ask; the account change dismisses both sheets and sends nothing; the picker's one send on any
 way out and nothing when unchanged; a picked option kept available (A1); ids compared by code units (`TasksSheet`'s
-`==`, `CodeUnitKey`); `sheetStartable` refusing while a choice is out; the notice and `Undo` after each.
+`==`, `CodeUnitKey`); `sheetStartable` refusing while a choice is out; the action begun at each send and ended with its
+answer; the notice and `Undo` after each.
 
 **D62. The day screen's own sheet reader.** The day screen owns an `OffMainReader<DaySheetAsked, TasksSheetReading>`,
 asked `{ sheet: TasksSheet, opening: Int }`, whose read builds `TodoIndex(workspace, reusing:)` with no ancestry
 pass and returns `TasksSheetReading.of(sheet, workspace:, index:, today:, weekStartsOnMonday:)`. It is asked only
-while a sheet is open (nothing is read for a day screen without a sheet), with each new workspace the model publishes
-and on opening; its readings pass to `RowSheets.read` with their `ReadAt`, which keeps the keying and the hold. It is
-fed by the screen's appear and disappear as the Tasks reader is, and its `accountChanged()` runs from the day screen's
-`accountShown` in `updateProperties`, after `RowSheets.accountChanged()`. **The alternative:** read the sheet from the
-day screen's index on the main actor (`todoIndex(of:)`, about 76 ms reusing on a year's workspace, plus the picker's
-options). **Cost if wrong:** a main-actor hitch on every published state while a sheet is open; or, the other way, one
-reader too many for a screen that already reads. The Tasks screen's reader is not used: its tab may never have been
-loaded, and its asks are its lists'.
+while a sheet is open, with each new workspace the model publishes and on opening; its readings pass to
+`RowSheets.read` with their `ReadAt`, which keeps the keying and the hold.
+
+- **Its first index:** the first opening has no earlier index to reuse, so the day screen lends its newest one
+  (`newestIndex`, of `readingIndexes`) to the reader through a hook asked at each read (`lend: () -> (Workspace,
+  TodoIndex)?`); M6 states a warm bar and a cold figure.
+- **After a sheet closes** the reader forgets its workspace and index: `OffMainReader` gains `forget()`, called from
+  `RowSheets`' close and dismissal callbacks on the day site, so a closed sheet holds no year's index.
+- **The owner and the page:** `DayViewController.dismissSheetsIfAway()`, called first in `showDay()` (every draw,
+  before its `guard let workspace`): when a sheet is up and the drawn owner (`model.state.owner`) or the page shown
+  (`openPage?.id`, nil when none) differs from the owner and page the sheet was opened under, compared by code units
+  (`utf8.elementsEqual`, as `edit(_:in:)` compares), it calls `sheets.dismissAll()` (nothing sent) and the reader's
+  `accountChanged()` (its asks reset). This covers the account changing, signing out, midnight moving the page shown,
+  and a merge closing the page (`lineNotFound`'s `openPage = nil`).
+
+**The alternative:** read the sheet from the day screen's index on the main actor (`todoIndex(of:)`, about 76 ms
+reusing on a year's workspace, plus the picker's options). **Cost if wrong:** a main-actor hitch on every published
+state while a sheet is open; or, the other way, one reader too many. The Tasks screen's reader is not used: its tab
+may never have been loaded, and its asks are its lists'.
 
 **What each sheet shows first.** The editor opens filled at once from the day screen's index, the one the row's facts
 came from (`RepeatEditor.Value` of one to-do is cheap), with `shownAt` the model's published number and nothing
@@ -4615,21 +4678,29 @@ awaited; the reader's first reading replaces it when it differs. The picker open
 
 ### 18.7 The page being typed in
 
-**D63. The draft handed over before a sheet opens.** On `.editRepeat` or `.pickBlockers` from a day row, the screen
-commits any composition (the input method's marked text), calls `model.handOverHisWords(owner:)` (the guard every row
-action passes), then checks again with `rowStillOffers(afterHandOver:)` that the row still offers the action and that
-`model.workspace` holds the to-do; only then presents. A row just typed is then a to-do the server has; the sheet
-reads and sends for it. Refused in silence if the row went meanwhile. **The alternative:** the sheet's reader reads the
-drawn workspace (`Workspace.drawing(draft:of:)`), so the sheet opens for a predicted to-do. **Cost if wrong:** the
-sheet opens a save later on a just-typed row (no wait when nothing is queued); the other way, a send for a to-do the
-server does not have is refused (`That to-do was deleted`) and his choice lost.
+**D63. The draft handed over before a sheet opens.** On `.editRepeat` or `.pickBlockers` from a day row, in this
+order:
 
-**D64. The keyboard goes down when a sheet opens, and the caret is not put back.** Before presenting, the screen ends
-editing (`view.endEditing`), as `openEvent` does before it leaves; the sheet then has the screen to itself at compact
-width, and the picker's search field takes the keyboard without a hand-over. When the sheet goes the row is not
-focused again (the web focuses the opener, or `focusRow`, `todo-repeat.tsx:27-66`; the app has no row focus without
-the caret). **The alternative:** the caret restored at the end of the words on close. **Cost if wrong:** one
-first-responder call on close; for his eye (M3 says what the system does without it).
+1. Commit any composition (`document.commitComposition()`) and end editing (`view.endEditing(true)`, D64), before any
+   wait.
+2. Set a presenting guard (`sheetComing`): while it is set, a second ⌘/, a `More` choice or a control's tap that would
+   present does nothing.
+3. `await model.handOverHisWords(owner:)` (the guard every row action passes).
+4. Check again with `rowStillOffers(afterHandOver:)` that the row still offers the action, that `model.workspace`
+   holds the to-do, and that the page shown and the owner are those of the tap.
+5. Release the guard, then present (or, refused, only release it, in silence).
+
+A row just typed is then a to-do the server has; the sheet reads and sends for it. **The alternative:** the sheet's
+reader reads the drawn workspace (`Workspace.drawing(draft:of:)`), so the sheet opens for a predicted to-do. **Cost if
+wrong:** the sheet opens a save later on a just-typed row (no wait when nothing is queued); the other way, a send for a
+to-do the server does not have is refused (`That to-do was deleted`) and his choice lost.
+
+**D64. The keyboard goes down when a sheet opens, and the caret is not put back.** The sheet then has the screen to
+itself at compact width, and the picker's search field takes the keyboard without a hand-over. When the sheet goes the
+row is not focused again. This is the web's phone: its editor puts focus back only in the wide layout
+(`todo-repeat.tsx:64`). On iPad, where the web's wide layout returns focus to the opener or the row, the app also
+leaves the keyboard down. **The alternative:** the caret restored at the end of the words on close, on iPad or
+everywhere. **Cost if wrong:** one first-responder call on close. **For his eye** (iPad).
 
 **D65. The page named is the page shown.** Each send names `openPage.id` as the page its action names, as the day
 row's other actions do, so the notice, `Undo` and `stillShows` (`openPage?.id == acted.pageId`) behave as theirs.
@@ -4637,72 +4708,74 @@ Tasks names the to-do's `sourcePageId` and keeps it. **The alternative:** `sourc
 wrong:** a plan row on today for a to-do written elsewhere would name a page the screen does not show, so its notice
 would be held off as another page's (§11.5); changing it is one argument in the site.
 
-**While the sheet is open.** `actionOut = .row(rowID)` dims the row as other row actions do and holds the other
-actions (`rowRequested`'s guard). A reading that changes the row's marks (a repeat set, a blocker linked) redraws the
-marks line through `ListReading` and moves the controls with it (frames recomputed on `MarksKey`); the row may change
-height then, which is not while he types: the keyboard is down (D64). The row's draft is unchanged by either command
-(neither writes a page, §17).
+**While the sheet is open.** Nothing is held; each send holds the row (dimmed, `actionOut = .row(rowID)`) until its
+answer. A reading that changes the row's marks (a repeat set, a blocker linked) redraws the marks line and moves the
+controls with it; the row may change height then, with the keyboard down (D64). The row's draft is unchanged by
+either command (neither writes a page, §17). The page shown changing under the sheet dismisses it (§18.6).
 
 ### 18.8 The line opening a line
 
-**D66. A new path on the day screen, as `openEvent`'s.** `RowRequest.Kind.openLine(line)` from the line's control or
-an item of its menu: the screen commits any composition, ends editing, sets `pendingJump` with
-`pendingJumpIsABlockersLine` (so a line gone by the jump says `Couldn't find that line`, 1e.3b's A4), then:
+**D66. `openLine(_:on:)` reused, made right for a tap on the screen.** The existing method (`DayViewController.swift:
+808-813`) keeps its body for Tasks' call. The day screen's line path, after its check (§18.4), calls it with two
+changes made inside it:
 
-- **the line is on the page shown**: takes the jump at once (`takePendingJump`): the row scrolled a third down and
-  tinted (§14.7), the page not reopened (`Sand the door` to `Fix the door` in 3749);
-- **on another day page**: `open(day)` in place, the jump taken at that page's first draw (`Hang the shelf`'s menu,
-  `Measure the wall` on tomorrow's page); `Back` is not offered (the day screen moves between days in place, as the
-  date strip does).
+- **first**, the composition committed and editing ended, as `openEvent` does (harmless when nothing is edited, as on
+  Tasks' call);
+- **then**, when the line is on the page shown (`day == date`) and the screen is in its window, the jump taken at once
+  (`takePendingJump()`): the row scrolled a third down and tinted (§14.7), the page not reopened (`Sand the door` to
+  `Fix the door` in 3749). Otherwise, as today: `open(day == model.today ? nil : day)` when not the day drawn, and the
+  jump left for the first draw (`Hang the shelf`'s menu, `Measure the wall` on tomorrow's page). `Back` is not
+  offered (the day screen moves between days in place).
 
-It is allowed while an action is out (it is not an action; the jump does not touch the dimmed row), and refused while
-a sheet is presented (the control is under the sheet's dimming, no path reaches it). **The alternative:** the line
-refused while an action is out, as the row's actions are. **Cost if wrong:** one guard.
+**While an action is out:** on the page shown, the line opens (the jump moves no data and the notice stays); to
+another day it is refused in silence, as `openEvent` is (`guard !model.actionIsOut`), since opening another day drops
+the pending notice and its `Undo`. It is refused while a sheet is presented (the control is under the sheet's
+dimming). **The alternative:** refused on any page while an action is out, as the row's actions are. **Cost if
+wrong:** one guard.
 
 ### 18.9 Cost
 
-Nothing new on the keystroke path: the controls' frames are computed only when `MarksKey` or the guide's width
-changes, and `RowFacts` gains values computed where the marks are (the day screen's reading of the list, not the
-cell). The sheet's reading is off the main actor.
+Nothing new on the keystroke path: the controls' rects are computed only when the frames' key, the available width or
+the guide changes, and `RowFacts` gains values computed where the marks are (the day screen's reading of the list, not
+the cell). The sheet's reading is off the main actor.
 
 **Measured, with bars** (task 8, §18.12):
 
 | | Measured | Bar |
 |---|---|---|
-| **M5** Typing: a keystroke into a to-do row holding the repeat mark and a `Blocked by` line of two, on the 300-line and the 10-line pages, the `linked` workspace (`measureTyping(…, linked: true)` gains the typed row's marks) | median per run | 10.56 ms and 4.0065 ms (1.5 times 7.040 and 2.671); and the head's median no more than main's by more than main's own spread across runs |
-| The controls' frames, when `MarksKey` changes (a mark arriving) | one cell's replica layout | 1 ms at the largest size |
+| **M5** Typing: a keystroke into a to-do row holding the repeat mark and a `Blocked by` line of two, on the 300-line and the 10-line pages, the `linked` workspace (`measureTyping(…, linked: true)` gains the typed row's marks) | median per run | 10.56 ms and 4.0065 ms (1.5 times 7.040 and 2.671); and no slice's miss by the turn-about rule below |
+| M5's per-state cost while he types in a blocker's row on the same page (its facts change at each saved state: the list's reading, the marks rebuilt, the rects again) | per saved state, printed | within main's per-state figure plus 1 ms; printed if not budgeted |
+| The controls' rects, when the frames' key changes (a mark arriving) | one cell's replica layout | 1 ms at the largest size |
 | `ListReading` with the blockers' lines on a year's workspace | per state, against main | within main's spread |
-| **M6** The day sheet's reading off the main actor (index reusing, then the picker's value) on a year's workspace | per reading | 150 ms (1e.3b's picker, 132-134 ms, and the index reusing) |
+| **M6** The day sheet's reading off the main actor (index reusing, then the sheet's value) on a year's workspace | per reading, warm (an index lent) and cold (none) | warm 150 ms (1e.3b's picker, 132-134 ms, and the index reusing); cold stated as a figure; the memory held after close stated (zero by `forget()`) |
 | The editor's first fill on the main actor | from the tap to the sheet's first frame | inside the presentation's animation |
 | The editor's hold after a send | sends to the reading that shows it | one reading, as Tasks (§17.5) |
 
 **Telling a miss from the machine.** The two budgets are absolute and this machine missed the 10-line one on every run
-of 1e.3b's fix wave (C1). So main (`f871e51f`, or the slice's base) and the head are built once each and run turn
-about, main, head, main, head, three pairs, in one session with nothing else running; a miss is the slice's only when
-the head's median exceeds its pair's main by more than the largest difference between main's own runs. Main over a bar
-where the head is within main's spread is the machine's, recorded as such with the numbers. Any miss that is the
-slice's stops the plan.
+of 1e.3b's fix wave (C1). Main must carry the new fixture to be measured on the same rows: a test-only patch (the
+fixture's marked row and the measuring call) is applied to a detached worktree of main (`git worktree add --detach`),
+never committed there. Main and the head are built once each and run turn about, main, head, three pairs, in one
+session with nothing else running. **The spread** is the largest difference between main's three pair medians. A miss
+is the slice's only when the head's median exceeds its pair's main by more than the spread. Main over a bar where the
+head is within the spread is the machine's, recorded with the numbers. A slice's miss stops the plan.
 
 ### 18.10 What is left out, recorded
 
-- **The kept `Blocked by` line** after its last blocker goes, until a scroll (the web's hold): D57.
-- **A one-line `Blocked by` cut with an ellipsis**: D57; the day row wraps it.
+- **The kept `Blocked by` line** after its last blocker goes, until a scroll (the web's hold, Tasks' `.kept`): D57.
+- **A one-line `Blocked by` cut with an ellipsis**: D57; the day row wraps it, as before.
 - **A pressed look beyond the recolour** (a background, a scale): D54.
-- **The caret put back when a sheet goes** (the web's `focusRow`): D64.
+- **The caret put back when a sheet goes** (the web's wide layout): D64.
 - **A line on a page that is not a day page**, opened from `Blocked by`: Pages is phase 3 (D43, D56).
 - **Keyboard focus on the two controls** on the Mac and iPad: the menu reaches both sheets.
 - **`Copy` and `Copy link to line`** in the row's menu: §11.8.
-- **Right-to-left layout** of the replica's rects: the app is English only; the replica follows the label's
-  direction, untested.
 - **A disabled look while actions are held**: D55.
+- **Words in other languages**: only the app's own words are English; blockers' titles in a fallback font or a
+  right-to-left script are in M1's cases, not left out.
 
-The line's control is on every to-do row that draws the line, whatever its status; only the menu's third group is
-limited to open to-dos (the web's `BlockedMark` is drawn for any to-do, `page-editor.tsx:299`). The repeat mark is
-drawn only on an open row (`RowFacts.of`), so its control is too.
-
-**For his eye:** D53 (targets short of 44 tall rather than taller rows); D60 (the group after `Cancel task`); D64 (the
-keyboard down after a sheet, no caret back); D57 (the line wrapping); and the change in what a tap on the marks does:
-on the repeat mark and the line it no longer puts the caret in the words.
+**For his eye:** D53 (targets short of 44 tall rather than taller rows); D64 on iPad (the keyboard down after a sheet,
+no caret back, where the web's wide layout returns focus); D57 (the line wrapping, not kept); D60 (the group after
+`Cancel task`); and the change in what a tap on the marks does: on the repeat mark and the line it no longer puts the
+caret in the words.
 
 ### 18.11 How 1e.3c is checked
 
@@ -4718,22 +4791,45 @@ on the repeat mark and the line it no longer puts the caret in the words.
 
 **Editor tests** (`RowMarksTests`, `RowActionsTests`):
 
-- `the_repeat_control_covers_the_marks_attachment` and `the_blocked_control_covers_its_paragraph`, at the default and
-  the largest size (M1's rule kept as a test, one point).
-- `a_control_never_overlaps_the_words_the_circle_or_plan_for_today`; `no_row_is_taller_with_a_control`.
-- `a_tap_on_the_repeat_control_reports_edit_repeat_and_keeps_the_caret`; `…_while_actions_are_held_reports_nothing`.
+- M1's cases kept as tests (`the_repeat_control_covers_the_marks_attachment`, `the_blocked_control_covers_its_paragraph`,
+  by M1's pass rule, at the default and the largest size, and after reuse).
+- `a_control_never_overlaps_the_words_the_circle_or_plan_for_today`; `a_row_with_both_splits_the_areas_at_the_midpoint`;
+  `no_row_is_taller_with_a_control`.
+- `a_tap_on_the_repeat_control_reports_edit_repeat_and_keeps_the_caret`; `…_while_actions_are_held_reports_nothing`;
+  `a_press_does_not_run_the_replica_again`.
 - `one_openable_blocker_is_a_button`, `several_are_a_menu_with_an_unopenable_one_disabled`,
-  `one_unopenable_blocker_is_words`.
+  `one_unopenable_blocker_is_words`; `the_line_reports_its_line_while_actions_are_held`, `…_on_a_done_row`.
 - `the_elements_are_circle_words_marks_repeat_line_plan`; `the_marks_element_says_no_repeat_and_no_blocked_by`.
-- `a_keystroke_that_keeps_the_marks_does_not_move_the_controls` (the frames' constants unchanged, no layout pass asked).
+- `a_keystroke_that_keeps_the_marks_does_not_move_the_controls`; `a_new_secondary_guide_is_taken_by_identity`.
+
+**Existing tests that change**, each with what it now asserts:
+
+- `RowActionsTests.the_swipe_per_kind_of_row` (`DaythreadEditorTests`): the past day's open row is
+  `["Bring to today", "More"]`, not `["Bring to today"]`; the others unchanged; `Cancel task` still never in the swipe.
+- `RowActionsTests.voiceover_custom_actions_are_the_rows_actions`: rows 0 and 1 end with `Blocked by…`, `Repeat…`
+  after `Cancel task` (their to-dos have words); the done row none; the cancelled row `["Restore"]` only.
+- `RowActionsTests.the_circles_menu_items_in_order_per_kind_of_row` and `each_action_is_reported_once_with_its_row`:
+  the third group after `Cancel task`, and `menu.more`'s titles ending `…, "Cancel task", "Blocked by…", "Repeat…"`;
+  `.action(.pickBlockers)` and `.action(.editRepeat)` reported once each.
+- `RowActionTests.more_opens_the_action_sheet_with_the_rest_in_the_webs_order` (`native/Tests`): `More`'s sheet lists
+  `…, "Pick date…", "Cancel task", "Blocked by…", "Repeat…", "Cancel"`.
+- `RowUITests.test_the_circles_menu_holds_every_action`: the expected list ends with `Blocked by…` and `Repeat…`.
+- `RowUITests.test_cancel_and_restore`: unchanged (a cancelled row has no group); its "nothing more" kept.
 
 **Day screen tests** (`DaythreadUI`, the hosted fixtures):
 
 - `edit_repeat_from_a_day_row_presents_the_editor_after_the_hand_over`; `…_for_a_row_just_typed_waits_for_its_to_do`;
-  `…_ends_editing`; `…_names_the_page_shown`; `pick_blockers_from_a_day_row_presents_the_picker`.
-- `a_day_sheets_reading_for_an_earlier_opening_is_applied_to_nothing`; `the_account_changing_dismisses_a_day_sheet_and_sends_nothing`.
-- `open_line_on_the_page_shown_jumps_in_place`; `open_line_on_another_day_opens_it_and_jumps`;
-  `open_line_while_an_action_is_out_still_jumps`; `a_line_gone_by_the_jump_says_couldnt_find_that_line`.
+  `…_ends_editing_before_the_wait`; `a_second_request_during_the_hand_over_does_nothing`; `…_names_the_page_shown`;
+  `pick_blockers_from_a_day_row_presents_the_picker`.
+- `no_action_is_out_while_a_day_sheet_is_up`; `each_send_begins_and_ends_one_action`; `the_editor_s_controls_are_enabled_on_the_day_screen`.
+- `a_day_sheets_reading_for_an_earlier_opening_is_applied_to_nothing`;
+  `another_owner_drawn_dismisses_a_day_sheet_sends_nothing_and_resets_the_reader`;
+  `the_page_shown_changing_dismisses_a_day_sheet`; `a_closed_day_sheet_leaves_the_reader_holding_no_index`;
+  `the_first_reading_reuses_the_lent_index`.
+- `open_line_on_the_page_shown_jumps_at_once`; `open_line_on_another_day_opens_it_and_jumps_at_its_draw`;
+  `open_line_on_the_page_shown_while_an_action_is_out_still_jumps`; `open_line_to_another_day_while_an_action_is_out_does_nothing`;
+  `a_line_no_longer_shown_by_the_row_does_nothing`; `a_line_gone_by_the_jump_says_couldnt_find_that_line`;
+  `open_line_from_tasks_still_waits_for_the_first_draw` (the existing behaviour).
 - Every Tasks sheet test, unchanged (§18.6).
 
 **On the simulator** against 3749, its seed unchanged: a new class `DayRowSheetsUITests`: `Stop repeating`'s mark
@@ -4742,11 +4838,12 @@ swipe's `More`; `Sand the door`'s line jumping to `Fix the door` within today's 
 `Measure the wall` opening tomorrow's page at the line; `Mount the mirror`'s line as words; a tap on `Call mum`'s
 date tag still putting the caret in the words. Screenshots at the default and the largest accessibility size, light
 and dark, of a row with the mark and a line of one and of two, the pressed look, and each sheet over the day page, in
-`tests/evidence/native-phase-1e3c/`. The class follows §17.11's test rules (`repeats-seed-changed` marks the seed).
+`tests/evidence/native-phase-1e3c/`. The class follows §17.11's test rules.
 
-**By hand:** VoiceOver's order on a row with every element (M4); the Mac's pointer over both controls and ⌘/; a swipe
-started on a control scrolls or swipes and does not open it; a sheet opened at compact and regular width; his data on
-his device: a repeat set from the day page shows on the web, a blocker's line opened from today's page.
+**By hand:** VoiceOver's order on a row with every element (M4); the pointer over both controls on the Mac and iPad,
+and ⌘/; a swipe started on a control scrolls or swipes and does not open it; a sheet opened at compact and regular
+width; his data on his device: a repeat set from the day page shows on the web, a blocker's line opened from today's
+page.
 
 **Documents**, in the task that first shows each: `native-system.md`'s marks-line paragraph (the repeat mark and the
 line are controls, the rest still puts the caret in the words) and its rows for the day page's `Blocked by` and the
@@ -4759,24 +4856,32 @@ An estimate for the planner, who decides. Ten tasks, the web's included.
 
 1. **The web's pull request**: `rowThirdGroup`, its three callers, `rows/third-group.json` and its README entry.
 2. **Core**: `RowMenu.thirdGroup` (Tasks' `menu(of:)` on it), `Blocker` and `Blockers.line(of:index:)` lifted,
-   `RowFacts`' new values and its third group, `spoken`'s split; the shared cases read; the typing budget run turn
-   about.
-3. **UI: `RowSheets` lifted out of Tasks**, Tasks forwarding; every Tasks test unchanged and passing.
-4. **Measure M1 and M2** in an editor test harness (the replica against the label's ink, the bands); the plan stops
-   on a failed M1 and takes D52's alternative as its own task.
-5. **Editor: the controls** on `TodoBlockCell` (the replica, the frames on `MarksKey`, the touch areas, the pressed
-   look, the line's three forms, the elements), reporting `.action(.editRepeat)` and `.openLine`; the drawn tests.
-6. **UI: the sheets on the day screen**: the reader, `rowRequested` and `presentMore` answering both actions, the
-   hand-over and re-check, the keyboard down, the page named, the account's dismissal; M3 recorded.
-7. **UI: the line opening a line** on the day screen (`openLine` as `openEvent`'s, within the page and on another day).
-8. **The cost**: M5 turn about, M6, the table's rows; the plan stops on a slice's miss.
+   `RowFacts`' new values (`repeatName`, the labels, `blockers`). The day row's menu is not changed here, nor
+   `spoken`; the typing budget run turn about.
+3. **UI: `RowSheets` lifted out of Tasks**, with `Site.began` the only code that begins an action; Tasks forwarding;
+   every Tasks test unchanged and passing.
+4. **Measure M1 and M2** in an editor test harness, by M1's pass rule; the plan stops on a failed M1 and takes D52's
+   fallback as its own task before task 5.
+5. **Editor: the controls and their elements** on `TodoBlockCell`: the replica (as §18.2 specifies), the frames in
+   `layoutSubviews`, the touch areas and the split rule, the pressed look on its own key, the pointer, the line's three
+   forms; the new VoiceOver elements and `spoken`'s split with them; the repeat control reporting through
+   `reportRowAction` (tested with a menu holding `editRepeat`); the line's own report path in the editor
+   (`lineRequested(rowID:line:)`, not held). The drawn tests.
+6. **UI: the third group and the sheets on the day screen**, in one task: `RowFacts.of` appending the group (the
+   shared cases read); `rowRequested` and `presentMore` answering both actions; the hand-over in its order with the
+   presenting guard; the day site (`began`, `ended`, the page shown); the reader with its lent index and `forget()`;
+   `dismissSheetsIfAway()` in `showDay()`; the existing tests that change (§18.11); M3 recorded.
+7. **UI: the line opening a line** on the day screen: the screen's check of `lineRequested`, `openLine(_:on:)` with its
+   commit and at-once jump, the action-out rule; Tasks' call unchanged.
+8. **The cost**: M5 turn about against a detached main carrying the test-only patch, its per-state figure, M6 warm and
+   cold; the table's rows; the plan stops on a slice's miss.
 9. **On the simulator** against 3749, the screenshots, M4 and the record; the documents.
 10. **His data.**
 
-**Side by side:** 1, 3 and 4 need nothing of each other and can be built at once (2 reads 1's cases, so starts when
-they are exported; its Swift can be written before). 5 needs 2 (the facts) and 4 (M1 passed); 6 needs 2 and 3 and
-not 5 (the menu reaches the sheets without the controls). 5 and 6 can be built side by side; 7 needs 5 and 6's
-request handling; 8 needs 5, 6 and 7; 9 and 10 last.
+**Side by side:** 1, 3 and 4 need nothing of each other and can be built at once (2 reads 1's cases, so it starts when
+they are exported; its Swift can be written before). 5 needs 2 and 4 (M1 passed, or its fallback built); 6 needs 2
+and 3, not 5 (the menu reaches the sheets without the controls). 5 and 6 can be built side by side; 7 needs 5's report
+path and 6; 8 needs 5, 6 and 7; 9 and 10 last.
 
 ### 18.13 Corrections
 
@@ -4788,22 +4893,32 @@ The code as built, and the web as it is, win over these documents:
 - **§17.1's "the two sheets reused unchanged"**: they are written as Tasks extensions on Tasks' reader; they are lifted
   into `RowSheets` (D61), unchanged in behaviour.
 - **§17.15's "a hit test on the label's glyphs or the line split into views"**: neither; controls laid over the
-  label, placed by a replica of its layout (D52). The label's own layout cannot be asked.
+  label, placed by a replica of its layout (D52), the fallback the words' own pattern. The label's layout cannot be
+  asked.
 - **§17.15's "on today's page a jump within the page"**: the line is on the page shown or on another day page; both
-  are designed (D66).
+  are designed, through the existing `openLine(_:on:)` (D66).
 - **§17.15's "the readings ride on the Tasks screen's reader … a reader of its own (or the day screen's)"**: a reader
-  of the day screen's own, asked only while a sheet is open (D62).
+  of the day screen's own, asked only while a sheet is open, forgetting after it closes (D62).
 - **§17.15's "the page named is the row's own page"**: it is the page shown, as the day row's other actions name
   (D65), not the to-do's `sourcePageId` as Tasks names; and the to-do of a row just typed is not in `model.workspace`
   until its draft is handed over (D63).
-- **The brief's 44-point targets**: no row grows (an anti-goal), so the targets are as large as the band allows (D53);
-  the web's own are 32 and 16 tall on the day row.
-- **§17.15's "the typing budget is run before and after"**: run turn about with main (§18.9), since the machine
-  missed the 10-line bar on every run (1e.3b's C1).
+- **The brief's 44-point targets**: no row grows for a control (an anti-goal), so the targets are as large as the band
+  allows (D53); the web's own are 32 and 16 tall on the day row.
+- **§17.15's "the typing budget is run before and after"**: run turn about with main carrying the same fixture
+  (§18.9), since the machine missed the 10-line bar on every run (1e.3b's C1).
 - **§11.1's and §11.8's "tapping a blocker to open its line", "the repeat editor and the Blocked by picker" left out**:
   built here.
 - **`native-system.md`'s marks-line paragraph** ("a tap on the marks puts the caret in the words … VoiceOver reads the
   marks as one element"): no longer for the repeat mark and the `Blocked by` line (D52, D58).
+- **This section's first version** (corrected in place after its review, the controller's rulings): it held
+  `actionOut` for a sheet's life, which disables the editor's controls and refuses its sends (now per send, `Site.began`
+  the only begin, §18.6); it sent the line's tap as `RowRequest.Kind.openLine`, which needs a menu and is held (now its
+  own path, §18.4); it gave the day screen an `accountShown` it does not have (now `dismissSheetsIfAway()` in
+  `showDay()`, §18.6); it designed a new line path beside the existing `openLine(_:on:)` (now that method, §18.8) and
+  let the line open another day while an action is out (now refused, D66); it gave D57 the wrong reason, D64 the wrong
+  web, D52 split views as its fallback and a replica that would lay one line; it left M1 without a pass rule, M5 without
+  main carrying the fixture or a defined spread, and the existing tests that change unnamed; its order put the third
+  group in the Core task, ahead of the task that answers it.
 - **Numbering**: §17.17 ends at D51, so this section's decisions start at D52.
 
 ### 18.14 Decisions the user may want to overrule
@@ -4812,18 +4927,18 @@ Ordered by how much a person would notice.
 
 | | The web | The app | Cost to change later |
 |---|---|---|---|
-| D53 | The repeat mark's touch area 32 by 44, the line's 16 tall, no row grows | Each area grown toward 44 within its band, no row grows | A bottom room under rows with a control: taller rows |
-| D64 | The opener (or the row) focused again when the sheet goes | The keyboard goes down when a sheet opens; no caret put back | One first-responder call on close |
+| D53 | The repeat mark's touch area 32 by 44, the line's 16 tall, no row grows | Each area grown toward 44 within its band, split at the midpoint when both; no row grows | A bottom room under rows with a control: taller rows |
+| D64 | On a phone, no focus put back when the editor closes; in the wide layout, the opener or the row | The keyboard goes down when a sheet opens and no caret is put back, on iPad too | One first-responder call on close |
+| D57 | `Blocked by` one line, cut; held until a scroll once it goes (Tasks the same below the accessibility sizes) | Wraps; goes at once, as the day row before this slice | A per-paragraph truncation or D52's fallback, and a scroll observer |
 | D60 | The third group after `Cancel task`, in `⋯` and the bar's `More` | The same; a past day's open row gains `More` in its swipe | One order |
-| D57 | `Blocked by` one line, cut; held until a scroll once it goes (Tasks the same below the accessibility sizes) | Wraps; goes at once, as the day row since 1e.1 | A per-paragraph truncation or split views, and a scroll observer |
-| D58 | `aria` per control: the mark a button, the line a button or a menu | The marks element split: the marks, the repeat button, the line's button or pop-up | One element list |
-| D54 | No pressed look on a phone | The part recoloured tertiary while held | One attribute run |
-| D66 | A blocker's line opens its page's place, in Pages for a document | Within the page shown, or another day opened in place; allowed while an action is out | One guard |
+| D58 | Per control: the mark a button, the line a button or a menu | The marks element split: the marks, the repeat button, the line's button or pop-up | One element list |
+| D54 | No pressed look on a phone | The part recoloured tertiary while held, on its own cache key | One attribute run |
+| D66 | A blocker's line opens its page's place, in Pages for a document | The existing `openLine` with a commit first and an at-once jump on the page shown; another day opened in place; while an action is out, only on the page shown | One guard |
 | D65 | The page shown (one editor per page) | The page shown, not the to-do's `sourcePageId` as Tasks | One argument |
 | D56 | A line that cannot open: `That to-do's line is gone` | Words, or a disabled item in the menu of several (as Tasks, D43) | One item state |
-| D55 | Nothing held | Refused in silence while an action is out, drawn unchanged (Tasks draws its mark disabled) | One state |
-| D52 | Buttons in the row's DOM | Controls laid over the label, placed by a replica of its layout | The split views, one task |
+| D55 | Nothing held | The repeat control refused in silence while an action is out, drawn unchanged (Tasks draws its mark disabled) | One state |
+| D52 | Buttons in the row's DOM | Controls laid over the label, placed by a replica of its layout read back from the configuration; fallback: a clear measuring label under a drawing text view | The fallback, one task |
 | D59 | The group composed outside `rowMenu`, inline twice | One shared function beside `RowMenu.of`, new shared cases | `RowMenu.of`'s inputs and 18 cases |
-| D61 | One host per sheet for the app | `RowSheets`, lifted out of Tasks, Tasks forwarding | Two copies |
-| D62 | The workspace on hand | A reader of the day screen's own while a sheet is open | A main-actor read per state |
-| D63 | Drawn ahead, sent behind | The draft handed over before the sheet opens | A sheet for a predicted to-do |
+| D61 | One host per sheet for the app | `RowSheets`, lifted out of Tasks, Tasks forwarding; an action per send, begun only by the site | Two copies |
+| D62 | The workspace on hand | A reader of the day screen's own while a sheet is open, lent the screen's newest index, forgetting on close | A main-actor read per state |
+| D63 | Drawn ahead, sent behind | The draft handed over before the sheet opens, editing ended first, a presenting guard meanwhile | A sheet for a predicted to-do |
