@@ -27,11 +27,14 @@
 
     /// What this screen asks its reader for, besides the state, today and the account: the list chosen, the to-dos
     /// whose tick is held, and the sheet open over it, if any. The sheet is part of what is asked, so opening one over
-    /// an unchanged workspace is a reading of its own, never found unchanged.
+    /// an unchanged workspace is a reading of its own, never found unchanged. `opening` counts the sheets presented:
+    /// a sheet reopened on the same to-do is a new ask, never equal to the one before it, whose reading may stand
+    /// forgotten (a swipe closed it and the reading with no sheet was out when the second opened).
     struct TasksAsked: Equatable, Sendable {
       let view: TaskLists.View
       let held: Set<String>
       var sheet: TasksSheet? = nil
+      var opening = 0
     }
 
     /// The state a workspace drawn is of (`OffMainReader.ReadAt`).
@@ -106,7 +109,7 @@
     private var holdTimers: [String: (token: Int, wait: Task<Void, Never>)] = [:]
     private var holdTokens = 0
     /// The rows whose `Blocked by` line a reading took away, kept drawn empty until he next drags the list (D23).
-    private var keptBlocked: Set<TaskLists.ItemID> = []
+    private var keptBlocked: [TaskLists.ItemID: String] = [:]
     /// The lists worked out off the main actor, one reading at a time, while the screen is on screen (§16.9).
     private(set) lazy var reader = OffMainReader<TasksAsked, TasksReading>(
       model: model,
@@ -138,6 +141,9 @@
     /// `TasksViewController+Blockers.swift`.
     var blockerPicker: BlockerPickerModel?
     weak var blockerNavigation: UINavigationController?
+    /// The sheets presented so far, either: part of what is asked (`TasksAsked.opening`). Bumped by the presentation
+    /// helper in `TasksViewController+Repeat.swift`, so not `private(set)`.
+    var sheetsPresented = 0
 
     /// From `viewIsAppearing` until `viewDidDisappear`: only then does a reading start.
     var inWindow: Bool { reader.inWindow }
@@ -251,7 +257,7 @@
       // Until the first lists of this account arrive the list has nothing to show, not even its control.
       list.collectionView.isHidden = appliedOwner == nil || appliedOwner != owner
 
-      reader.ask(TasksAsked(view: selectedView, held: Set(held.keys), sheet: sheet))
+      reader.ask(TasksAsked(view: selectedView, held: Set(held.keys), sheet: sheet, opening: sheetsPresented))
     }
 
     // MARK: Readings
@@ -263,9 +269,10 @@
     private func applied(_ lists: TaskLists) {
       // A line a reading takes away from a row drawn with one is kept, drawn empty, so the rows under it stay put.
       let previous = list.lists
-      var keeping: Set<TaskLists.ItemID> = []
+      var keeping: [TaskLists.ItemID: String] = [:]
       for row in lists.sections.flatMap(\.rows) where row.blockedBy == nil {
-        if keptBlocked.contains(row.id) || previous?.row(row.id)?.blockedBy != nil { keeping.insert(row.id) }
+        // The words it had hold its height: those it was first kept with, else the line just taken away.
+        if let words = keptBlocked[row.id] ?? previous?.row(row.id)?.blockedBy { keeping[row.id] = words }
       }
       list.apply(lists)
       if keeping != keptBlocked {
@@ -374,7 +381,7 @@
 
     private func endKeptBlocked() {
       guard !keptBlocked.isEmpty else { return }
-      keptBlocked = []
+      keptBlocked = [:]
       drawState()
     }
 
@@ -399,7 +406,7 @@
       for timer in holdTimers.values { timer.wait.cancel() }
       holdTimers = [:]
       held = [:]
-      keptBlocked = []
+      keptBlocked = [:]
       // No sheet of the last account's is asked or handed on.
       sheet = nil
       sheetReading = nil

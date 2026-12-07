@@ -70,6 +70,18 @@ final class TypingFeelTests: XCTestCase {
     try checkBudget(median, against: Self.measuredMedian.shortPage)
   }
 
+  /// The same two pages with the linked fixture's 602 links in the workspace (`workspace(…, linked: true)`): the
+  /// index keeps every link it reads at each build (`native-phase-1e3b.md`, the fix wave's C1), held to the same budget.
+  func test_typing_into_the_150th_line_of_300_with_links() async throws {
+    let median = try await measureTyping(lines: 300, into: 150, linked: true)
+    try checkBudget(median, against: Self.measuredMedian.longPage)
+  }
+
+  func test_typing_into_the_5th_line_of_10_with_links() async throws {
+    let median = try await measureTyping(lines: 10, into: 5, linked: true)
+    try checkBudget(median, against: Self.measuredMedian.shortPage)
+  }
+
   /// The wait between keystrokes gives the state its time on the main actor, where the model receives it: a main
   /// thread stalled by something else (on CI, the keyboard's predictions answered more than a minute late while the
   /// whole app logged nothing for 36 s) is no state arriving late. Here the main thread is stalled past the wait's
@@ -1078,10 +1090,14 @@ final class TypingFeelTests: XCTestCase {
   }
 
   /// Types `keystrokes` characters at the end of line `target` (1-based) of a page of `count` lines, `runs` times, and
-  /// returns the median of the runs' milliseconds per keystroke to the list laid out.
-  private func measureTyping(lines count: Int, into target: Int) async throws -> Double {
+  /// returns the median of the runs' milliseconds per keystroke to the list laid out. With `linked`, the workspace
+  /// holds the linked fixture's links.
+  private func measureTyping(lines count: Int, into target: Int, linked: Bool = false) async throws -> Double {
     let variant = try XCTUnwrap(Self.variant, "DAYTHREAD_FEEL_DRAFT is placed, held or off")
-    let (model, engine, late) = try await model(page: count)
+    let (model, engine, late) = try await model(page: count, linked: linked)
+    if linked {
+      XCTAssertEqual(model.workspace?.rest["links"]?.arrayValue?.count, 602, "the linked fixture's links are shown")
+    }
     let published = Published(following: engine.states, page: Self.today)
     defer { published.stop() }
     // A hold of suggestions never runs out here: the `held` variant types with it pending.
@@ -1217,7 +1233,7 @@ final class TypingFeelTests: XCTestCase {
 
     let median = Self.median(runs)
     print(
-      "TypingFeel: \(count) lines, line \(target), draft \(variant.rawValue), events \(Self.eventsVariant?.rawValue ?? "?"), moves \(Self.movesVariant?.rawValue ?? "?"), \(suggestions ?? 0) suggestions on the page, \(screen.handedGuests.filter { $0.menu != nil }.count) of them with a menu, ms per keystroke to the",
+      "TypingFeel: \(count) lines\(linked ? " with links" : ""), line \(target), draft \(variant.rawValue), events \(Self.eventsVariant?.rawValue ?? "?"), moves \(Self.movesVariant?.rawValue ?? "?"), \(suggestions ?? 0) suggestions on the page, \(screen.handedGuests.filter { $0.menu != nil }.count) of them with a menu, ms per keystroke to the",
       "list laid out: runs \(Self.shown(runs)),",
       "median \(Self.shown([median])); to the engine's state drawn (not budgeted): runs \(Self.shown(drawnRuns)),",
       "median \(Self.shown([Self.median(drawnRuns)]))")
@@ -1962,7 +1978,7 @@ final class TypingFeelTests: XCTestCase {
   /// and have no row today, and the past pages hold 200 chips, 2 of them dated today. With `draft`, today's page has
   /// a ready draft of `typingSuggestions` suggestions placed above the line typed into, and each of the
   /// `yearOfDrafts` days before it a stored draft of 20 decided items.
-  private static func typingWorkspace(page count: Int, draft: Bool) throws -> Workspace {
+  private static func typingWorkspace(page count: Int, draft: Bool, linked: Bool = false) throws -> Workspace {
     var tasks: [JSONValue] = []
     let slot = Self.slotId(of: count)
     let lines = (1...count).map { index in
@@ -2009,7 +2025,7 @@ final class TypingFeelTests: XCTestCase {
     let events = try XCTUnwrap(Self.eventsVariant, "DAYTHREAD_FEEL_EVENTS is few or twenty")
     let copy = try Self.workspace(
       todayLines: lines, todayTasks: tasks, pastRows: 100, chips: 200, chipsToday: events == .twenty ? 10 : 2,
-      drafts: fixture, todayTasksLast: true, chipsOnDocuments: events == .twenty ? 10 : 0)
+      drafts: fixture, todayTasksLast: true, chipsOnDocuments: events == .twenty ? 10 : 0, linked: linked)
     Self.expectTheStrip(of: copy)
     if draft { Self.expectTheDraft(of: copy, suggestions: Self.typingSuggestions, slot: slot) }
     return copy
@@ -2020,9 +2036,9 @@ final class TypingFeelTests: XCTestCase {
   ///
   /// With the `held` variant the copy has no draft for today: the draft page comes back in the `LateDraft`, to be
   /// brought by `bring()` once the first keystroke is in.
-  private func model(page count: Int) async throws -> (AppModel, SyncEngine, LateDraft) {
+  private func model(page count: Int, linked: Bool = false) async throws -> (AppModel, SyncEngine, LateDraft) {
     let variant = try XCTUnwrap(Self.variant, "DAYTHREAD_FEEL_DRAFT is placed, held or off")
-    var copy = try Self.typingWorkspace(page: count, draft: variant != .off)
+    var copy = try Self.typingWorkspace(page: count, draft: variant != .off, linked: linked)
     let late = LateDraft()
     if variant == .held {
       let id = "draft:day:\(Self.today.value)"

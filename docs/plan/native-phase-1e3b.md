@@ -39,8 +39,9 @@ shared cases 1e.3b reads are on main, Questions 1).
 
 **Status (2026-12-07):** Tasks 1 to 8 built; the picker, its notice with `Undo`, the loop's reason, and the `Blocked by`
 line as a control seen on the simulator against 3749 by real touches (`RepeatBlockerUITests`), screenshots in
-`tests/evidence/native-phase-1e3b/`. At the largest size the Tasks `Blocked by` line is cut to `Blocked b…` (seen, not
-fixed); the popover at regular width is not shown. Task 9, on his data, is not done.
+`tests/evidence/native-phase-1e3b/`. At the largest size the Tasks `Blocked by` line was cut to `Blocked b…`; the fix
+wave after the whole-branch review makes it wrap there (below). The popover at regular width is not shown. Task 9, on
+his data, is not done.
 
 ## Global Constraints
 
@@ -349,8 +350,8 @@ Each once, with its source (§17.14, 1e.3b). The middle dot is U+00B7, the ellip
    mark), as the web's phone layout holds `.blocked-mark` inside `.task-title` before the tag and the repeat after it
    (`styles.css`, the phone rules). Below them, unchanged: under the words. *Alternative:* after the tag's line.
    *Cost if wrong:* one `VStack` order.
-9. **VoiceOver's order is set by sort priority**: the circle and the words at 0, the line at 0 (it stands under the
-   words), the repeat mark at -0.5, `⋯` at -1 as now. Below the accessibility sizes the mark stands beside `⋯` on the
+9. **VoiceOver's order is set by sort priority**: the circle 3, the words 2, the line 1 (it stands under the words),
+   the repeat mark 0, `⋯` -1 (as built; the fix wave's correction of the 0, 0, -0.5, -1 first written here). Below the accessibility sizes the mark stands beside `⋯` on the
    first line, above the line, and would come before it by place. Measured by the on-request test first.
 10. **A blocker that cannot open, in the menu of several, is a disabled item** with its title (§17.4); a single such
     blocker leaves the line as words (static text). A kept empty line (D23) is no control.
@@ -1421,7 +1422,9 @@ and were inside. This run is not a measure of the budget.
   blocked and repeating (`bins` blocked by `flights`), with and without `.accessibilitySortPriority(-0.5)` on the mark,
   VoiceOver is handed the circle, the words, the line, the mark, `⋯` at both sizes (SwiftUI hands the words' column
   before the mark though the mark stands above the line below the accessibility sizes). No priority was added; the
-  order is pinned on request in `voiceover_is_handed_the_blocked_line_as_its_own_element`. The menu's element has the
+  *(corrected in the fix wave: the review's round then set them, the circle 3, the words 2, the line 1, the mark 0 by
+  default, `⋯` -1, because at the smallest sizes the line's target reaches above the words' top and VoiceOver met it
+  first by place; `TaskRowView.swift`, Questions 9)* order is pinned on request in `voiceover_is_handed_the_blocked_line_as_its_own_element`. The menu's element has the
   button trait and the pop-up bit (traits 1099511627777, as `⋯`'s); the words' line is static text (64).
 - **The tag at the accessibility sizes.** The line cannot stand between the words and a tag drawn inside the words'
   element (`.accessibilityElement(children: .ignore)` takes its children with it), so on a row with a line the tag goes
@@ -1519,3 +1522,71 @@ and were inside. This run is not a measure of the budget.
   says so now. The popover at regular width is not shown: this simulator is compact only.
 
 ### Task 9
+
+## The fix wave after the whole-branch review
+
+Built on `claude/native-1e3b-fix` from `c55bba33`. Each code fix was red first; the tests that only add a check and the
+docs are exempt. Every claim of a frame or a pixel was measured before the fix.
+
+- **A1. A picked option is always available.** Available is `why == nil || isPicked(option)`
+  (`BlockerPickerModel.isAvailable`, read by the view controller's `isAvailable` and `configure`); the reason and the
+  tertiary colour are drawn only on an option not picked. Red: `a_picked_option_that_now_closes_a_loop_stays_available`
+  failed on the ticked row's reason, colour, `shouldSelectItemAt`, the untick's change and the checkmark.
+- **A2. The `Blocked by` line wraps at the accessibility sizes.** `lineWords` takes no line limit and fixes its
+  vertical size there; below them it is one line cut at its end, as before. Measured: (i)
+  `the_line_as_a_control_moves_nothing_drawn` byte-identical at Large (bank's row 59.0) and at AX3 (357.0), the control
+  equal to the words; (ii) the target at the five sizes (`TasksVoiceOverTests`, on request): bank's 45.0, 45.0, 47.0,
+  47.33 and 157.67 tall from ExtraSmall to AccessibilityXXXL, bike's menu 45.0, 45.0, 47.0, 47.33 and 105.33; (iii)
+  the `.several` menu's label wraps: bike's label ink at AX3 133 rows tall, 12 at Large; (iv) the kept placeholder:
+  with the least change only, paint's row at AX3 went from 512.67 (the line wrapped) to 304.67 when the line was taken
+  away, so the rows below moved; the kept line now holds its old words, hidden (`BlockedControl.kept(String)`,
+  `State.keptBlocked` a map of words), and the row stays 512.67. Bank's row at AX3 grew from 252.67 to 357.0, its line
+  three bands of ink (a footnote line there is 52.5 points; at Large one band, 15.5). Screenshots at the largest size on
+  3749: `rows-with-lines-largest-text.png` (`Hang the shelf`'s `Blocked by 2` on two lines under its words) and
+  `rows-with-lines-largest-text-lower.png` (`Blocked by Buy paint` on two lines, `Blocked by Fix the door` on three),
+  none cut.
+- **A3. A sheet reopened is a new ask.** `TasksAsked.opening`, the count of sheets presented
+  (`TasksViewController.sheetsPresented`, bumped in `presentSheet`), so a sheet opened again while the closing reading
+  is out never equals the earlier ask. Red: `a_picker_reopened_while_the_closing_reading_is_out_is_filled` and
+  `an_editor_reopened_while_the_closing_reading_is_out_is_handed_its_reading` each waited out for the reading.
+- **A4. A blocker's line whose day page went to Trash** says `Couldn't find that line` at the first draw, the jump
+  consumed once (`DayViewController.takePendingJump`, only for a jump `openLine` set; an events row's jump to a day
+  with no live page keeps §14.7's silence, `that_day_with_no_live_page_shows_its_empty_state_and_nothing_more`). Red:
+  `a_blockers_line_whose_page_went_to_trash_says_couldnt_find_that_line` failed on the notice.
+- **B1 to B6.** Tests added; each guard turned (on the product files, put back with `git checkout --`) and its test
+  seen to fail: `accountResets == resets` removed, the dismissal test sent a command; the owner check after the await
+  removed, the mid-send test said a notice; the row's line made from one blocker fewer, the hosted line test timed out;
+  `isPicked` by `String.contains`, the two-forms test ticked both; the reading closing on a to-do not open, the
+  completed-elsewhere test lost its picker; the Questions 15 guard removed, Cancel with nothing typed filtered and
+  reloaded. In the UI test, the row's own `Blocked by Order tiles` is read after `Done` and gone after `Undone`;
+  `test_the_blocker_picker_looks` ends each ticked look with the app ended and closes one picker with `Done` and no
+  tick, the links read before and after.
+- **C1. The cost.** `TypingFeelTests` gained the 10- and 300-line keystroke with the linked fixture's 602 links. Run
+  alone after a warm-up, twice, before the wave (load 6.4 and 7.9) and after it (load 6.8 and 8.7), medians in ms:
+
+  | | 300 lines | 300, links | 10 lines | 10, links | `Open` | state, `Open` | picker | state, picker open (150) | first show | keystroke | title changed |
+  |---|---|---|---|---|---|---|---|---|---|---|---|
+  | before 1 | 9.352 | 9.078 | 4.253 | 4.295 | 51.129 | 130.137 | 8.442 | 147.610 | 9.025 | 8.973 | 9.351 |
+  | before 2 | 8.760 | 9.278 | 4.327 | 4.325 | 48.888 | 129.293 | 8.375 | 143.292 | 8.677 | 8.626 | 9.148 |
+  | after 1 | 9.060 | 9.086 | 4.177 | 4.144 | 53.331 | 128.532 | 9.447 | 148.494 | 8.613 | 8.841 | 8.787 |
+  | after 2 | 8.994 | 9.098 | 4.275 | 4.221 | 52.517 | 122.956 | 8.162 | 144.169 | 8.169 | 7.876 | 8.511 |
+
+  The 10-line bar (4.0065) is missed in every run, with links and without alike; the same miss on `86cdaf1a` under the
+  same load ruled it the machine's (the controller's ruling). Every other bar is met in the counted runs; the links
+  cost nothing measurable. The warm-ups (not counted) read the picker-open state at 162.1 before and 171.9 after.
+- **D1 to D3.** The walk's debug `print` gone; `hasSameCodeUnits(as:)` documented for public callers;
+  `Ink.ofEveryCellClippedOrNot` notes it is not valid with a safe-area inset.
+- **E.** §17.4, §17.6 to §17.10 of `native-phase-1.md` carry "As built (1e.3b)" notes; `native-system.md`'s
+  `Blocked by` line, third group and repeat mark entries; Questions 9's priorities and Task 6's first decision
+  corrected; the Status line.
+
+### Left after the fix wave
+
+- `Done` tapped with a second finger during an interactive swipe, and a swipe then cancelled, may leave the sheet up
+  with nothing behind it; the repeat editor has the same shape. For Brian's eye.
+- A to-do he ticked and then deleted elsewhere cannot be seen or unticked (no chips, D40); `Done` says `Not done`.
+- Owners and held ids compared with `String ==` in the Tasks screen's older paths (`sheetStartable`, `send`, `undo`,
+  `choseInSheet`, `held`, `acting`, `takePendingJump`): unreachable with the server's ids; one sweep later.
+- The UI test cannot see a selected trait removed (the checkmark reads as selected); the hosted tests pin it.
+- The day page's tint on the opened line: asserted by hosted tests, on no screenshot.
+- The popover at regular width, landscape: not shown on this simulator.

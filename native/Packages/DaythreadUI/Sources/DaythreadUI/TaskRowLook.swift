@@ -12,8 +12,8 @@ struct TaskRowLook: Equatable, Sendable {
   let acting: Bool
   /// `⋯`, the swipe, the context menu and the custom actions are offered (not held, no action out anywhere).
   let actionsEnabled: Bool
-  /// Its `Blocked by` line went and is kept, drawn empty, until he scrolls (D23).
-  let keepsBlockedLine: Bool
+  /// Its `Blocked by` line went and is kept, drawn empty, until he scrolls (D23): the words it had, nil when none is.
+  let keptBlockedLine: String?
   let accessibilitySize: Bool
   /// One outline step in points (`step(circleWidth:)`).
   let step: CGFloat
@@ -46,7 +46,7 @@ struct TaskRowLook: Equatable, Sendable {
   /// a menu of their titles in link order, one that cannot open disabled; one that cannot open, words; a kept line, an
   /// empty line and no control.
   var blockedControl: BlockedControl {
-    guard let words = row.blockedBy else { return keepsBlockedLine ? .kept : .noLine }
+    guard let words = row.blockedBy else { return keptBlockedLine.map(BlockedControl.kept) ?? .noLine }
     if row.blockers.count > 1 {
       return .several(
         words,
@@ -127,8 +127,9 @@ enum BlockedControl: Equatable, Sendable {
 
   /// No line.
   case noLine
-  /// A line kept empty until he scrolls (D23): its height, no control.
-  case kept
+  /// A line kept empty until he scrolls (D23): its height, no control. The words it had are laid out hidden, so the
+  /// height holds where they wrapped.
+  case kept(String)
   /// One blocker whose line cannot open: static text.
   case words(String)
   case one(String, day: LocalDate, blockId: String)
@@ -136,7 +137,8 @@ enum BlockedControl: Equatable, Sendable {
 
   static func == (lhs: BlockedControl, rhs: BlockedControl) -> Bool {
     switch (lhs, rhs) {
-    case (.noLine, .noLine), (.kept, .kept): true
+    case (.noLine, .noLine): true
+    case (.kept(let a), .kept(let b)): a == b
     case (.words(let a), .words(let b)): a == b
     case (.one(let a, let aDay, let aBlock), .one(let b, let bDay, let bBlock)):
       a == b && Opens(day: aDay, blockId: aBlock) == Opens(day: bDay, blockId: bBlock)
