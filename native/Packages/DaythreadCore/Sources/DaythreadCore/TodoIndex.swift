@@ -36,7 +36,10 @@ public struct TodoIndex: Sendable {
   private var tasksById: [CodeUnitKey: TodoTask] = [:]
   private var rowsByTask: [CodeUnitKey: [TaskRow]] = [:]
   private var plannedDays: [CodeUnitKey: LocalDate] = [:]
+  /// The rule in force, from the rule alone (the mark and the menu's label), and beside it the same record read whole
+  /// when it reads so (the editor); a record whose rule reads and whose days do not has the first and not the second.
   private var repeatRules: [CodeUnitKey: RepeatRule] = [:]
+  private var repeatRecords: [CodeUnitKey: TodoRepeat] = [:]
   private var blockersByTask: [CodeUnitKey: [TodoTask]] = [:]
   /// By Due date, the ids of the first to-do of each id, in the workspace's order (`due(on:)`).
   private var dueByDay: [LocalDate: [String]] = [:]
@@ -87,7 +90,7 @@ public struct TodoIndex: Sendable {
     for (position, page) in workspace.pages.enumerated() {
       guard Self.isLive(page) else {
         // A template's rows are an outline's ancestors, never a to-do's place.
-        if notes != nil, page.type == "template", page.trashedAt?.isEmpty ?? true {
+        if notes != nil, page.type == "template", !page.isInTrash {
           notes?.beginPage(page, at: position, day: nil, live: false)
           Self.noteAncestors(in: Document.blocks(page.document), notes: &notes, trail: &trail)
         }
@@ -122,7 +125,7 @@ public struct TodoIndex: Sendable {
   /// A page that holds rows: not in Trash (an empty stamp is none, as `Boolean(p.trashedAt)`), not the day template,
   /// not a day's draft (`livePages`).
   static func isLive(_ page: Page) -> Bool {
-    (page.trashedAt?.isEmpty ?? true) && page.type != "template" && !page.isDraft
+    !page.isInTrash && page.type != "template" && !page.isDraft
   }
 
   /// Every to-do row of the blocks, a row before the rows nested under it (`flatNodes`, `isTaskRow`). The same
@@ -186,7 +189,7 @@ public struct TodoIndex: Sendable {
       read[CodeUnitKey(stored.pageId), default: []].append((stored.document, nil))
     }
     var met = Set<CodeUnitKey>()
-    for page in workspace.pages where page.isDraft && (page.trashedAt?.isEmpty ?? true) {
+    for page in workspace.pages where page.isDraft && !page.isInTrash {
       let key = CodeUnitKey(page.id)
       let first = met.insert(key).inserted
       let kept = read[key]?.first(where: { Self.sameText($0.document, page.document) })
@@ -214,7 +217,7 @@ public struct TodoIndex: Sendable {
   }
 
   /// `repeatsIn`: an open to-do that is some repeat's current one; of two repeats naming one to-do, the later wins,
-  /// as in the web's `Map`. A repeat that does not read is not in force.
+  /// as in the web's `Map`. A repeat whose rule does not read is not in force; one whose rule reads is, whole or not.
   private mutating func readRepeats(in workspace: Workspace) {
     guard let records = workspace.rest["todoRepeats"]?.arrayValue, !records.isEmpty else { return }
     let open = Set(workspace.tasks.filter { $0.status == .open }.map { CodeUnitKey($0.id) })
@@ -222,7 +225,9 @@ public struct TodoIndex: Sendable {
       guard let taskId = record.objectValue?["taskId"]?.stringValue, open.contains(CodeUnitKey(taskId)),
         let rule = RepeatRule(record)
       else { continue }
-      repeatRules[CodeUnitKey(taskId)] = rule
+      let key = CodeUnitKey(taskId)
+      repeatRules[key] = rule
+      repeatRecords[key] = TodoRepeat(record, rule: rule)
     }
   }
 
@@ -328,6 +333,10 @@ public struct TodoIndex: Sendable {
   /// The to-do ids of the page's plan rows (`role` exactly `plan`), in document order, every row; empty without
   /// `ancestry` or for a page that is not live. Of two pages sharing an id, the first.
   public func planRows(onPage pageId: String) -> [String] { ancestryNotes?.plans[CodeUnitKey(pageId)] ?? [] }
+
+  /// The open to-do's current repeat, whole (`repeatsIn`: of two naming one to-do, the later whose rule reads wins).
+  /// Nil when that record does not read whole (`TodoRepeat.init?`), though its rule is in force.
+  public func todoRepeat(of taskId: String) -> TodoRepeat? { repeatRecords[CodeUnitKey(taskId)] }
 
   /// The rule of the repeat whose current to-do this is, when the to-do is open (`repeatsIn`).
   public func repeatRule(of taskId: String) -> RepeatRule? { repeatRules[CodeUnitKey(taskId)] }

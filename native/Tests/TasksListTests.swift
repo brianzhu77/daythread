@@ -321,11 +321,12 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     let shown = try ShownList(shownLists)
     let read = try TasksFixtures.item("read", in: shownLists)
     let context = try #require(shown.list.contextMenu(of: read))
-    #expect(context.children.count == 2)
+    // Then the third group, `Repeat…` (`the_context_menu_holds_repeat_in_its_third_group`).
+    #expect(context.children.count == 3)
     let first = try #require(context.children.first as? UIMenu)
     #expect(first.options.contains(.displayInline))
     #expect(titles(first) == ["Plan today"])
-    let another = try #require(context.children.last as? UIMenu)
+    let another = try #require(context.children.dropFirst().first as? UIMenu)
     #expect(another.title == "Another day")
     #expect(!another.options.contains(.displayInline))
     #expect(
@@ -335,6 +336,48 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     #expect(shown.list.contextMenu(of: read) == nil)
     shown.list.state = TasksList.State(actionsEnabled: false)
     #expect(shown.list.contextMenu(of: read) == nil)
+    shown.close()
+  }
+
+  @Test func the_context_menu_holds_repeat_in_its_third_group() throws {
+    let shownLists = try TasksFixtures.lists(.today)
+    let shown = try ShownList(shownLists)
+    let reports = Reports(shown.list)
+    let bins = try TasksFixtures.item("bins", in: shownLists)
+    let context = try #require(shown.list.contextMenu(of: bins))
+    #expect(context.children.count == 3)
+    let first = try #require(context.children.first as? UIMenu)
+    #expect(first.options.contains(.displayInline))
+    #expect(titles(first) == ["Not today"])
+    let another = try #require(context.children.dropFirst().first as? UIMenu)
+    #expect(another.title == "Another day")
+    #expect(!another.options.contains(.displayInline))
+    #expect(
+      titles(another) == ["Tomorrow · Fri 11/27", "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…"])
+    let third = try #require(context.children.last as? UIMenu)
+    #expect(third.options.contains(.displayInline))
+    #expect(third.title.isEmpty)
+    #expect(titles(third) == ["Repeat · Every week…"])
+    let repeatAction = try #require(third.children.first as? UIAction)
+    repeatAction.performWithSender(nil, target: nil)
+    #expect(reports.choices.last?.0 == bins)
+    #expect(reports.choices.last?.1.action == .editRepeat)
+
+    let pack = try #require(shown.list.contextMenu(of: try TasksFixtures.item("pack", in: shownLists)))
+    #expect((pack.children.last as? UIMenu).map(titles) == ["Repeat…"])
+    shown.close()
+  }
+
+  @Test func the_custom_actions_end_with_repeat() throws {
+    let shownLists = try TasksFixtures.lists(.today)
+    let shown = try ShownList(shownLists)
+    let pack = try TasksFixtures.item("pack", in: shownLists)
+    let packRow = try #require(shownLists.row(pack))
+    let actions = try #require(shown.list.look(of: pack)).customActions(of: shownLists.menu(of: packRow))
+    #expect(actions.map(\.title).last == "Repeat…")
+    #expect(actions.last?.action == .editRepeat)
+    shown.list.state.held = ["pack": .done]
+    #expect(try #require(shown.list.look(of: pack)).customActions(of: shownLists.menu(of: packRow)).isEmpty)
     shown.close()
   }
 
@@ -371,7 +414,7 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     #expect(reports.choices.last?.2 == TasksFixtures.today)
 
     let context = try #require(shown.list.contextMenu(of: read))
-    let another = try #require(context.children.last as? UIMenu)
+    let another = try #require(context.children.dropFirst().first as? UIMenu)
     let nextWeek = try #require(another.children.compactMap { $0 as? UIAction }.first { $0.title.hasPrefix("Next week") })
     nextWeek.performWithSender(nil, target: nil)
     #expect(reports.choices.count == 2)
@@ -574,6 +617,127 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     shown.close()
   }
 
+  /// The repeat mark is a control (D46): a target at least 44 points tall and its glyph plus 8 points each side wide
+  /// (`TaskRowLook.repeatMarkWidth` of the glyph measured here). Below the accessibility sizes it stands beside `⋯`,
+  /// level with the words' first line, after the tag; from them it goes under the words, on the tag's line, so the
+  /// words keep the column a row with no repeat has (Questions 10, overruled in review). Read from the ink: the mark is
+  /// in the tertiary colour.
+  @Test func the_marks_target_is_drawn_44_tall_and_its_glyph_plus_eight_each_side() throws {
+    let faint = 0.95
+    let world = try TasksFixtures.workspace(changing: ["bins": ["deadlineOn": .string("2026-11-30")]])
+    let shownLists = try TasksFixtures.lists(.today, in: world)
+    let binsItem = try TasksFixtures.item("bins", in: shownLists)
+    #expect(try TasksFixtures.listed("bins", in: shownLists).tag != nil, "a tag to stand after")
+
+    // The default size: beside `⋯`, after the tag, on the words' first line (the run before `⋯`'s three dots).
+    let shown = try ShownList(shownLists, size: .large)
+    let free = try Ink.ofEveryCellClippedOrNot(shown.list.collectionView)
+    let binsRow = try DrawnRow(binsItem, in: shown)
+    let runs = free.inkColumns(rows: binsRow.firstLine, darkerThan: faint)
+    try #require(runs.count >= 6, "runs \(runs)")
+    let dots = runs[runs.count - 3]
+    let markInk = runs[runs.count - 4]
+    // The glyphs' side bearings take a point or so of each target's inset.
+    #expect(
+      dots.lowerBound - markInk.upperBound >= Int(2 * TaskRowLook.moreInset) - 2,
+      "the mark's ink \(markInk), `⋯`'s \(dots)")
+    // The mark's target ends where `⋯`'s starts, and is the glyph and `moreInset` each side wide.
+    let moreTarget = binsRow.content.maxX - binsRow.actionsTargetWidth
+    let markTarget = moreTarget - TaskRowLook.repeatMarkWidth(glyph: binsRow.repeatGlyph)
+    #expect(
+      CGFloat(markInk.upperBound) <= moreTarget - TaskRowLook.moreInset + 1,
+      "the mark's ink ends at \(markInk.upperBound), `⋯`'s target starts at \(moreTarget)")
+    #expect(
+      CGFloat(markInk.lowerBound) >= markTarget + TaskRowLook.moreInset - 1,
+      "the mark's ink starts at \(markInk.lowerBound), its target at \(markTarget)")
+    let tagInk = runs[runs.count - 5]
+    #expect(
+      markInk.lowerBound - tagInk.upperBound >= Int(TaskRowLook.moreInset),
+      "the mark's ink \(markInk) after the tag's \(tagInk)")
+    let markRows = free.inkRows(columns: markInk, rows: binsRow.rows, darkerThan: faint)
+    let markTop = try #require(markRows.first)
+    let markBottom = try #require(markRows.last)
+    let middle = CGFloat(markTop + markBottom) / 2
+    let lineTop = binsRow.frame.minY + 9
+    #expect(
+      middle >= lineTop && middle <= lineTop + binsRow.body.lineHeight,
+      "the mark's middle \(middle), the first line \(lineTop) + \(binsRow.body.lineHeight)")
+    shown.close()
+
+    // The accessibility sizes: under the words, on the tag's line, after the tag.
+    for size in [UIContentSizeCategory.accessibilityMedium, .accessibilityExtraExtraExtraLarge] {
+      let tagged = try ShownList(shownLists, size: size)
+      let taggedInk = try Ink.ofEveryCellClippedOrNot(tagged.list.collectionView)
+      let taggedRow = try DrawnRow(binsItem, in: tagged)
+      let wordsBottom = taggedRow.frame.minY + 9 + taggedRow.wordsHeight("Take out the bins", besides: 0)
+      let under = Int(wordsBottom)..<Int(taggedRow.frame.maxY)
+      let column = taggedRow.wordsColumns(besides: 0)
+      let tagRuns = taggedInk.inkColumns(rows: under).filter { $0.lowerBound < column.upperBound }
+      let faintRuns = taggedInk.inkColumns(rows: under, darkerThan: faint).filter { $0.lowerBound < column.upperBound }
+      let lastTag = try #require(tagRuns.last, "\(size): no tag under the words")
+      let underMark = try #require(faintRuns.last, "\(size): no mark under the words")
+      #expect(
+        underMark.lowerBound - lastTag.upperBound >= Int(TaskRowLook.moreInset),
+        "\(size): the mark's ink \(underMark) after the tag's \(lastTag)")
+      let tagRows = taggedInk.inkRows(columns: lastTag, rows: under)
+      let underMarkRows = taggedInk.inkRows(columns: underMark, rows: under, darkerThan: faint)
+      #expect(
+        !Set(tagRows).isDisjoint(with: underMarkRows),
+        "\(size): the mark on the tag's line: \(tagRows), \(underMarkRows)")
+      tagged.close()
+    }
+
+    // With no tag the mark stands alone under the words at their leading edge, and the words keep the column of the
+    // same words on a row with no repeat: the rightmost ink of their lines after the first is the same.
+    let long = "Take out the bins and the recycling before the truck comes round"
+    let untaggedWorld = try TasksFixtures.workspace(changing: [
+      "bins": ["title": .string(long)], "pack": ["title": .string(long)],
+    ])
+    let untaggedLists = try TasksFixtures.lists(.today, in: untaggedWorld)
+    for size in [UIContentSizeCategory.accessibilityMedium, .accessibilityExtraExtraExtraLarge] {
+      let untagged = try ShownList(untaggedLists, size: size)
+      let untaggedInk = try Ink.ofEveryCellClippedOrNot(untagged.list.collectionView)
+      let repeating = try DrawnRow(try TasksFixtures.item("bins", in: untaggedLists), in: untagged)
+      let plain = try DrawnRow(try TasksFixtures.item("pack", in: untaggedLists), in: untagged)
+      let needed = repeating.wordsHeight(long, besides: 0)
+      #expect(needed > 2 * repeating.body.lineHeight, "\(size): the words wrap")
+      func rightmost(_ row: DrawnRow) -> Int? {
+        let lines = Int(row.frame.minY + 9 + row.body.lineHeight)..<Int(row.frame.minY + 9 + needed)
+        let more = Int(row.content.maxX - row.actionsTargetWidth)
+        return untaggedInk.inkColumns(rows: lines).filter { $0.lowerBound < more }.last?.upperBound
+      }
+      let repeatingEnd = try #require(rightmost(repeating))
+      let plainEnd = try #require(rightmost(plain))
+      #expect(
+        abs(repeatingEnd - plainEnd) <= 1, "\(size): the words end at \(repeatingEnd), without a repeat \(plainEnd)")
+
+      let wordsBottom = repeating.frame.minY + 9 + needed
+      let under = Int(wordsBottom)..<Int(repeating.frame.maxY)
+      let column = repeating.wordsColumns(besides: 0)
+      let alone = untaggedInk.inkColumns(rows: under, darkerThan: faint).filter { $0.lowerBound < column.upperBound }
+      let aloneMark = try #require(alone.last, "\(size): no mark under the words")
+      // Its target starts at the words' leading edge and is the glyph and `moreInset` each side wide.
+      let leading = CGFloat(column.lowerBound)
+      let aloneWidth = TaskRowLook.repeatMarkWidth(glyph: repeating.repeatGlyph)
+      #expect(
+        CGFloat(aloneMark.lowerBound) >= leading + TaskRowLook.moreInset - 1
+          && CGFloat(aloneMark.upperBound) <= leading + aloneWidth - TaskRowLook.moreInset + 1,
+        "\(size): the mark's ink \(aloneMark) in its target from \(leading), \(aloneWidth) wide")
+      let wordsRows = untaggedInk.inkRows(columns: column, rows: repeating.firstLine.lowerBound..<Int(wordsBottom))
+      let wordsEnd = try #require(wordsRows.last)
+      let aloneRows = untaggedInk.inkRows(columns: aloneMark, rows: under, darkerThan: faint)
+      let aloneTop = try #require(aloneRows.first)
+      let aloneBottom = try #require(aloneRows.last)
+      #expect(aloneTop > wordsEnd, "\(size): the mark's ink from \(aloneTop), the words' to \(wordsEnd)")
+      // Its target is 44 points tall under the words (after their stack's 2 points of spacing): its middle there.
+      let aloneMiddle = CGFloat(aloneTop + aloneBottom) / 2
+      #expect(
+        abs(aloneMiddle - (wordsBottom + 2 + 22)) <= 2,
+        "\(size): the mark's middle \(aloneMiddle), a 44-point target's \(wordsBottom + 2 + 22)")
+      untagged.close()
+    }
+  }
+
   /// A word wider than its column breaks by letter (the system's), filling each line to the column's end: the column
   /// ends 8 points before `⋯`'s ink, at the largest size and at the default.
   @Test func a_word_broken_by_letter_keeps_its_distance_from_more() throws {
@@ -621,6 +785,8 @@ private struct DrawnRow {
   /// `⋯`'s target: the `ellipsis` symbol's width at the body style with 8 points each side, never under 44 points.
   let actionsTargetWidth: CGFloat
   let body: UIFont
+  /// The `repeat` symbol's width at the footnote style: the mark's glyph.
+  let repeatGlyph: CGFloat
 
   init(_ item: TaskLists.ItemID, in shown: ShownList) throws {
     let collection = shown.list.collectionView
@@ -636,6 +802,8 @@ private struct DrawnRow {
     let ellipsis = try #require(UIImage(systemName: "ellipsis", withConfiguration: symbol))
     actionsTargetWidth = TaskRowLook.moreWidth(glyph: ellipsis.size.width)
     body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
+    let footnote = UIImage.SymbolConfiguration(textStyle: .footnote).withTraitCollection(traits)
+    repeatGlyph = try #require(UIImage(systemName: "repeat", withConfiguration: footnote)).size.width
   }
 
   var rows: Range<Int> { Int(frame.minY)..<Int(frame.maxY) }

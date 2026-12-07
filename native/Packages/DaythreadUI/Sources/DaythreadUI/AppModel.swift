@@ -37,6 +37,10 @@ public final class AppModel {
   /// The engine's latest state; until its first arrives (it sends one as soon as it is asked), the state of an engine
   /// that has not started.
   public private(set) var state = SyncState()
+  /// The account whose copy is drawn: `state.workspace == nil ? nil : state.owner`, the screens' own rule. Observed;
+  /// set in `receive(_:)` only when it differs, so an update that reads it runs again only on an account change. (Not
+  /// the private `shownOwner`, which keeps the last owner through a state with no owner.)
+  public private(set) var drawnOwner: String?
   /// Pages whose document does not write back byte for byte (Debug builds only); nil when every page does.
   private(set) var roundTrip: RoundTrip?
   /// False when the device's store could not be opened and changes live in memory for this launch only.
@@ -63,7 +67,7 @@ public final class AppModel {
   @ObservationIgnored let now: () -> Date
   @ObservationIgnored private var following: Task<Void, Never>?
   @ObservationIgnored private var auditedRevision: Int?
-  /// The owner of the last state that showed a copy.
+  /// The owner of the last state that named one, with or without a copy: kept through a state with no owner.
   @ObservationIgnored private var shownOwner: String?
 
   /// Counts the times a page stopped having calls waiting: its last call answered, or its calls dropped. Observed, so
@@ -393,6 +397,8 @@ public final class AppModel {
     let ownerChanged = state.owner.map { owner in shownOwner.map { $0 != owner } ?? false } ?? false
     if let owner = state.owner { shownOwner = owner }
     self.state = state
+    let drawn = state.workspace == nil ? nil : state.owner
+    if drawn != drawnOwner { drawnOwner = drawn }
     checkToday()
     if state.phase == .signedOut || ownerChanged {
       forgetTicks()
@@ -725,6 +731,13 @@ public enum RowActed: Sendable, Equatable {
   case notDone
 }
 
+/// What a change came to, and the published number of the state holding the answer (§17.5's hold waits for a reading
+/// at or past it); nil when not done.
+public struct Changed: Sendable, Equatable {
+  public let acted: RowActed
+  public let published: Int?
+}
+
 extension AppModel {
   /// §11.4 steps 2 to 4 for the row's to-do: hands over every writing call queued before it, then performs the
   /// command with the page not to overtake. Returns once a state holding the answer has arrived (counted by
@@ -767,11 +780,25 @@ extension AppModel {
     still: @MainActor () -> Bool
   ) async -> RowActed {
     let today = today
-    // Read once his words are: a to-do typed a moment ago is in the workspace by then.
-    guard await handOverHisWords(owner: owner), still(), workspace?.task(taskId) != nil else { return .notDone }
     let command = Command.planTask(taskId: taskId, date: date, from: nil, today: today)
-    guard let answer = await performWaited(command, notOvertaking: pageId, owner: owner) else { return .notDone }
-    return .done(text: notice, operationId: answer.operationId)
+    return await change(
+      command, taskId: taskId, notOvertaking: pageId, owner: owner, notice: { _ in notice }, still: still
+    ).acted
+  }
+
+  /// §17.9, the generic step of an action on a to-do that is not a row of the page shown: his words handed over, then
+  /// `still()`, then the to-do read in the drawn workspace (a to-do typed a moment ago is in it by then), then `command`
+  /// performed and waited for. `notice` is handed the receipt, nil for an `already-applied` answer, and words the done
+  /// answer. `.notDone` with no number when it was not sent, the account is not `owner`'s, or it failed or was refused.
+  public func change(
+    _ command: JSONValue, taskId: String, notOvertaking pageId: String?, owner: String,
+    notice: (JSONValue?) -> String, still: @MainActor () -> Bool
+  ) async -> Changed {
+    guard await handOverHisWords(owner: owner), still(), workspace?.task(taskId) != nil,
+      let answer = await performWaited(command, notOvertaking: pageId, owner: owner)
+    else { return Changed(acted: .notDone, published: nil) }
+    return Changed(
+      acted: .done(text: notice(answer.receipt), operationId: answer.operationId), published: answer.published)
   }
 
   /// §11.4 steps 3 and 4: performs `command` with `pageId` not overtaken, and returns its answer once a state holding

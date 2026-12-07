@@ -45,18 +45,21 @@ public struct TaskLists: Hashable, Sendable {
     public let setAside: Bool
     /// `RepeatRule.markName`; nil when the to-do is no repeat's current one or is not open.
     public let repeatName: String?
+    /// `Repeat…` or `Repeat · Every week…` (`RepeatEditor.menuLabel(rule: index.repeatRule(of:), title:)`); nil when it
+    /// does not repeat and its title is blank (unreachable in a list: a list holds no to-do with no words).
+    public let repeatLabel: String?
     public let blockedBy: String?
     public let menuKey: MenuKey
 
-    /// `under <parent>, ` when it has one, then the words, the tag, `Not today` (an Upcoming row set aside), the
-    /// repeat's name when `showingRepeat`, `Blocked by …`, comma-joined.
-    public func spoken(showingRepeat: Bool) -> String {
+    /// What VoiceOver reads for the words: `under <parent>, ` when it has one, then the words, the tag, `Not today` (an
+    /// Upcoming row set aside), `Blocked by …`, comma-joined. Never the repeat's name: the repeat mark is its own
+    /// element, a button named `repeatName` (§17.10).
+    public var spoken: String {
       var parts: [String] = []
       if let parentWords { parts.append("under \(parentWords)") }
       parts.append(words)
       if let tag { parts.append(tag) }
       if id.view == .upcoming, setAside { parts.append("Not today") }
-      if showingRepeat, let repeatName { parts.append(repeatName) }
       if let blockedBy { parts.append(blockedBy) }
       return parts.joined(separator: ", ")
     }
@@ -187,7 +190,9 @@ public struct TaskLists: Hashable, Sendable {
         parentWords: parentTitle.flatMap { Workspace.isBlankInJavaScript($0) ? nil : $0 },
         tag: tag.isEmpty ? nil : tag, tagPassed: task.deadlinePassed(today: today), setAside: setAside,
         // A repeat is only ever of an open to-do, so a held done to-do (whose repeat moved on) draws none.
-        repeatName: index.repeatRule(of: id)?.markName, blockedBy: Blockers.words(index.blockers(of: id)),
+        repeatName: index.repeatRule(of: id)?.markName,
+        repeatLabel: RepeatEditor.menuLabel(rule: index.repeatRule(of: id), title: task.title),
+        blockedBy: Blockers.words(index.blockers(of: id)),
         menuKey: MenuKey(setAside: setAside, plannedToday: index.plannedOn(id) == today))
     }
 
@@ -257,6 +262,18 @@ public struct TaskLists: Hashable, Sendable {
   private static func createdOn(_ task: TodoTask) -> String { task.raw["createdOn"]?.stringValue ?? "" }
 
   // MARK: Reading
+
+  /// The row's menu: its key's menu, then the third group, untitled, holding `Repeat…` when the row has a label; `more`
+  /// gains that item after `Pick date…`, `swipe` is unchanged. Built when asked, never stored per row.
+  public func menu(of row: Row) -> RowMenu {
+    let keyed =
+      menus[row.menuKey]
+      ?? RowMenu.tasks(setAside: row.menuKey.setAside, plannedToday: row.menuKey.plannedToday, today: today)
+    guard let label = row.repeatLabel else { return keyed }
+    let item = RowMenu.Item(title: label, action: .editRepeat, destructive: false)
+    return RowMenu(
+      groups: keyed.groups + [RowMenu.Group(title: nil, items: [item])], swipe: keyed.swipe, more: keyed.more + [item])
+  }
 
   /// Every item of a to-do, in the lists' order.
   public func rows(of taskId: String) -> [ItemID] { itemsByTask[CodeUnitKey(taskId)] ?? [] }

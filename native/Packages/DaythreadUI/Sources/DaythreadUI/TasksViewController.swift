@@ -25,15 +25,32 @@
       return (index, TaskLists.of(view, in: workspace, index: index, today: today, holding: held))
     }
 
-    /// What this screen asks its reader for, besides the state, today and the account: the list chosen and the to-dos
-    /// whose tick is held.
+    /// What this screen asks its reader for, besides the state, today and the account: the list chosen, the to-dos
+    /// whose tick is held, and the sheet open over it, if any. The sheet is part of what is asked, so opening one over
+    /// an unchanged workspace is a reading of its own, never found unchanged.
     struct TasksAsked: Equatable, Sendable {
       let view: TaskLists.View
       let held: Set<String>
+      var sheet: TasksSheet? = nil
     }
 
     /// The state a workspace drawn is of (`OffMainReader.ReadAt`).
-    typealias ReadAt = OffMainReader<TasksAsked, TaskLists>.ReadAt
+    typealias ReadAt = OffMainReader<TasksAsked, TasksReading>.ReadAt
+
+    /// The five-argument `read` (unchanged), then the sheet's reading from the same index, off the main actor. With no
+    /// sheet asked it adds nothing: one index built (by `read`), no sheet read.
+    @concurrent nonisolated static func readReading(
+      _ from: OffMainReader<TasksAsked, TasksReading>.ReadFrom, _ previous: TodoIndex?, _ read: Read
+    ) async -> (TodoIndex, TasksReading) {
+      let (index, lists) = await read(from.workspace, previous, from.asked.view, from.today, from.asked.held)
+      let sheet = from.asked.sheet.map { asked in
+        TasksReading.Sheet(
+          asked: asked,
+          reading: TasksSheetReading.of(
+            asked, index: index, today: from.today, weekStartsOnMonday: from.workspace.weekStartsOnMonday))
+      }
+      return (index, TasksReading(lists: lists, sheet: sheet))
+    }
 
     /// What the lists shown were read from, as the reader's `ReadFrom` holds it.
     struct ReadFrom: Equatable, Sendable {
@@ -90,13 +107,32 @@
     /// The rows whose `Blocked by` line a reading took away, kept drawn empty until he next drags the list (D23).
     private var keptBlocked: Set<TaskLists.ItemID> = []
     /// The lists worked out off the main actor, one reading at a time, while the screen is on screen (§16.9).
-    private(set) lazy var reader = OffMainReader<TasksAsked, TaskLists>(
+    private(set) lazy var reader = OffMainReader<TasksAsked, TasksReading>(
       model: model,
-      read: { [read] from, previous in
-        await read(from.workspace, previous, from.asked.view, from.today, from.asked.held)
+      read: { [read] from, previous in await TasksViewController.readReading(from, previous, read) },
+      applied: { [weak self] reading, _, readAt in
+        self?.applied(reading.lists)
+        self?.sheetApplied(reading.sheet, at: readAt)
       },
-      applied: { [weak self] lists, _ in self?.applied(lists) },
-      needsUpdate: { [weak self] in self?.setNeedsUpdateProperties() })
+      needsUpdate: { [weak self] in self?.setNeedsUpdateProperties() },
+      moved: { [weak self] readAt in self?.moved(to: readAt) })
+
+    /// The sheet whose reading is asked; a change asks a reading, and forgets the reading of the sheet before it at
+    /// once.
+    var sheet: TasksSheet? {
+      didSet {
+        guard sheet != oldValue else { return }
+        if sheetReading?.sheet != sheet { sheetReading = nil }
+        setNeedsUpdateProperties()
+      }
+    }
+    /// The last reading handed of the sheet open now, with that sheet and the state it is of (applied, or moved on by
+    /// a reading found unchanged); nil with no sheet, and until the open sheet's first reading is applied.
+    private(set) var sheetReading: (sheet: TasksSheet, reading: TasksSheetReading, readAt: ReadAt)?
+    /// The repeat editor up (or going), and its navigation controller while presented; set by the extension in
+    /// `TasksViewController+Repeat.swift`, so not `private(set)`.
+    var repeatEditor: RepeatEditorModel?
+    weak var repeatNavigation: UINavigationController?
 
     /// From `viewIsAppearing` until `viewDidDisappear`: only then does a reading start.
     var inWindow: Bool { reader.inWindow }
@@ -121,7 +157,9 @@
     /// The account whose lists the list holds (and `shown` is of); nil before the first.
     var appliedOwner: String? { reader.appliedOwner }
     /// The account last drawn: another, or none, is an account change.
-    private var drawnOwner: String?
+    private(set) var drawnOwner: String?
+    /// How many times `accountChanged()` ran (tests).
+    private(set) var accountResets = 0
 
     init(
       model: AppModel, noticeSleep: @escaping @Sendable (Duration) async throws -> Void = SyncEngine.sleep,
@@ -187,8 +225,7 @@
       guard reader.admitsUpdate() else { return }
       let state = model.state
       let owner = state.workspace == nil ? nil : state.owner
-      if let drawnOwner, owner != drawnOwner { accountChanged() }
-      drawnOwner = owner
+      accountShown(owner)
       let actionsEnabled = !model.actionIsOut
       if list.state.actionsEnabled != actionsEnabled { drawState() }
 
@@ -205,7 +242,7 @@
       // Until the first lists of this account arrive the list has nothing to show, not even its control.
       list.collectionView.isHidden = appliedOwner == nil || appliedOwner != owner
 
-      reader.ask(TasksAsked(view: selectedView, held: Set(held.keys)))
+      reader.ask(TasksAsked(view: selectedView, held: Set(held.keys), sheet: sheet))
     }
 
     // MARK: Readings
@@ -227,6 +264,22 @@
         drawState()
       }
       list.collectionView.isHidden = false
+    }
+
+    /// A reading's sheet part, kept only when it was asked for the sheet open now: a reading out when the sheet changed
+    /// or closed returns with the last one's, whose value (nil included) is not the open sheet's.
+    private func sheetApplied(_ read: TasksReading.Sheet?, at readAt: ReadAt) {
+      guard let read, let sheet, read.asked == sheet else { return }
+      sheetReading = (sheet, read.reading, readAt)
+      repeatEditorRead(read.reading, at: readAt)
+    }
+
+    /// A reading found the workspace unchanged: what was asked, the sheet included, is what the shown reading was of,
+    /// so the open sheet's reading stands, now of `readAt`, when the shown reading was asked for that sheet.
+    private func moved(to readAt: ReadAt) {
+      guard let sheetReading, sheetReading.sheet == sheet, reader.shown?.from.asked.sheet == sheet else { return }
+      self.sheetReading = (sheetReading.sheet, sheetReading.reading, readAt)
+      repeatEditorRead(nil, at: readAt)
     }
 
     // MARK: The segments
@@ -312,12 +365,26 @@
     private static let nothing = Workspace(
       .object(["revision": .number("0"), "timezone": .string("UTC"), "pages": .array([]), "tasks": .array([])]))
 
-    /// Another account, or none: `Today` from the top, nothing of the last account's held, kept or said.
+    /// Another owner than the one last drawn, or none, resets the screen (`accountChanged()`); then it is recorded.
+    /// Called by the screen's own `updateProperties` and by the tab bar's; the second to see a change finds it recorded.
+    func accountShown(_ owner: String?) {
+      if let drawnOwner, owner != drawnOwner { accountChanged() }
+      drawnOwner = owner
+    }
+
+    /// Another account, or none: `Today` from the top, nothing of the last account's held, kept or said. It may run
+    /// while the screen is off its window, its view not even loaded (the tab bar's reset).
     private func accountChanged() {
+      // The editor first: nothing of the last account's is sent from it (its controls check its owner too).
+      dismissRepeatEditor()
+      accountResets += 1
       for timer in holdTimers.values { timer.wait.cancel() }
       holdTimers = [:]
       held = [:]
       keptBlocked = []
+      // No sheet of the last account's is asked or handed on.
+      sheet = nil
+      sheetReading = nil
       // The reader's part: the lent index, `shown`, the last ask and `appliedOwner`.
       reader.accountChanged()
       selectedView = .today

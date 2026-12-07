@@ -26,15 +26,15 @@
       case notToday
     }
 
-    /// An item of a row's menu, swipe, context menu or custom actions (`TasksList.onChoose`); `madeFor` the lists' today.
+    /// An item of a row's menu, swipe, context menu, custom actions or repeat mark (`TasksList.onChoose`); `madeFor` the
+    /// lists' today. `Repeat…` presents the repeat editor (`presentRepeatEditor(for:)`).
     func choose(_ item: RowMenu.Item, on itemID: TaskLists.ItemID, madeFor: LocalDate) {
       guard let owner = startable(itemID.taskId) else { return }
       let today = model.today
       // A menu left open across the account's midnight holds days worded for the day before.
       guard madeFor == today, list.lists?.today == today else { return sayNotDone() }
       // A menu left open keeps its items through a redraw: the row may have left the list, or its menu changed.
-      guard let lists = list.lists, let shownRow = lists.row(itemID),
-        lists.menus[shownRow.menuKey]?.groups.contains(where: { $0.items.contains(item) }) == true
+      guard let lists = list.lists, let shownRow = lists.row(itemID), Self.offers(lists.menu(of: shownRow), item)
       else { return sayNotDone() }
       switch item.action {
       case .bringToToday, .notToday:
@@ -49,16 +49,28 @@
       case .planForTodayButton, .cancel, .restore:
         // Never in a Tasks row's menu.
         sayNotDone()
+      case .editRepeat:
+        presentRepeatEditor(for: itemID)
       }
     }
 
-    /// The swipe's `More`: the system's action sheet with the menu's `more` items and `Cancel`; a popover from the row's
-    /// trailing square on a wide screen.
+    /// Whether the row's menu now still offers `item`: the third group's item by its action alone, since its words are
+    /// live (`Repeat · Every week…` changes with the rule while the menu is open, §17.4's R6); every other item whole,
+    /// title included (a menu made for another today holds other days under the same actions).
+    private static func offers(_ menu: RowMenu, _ item: RowMenu.Item) -> Bool {
+      menu.groups.contains { group in
+        group.items.contains { offered in
+          item.action == .editRepeat ? offered.action == item.action : offered == item
+        }
+      }
+    }
+
+    /// The swipe's `More`: the system's action sheet with the menu's `more` items (`Another day`'s, then `Repeat…` after
+    /// `Pick date…`, D49) and `Cancel`; a popover from the row's trailing square on a wide screen.
     func presentMore(_ itemID: TaskLists.ItemID) {
       guard startable(itemID.taskId) != nil else { return }
-      guard let lists = list.lists, let shown = lists.row(itemID), let rowMenu = lists.menus[shown.menuKey] else {
-        return sayNotDone()
-      }
+      guard let lists = list.lists, let shown = lists.row(itemID) else { return sayNotDone() }
+      let rowMenu = lists.menu(of: shown)
       let owner = model.state.owner
       let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
       for item in rowMenu.more {
@@ -111,7 +123,7 @@
     }
 
     /// The row's trailing square, or a point in the middle of the list's visible part when the row is not drawn.
-    private func anchorRect(of itemID: TaskLists.ItemID) -> CGRect {
+    func anchorRect(of itemID: TaskLists.ItemID) -> CGRect {
       let bounds = list.collectionView.bounds
       return list.sourceRect(of: itemID) ?? CGRect(x: bounds.midX, y: bounds.midY, width: 0, height: 0)
     }
@@ -233,7 +245,7 @@
     }
 
     /// `Not done · your text is kept`, with no `Undo`.
-    private func sayNotDone() {
+    func sayNotDone() {
       screenNotice.say(.notDone)
       noticeOf = nil
     }

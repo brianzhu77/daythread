@@ -205,26 +205,28 @@ struct Ink {
     return free
   }
 
-  private func inked(_ x: Int, _ y: Int) -> Bool {
+  /// Ink is a pixel whose luminance is under `darkerThan` (0 black, 1 white): the default reads the label and the
+  /// secondary colours; the tertiary colour on a light page needs about 0.95.
+  private func inked(_ x: Int, _ y: Int, darkerThan limit: Double) -> Bool {
     let i = (y * width + x) * 4
     let luminance = 0.2126 * Double(bytes[i]) + 0.7152 * Double(bytes[i + 1]) + 0.0722 * Double(bytes[i + 2])
-    return luminance / 255 < 0.75
+    return luminance / 255 < limit
   }
 
   /// The rows among `rows` that hold ink in `columns`.
-  func inkRows(columns: Range<Int>, rows: Range<Int>) -> [Int] {
+  func inkRows(columns: Range<Int>, rows: Range<Int>, darkerThan limit: Double = 0.75) -> [Int] {
     let xs = max(0, columns.lowerBound)..<min(width, max(columns.lowerBound, columns.upperBound))
     let ys = max(0, rows.lowerBound)..<min(height, max(rows.lowerBound, rows.upperBound))
-    return ys.filter { y in xs.contains { inked($0, y) } }
+    return ys.filter { y in xs.contains { inked($0, y, darkerThan: limit) } }
   }
 
   /// The runs of inked columns across `rows`, left to right.
-  func inkColumns(rows: Range<Int>) -> [Range<Int>] {
+  func inkColumns(rows: Range<Int>, darkerThan limit: Double = 0.75) -> [Range<Int>] {
     let ys = max(0, rows.lowerBound)..<min(height, max(rows.lowerBound, rows.upperBound))
     var runs: [Range<Int>] = []
     var start: Int?
     for x in 0..<width {
-      let ink = ys.contains { inked(x, $0) }
+      let ink = ys.contains { inked(x, $0, darkerThan: limit) }
       if ink, start == nil { start = x }
       if !ink, let first = start {
         runs.append(first..<x)
@@ -318,12 +320,13 @@ struct TasksScreen {
     screen.list.swipe(of: try item(taskId))?.actions.compactMap(\.title) ?? []
   }
 
-  /// The row's menu item titled `title`, chosen through `list.perform`, the one entry point every way in reaches.
+  /// The row's menu item titled `title` (the third group's too), chosen through `list.perform`, the one entry point
+  /// every way in reaches.
   func choose(_ title: String, on taskId: String) throws {
     let itemID = try item(taskId)
     let shown = try #require(screen.list.lists)
     let drawnRow = try #require(shown.row(itemID))
-    let rowMenu = try #require(shown.menus[drawnRow.menuKey])
+    let rowMenu = shown.menu(of: drawnRow)
     let choice = try #require(rowMenu.groups.flatMap(\.items).first { $0.title == title }, "no \(title)")
     screen.list.perform(choice, on: itemID)
   }
@@ -338,6 +341,20 @@ struct TasksScreen {
   func back() {
     navigation.popToRootViewController(animated: false)
     drawn()
+  }
+
+  /// The repeat editor presented over the screen, once presented (soon: UIKit presents it in a later turn), its model
+  /// and its controller.
+  func editor() async throws -> (model: RepeatEditorModel, controller: RepeatEditorController) {
+    try await soon {
+      guard let presented = screen.presentedViewController else { return false }
+      return !presented.isBeingPresented && presented.viewIfLoaded?.window != nil
+    }
+    let navigation = try #require(screen.presentedViewController as? UINavigationController, "no editor presented")
+    let controller = try #require(navigation.viewControllers.first as? RepeatEditorController)
+    let model = try #require(screen.repeatEditor)
+    #expect(controller.editor === model)
+    return (model, controller)
   }
 
   var notice: Notice? { screen.screenNotice.notice.shown }

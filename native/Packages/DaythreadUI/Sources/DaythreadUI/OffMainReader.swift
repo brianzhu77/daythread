@@ -9,19 +9,25 @@
   ///
   /// The screen calls `admitsUpdate()` first in its `updateProperties` and `ask(_:)` last, `appeared()` and
   /// `disappeared()` from its appearance, and `accountChanged()` from its own reset. A reading read is reported once
-  /// through `applied`; one found equal to the shown lists' source is not reported.
+  /// through `applied`, with the state it is of; one found equal to the shown lists' source is not applied, and
+  /// `moved` reports the state the shown lists are now of (§17.5: a sheet waiting for a reading at or past a published
+  /// number would otherwise wait for ever). A reading dropped (overtaken, of an owner no longer shown, or started
+  /// before a reset) reports through neither.
   ///
   /// What the screen owes it:
-  /// - It calls `accountChanged()` whenever the owner it shows changes. `ReadFrom` holds no owner, so without it an
-  ///   equal workspace under another account would come back unchanged, and `appliedOwner` would stay the last one's.
+  /// - It calls `accountChanged()` whenever the owner it shows changes, in its window or not (the tab bar resets a
+  ///   screen off its window). `ReadFrom` holds no owner, so without it an equal workspace under another account would
+  ///   come back unchanged, and `appliedOwner` would stay the last one's. A reading started before it is never
+  ///   applied and its index never kept, whatever owner the state shows when it returns (off the window no ask follows
+  ///   a reset to overtake it); the last ask being forgotten, the screen's next update in its window asks again.
   /// - `appeared()` asks for no update: the screen calls `setNeedsUpdateProperties()` itself on appearing, as Tasks
   ///   does in `viewIsAppearing`, so what changed while it was away is asked for once.
   /// - `Asked` is compared on the main actor with every published state: it must be cheap to compare and hold no
   ///   workspace.
   /// - Inside `applied`, `shown` and `appliedOwner` are still the previous reading's; they are recorded after it
-  ///   returns.
+  ///   returns. Inside `moved`, `shown` is already of the state it hands.
   /// - The window gates starting a reading, not applying one: a reading out when the screen disappears is still
-  ///   applied when it returns.
+  ///   applied when it returns, unless an account change came meanwhile.
   @MainActor
   final class OffMainReader<Asked: Equatable & Sendable, Lists: Sendable> {
     /// The state a workspace drawn is of, by two cheap values: `SyncState.published` (every state) and the model's
@@ -78,8 +84,9 @@
 
     let model: AppModel
     private let read: Read
-    private let applied: @MainActor (_ lists: Lists, _ owner: String?) -> Void
+    private let applied: @MainActor (_ lists: Lists, _ owner: String?, _ readAt: ReadAt) -> Void
     private let needsUpdate: @MainActor () -> Void
+    private let moved: @MainActor (_ readAt: ReadAt) -> Void
 
     /// From `appeared()` until `disappeared()`: only then does a reading start.
     private(set) var inWindow = false
@@ -98,16 +105,20 @@
     private(set) var shown: Shown?
     /// The account whose lists were last applied (and `shown` is of); nil before the first and after an account change.
     private(set) var appliedOwner: String?
+    /// Counts `accountChanged()`: a reading started under an earlier count is dropped whole when it returns.
+    private var resets = 0
 
     init(
       model: AppModel, read: @escaping Read,
-      applied: @escaping @MainActor (_ lists: Lists, _ owner: String?) -> Void,
-      needsUpdate: @escaping @MainActor () -> Void
+      applied: @escaping @MainActor (_ lists: Lists, _ owner: String?, _ readAt: ReadAt) -> Void,
+      needsUpdate: @escaping @MainActor () -> Void,
+      moved: @escaping @MainActor (_ readAt: ReadAt) -> Void = { _ in }
     ) {
       self.model = model
       self.read = read
       self.applied = applied
       self.needsUpdate = needsUpdate
+      self.moved = moved
     }
 
     /// The state `model.workspace` is of now.
@@ -138,9 +149,12 @@
 
     /// The reader's part of an account change: nothing of the last account's is lent, shown or taken as asked.
     func accountChanged() {
+      resets += 1
       lastIndex = nil
       shown = nil
       lastAsked = nil
+      // A waiting ask is of the screen's choice before the reset: the reading out, dropped, asks an update instead.
+      askWaiting = false
       appliedOwner = nil
     }
 
@@ -163,16 +177,29 @@
       let previous = lastIndex.flatMap { $0.owner == key.owner ? $0.index : nil }
       let shownFrom = shown?.from
       let read = read
+      let resets = resets
       Task { [weak self] in
         let reading = await Self.work(from, previous: previous, shown: shownFrom, read: read)
-        self?.returned(reading, of: from, at: readAt, owner: key.owner)
+        self?.returned(reading, of: from, at: readAt, owner: key.owner, resets: resets)
       }
     }
 
-    /// A reading back: overtaken by a newer ask, that one starts (with the index just built) and this is not applied;
-    /// made under an account the state no longer shows, what was asked is forgotten and asked again; else applied.
-    private func returned(_ reading: Reading, of from: ReadFrom, at readAt: ReadAt, owner: String?) {
+    /// A reading back: started before an account change, it is dropped whole (nothing applied, its index not kept);
+    /// overtaken by a newer ask, that one starts (with the index just built) and this is not applied; made under an
+    /// account the state no longer shows, what was asked is forgotten and asked again; else applied.
+    private func returned(_ reading: Reading, of from: ReadFrom, at readAt: ReadAt, owner: String?, resets: Int) {
       readingOut = false
+      guard resets == self.resets else {
+        // Even under the owner shown again (one, another, one): it is of the screen's choice before its reset.
+        if askWaiting {
+          askWaiting = false
+          start()
+        } else {
+          lastAsked = nil
+          needsUpdate()
+        }
+        return
+      }
       if case .read(let index, _) = reading { lastIndex = (index, owner) }
       if askWaiting {
         askWaiting = false
@@ -189,11 +216,16 @@
       guard case .read(let index, let lists) = reading else {
         // Equal to the shown lists' source: the new copy is kept, so the old workspace is not held beside it, with the
         // state it is of, so a screen reuses the index at that state.
-        if let index = shown?.index { shown = Shown(from: from, readAt: readAt, index: index) }
+        // `shown` is never nil here: only a reset clears it, and a reset bumps `resets`, so a reading started before
+        // it was dropped above; one started after it found no `shown` to equal and was read.
+        if let index = shown?.index {
+          shown = Shown(from: from, readAt: readAt, index: index)
+          moved(readAt)
+        }
         return
       }
       // The screen's own work first, then the record, in the order the Tasks screen kept them before the lift.
-      applied(lists, owner)
+      applied(lists, owner, readAt)
       shown = Shown(from: from, readAt: readAt, index: index)
       appliedOwner = owner
       readingsApplied += 1

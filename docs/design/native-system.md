@@ -174,10 +174,21 @@
 | Plan today, Bring back to today, Not today | The first item of a Tasks row's menu, context menu and custom actions: `Not today` when the to-do is planned today, `Bring back to today` in `Not today`, else `Plan today`; then `Another day` with its days and `Pick date…` |
 | Plan today, Bring back, Not today; More | A Tasks row's trailing swipe: the first item with its short title, then `More` |
 | Tomorrow · Fri 11/27, This weekend · Sat 11/28, Next week · Mon 11/30, Pick date…, Cancel | `More` in a Tasks row's swipe (slice 1e.1): the system's action sheet (`UIAlertController`, `.actionSheet`, default look) with the row's `Another day` items in the web's order and the system's `Cancel`; a popover from the row's trailing square (where `⋯` is drawn), from the middle of the list when the row is not drawn. Nothing destructive: a Tasks row has no `Cancel task`. Seen on the simulator (slice 1e.1, Task 11): iOS 26 draws this sheet on a phone as a menu of three rounded buttons over the list, with no `Cancel` button drawn (a tap outside cancels); it stands beside the row with its arrow at the row's `⋯` (the anchor's x is the list's own, since an open swipe slides the row's layout; retaken after the fix wave) |
+| Repeat…, Repeat · Every week… | A Tasks row's third group (slice 1e.3a, §17.4): after `Another day`, untitled, one item, `Repeat…`, or the rule's words when it repeats (`Repeat · Every week…`, `repeatMenuLabel`); in `⋯`'s menu as a section of its own, in the context menu inline, as VoiceOver's last custom action, and in `More`'s sheet after `Pick date…` (D49: the web's Tasks has no swipe). It opens the repeat editor for the row's to-do. Matched on its action alone when chosen (its words change with the rule while the menu is open: a rule changed meanwhile still opens the editor); every other item is matched whole, title included. Not offered on a held row or while any action is out |
+| Repeats every week | A Tasks row's repeat mark (slice 1e.3a, D46): a button, the `repeat` symbol at the footnote's size in the tertiary colour, its target the glyph plus 8 points each side wide and at least 44 points tall, beside `⋯` and level with the words' first line below the accessibility sizes; from them on the tag's line under the words, after the tag (alone at the words' leading edge when there is none), so the words keep their column (beside `⋯` its target and `⋯`'s took some 146 of a 402-point row there; ruled in review). Its VoiceOver label is the repeat's name (`Repeats every 2 weeks on Mon, Thu`, …), its own element between the words and `⋯`; the words no longer say it. A tap opens the repeat editor, as `Repeat…`; disabled (the system's dimmed look) while the row's actions are held. Not drawn while a tick is held. The day page's mark (above) is unchanged until 1e.3c |
 | On today | The Tasks screen's notice (slice 1e.1) after `Plan today`, `Bring back to today`, or today picked in a Tasks row's calendar: `plan-task` with today and no `from`. 8 seconds, with `Undo` while the server's slot holds it |
 | Moved to Sat 11/28 | The Tasks screen's notice after a day of a Tasks row's `Another day`, or a later day picked in its calendar: the short form, as the strip's. The to-do leaves the lists it is no longer in with the state holding the answer; one planned today stays in `Today`, its first item `Plan today` again (D25: no `from` is sent, so today's row stays as history) |
 | Not today — won’t carry over (· due Thu still tracked), Removed from Thu · still planned for Fri | The Tasks screen's notice after a Tasks row's `Not today`, the day row's words: it sends the day row's `not-today` with today and `onlyThisDay`; `Removed from …` when another device had planned it elsewhere meanwhile. 8 seconds, with `Undo` while the server's slot holds it |
 | Undo, Undone, Can't undo · changed since, Couldn't undo · your text is kept, Not done · your text is kept | The Tasks screen's notice and its answers, as the day page's row's: `Undo` sends the server's `undo` and the to-do's rows are dimmed again while it is out; `Not done · your text is kept` when a Tasks action was not sent (the page it names has words that could not be saved first: the day it writes on, today's for `Not today`, or with no live page of that day the to-do's own; no connection; the row gone from the list, held by a tick, or its menu no longer holding the item, as with a menu left open across the account's midnight; the to-do left the list he chose in or its first item changed while his words went; a day picked in its calendar that is before today by then; or something presented), failed or was refused. A choice made while another action is out anywhere in the app says nothing (the row's actions are drawn held then); nothing is said under an account other than the one it was made under, nor once he has left the Tasks screen (the answer's notice and its `Undo` are not shown, so they hold no slot); a notice already offering `Undo` when he leaves keeps it only for its time, and with VoiceOver on, where it has no time limit, gives that `Undo` up as he leaves, so it holds no slot while he cannot see it |
+| Repeat; Take out the bins (Untitled); Done | The repeat editor's navigation bar (slice 1e.3a, §17.5): the title `Repeat`, iOS 26's own subtitle the to-do's words as stored (`Untitled` when blank), and one plain bar button `Done` at the trailing side, the web's quiet link (D38: not the system's prominent `.done` checkmark). `Done` is always enabled, and ends `Every`'s editing too |
+| Repeat; Off, Daily, Weekly, Monthly, Yearly | The editor's first row, always shown: a SwiftUI menu `Picker` (a pop-up button) with the web's values in its order. The value shown, chosen again from this menu (or `From`'s, or `Ends`'s), sends nothing, as the web's `<select>` (seen on the simulator, Task 9: `Weekly` again had dropped a weekly repeat's weekdays) |
+| Every; Every how many; day, days, week, weeks, month, months, year, years | The editor's second row, when it repeats: a text field with the number pad (its accessibility label `Every how many`), then the unit, plural unless 1 (`unitOf`) |
+| Done | The number pad's keyboard toolbar (D50: the web's number field has none; the pad has no Return): ends `Every`'s editing |
+| S, M, T, W, T, F, S; Sunday … Saturday; On these days | The editor's weekday toggles, when it repeats weekly from its day: seven SwiftUI `Toggle`s in the `.button` style, the week's first day first (`weekStart`), each the weekday's first letter, its accessibility label the full name; the group `On these days`; the last one on disabled. A row while they fit; from the accessibility sizes two lines, four then three (D48, `ViewThatFits`) |
+| From; Its day, When it's done | The editor's `From` row: a menu `Picker` |
+| Ends; Never, On a date; Ends on | The editor's `Ends` row: a menu `Picker`; with `On a date`, a compact `DatePicker` labelled `Ends on` offering days from the later of the repeat's own day and today (D47) |
+| Next Mon, Dec 7; Next Sun, Nov 29 if done today; Next Wed, Nov 24, 2027; Ends after this one | The editor's section footer (the system's footnote), when it repeats: `nextLine`, the year only when not today's |
+| Repeats every week, Repeats every 2 weeks on Mon, Thu, Repeats every 5 days, from when it's done, Repeat off | The Tasks screen's notice after a repeat change: the server's receipt; for an `already-applied` answer, which has none, the same words composed from the rule sent. 8 seconds, with `Undo` while the server's slot holds it; under the sheet's dimming while the sheet is up, its `Undo` reachable once the sheet goes (D36). A refused or failed change says `Not done · your text is kept` (D42: the web says the server's words), and so does a change whose to-do is no longer open, or has neither words nor a repeat, once his words are handed over |
 
 The sign-in lines are the web's (`src/routes/sign-in.tsx`).
 
@@ -371,20 +382,25 @@ editable text, `native-app.md` §4):
   its height; the words have 9 points above and below. **Inks:** the words in the label colour; secondary when the
   list's row is set aside; tertiary when an action on its to-do is out; tertiary and struck through while a tick is
   held. **The tag** (footnote, secondary; the system's red when its Due date has passed), then ` · Not today` for a
-  set-aside to-do in `Upcoming`, then the `repeat` symbol in the tertiary colour (gone while a tick is held): at the
-  line's end, level with the words' first line, never cut, below the accessibility sizes; under the words, at their
-  leading edge and wrapping, from them. `⋯` is the `ellipsis` symbol in the secondary colour, a target of at least 44
+  set-aside to-do in `Upcoming`: at the line's end, level with the words' first line, never cut, below the
+  accessibility sizes; under the words, at their leading edge and wrapping, from them. **The repeat mark** (slice
+  1e.3a, D46) is a button: the `repeat` symbol in the tertiary colour, gone while a tick is held, its target the glyph
+  plus 8 points each side and at least 44 points tall; before `⋯`, level with the words' first line, below the
+  accessibility sizes, and from them after the tag on its line under the words (alone there at the words' leading edge
+  when there is no tag); a tap opens the repeat editor. VoiceOver meets it after the words and before `⋯` at every
+  size. `⋯` is the `ellipsis` symbol in the secondary colour, a target of at least 44
   points that grows with the glyph and keeps 8 points each side of it (so the words and a tag under them stay at
   least 8 points from its ink at every size), level with the words' first line; its menu is the row's first group, then a
-  section titled `Another day`. **VoiceOver:** three elements, the circle (`Mark <words> done`, value `not done` or
-  `done`), the words read as one element (`under <parent>, ` first when there is a parent line, then the words, the
-  tag, `Not today`, the repeat's name, `Blocked by …`) carrying the menu's items as custom actions in the menu's
-  order (SwiftUI hands them over in the reverse of their declaration, so they are declared last to first), and `⋯`
-  (`Actions for <words>`).
+  section titled `Another day`, then (slice 1e.3a) an untitled section holding `Repeat…`. **VoiceOver:** three
+  elements, four on a row that repeats: the circle (`Mark <words> done`, value `not done` or `done`), the words read as
+  one element (`under <parent>, ` first when there is a parent line, then the words, the tag, `Not today`, `Blocked by
+  …`) carrying the menu's items as custom actions in the menu's order (SwiftUI hands them over in the reverse of their
+  declaration, so they are declared last to first), the repeat mark (a button named for the repeat, `Repeats every
+  week`), and `⋯` (`Actions for <words>`).
 - **Its actions:** the list's trailing swipe (the first item with its short title, then `More`; no full swipe), the
-  list's context menu on a touch and hold (the first group inline, then an `Another day` submenu), `⋯`'s menu and the
-  custom actions all run one entry point; none is offered while the row is held or any action is out (`⋯` keeps the
-  system's disabled look). A tap on a SwiftUI circle does not close a swipe open on another row as a UIKit control
+  list's context menu on a touch and hold (the first group inline, then an `Another day` submenu, then `Repeat…`
+  inline), `⋯`'s menu, the custom actions and the repeat mark all run one entry point; none is offered while the row is
+  held or any action is out (`⋯` and the mark keep the system's disabled look). A tap on a SwiftUI circle does not close a swipe open on another row as a UIKit control
   would, so a tick, or an item chosen from a row, first ends any open swipe (the list leaves editing, which UIKit
   answers by closing it).
 
@@ -414,6 +430,30 @@ after a tap), where `⋯`'s menu shows them inline; the swipe's two actions (`Mo
 title; dark mode; and from the accessibility sizes the pop-up list button (`Today` with the up-and-down chevrons, its
 menu checking the list shown) and the tag under the words. At the largest size a sub-task's words may break inside a
 word with a hyphen (`Buy sun-` / `screen` at depth one), the system's hyphenation of a long word in a narrow column.
+
+The repeat editor (slice 1e.3a, §17.5), presented by the Tasks screen for one to-do: a `UINavigationController` (no
+large title) holding a `UIHostingController` with the form, presented as a popover from the row's trailing square, 320
+points wide (the form 320 by 480; the form scrolls beyond); at compact width UIKit adapts it to a sheet with a medium
+and a large detent, starting at medium (at large from the accessibility sizes, where the form never fits the medium
+one), the grabber shown and the screen behind dimmed (D39). The Tasks screen stays in its window under it, so its
+readings go on. **The form** is the system's grouped `Form`, one section in the web's order: `Repeat`, then when it
+repeats `Every`, the weekday toggles (weekly from its day), `From`, `Ends`, `Ends on` (with an end), and `nextLine` as
+the footer. Each value is read from the reading of the to-do the Tasks screen hands it, never kept; it is presented
+filled from the reading already shown, and held when that reading is older than the state drawn. **Each change is one
+`set-todo-repeat`, sent and waited for (D36)**, built from the rule the form shows (nothing predicted), naming the
+to-do's own page so his words there are saved first: the changed control shows its new value while it is out, every
+control is held (disabled) from the send until a reading SHOWS the answer (R1: the first reading of the to-do whose
+state is at or past the answer's, applied or found unchanged; at once when one already was), and a refusal or failure
+releases the form at once with its values unchanged. While any other action in the app is out the controls are held
+the same way, and the to-do's rows behind are dimmed while his own change is out. **`Every` is committed once (D37):**
+while the field is edited every other control is held and a tap on one only ends the editing; the keyboard toolbar's
+`Done`, the sheet's `Done`, a swipe down or a tap outside end it, sending one change when the text is a whole number
+from 1 to 999 other than the one shown, and nothing otherwise (the field shows the stored value again, no notice);
+closing the sheet with the field edited sends that change once the sheet has gone. `Done`, a swipe down or a tap
+outside close it. **It closes from elsewhere:** a reading in which its to-do is no longer open (ticked, cancelled
+or removed elsewhere) dismisses it, animated, nothing sent or said; another account dismisses it at once, by
+the Tasks screen's reset, nothing sent, and a control of it reached afterwards does nothing (it checks the account it
+was made under).
 
 The Calendar list (`CalendarList`, in `native/Packages/DaythreadUI`, slice 1e.2): ten days as one plain list, read
 only; it acts on nothing.
@@ -464,16 +504,15 @@ The Calendar screen (`CalendarViewController`, slice 1e.2) holds that list in th
 under the large title `Calendar`, the list pulled to refresh as Tasks' is. It opens on today's ten days; its days are
 worked out off the main actor, only while it is on screen and only when the workspace drawn, today, the first day or
 the account changed. Until the first days of the account shown are worked out the screen shows the title alone; another
-account hides and empties the list before the Calendar is next drawn (the reset runs in the first update after the
-screen is next in its window), back to today's ten from the top. At the account's midnight today's ten move with it,
-and a first day set by `Earlier` or `Later` stays, its days read again. **A day opened (D30):** a tap on a header or a
-card selects the Today tab and shows that day there, by the day screen's own change of day (his words on the day he
-leaves saved, its notice dismissed); there is no Back, and the Calendar tab, tapped, is as he left it, its first day and
-its scroll kept. **A later day with no page (D29, D32):** its header asks first, in the system's alert (`… hasn't
-happened yet`, `Cancel`, `Create page`); `Create page` opens the day on the Today tab and makes the page there, by the
-day screen's own `Create page`, which decides from the day's content at that moment (a page made meanwhile is only
-opened). **The tab tapped again (D31):** while shown, to the top with
-the large title expanded; at that top, back to today's ten.
+account hides and empties the list at once, whichever tab is shown, by the tab bar, back to today's ten from the top. At
+the account's midnight today's ten move with it, and a first day set by `Earlier` or `Later` stays, its days read again.
+**A day opened (D30):** a tap on a header or a card selects the Today tab and shows that day there, by the day screen's
+own change of day (his words on the day he leaves saved, its notice dismissed); there is no Back, and the Calendar tab,
+tapped, is as he left it, its first day and its scroll kept. **A later day with no page (D29, D32):** its header asks
+first, in the system's alert (`… hasn't happened yet`, `Cancel`, `Create page`); `Create page` opens the day on the
+Today tab and makes the page there, by the day screen's own `Create page`, which decides from the day's content at that
+moment (a page made meanwhile is only opened). **The tab tapped again (D31):** while shown, to the top with the large
+title expanded; at that top, back to today's ten.
 
 **Seen on the simulator (1e.2, Task 9)**, by real touches against a seeded server of its own (`native/UITests/
 CalendarUITests.swift`, port 3748; screenshots in `tests/evidence/native-phase-1e2/`): the ten days light and dark,
