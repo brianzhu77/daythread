@@ -561,6 +561,82 @@ private func said(_ text: String) -> JSONValue { .object(["message": .string(tex
     again.close()
   }
 
+  /// The sheet gone without a word to the screen (nothing presents it any more), then `Done`'s close: the edit is
+  /// sent at once, not left to a dismissal's completion that never runs.
+  @Test func closing_after_the_sheet_has_gone_still_sends_every() async throws {
+    let h = try await harness()
+    let tasks = try TasksScreen(h)
+    let shown = try await open("bins", on: tasks)
+
+    await h.server.holdCommands()
+    shown.model.beginEditingEvery()
+    shown.model.everyText = "4"
+    let navigation = try #require(tasks.screen.presentedViewController)
+    navigation.dismiss(animated: false)
+    try await soon { tasks.screen.presentedViewController == nil }
+    tasks.screen.closeRepeatEditor()
+
+    try await eventually { await h.server.sent.count == 1 }
+    guard await h.server.sent.count == 1 else { return }
+    #expect(
+      JSON.write(try #require(await h.server.sent.last?.objectValue?["repeat"]))
+        == #"{"every":"week","interval":4,"from":"schedule"}"#)
+    let operationId = try await answerHeld(h) {
+      applied(
+        try changes(from: 1, to: 2, undo: $0, todoRepeats: [binsRepeat(["interval": .number("4")])]),
+        receipt: said("Repeats every 4 weeks"))
+    }
+    try await soon { tasks.notice?.undoing == operationId }
+    #expect(tasks.screen.repeatEditor == nil)
+    tasks.close()
+  }
+
+  /// The answer applied on the server, the load that would bring it failed: the answer's number is the state before
+  /// it, so the form opens at once showing the old rule; the later copy holding the change is read, and the next change
+  /// is built from it.
+  @Test func an_answer_whose_load_failed_opens_the_form_on_the_old_rule() async throws {
+    let h = try await harness()
+    let tasks = try TasksScreen(h)
+    let shown = try await open("bins", on: tasks)
+
+    await h.server.holdCommands()
+    shown.model.choose(.every(.day))
+    // Changes the copy cannot apply (from a revision it does not hold): the engine loads the copy whole, unanswered.
+    let operationId = try await answerHeld(h) {
+      applied(
+        try changes(from: 5, to: 6, undo: $0, todoRepeats: [binsRepeat(["every": .string("day")])]),
+        receipt: said("Repeats every day"))
+    }
+    try await soon { tasks.notice != nil }
+    try await soon { shown.model.phase == .open }
+
+    #expect(shown.model.pending == nil)
+    #expect(shown.model.value.fields.every == .week, "the old rule: no state holds the answer")
+    #expect(tasks.notice?.text == "Repeats every day")
+    // No `Undo`: it is offered while the copy's slot is this operation's, and the copy did not get the answer.
+    #expect(tasks.notice?.undoing == nil, "\(operationId)")
+
+    await h.server.add([
+      .workspace(
+        .full(
+          try repeatWorld(revision: 6, repeats: [binsRepeat(["every": .string("day")])]), owner: "one"))
+    ])
+    await h.model.refresh()
+    try await soon { shown.model.value.fields.every == .day }
+    #expect(shown.model.phase == .open)
+
+    await h.server.holdCommands()
+    shown.model.beginEditingEvery()
+    shown.model.everyText = "3"
+    shown.model.commitEvery()
+    await h.server.callHeld()
+    #expect(
+      JSON.write(try #require(await h.server.sent.last?.objectValue?["repeat"]))
+        == #"{"every":"day","interval":3,"from":"schedule"}"#)
+    await h.server.release()
+    tasks.close()
+  }
+
   // MARK: The notice
 
   @Test func a_change_is_said_with_undo_and_undo_undoes_it() async throws {
