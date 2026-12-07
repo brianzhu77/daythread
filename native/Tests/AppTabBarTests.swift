@@ -806,9 +806,9 @@ private func copy() throws -> Workspace {
     let h = try await TasksScreen.harness(world: try TasksFixtures.linkedWorkspace())
     let (tabBar, window) = try await tasksShownOverToday(h, on: tomorrow)
     let dayScreen = tabBar.dayScreen
-    let onOpenLine = try #require(tabBar.tasksScreen.onOpenLine, "the tab bar hands Tasks its way to a line")
+    let opener = try #require(tabBar.tasksScreen.onOpenLine, "the tab bar hands Tasks its way to a line")
 
-    onOpenLine(tomorrow, "row-flights")
+    opener(tomorrow, "row-flights")
 
     #expect(tabBar.selectedTab === tabBar.tabs.first)
     #expect(dayScreen.pendingJump?.blockId == "row-flights", "not taken at once")
@@ -823,8 +823,9 @@ private func copy() throws -> Workspace {
     let (tabBar, window) = try await tasksShownOverToday(h)
     let dayScreen = tabBar.dayScreen
     #expect(dayScreen.date == TasksFixtures.today)
+    let opener = try #require(tabBar.tasksScreen.onOpenLine)
 
-    try #require(tabBar.tasksScreen.onOpenLine)(tomorrow, "row-flights")
+    opener(tomorrow, "row-flights")
 
     #expect(tabBar.selectedTab === tabBar.tabs.first)
     #expect(dayScreen.date == tomorrow, "the day screen shows the line's day")
@@ -875,8 +876,9 @@ private func copy() throws -> Workspace {
     }
     object["pages"] = .array(pages)
     try await publish(h, object)
+    let opener = try #require(tabBar.tasksScreen.onOpenLine)
 
-    try #require(tabBar.tasksScreen.onOpenLine)(tomorrow, "row-flights")
+    opener(tomorrow, "row-flights")
 
     try await soon { dayScreen.notice.shown?.text == "Couldn't find that line" }
     #expect(dayScreen.notice.shown == Notice(text: "Couldn't find that line", kind: .notFound, undoing: nil))

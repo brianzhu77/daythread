@@ -1240,6 +1240,54 @@ a state's `Open` 118.514, `Upcoming` 156.559, the index whole 186.919, reusing 7
 
 ### Task 6
 
+- **Measured first (Corrections, the jump's guard):** with a counter of `showDay` calls and of those with
+  `view.window == nil` (a probe, not committed), the app over the Tasks world shown on Today, then Tasks selected: 2
+  calls (1 off its window, the fixture's own `updatePropertiesIfNeeded()` before the window's first layout); a state
+  published while Tasks showed (revision 2), its Tasks reading applied, then `setNeedsUpdateProperties()` on the day
+  screen: still 2 and 1; the Today tab selected again: 3 and 1. **No draw runs while the day screen is away**, so
+  `takePendingJump` keeps no window guard and no counter was kept; `a_jump_set_while_the_day_screen_is_away_waits_for_its_first_draw`
+  pins it.
+- **Measured first (the row before the control):** `bank` with its line as words inside the words' element, the row
+  59.0 tall at the default size, 252.67 at AccessibilityXXXL; the words' element 38.0 tall (the words 20.33, 2, the
+  line 15.67) and 234.67. After: the rows 59.0 and 252.67, the same; the line drawn in the same pixels (below).
+- **The default suite cannot reach the line's element.** With the app's accessibility off a hosted SwiftUI cell hands
+  no element at all (`bank`'s walk found none; on, it found three). So the brief's three element tests of
+  `TasksListTests` (the tap by activation, enabled while an action is out, the 44-point target) are in the on-request
+  `TasksVoiceOverTests` (`a_tap_on_the_line_opens_its_blockers_line`, `the_line_is_not_disabled_while_an_action_is_out`,
+  `the_lines_target_is_44_tall`), and `TasksListTests.the_line_as_a_control_moves_nothing_drawn` (default suite) holds
+  the drawn half: the whole list drawn with `bank`'s line a button is byte for byte the list drawn with the same line
+  as words (tomorrow's page made a document), the row's frame equal, at both sizes; at the largest the line's ink above
+  the tag's; `bike`'s menu row as tall as `paint`'s words row with the line's ink in the same rows.
+- **The target (Questions 7):** the label padded by 44 less a footnote line (`@ScaledMetric(relativeTo: .footnote)`,
+  15 points at the default size, a little under the 15.67 drawn, so the target is never under 44), at most 9 points
+  below (the column's padding: the target stays inside the row) and the rest above, taken back by the same negative
+  padding outside. Read: `bank`'s line element 45.0 tall at the default size (y 211 to 256 in a row from 197 to 256),
+  `bike`'s menu 45.0; at AccessibilityXXXL 53.33 for both (the line's own height; no growth). With the negative padding
+  taken out (a change not committed) the rows grew to 88.0 and 253.33 and the drawn test failed on its frame, size and
+  byte checks at both sizes.
+- **VoiceOver's order (Questions 9): the premise was false.** The repeat mark needs no sort priority: with a row both
+  blocked and repeating (`bins` blocked by `flights`), with and without `.accessibilitySortPriority(-0.5)` on the mark,
+  VoiceOver is handed the circle, the words, the line, the mark, `⋯` at both sizes (SwiftUI hands the words' column
+  before the mark though the mark stands above the line below the accessibility sizes). No priority was added; the
+  order is pinned on request in `voiceover_is_handed_the_blocked_line_as_its_own_element`. The menu's element has the
+  button trait and the pop-up bit (traits 1099511627777, as `⋯`'s); the words' line is static text (64).
+- **The tag at the accessibility sizes.** The line cannot stand between the words and a tag drawn inside the words'
+  element (`.accessibilityElement(children: .ignore)` takes its children with it), so on a row with a line the tag goes
+  to its own line after it, with the repeat mark when there is one, hidden from VoiceOver as before; the words' label
+  still says it. A row with no line draws the tag where it was, inside the element (UI automation reads `Due today`
+  there in `TasksUITests.test_tasks_as_it_looks`).
+- **`BlockedControl`** holds small structs (`Item { title, opens: Opens? }`, `Opens { day, blockId }`) and its `==` is
+  written by hand so block ids compare by code units.
+- **The hosted tab bar tests bite:** with the jump taken at once in `openLine` (`takePendingJump()` after setting it, a
+  change not committed) the three waiting tests failed (`pendingJump` read nil, `inWindowThen` false, and on another
+  day `tintedThen` false and no page of tomorrow drawn).
+- **Existing tests whose expectation changed:** the Core's `TaskListsTests.spoken_words` (`Paint the fence, Unscheduled`,
+  no `Blocked by`). `TasksVoiceOverTests`' helper gained a world, a view and the traits and scrolls the row into the
+  window (at the largest size an `Open` row stood below it); its three existing tests read the same strings.
+- **`native-system.md`:** the Tasks row's `Blocked by` entry describes the control. The day page's rows of the same words
+  (the day page's own line, 1e.3c) and the Tasks paragraph's VoiceOver sentence ("the words … `Blocked by …`") were left
+  as they were: the brief names only the entry; the second is now out of date.
+
 ### Task 7
 
 ### Task 8

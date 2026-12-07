@@ -59,6 +59,9 @@ struct TasksVoiceOverTests {
     list.apply(lists)
     window.layoutIfNeeded()
     let path = try #require(list.dataSource.indexPath(for: .row(try TasksFixtures.item(taskId, in: lists))))
+    // At the largest size an `Open` row may stand below the window: brought into it, so its cell is drawn.
+    list.collectionView.scrollToItem(at: path, at: .top, animated: false)
+    window.layoutIfNeeded()
     var read: [(read: String, button: Bool, frame: CGRect, traits: UIAccessibilityTraits)] = []
     try await soon {
       guard let cell = list.collectionView.cellForItem(at: path) else { return false }
@@ -175,6 +178,8 @@ struct TasksVoiceOverTests {
     list.state = state
     window.layoutIfNeeded()
     let path = try #require(list.dataSource.indexPath(for: .row(try TasksFixtures.item(taskId, in: lists))))
+    list.collectionView.scrollToItem(at: path, at: .top, animated: false)
+    window.layoutIfNeeded()
     var shownCell: UICollectionViewCell?
     var walked: [NSObject] = []
     try await soon {
@@ -258,5 +263,16 @@ struct TasksVoiceOverTests {
       paintElements.count == 4 && paintElements[2].traits.contains(.staticText)
         && !paintElements[2].traits.contains(.button),
       "\(size.rawValue): the line that cannot open is words")
+
+    // A row with both: the line before the repeat mark, though below the accessibility sizes the mark stands above it,
+    // beside `⋯` (Questions 9).
+    let both = try TasksFixtures.workspace(links: [(blocked: "bins", blocker: "flights")])
+    let binsElements = try await elements(of: "bins", count: 5, size: size, in: both)
+    print("TasksVoiceOverTests: \(size.rawValue) blocked bins read \(binsElements)")
+    #expect(
+      binsElements.map(\.read).map { $0.components(separatedBy: "=").first ?? $0 } == [
+        "Mark Take out the bins done", "Take out the bins", "Blocked by Book the flights", "Repeats every week",
+        "Actions for Take out the bins",
+      ], "\(size.rawValue)")
   }
 }

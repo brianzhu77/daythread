@@ -77,15 +77,14 @@ public struct TaskLists: Hashable, Sendable {
     public let menuKey: MenuKey
 
     /// What VoiceOver reads for the words: `under <parent>, ` when it has one, then the words, the tag, `Not today` (an
-    /// Upcoming row set aside), `Blocked by …`, comma-joined. Never the repeat's name: the repeat mark is its own
-    /// element, a button named `repeatName` (§17.10).
+    /// Upcoming row set aside), comma-joined. Never the repeat's name nor `Blocked by …`: the repeat mark and the line
+    /// are elements of their own (§17.10).
     public var spoken: String {
       var parts: [String] = []
       if let parentWords { parts.append("under \(parentWords)") }
       parts.append(words)
       if let tag { parts.append(tag) }
       if id.view == .upcoming, setAside { parts.append("Not today") }
-      if let blockedBy { parts.append(blockedBy) }
       return parts.joined(separator: ", ")
     }
 

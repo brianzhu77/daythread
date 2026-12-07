@@ -160,6 +160,9 @@
     private(set) var drawnOwner: String?
     /// How many times `accountChanged()` ran (tests).
     private(set) var accountResets = 0
+    /// A row's `Blocked by` line tapped: the blocker's line on that day, opened on the Today tab (set by the tab bar,
+    /// §17.7). The tap reads nothing; the row carries where it opens.
+    var onOpenLine: ((LocalDate, String) -> Void)?
 
     init(
       model: AppModel, noticeSleep: @escaping @Sendable (Duration) async throws -> Void = SyncEngine.sleep,
@@ -200,6 +203,7 @@
       list.onDragBegan = { [weak self] in self?.endKeptBlocked() }
       list.onChoose = { [weak self] itemID, item, madeFor in self?.choose(item, on: itemID, madeFor: madeFor) }
       list.onMore = { [weak self] itemID in self?.presentMore(itemID) }
+      list.onOpenLine = { [weak self] day, blockId in self?.onOpenLine?(day, blockId) }
       screenNotice.notice.onUndo = { [weak self] operationId in self?.undo(operationId) }
       screenNotice.attach(to: view)
     }

@@ -167,7 +167,7 @@
 | Do, Start, Due (Do · Due, Do · Start · Due) | An `Upcoming` row's label, in place of its tag; red under the tag's rule |
 | · Not today | After an `Upcoming` row's label, for a to-do set aside |
 | ↳ Clean the garage | A Tasks row's parent line, above its words, when no ancestor of the to-do is in the list |
-| Blocked by Buy paint, Blocked by 2 | A Tasks row's line under its words |
+| Blocked by Buy paint, Blocked by 2 | A Tasks row's line under its words (from the accessibility sizes, above the tag's line). From slice 1e.3b a control, its words and place unchanged (footnote, secondary, one line cut at its end): for one blocker whose line is on a live day page a plain button, for several a menu (a SwiftUI `Menu`, no indicator) of the blockers' titles in link order, an item whose line is on no day page disabled; one blocker that cannot open stays words. A tap opens the blocker's line on the Today tab (that day shown, the line a third of the way down and tinted at the day's first draw; `Couldn't find that line` when it is gone by then). Its target is at least 44 points tall, grown over the words' last line and the column's padding below, so nothing drawn moves. Never disabled: opening a line is not an action. VoiceOver meets it as its own element after the words: a button `Blocked by Buy paint`, a pop-up button `Blocked by 2`, or static text |
 | Mark Buy paint done; not done, done | A Tasks row's circle's VoiceOver label and value |
 | Actions for Buy paint | A Tasks row's `⋯` VoiceOver label |
 | under Clean the garage | Before a Tasks row's words for VoiceOver, when the row has a parent line |
