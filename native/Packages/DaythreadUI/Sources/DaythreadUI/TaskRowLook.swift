@@ -42,14 +42,11 @@ struct TaskRowLook: Equatable, Sendable {
   /// `↳ <parent>` (U+21B3 and a space), nil when none.
   var parentLine: String? { row.parentWords.map { "\u{21B3} \($0)" } }
 
-  /// `Blocked by …`; `""` (an empty line of the footnote's height) when kept; nil when neither.
-  var blockedLine: String? { row.blockedBy ?? (keepsBlockedLine ? "" : nil) }
-
   /// What the `Blocked by` line is (§17.4, Questions 10): one blocker whose line is on a live day page, a button; several,
   /// a menu of their titles in link order, one that cannot open disabled; one that cannot open, words; a kept line, an
   /// empty line and no control.
   var blockedControl: BlockedControl {
-    guard let words = row.blockedBy else { return keepsBlockedLine ? .kept : .none }
+    guard let words = row.blockedBy else { return keepsBlockedLine ? .kept : .noLine }
     if row.blockers.count > 1 {
       return .several(
         words,
@@ -129,7 +126,7 @@ enum BlockedControl: Equatable, Sendable {
   }
 
   /// No line.
-  case none
+  case noLine
   /// A line kept empty until he scrolls (D23): its height, no control.
   case kept
   /// One blocker whose line cannot open: static text.
@@ -139,7 +136,7 @@ enum BlockedControl: Equatable, Sendable {
 
   static func == (lhs: BlockedControl, rhs: BlockedControl) -> Bool {
     switch (lhs, rhs) {
-    case (.none, .none), (.kept, .kept): true
+    case (.noLine, .noLine), (.kept, .kept): true
     case (.words(let a), .words(let b)): a == b
     case (.one(let a, let aDay, let aBlock), .one(let b, let bDay, let bBlock)):
       a == b && Opens(day: aDay, blockId: aBlock) == Opens(day: bDay, blockId: bBlock)

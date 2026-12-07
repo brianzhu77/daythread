@@ -88,7 +88,7 @@
     /// From the accessibility sizes, with no repeat mark and no line between, the tag stays drawn inside the words'
     /// element, as before 1e.3b (UI automation reads it there); a line takes the place under the words, so the tag goes
     /// to its own line after it. VoiceOver reads the tag with the words either way (`look.spoken`).
-    private var tagInsideWords: Bool { look.tagUnderWords && hasMarks && !look.showsRepeat && look.blockedControl == .none }
+    private var tagInsideWords: Bool { look.tagUnderWords && hasMarks && !look.showsRepeat && look.blockedControl == .noLine }
 
     /// One VoiceOver element: the parent line, the words and the tag (`look.spoken`), with the menu's items as its
     /// custom actions.
@@ -127,7 +127,7 @@
     /// disabled: opening a line is not an action (§17.4).
     @ViewBuilder private var blockedLine: some View {
       switch look.blockedControl {
-      case .none:
+      case .noLine:
         EmptyView()
       case .kept:
         // Drawn empty at the footnote's height: a space holds it.
