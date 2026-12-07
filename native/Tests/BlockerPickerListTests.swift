@@ -254,6 +254,38 @@ private struct PickerScreen {
     screen.close()
   }
 
+  /// §17.6: unavailable is "would close a loop, not picked". A to-do he ticked that a later reading finds waiting on
+  /// this one stays ticked, not dimmed and with no reason, and a tap unticks it; unticked, it is dimmed with its reason
+  /// and takes no tap.
+  @Test func a_picked_option_that_now_closes_a_loop_stays_available() throws {
+    let screen = try PickerScreen()
+    screen.controller.show(try pickerReading(of: "bike", in: try linkedWorld([])))
+    try screen.tap("read")
+    #expect(screen.model.change == BlockerPicker.Change(add: ["read"], remove: []))
+
+    screen.controller.show(try pickerReading(of: "bike", in: try linkedWorld([("read", "bike")])))
+    let readCell = try screen.cell(of: "read")
+    let ticked = try screen.content(of: "read")
+    #expect(readCell.accessories.count == 1, "still ticked")
+    #expect(ticked.secondaryText == nil, "no reason while picked")
+    #expect(ticked.textProperties.color != .tertiaryLabel, "not dimmed while picked")
+    let readPath = IndexPath(item: try screen.row(of: "read"), section: 0)
+    #expect(screen.controller.collectionView(screen.controller.list, shouldSelectItemAt: readPath))
+
+    try screen.tap("read")
+    #expect(screen.model.change == nil, "the tick taken back")
+    let unticked = try screen.content(of: "read")
+    #expect(try screen.cell(of: "read").accessories.isEmpty)
+    #expect(unticked.secondaryText == "Waits on this one")
+    #expect(unticked.textProperties.color == .tertiaryLabel)
+    #expect(!screen.controller.collectionView(screen.controller.list, shouldSelectItemAt: readPath))
+    let reconfigured = screen.model.reconfigures
+    #expect(screen.model.tap(try screen.row(of: "read")) == .nothing)
+    #expect(screen.model.reconfigures == reconfigured)
+    #expect(screen.model.change == nil)
+    screen.close()
+  }
+
   @Test func a_keystroke_filters_and_reloads_once() throws {
     let screen = try PickerScreen()
     screen.controller.show(try pickerReading(of: "bike", in: try TasksFixtures.workspace()))
