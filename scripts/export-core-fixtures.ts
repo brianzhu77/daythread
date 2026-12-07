@@ -36,7 +36,7 @@ import { backLabel, eventsAnchor, eventsHeading, eventsLine, rowsFor, rowTime, s
 import { resolveLine } from '../src/domain/page-refs.ts'
 import { dayFacts } from '../src/components/day-facts.ts'
 import { planOnAction, planOnNotice } from '../src/components/plan-on.ts'
-import { actionsLabel, emptySentences, listRowMenu, listRowThirdGroup, loadingWords, markDoneLabel, parentLine, taskListSections, taskViews, upcomingLabel, viewLabels, type TaskView } from '../src/components/task-lists.ts'
+import { actionsLabel, emptySentences, listRowMenu, listRowThirdGroup, loadingWords, markDoneLabel, parentLine, rowThirdGroup, taskListSections, taskViews, upcomingLabel, viewLabels, type TaskView } from '../src/components/task-lists.ts'
 import { calendarDays, cardTitle, DAYS_SHOWN, fullWeekday, historyWords, loadingWords as calendarLoadingWords, monthDay } from '../src/components/calendar-days.ts'
 import { dayScreenState } from '../src/components/day-state.ts'
 import type { Action, Command, Page, Task, WeekStart, Workspace } from '../src/domain/types.ts'
@@ -778,6 +778,45 @@ const carryIn = (h: World, date: string, taskId: string) => {
     marksCase("a row whose to-do the workspace doesn't hold", h, todayPage, 'k2', { cancelled: null, reference: null, movedTo: null, dateTag: null, since: null, repeat: null, blockedBy: null, planForToday: null })
   }
   put('rows/marks.json', cases)
+}
+
+// rows/third-group.json: the third group of a day row's menu (`Blocked by…`, `Repeat…`).
+{
+  const cases: unknown[] = []
+  const todayPage = dayId(TODAY)
+  const weekly = { every: 'week', interval: 1, from: 'schedule' } as const
+  const groupCase = (name: string, h: World, blockId: string, want: string[] | null) => {
+    const ws = forBrowser(h.ws)
+    const node = flatNodes(pageNodes(ws.pages.find(p => p.id === todayPage)!)).find(n => n.id === blockId)
+    if (!node) throw new Error(`rows/third-group ${name}: no block ${blockId} on ${todayPage}`)
+    const taskId = String(node.props?.taskId)
+    const task = ws.tasks.find(t => t.id === taskId)!
+    const group = rowThirdGroup(ws, task)
+    expect(`rows/third-group: ${name}`, group ? group.items.map(i => i.label) : null, want)
+    const menu = rowMenu(task, rowRole(node), plannedOn(ws, taskId), TODAY, TODAY) !== null
+    cases.push({ name, workspace: ws, pageId: todayPage, blockId, taskId, today: TODAY, menu, group })
+  }
+  const world = (title = 'Water the plants') => { const h = rowsWorld(); saveRows(h, TODAY, plan('w', title)); return h }
+  const blank = (h: World) => h.save(todayPage, d => d.map(n => (n.id === 'w' ? { ...n, content: [text('  ')] } : n)), { today: TODAY, at: stamped(4) })
+  const repeat = (h: World) => h.run({ type: 'set-todo-repeat', taskId: taskOf('w'), repeat: weekly, today: TODAY, at: stamped(2) })
+
+  groupCase('open', world(), 'w', ['Blocked by…', 'Repeat…'])
+  { const h = world(); repeat(h); groupCase('repeats', h, 'w', ['Blocked by…', 'Repeat · Every week…']) }
+  { const h = world(); blank(h); groupCase('no-words', h, 'w', ['Blocked by…']) }
+  { const h = world(); repeat(h); blank(h); groupCase('no-words-repeats', h, 'w', ['Blocked by…', 'Repeat · Every week…']) }
+  {
+    const h = rowsWorld()
+    saveRows(h, TODAY, plan('w', 'Water the plants'), plan('p', 'Buy paint'), plan('b', 'Buy brushes'))
+    h.run({ type: 'link-tasks', taskId: taskOf('w'), add: [taskOf('p'), taskOf('b')], remove: [], at: stamped(3) })
+    h.run({ type: 'task-status', taskId: taskOf('b'), status: 'done', today: TODAY })
+    groupCase('two-linked-one-done', h, 'w', ['Blocked by 2…', 'Repeat…'])
+  }
+  { const h = world(); h.run({ type: 'task-status', taskId: taskOf('w'), status: 'done', today: TODAY }); groupCase('done', h, 'w', null) }
+  { const h = world(); h.run({ type: 'task-status', taskId: taskOf('w'), status: 'cancelled', today: TODAY }); groupCase('cancelled', h, 'w', null) }
+  // Set aside takes the plan row off the page; the row is put back, a plan row of a to-do that is still set aside.
+  { const h = world(); h.run({ type: 'not-today', taskId: taskOf('w'), date: TODAY }); saveRows(h, TODAY, plan('w', 'Water the plants')); groupCase('set-aside', h, 'w', ['Blocked by…', 'Repeat…']) }
+  expect('rows/third-group: the cases', cases.length, 8)
+  put('rows/third-group.json', cases)
 }
 
 // carried/cases.json: every scenario of tests/carried.test.ts.
@@ -3543,6 +3582,7 @@ The to-do row. The script runs in a fixed time zone and never reads the clock; e
 - \`rows/menus.json\`: \`{ name, status, role, planned, pageDate, today, menu }\`, what \`rowMenu\` offers (\`null\` for nothing).
 - \`rows/another-day.json\`: \`{ today, options }\`, \`anotherDayOptions\` for a week of days.
 - \`rows/marks.json\`: \`{ name, workspace, pageId, blockId, today, planned, marks }\`, what \`rowMarks\` says of one row (its role and plan day are the block's props); \`planned\` is the \`plannedOn\` of every to-do of the workspace.
+- \`rows/third-group.json\`: \`{ name, workspace, pageId, blockId, taskId, today, menu, group }\`, the third group of one day row's menu (\`rowThirdGroup\`): \`menu\` is whether \`rowMenu\` offers the row anything, \`group\` is \`null\` for a done or cancelled to-do, else \`{ items: [{ label, intent }] }\`: \`Blocked by…\` (with the count of its linked blockers that are still to-dos) as \`blockers\`, then \`Repeat…\` (its label when it repeats or has words) as \`repeat\`, none for a to-do with no words that does not repeat.
 - \`carried/cases.json\`: \`{ name, workspace, taskId, today, since, label }\`, \`carriedSince\` and its \`Since\` words (\`null\` for none).
 - \`repeats/words.json\`: \`{ rule, words, markName, menuLabel }\`, a repeat rule in words, as the mark's name, and as the menu item's label (\`repeatMenuLabel\`).
 - \`blockers/cases.json\`: \`{ name, workspace, blocked, words }\`, each blocked to-do's blockers in link order and the words drawn.

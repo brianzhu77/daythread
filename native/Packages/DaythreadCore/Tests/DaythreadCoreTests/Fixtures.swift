@@ -167,6 +167,9 @@ extension Fixtures {
     try #require(try json(path).arrayValue).compactMap(\.objectValue)
   }
 
+  /// The shared cases of a day row's third group (`rows/third-group.json`).
+  static func thirdGroupCases() throws -> [JSONObject] { try cases("rows/third-group.json") }
+
   /// A shared case file that is one object (`events/rows.json`: its `cases` and its `times`).
   static func object(_ path: String) throws -> JSONObject {
     try #require(try json(path).objectValue)
