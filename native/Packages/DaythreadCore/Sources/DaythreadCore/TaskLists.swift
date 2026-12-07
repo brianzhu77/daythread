@@ -30,19 +30,43 @@ public struct TaskLists: Hashable, Sendable {
     public let plannedToday: Bool
   }
 
-  /// One of a row's blockers in force (`TaskListBlocker`): its title as stored and the line opening it goes to.
+  /// One of a row's blockers in force (`TaskListBlocker`): its title as stored and the line opening it goes to. Its
+  /// ids compare by code units, as `ItemID`'s do: `Row`'s equality decides whether a cell is reconfigured, and a
+  /// blocker's id changed only in its normalisation would leave the cell holding the old one. The words compare as
+  /// `String`s.
   public struct Blocker: Hashable, Sendable {
     /// A row of the blocker on a live page; `day` is the page's date when it is a day page.
     public struct Line: Hashable, Sendable {
       public let pageId: String
       public let blockId: String
       public let day: LocalDate?
+
+      public static func == (lhs: Line, rhs: Line) -> Bool {
+        lhs.pageId.hasSameCodeUnits(as: rhs.pageId) && lhs.blockId.hasSameCodeUnits(as: rhs.blockId)
+          && lhs.day == rhs.day
+      }
+
+      public func hash(into hasher: inout Hasher) {
+        hasher.combine(CodeUnitKey(pageId))
+        hasher.combine(CodeUnitKey(blockId))
+        hasher.combine(day)
+      }
     }
 
     public let taskId: String
     public let words: String
     /// `todoLine`: its row on its own page (`sourcePageId`), else its first; nil when no row is on a live page.
     public let line: Line?
+
+    public static func == (lhs: Blocker, rhs: Blocker) -> Bool {
+      lhs.taskId.hasSameCodeUnits(as: rhs.taskId) && lhs.words == rhs.words && lhs.line == rhs.line
+    }
+
+    public func hash(into hasher: inout Hasher) {
+      hasher.combine(CodeUnitKey(taskId))
+      hasher.combine(words)
+      hasher.combine(line)
+    }
 
     /// Where a tap opens it: its line on a live day page; nil for a line on any other page, or none.
     public var opens: (day: LocalDate, blockId: String)? {
@@ -77,15 +101,14 @@ public struct TaskLists: Hashable, Sendable {
     public let menuKey: MenuKey
 
     /// What VoiceOver reads for the words: `under <parent>, ` when it has one, then the words, the tag, `Not today` (an
-    /// Upcoming row set aside), `Blocked by …`, comma-joined. Never the repeat's name: the repeat mark is its own
-    /// element, a button named `repeatName` (§17.10).
+    /// Upcoming row set aside), comma-joined. Never the repeat's name nor `Blocked by …`: the repeat mark and the line
+    /// are elements of their own (§17.10).
     public var spoken: String {
       var parts: [String] = []
       if let parentWords { parts.append("under \(parentWords)") }
       parts.append(words)
       if let tag { parts.append(tag) }
       if id.view == .upcoming, setAside { parts.append("Not today") }
-      if let blockedBy { parts.append(blockedBy) }
       return parts.joined(separator: ", ")
     }
 

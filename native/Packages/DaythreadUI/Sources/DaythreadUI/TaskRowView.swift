@@ -6,16 +6,21 @@
   /// parent line above, `Blocked by` under), the tag at the line's end (under the words from the accessibility sizes),
   /// the repeat mark as a button (beside `⋯`, or from the accessibility sizes after the tag under the words), and `⋯`,
   /// level with the words' first line. Everything it draws is read from `look`; every choice, the mark's included, goes
-  /// through `choose`, which `TasksList` points at `perform(_:on:)`.
+  /// through `choose`, which `TasksList` points at `perform(_:on:)`; a tap on the `Blocked by` line (a
+  /// control from 1e.3b, under the words and above the tag's line) through `openLine`.
   struct TaskRowView: View {
     let look: TaskRowLook
     let menu: RowMenu
     let tick: @MainActor () -> Void
     let choose: @MainActor (RowMenu.Item) -> Void
+    /// A tap on the `Blocked by` line, or on an item of its menu: the blocker's day and line (no `RowAction`, no gate).
+    let openLine: @MainActor (LocalDate, String) -> Void
 
     /// Half the body's cap height at the text size: a control's middle stands this far above the words' baseline, on
     /// the middle of their first line.
     @ScaledMetric(relativeTo: .body) private var halfCap: CGFloat = 6
+    /// A footnote line's height at the text size, a little under what is drawn (`lineTargetGrowth`).
+    @ScaledMetric(relativeTo: .footnote) private var footnoteLine: CGFloat = 15
 
     var body: some View {
       let halfCap = halfCap
@@ -56,20 +61,27 @@
       .foregroundStyle(look.drawnDone ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
       .accessibilityLabel(look.row.circleLabel)
       .accessibilityValue(look.circleValue)
+      // VoiceOver's order is set, not left to place (Questions 9): the circle 3, the words 2, the `Blocked by` line 1,
+      // the repeat mark 0, `⋯` -1. At the smallest sizes the line's target reaches above the words' top (at
+      // ExtraSmall by 2.67 points), and by place VoiceOver met the line before the words (measured).
+      .accessibilitySortPriority(3)
     }
 
-    /// The words' column. From the accessibility sizes the tag's line under the words holds the tag, then the repeat
-    /// mark (Questions 10 as overruled in review: beside `⋯` its target took a third of the row there); the mark is a
-    /// sibling of the words' element, not inside it, so VoiceOver still meets it as its own button after the words.
+    /// The words' column: the words' element, the `Blocked by` line under it (its own element), and from the
+    /// accessibility sizes the tag's line under both, holding the tag, then the repeat mark (Questions 10 as overruled
+    /// in review: beside `⋯` its target took a third of the row there; Questions 8: the line above the tag, as the web's
+    /// phone row). The mark and the line are siblings of the words' element, not inside it, so VoiceOver meets each as
+    /// its own element after the words.
     private var words: some View {
       VStack(alignment: .leading, spacing: 2) {
         spokenWords
-        if look.tagUnderWords, look.showsRepeat {
+        blockedLine.accessibilitySortPriority(1)
+        if look.tagUnderWords, look.showsRepeat || (hasMarks && !tagInsideWords) {
           HStack(alignment: .center, spacing: 0) {
             if hasMarks {
               marks.fixedSize(horizontal: false, vertical: true)
             }
-            repeatMark
+            if look.showsRepeat { repeatMark }
           }
         }
       }
@@ -77,8 +89,13 @@
       .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// One VoiceOver element: the parent line, the words, `Blocked by …` and the tag (`look.spoken`), with the menu's
-    /// items as its custom actions.
+    /// From the accessibility sizes, with no repeat mark and no line between, the tag stays drawn inside the words'
+    /// element, as before 1e.3b (UI automation reads it there); a line takes the place under the words, so the tag goes
+    /// to its own line after it. VoiceOver reads the tag with the words either way (`look.spoken`).
+    private var tagInsideWords: Bool { look.tagUnderWords && hasMarks && !look.showsRepeat && look.blockedControl == .noLine }
+
+    /// One VoiceOver element: the parent line, the words and the tag (`look.spoken`), with the menu's items as its
+    /// custom actions.
     private var spokenWords: some View {
       VStack(alignment: .leading, spacing: 2) {
         if let parentLine = look.parentLine {
@@ -90,17 +107,14 @@
           .strikethrough(look.struck)
           .fixedSize(horizontal: false, vertical: true)
           .alignmentGuide(.wordsLine) { $0[.firstTextBaseline] }
-        if let blockedLine = look.blockedLine {
-          // A kept line is drawn empty at the footnote's height: a space holds it.
-          Text(blockedLine.isEmpty ? " " : blockedLine).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-        }
-        if look.tagUnderWords, hasMarks, !look.showsRepeat {
+        if tagInsideWords {
           marks.fixedSize(horizontal: false, vertical: true)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(look.spoken)
+      .accessibilitySortPriority(2)
       .accessibilityActions {
         // SwiftUI hands VoiceOver these in the reverse of their declaration (Task 6): declared last to first, they
         // reach him in the menu's order. Pinned only by an on-request test (`TasksVoiceOverTests`,
@@ -112,6 +126,71 @@
     }
 
     private var hasMarks: Bool { look.tag != nil }
+
+    /// The `Blocked by` line (D43), its words and place those of the words it was (footnote, secondary, one line cut at
+    /// its end): a plain button, a menu of the blockers' titles, or static text; a kept line an empty, hidden one. Never
+    /// disabled: opening a line is not an action (§17.4).
+    @ViewBuilder private var blockedLine: some View {
+      switch look.blockedControl {
+      case .noLine:
+        EmptyView()
+      case .kept:
+        // Drawn empty at the footnote's height: a space holds it.
+        lineWords(" ").accessibilityHidden(true)
+      case .words(let words):
+        lineWords(words)
+      case .one(let words, let day, let blockId):
+        Button {
+          openLine(day, blockId)
+        } label: {
+          lineTarget(lineWords(words))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, -lineTargetGrowth.top)
+        .padding(.bottom, -lineTargetGrowth.bottom)
+        .accessibilityLabel(words)
+      case .several(let words, let items):
+        Menu {
+          ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+            Button(item.title) {
+              if let opens = item.opens { openLine(opens.day, opens.blockId) }
+            }
+            .disabled(item.opens == nil)
+          }
+        } label: {
+          lineTarget(lineWords(words))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .padding(.top, -lineTargetGrowth.top)
+        .padding(.bottom, -lineTargetGrowth.bottom)
+        .accessibilityLabel(words)
+      }
+    }
+
+    private func lineWords(_ words: String) -> some View {
+      Text(words).font(.footnote).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+    }
+
+    /// The line's tap target at least 44 points tall (Questions 7): the label padded by `lineTargetGrowth` and the same
+    /// taken back outside, so the line is laid out, and drawn, where its words were; the target lies over the words'
+    /// last line above and the column's padding below.
+    private func lineTarget(_ label: some View) -> some View {
+      label
+        .padding(.top, lineTargetGrowth.top)
+        .padding(.bottom, lineTargetGrowth.bottom)
+        .contentShape(Rectangle())
+    }
+
+    /// What the line's target grows by, above and below: 44 points less the footnote's line, at most the column's 9
+    /// points of padding below so the target stays inside the row, the rest above. `footnoteLine` reads a little under
+    /// the line drawn (15.67 points at the default size), so the target is never under 44.
+    private var lineTargetGrowth: (top: CGFloat, bottom: CGFloat) {
+      let growth = max(0, 44 - footnoteLine)
+      let bottom = min(9, growth / 2)
+      return (growth - bottom, bottom)
+    }
 
     /// The tag and ` · Not today`, in the footnote; read by VoiceOver as part of the words.
     private var marks: some View {
@@ -171,8 +250,8 @@
       .tint(Color(uiColor: .secondaryLabel))
       .disabled(!look.actionsEnabled)
       .accessibilityLabel(look.row.menuLabel)
-      // VoiceOver orders by place: from the accessibility sizes the mark stands under the words, below `⋯`, and would
-      // come after it. `⋯` is the row's last element at every size (§17.10).
+      // Last at every size (§17.10; the circle's comment): from the accessibility sizes the mark stands under the
+      // words, below `⋯`, and by place would come after it.
       .accessibilitySortPriority(-1)
     }
 

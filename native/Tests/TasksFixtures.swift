@@ -107,6 +107,17 @@ enum TasksFixtures {
     return try #require(Workspace(.object(world)))
   }
 
+  /// The world with more links (1e.3b's line): `bank` blocked by `flights` (its line on tomorrow's page), `bike` by
+  /// `pack` (today's page) and `buy` (the errands document, no day to open), `paint` by `buy` as in the world.
+  static func linkedWorkspace(changing changes: [String: JSONObject] = [:]) throws -> Workspace {
+    try workspace(
+      changing: changes,
+      links: [
+        (blocked: "bank", blocker: "flights"), (blocked: "bike", blocker: "pack"), (blocked: "bike", blocker: "buy"),
+        (blocked: "paint", blocker: "buy"),
+      ])
+  }
+
   /// `TaskLists.of` on the world (or on `workspace`), on Thursday.
   static func lists(_ view: TaskLists.View, held: Set<String> = [], in workspace: Workspace? = nil) throws
     -> TaskLists

@@ -43,6 +43,9 @@
     var onChoose: ((TaskLists.ItemID, RowMenu.Item, LocalDate) -> Void)?
     var onMore: ((TaskLists.ItemID) -> Void)?
     var onDragBegan: (() -> Void)?
+    /// A row's `Blocked by` line (or an item of its menu) tapped: the blocker's day and line. Not an action: not gated,
+    /// and offered while the row is held.
+    var onOpenLine: ((LocalDate, String) -> Void)?
 
     private(set) var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
 
@@ -348,7 +351,8 @@
         cell.contentConfiguration = UIHostingConfiguration {
           TaskRowView(
             look: drawn, menu: menu, tick: { [weak self] in self?.tick(item) },
-            choose: { [weak self] choice in self?.perform(choice, on: item) })
+            choose: { [weak self] choice in self?.perform(choice, on: item) },
+            openLine: { [weak self] day, blockId in self?.onOpenLine?(day, blockId) })
         }
         .margins(.vertical, 0)
         .minSize(height: 44)
