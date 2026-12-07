@@ -273,6 +273,25 @@ private func said(_ text: String) -> JSONValue { .object(["message": .string(tex
     tasks.close()
   }
 
+  /// A menu picker hands back the value it shows when that value is chosen again (seen on the simulator, Task 9: `Weekly`
+  /// chosen again on a weekly repeat on Thu and Fri sent the rule without its weekdays). The web's `<select>` sends only
+  /// on a change, so nothing is sent.
+  @Test func a_pickers_value_chosen_again_sends_nothing() async throws {
+    let days: JSONValue = .array([.number("4"), .number("5")])
+    let h = try await harness(world: try repeatWorld(repeats: [binsRepeat(["weekdays": days])]))
+    let tasks = try TasksScreen(h)
+    let shown = try await open("bins", on: tasks)
+    #expect(shown.model.value.fields.daysOn == [4, 5])
+
+    shown.model.choose(.every(.week))
+    shown.model.choose(.from(.schedule))
+    shown.model.choose(.ends(.never))
+    try await turns()
+    #expect(await h.server.sent.compactMap { type(of: $0) }.filter { $0 == "set-todo-repeat" }.isEmpty)
+    #expect(shown.model.phase == .open)
+    tasks.close()
+  }
+
   /// R1, §17.11: no control is enabled between a send and the reading that shows its answer, so every change is built
   /// from the rule stored.
   @Test func two_edits_in_quick_succession_the_second_waits_for_the_first_shown() async throws {
