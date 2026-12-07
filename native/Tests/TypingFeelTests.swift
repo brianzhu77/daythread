@@ -577,9 +577,7 @@ final class TypingFeelTests: XCTestCase {
   /// to-do once over the 602 links, and one walk back for each of the 20 options it reaches.
   func test_the_tasks_reading_with_the_picker_open_on_a_large_workspace() async throws {
     let workspace = try Self.largeWorkspace(tasks: true, linked: true)
-    let today = Self.today
-    let count = Self.runs
-    let runs = await Task.detached { Self.timeTheReadingWithThePicker(of: workspace, today: today, runs: count) }.value
+    let runs = await Self.readingWithThePicker(of: workspace)
     for run in runs {
       print(
         "TypingFeel: picker reading, index reusing \(Self.shown([run.reusing])) ms, Open \(Self.shown([run.open])) ms,",
@@ -669,6 +667,17 @@ final class TypingFeelTests: XCTestCase {
       XCTAssertLessThanOrEqual(medians.1, Self.pickerBars.keystroke, "ms, a keystroke")
       XCTAssertLessThanOrEqual(medians.2, Self.pickerBars.reconfigure, "ms, a title changed")
     }
+  }
+
+  /// The picker's reading timed off the main thread; a function of its own for CI's compiler (Xcode 26.6), as
+  /// `reportTheTasksReading`: it refuses the detached task written inside the test ("pattern that the region-based
+  /// isolation checker does not understand how to check").
+  private static func readingWithThePicker(of workspace: Workspace) async
+    -> [(reusing: Double, open: Double, picker: Double, options: Int, walked: Int)]
+  {
+    let today = Self.today
+    let count = Self.runs
+    return await Task.detached { Self.timeTheReadingWithThePicker(of: workspace, today: today, runs: count) }.value
   }
 
   /// Each run of the reading with the picker open, in milliseconds: the index reusing the one before (built whole once,
