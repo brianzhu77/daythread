@@ -320,7 +320,11 @@ Each names the option taken, the other, and what it costs if wrong.
 10. **The mark stands beside `⋯` at every size**, its own element in the row's line, centred on the words' first line
     as `⋯` is (§17.4's "level with the words' first line"); from the accessibility sizes the tag still goes under the
     words (D6), the mark no longer with it. The other: the mark under the words with the tag, where its 44-point target
-    would add a line's height under every repeating row. If wrong: one view moved.
+    would add a line's height under every repeating row. If wrong: one view moved. **Overruled in Task 8's review:**
+    built beside `⋯`, at the largest size the two targets took some 146 of a 402-point row and a repeating row's words
+    wrapped a word a line (`row-largest.png`), where the web's mark costs about 34 pixels at any zoom. So beside `⋯`
+    below the accessibility sizes only; from them the mark goes under the words after the tag, on its line (alone at
+    the words' leading edge with no tag), a button still, its own VoiceOver element after the words (Task 8's entry).
 11. **The popover is `RepeatEditorController.popoverSize`, 320 by 480 points** (§17.5 gives the width; the height is
     the form's at the default size with `Ends on` shown, rounded up; the form scrolls beyond). The other: the hosting
     controller's `preferredContentSize` from its content. If wrong: one size; the iPad and the Mac only.
@@ -1959,9 +1963,9 @@ action and every other item whole.
   "in the tertiary colour" holds. Its action does nothing when the menu holds no `Repeat…` (unreachable: a row with a
   repeat always has a label). If wrong: the mark's ink a shade off the web's, one modifier.
 - **The tag and the mark.** `marks` keeps the tag and ` · Not today` (still `.padding(.leading, 8)` before the tag); the
-  mark is its own view after it, its 8 points of padding making the gap from the tag's ink. At the accessibility sizes
-  the tag goes under the words and the mark stays beside `⋯` (Questions 10). The words' column is narrower by the mark's
-  target on a row that repeats, at every size. If wrong: one view moved.
+  mark is its own view after it, its 8 points of padding making the gap from the tag's ink. (As first
+  built the mark stayed beside `⋯` at the accessibility sizes, Questions 10; the review round below moved it under the
+  words there.) If wrong: one view moved.
 - **`a_menu_item_of_another_title_still_needs_its_title` chooses two items kept across midnight**: the brief's
   `Tomorrow · Fri 11/27` and Thursday's `This weekend · Sat 11/28`. The first is refused under either rule (Friday's menu
   holds no `.move(11/27)`), so it cannot tell a whole-item match from an action match; the second can, since Friday's
@@ -2040,3 +2044,40 @@ with the words' first line, the words (`Take out the bins`) in their column to t
   row, so a repeating row's words wrap more than another's.
 
 Inside the lock after each run: `content_size large`, `appearance light`, read back as `large` and `light`.
+
+**The review's round** (approved; one round before the merge):
+
+- **From the accessibility sizes the mark goes under the words, on the tag's line, after the tag** (the controller's
+  ruling, overruling Questions 10, above): the words' column holds the words' VoiceOver element (the parent line, the
+  words, `Blocked by …`, and the tag when the row does not repeat) and, under it, a line of the tag (hidden from
+  VoiceOver, its words in `spoken`) and the mark, a button still, 44 points tall and its glyph plus `moreInset` each side
+  wide; with no tag the mark stands alone at the words' leading edge. Below those sizes nothing changed. The tag drawn
+  on the mark's line is outside the words' element's frame (VoiceOver's focus ring covers the words, not the tag); its
+  words are still read with them. **VoiceOver orders a hosted SwiftUI row's elements by place**: with the mark under the
+  words it read circle, words, `⋯`, mark at the largest size; `⋯` now carries `.accessibilitySortPriority(-1)`, and the
+  on-request test reads circle, words, `Repeats every week` (button), `Actions for Take out the bins` at the default
+  size and at AccessibilityXXXL. If wrong: one layout branch.
+- **`repeatMarkWidth(glyph:)` is the drawn test's expected target width** (the `repeat` symbol measured at the
+  footnote style for the size), not used by the view, which pads by `moreInset`: at the default size the mark's ink lies
+  inside a target of that width ending at `⋯`'s; at the accessibility sizes inside one starting at the words' leading
+  edge.
+- **The target's 44 points, pinned from the ink** at the accessibility sizes: the mark alone under the words has its
+  middle 2 + 22 points under the words' last line. Mutation (`.frame(minHeight: 44)` dropped, put back): the test
+  failed at `TasksListTests.swift:734` (the middle), at AccessibilityMedium only; at AccessibilityXXXL the glyph alone
+  is about 40 points tall and the middle moves under 2 points. Beside `⋯` below the accessibility sizes the target's
+  height is not pinned (the row's height is the circle's; a hosted test gets no accessibility frame); listed.
+- **`every_row_that_draws_its_mark_offers_the_item_it_chooses`** (`TaskRowLookTests`): over every row of the four
+  fixture lists that draws its mark, `repeatItem(of: menu(of:))` is `.editRepeat` (green at once: a guard for 1e.3b).
+- **Red** (`f31ec334`): `the_marks_target_is_drawn_…` failed at the accessibility sizes, 8 issues: `:679` (the mark
+  after the tag, at both sizes), `:711` (the words' rightmost ink against the same words on a row with no repeat),
+  `:722` (the mark's ink in its target from the words' leading edge), `:734` (the target's middle), each at
+  AccessibilityMedium and XXXL; the default size passed. `parity`'s note on `closeOpenSwipe` names the mark.
+- **Counts.** Core 518 in 65, passed. The app's unit suite: `Test run with 799 tests in 59 suites passed` with 1 known
+  issue (798 + 1), 28 XCTest with 5 skipped, in 409 s, the load 5.6 to 6.1. On request, `TasksVoiceOverTests` 2 (the
+  mark's test with two cases) passed, the app's accessibility `false` before and after. Mac Catalyst succeeds.
+  `TasksUITests` through `ui-test.sh` at 01:30 local: 12 tests, 0 failures (beside one scratch look, not committed).
+- **Retaken** (`row-largest-r2.png`, AccessibilityXXXL, 3747, nothing sent): `Call the bank` / `Due today` under it /
+  `⋯`; `Take out the bins` now on two lines (`Take out`, `the bins`), as wide as `Call the bank`'s column, the `repeat`
+  glyph in pale grey alone under them at their leading edge (its target at x 94 to 167, 44 points tall), `⋯` on the
+  first line; tapped, the editor opened at its large detent. A row with a tag and a repeat is not in 3747's seed: seen
+  only in the hosted drawing (the tag, then 8 points or more, then the mark, on one line).
