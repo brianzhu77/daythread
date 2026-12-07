@@ -6,15 +6,15 @@ import { addDays, longLabel } from './dates'
 import { RowMenu } from './row-menu'
 import { pickDate } from './row-actions'
 import { useTaskActions } from './task-row'
-import { actionsLabel, emptySentences, listRowMenu, listRowThirdGroup, loadingWords, markDoneLabel, taskViews, upcomingLabel, viewLabels, type TaskMenuIntent, type TaskView } from './task-lists'
+import { actionsLabel, emptySentences, listRowMenu, listRowThirdGroup, loadingWords, markDoneLabel, taskViews, thirdGroupLabels, upcomingLabel, viewLabels, type TaskMenuIntent, type TaskView } from './task-lists'
 import { useHeldWorkspace, useTaskTick, useWorkspace } from './use-day'
 import { getDayView, plannedOn } from '../domain/workspace'
 import { useMemo, useRef } from 'react'
 import { TagText } from './tag-text'
 import { ParentLine, treeIndent, useTaskTree } from './task-tree'
-import { BlockedMark, blockedByLabel, openBlockerPicker } from './blockers'
+import { BlockedMark, openBlockerPicker } from './blockers'
 import { RepeatMark, openRepeatEditor } from './todo-repeat'
-import { repeatMenuLabel, repeatsIn } from './todo-repeat-view'
+import { repeatsIn } from './todo-repeat-view'
 
 export { taskViews, type TaskView }
 
@@ -120,11 +120,7 @@ function ListTaskRow({ task, today, paused, label, parentId = null }: { task: Ta
             ...group,
             items: group.items.map(item => ({ label: item.label, onSelect: () => choose(item.intent) })),
           })),
-          ...(workspace ? [{ items: listRowThirdGroup({
-            blockedByLabel: blockedByLabel(workspace, task.id),
-            // A to-do with no words can't repeat.
-            repeatLabel: repeat || task.title.trim() ? repeatMenuLabel(repeat) : null,
-          }).items.map(item => ({
+          ...(workspace ? [{ items: listRowThirdGroup(thirdGroupLabels(workspace, task)).items.map(item => ({
             label: item.label,
             onSelect: item.intent === 'blockers' ? () => openBlockerPicker(task.id, row.current) : () => openRepeatEditor(task.id, row.current),
           })) }] : []),
