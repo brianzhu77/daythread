@@ -56,6 +56,50 @@ func marker(_ operationId: String, _ revision: Int) -> JSONValue {
   .object(["operationId": .string(operationId), "revision": .number(String(revision))])
 }
 
+/// `taskId`'s repeat every `every` (`week`, `day`), slotted on the fixtures' today, as the server writes the record.
+func repeatRecord(of taskId: String, every: String = "week") -> JSONValue {
+  .object([
+    "id": .string("repeat-\(taskId)"), "taskId": .string(taskId), "every": .string(every), "interval": .number("1"),
+    "from": .string("schedule"), "slot": .string(today.value), "start": .string(today.value),
+    "createdAt": .string("2026-11-20T09:00:00.000Z"),
+  ])
+}
+
+/// Today's page of the row's sheets (1e.3c): `Water the plants`, `Paint the hall`, `Buy paint` and the line `Walk` (or
+/// `walk`'s words).
+func sheetsPage(walk: String = "Walk") -> JSONValue {
+  page(
+    today,
+    [
+      row("r1", "water", "Water the plants"), row("r2", "paint", "Paint the hall"), row("r3", "buy", "Buy paint"),
+      line("b", walk),
+    ])
+}
+
+/// The row's sheets' world (1e.3c) at `revision`: `sheetsPage(walk:)`, `water` repeating weekly (or `repeats`, the
+/// world's whole list), `paint` blocked by `buy`, and a document `Errands`; `water`'s fields `waterFields` laid over its
+/// own.
+func sheetsWorld(
+  revision: Int = 1, walk: String = "Walk", waterFields: JSONObject = [:], repeats: [JSONValue]? = nil
+) throws -> Workspace {
+  var water = try #require(task("water", "Water the plants").objectValue)
+  for key in waterFields.keys { water[key] = waterFields[key] }
+  let errands: JSONValue = .object([
+    "id": .string("errands"), "type": .string("document"), "title": .string("Errands"), "document": .string("[]"),
+  ])
+  let base = try copy(
+    revision: revision, pages: [sheetsPage(walk: walk), errands],
+    tasks: [.object(water), task("paint", "Paint the hall"), task("buy", "Buy paint")])
+  var object = try #require(base.json().objectValue)
+  object["todoRepeats"] = .array(repeats ?? [repeatRecord(of: "water")])
+  object["links"] = .array([
+    .object([
+      "blockedId": .string("paint"), "blockerId": .string("buy"), "createdAt": .string("2026-11-20T09:00:00.000Z"),
+    ])
+  ])
+  return try #require(Workspace(.object(object)))
+}
+
 func copy(revision: Int = 1, pages: [JSONValue], tasks: [JSONValue], undo: JSONValue? = nil) throws
   -> Workspace
 {
@@ -185,7 +229,7 @@ func turns() async throws {
 /// The day screen in a phone-sized window (or `width` points wide), its rows read and acted on as he does: a swipe's
 /// action, an item of the circle's menu, a tap on a button. Its notice never leaves on its own, so a test reads it at
 /// leisure, unless `noticeSleep` is the test's; nor does a hold of suggestions run out, unless `holdSleep` is. `size`: the
-/// reader's text size, when not the default.
+/// reader's text size, when not the default. `sheetRead`: how the row's sheets are read (nil: the screen's own).
 @MainActor
 struct RowScreen {
   let window: UIWindow
@@ -194,9 +238,12 @@ struct RowScreen {
   init(
     _ model: AppModel, on day: LocalDate? = nil, width: CGFloat = 402, size: UIContentSizeCategory? = nil,
     noticeSleep: @escaping @Sendable (Duration) async throws -> Void = neverEnding,
-    holdSleep: @escaping @Sendable (Duration) async throws -> Void = neverEnding
+    holdSleep: @escaping @Sendable (Duration) async throws -> Void = neverEnding,
+    sheetRead: DayViewController.SheetRead? = nil
   ) throws {
-    screen = DayViewController(model: model, noticeSleep: noticeSleep, holdSleep: holdSleep)
+    screen = DayViewController(
+      model: model, noticeSleep: noticeSleep, holdSleep: holdSleep,
+      sheetRead: sheetRead ?? DayViewController.readSheet)
     window = try testWindow(width: width)
     let navigation = UINavigationController(rootViewController: screen)
     if let size { navigation.traitOverrides.preferredContentSizeCategory = size }
@@ -216,6 +263,12 @@ struct RowScreen {
   }
 
   var notice: Notice? { screen.notice.shown }
+
+  /// The row's two sheets over the day page, and their reader.
+  var sheets: RowSheets { screen.sheets }
+  var sheetReader: OffMainReader<DayViewController.DaySheetAsked, DayViewController.DaySheetReading> {
+    screen.sheetReader
+  }
 
   /// What the strip above the page shows.
   var facts: DayFacts { screen.factsModel.facts }
@@ -278,6 +331,12 @@ struct RowScreen {
     let items = (circle.menu?.children ?? []).flatMap { ($0 as? UIMenu)?.children ?? [$0] }
     let item = try #require(items.compactMap { $0 as? UIAction }.first { $0.title == title }, "no \(title)")
     item.performWithSender(nil, target: nil)
+  }
+
+  /// The titles of the row's circle menu, every group's in order; none when it has no menu.
+  func menuTitles(_ words: String) throws -> [String] {
+    let circle = try #require(Self.button(in: try cell(words)) { $0.accessibilityLabel == "Complete \(words)" })
+    return (circle.menu?.children ?? []).flatMap { ($0 as? UIMenu)?.children ?? [$0] }.map(\.title)
   }
 
   func tick(_ words: String) throws {

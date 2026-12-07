@@ -108,7 +108,8 @@
         let past = try Screen.editing(
           [taskRow("plan", "k-plan", "Water the plants", planDate: "2026-11-25")], tasks: [todo("k-plan")],
           today: today, day: "2026-11-25")
-        #expect(swipeTitles(past, 0) == ["Bring to today"])
+        // `More` holds the third group (D60).
+        #expect(swipeTitles(past, 0) == ["Bring to today", "More"])
 
         // `Cancel task` is in More, never in the swipe.
         for item in 0..<4 { #expect(!swipeTitles(screen, item).contains("Cancel task")) }
@@ -158,6 +159,7 @@
             "Tomorrow · Fri, Nov 27, Not today",
             "Another day: This weekend · Sat 11/28, Next week · Mon 11/30, Pick date…",
             "Cancel task (destructive)",
+            "Blocked by…, Repeat…",
           ])
         #expect(!plan.circle.showsMenuAsPrimaryAction, "a tap ticks, a touch and hold opens the menu")
         #expect(
@@ -165,6 +167,7 @@
             "Plan for today",
             "Another day: Tomorrow · Fri 11/27, This weekend · Sat 11/28, Next week · Mon 11/30, Pick date…",
             "Cancel task (destructive)",
+            "Blocked by…, Repeat…",
           ])
         #expect(try cell(screen, 2).circle.menu == nil, "a done row has no menu: its circle only reopens it")
         #expect(menu(try cell(screen, 3).circle.menu) == ["Restore"])
@@ -178,7 +181,7 @@
         let past = try Screen.editing(
           [taskRow("plan", "k-plan", "Water the plants", planDate: "2026-11-25")], tasks: [todo("k-plan")],
           today: today, day: "2026-11-25")
-        #expect(menu(try cell(past, 0).circle.menu) == ["Bring to today"])
+        #expect(menu(try cell(past, 0).circle.menu) == ["Bring to today", "Blocked by…, Repeat…"])
 
         // A reference row whose to-do is planned today: no `Plan for today` in the menu.
         let planned = try Screen.editing(
@@ -188,6 +191,7 @@
           menu(try cell(planned, 0).circle.menu) == [
             "Another day: Tomorrow · Fri 11/27, This weekend · Sat 11/28, Next week · Mon 11/30, Pick date…",
             "Cancel task (destructive)",
+            "Blocked by…, Repeat…",
           ])
       }
 
@@ -206,17 +210,22 @@
         let custom = try #require(plan.line.accessibilityCustomActions?.first { $0.name == "Cancel task" })
         #expect(custom.actionHandler?(custom) == true)
         reference.planButton.sendActions(for: .primaryActionTriggered)
+        try menuItem(plan.circle.menu, "Blocked by…").performWithSender(nil, target: nil)
+        try menuItem(plan.circle.menu, "Repeat…").performWithSender(nil, target: nil)
 
         let got = requests()
         #expect(
           got.map(\.kind) == [
             .action(.notToday), .more, .action(.move(tomorrow)), .action(.pickDate), .action(.cancel),
-            .action(.planForTodayButton),
+            .action(.planForTodayButton), .action(.pickBlockers), .action(.editRepeat),
           ])
-        #expect(got.map(\.rowID) == ["plan", "plan", "plan", "plan", "plan", "ref"])
-        #expect(got.map(\.taskId) == ["k-plan", "k-plan", "k-plan", "k-plan", "k-plan", "k-ref"])
+        #expect(got.map(\.rowID) == ["plan", "plan", "plan", "plan", "plan", "ref", "plan", "plan"])
+        #expect(got.map(\.taskId) == ["k-plan", "k-plan", "k-plan", "k-plan", "k-plan", "k-ref", "k-plan", "k-plan"])
         // The menu he saw, so the host builds More's sheet from it.
-        #expect(got[1].menu.more.map(\.title) == ["This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…", "Cancel task"])
+        #expect(
+          got[1].menu.more.map(\.title) == [
+            "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…", "Cancel task", "Blocked by…", "Repeat…",
+          ])
         #expect(got[5].menu.swipe.map(\.title) == ["Plan for today"])
         #expect(screen.controller.presentedViewController == nil, "the list presents nothing itself")
       }
@@ -260,12 +269,12 @@
         #expect(
           try cell(screen, 0).line.accessibilityCustomActions?.map(\.name) == [
             "Tomorrow · Fri, Nov 27", "Not today", "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…",
-            "Cancel task",
+            "Cancel task", "Blocked by…", "Repeat…",
           ])
         #expect(
           try cell(screen, 1).line.accessibilityCustomActions?.map(\.name) == [
             "Plan for today", "Tomorrow · Fri 11/27", "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…",
-            "Cancel task",
+            "Cancel task", "Blocked by…", "Repeat…",
           ])
         #expect(try cell(screen, 2).line.accessibilityCustomActions?.isEmpty != false)
         #expect(try cell(screen, 3).line.accessibilityCustomActions?.map(\.name) == ["Restore"])

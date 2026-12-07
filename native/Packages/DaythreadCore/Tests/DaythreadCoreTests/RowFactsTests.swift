@@ -233,6 +233,75 @@ import Testing
     #expect(try facts(of: done).repeatName == nil)
   }
 
+  // MARK: The third group (D59, D60)
+
+  private static let blockedBy = "Blocked by\u{2026}"
+  private static let repeatItem = "Repeat\u{2026}"
+
+  private static func actions(_ items: [RowMenu.Item]) -> [RowAction] { items.map(\.action) }
+
+  @Test func the_day_rows_menu_holds_the_third_group_after_cancel_task() throws {
+    let menu = try #require(try facts(of: try workspace()).menu)
+    try #require(menu.groups.count == 4)
+    #expect(menu.groups[2].items.map(\.title) == ["Cancel task"])
+    #expect(menu.groups[3].title == nil)
+    #expect(menu.groups[3].items.map(\.title) == [Self.blockedBy, Self.repeatItem])
+    #expect(Self.actions(menu.groups[3].items) == [.pickBlockers, .editRepeat])
+    #expect(menu.groups[3].items.allSatisfy { !$0.destructive })
+    #expect(menu.more.suffix(3).map(\.title) == ["Cancel task", Self.blockedBy, Self.repeatItem])
+  }
+
+  @Test func the_day_rows_menu_holds_the_third_group_after_cancel_task_for_a_reference_row() throws {
+    let reference = try facts(of: try workspace(role: "reference"), role: "reference", planDate: "")
+    let menu = try #require(reference.menu)
+    #expect(menu.groups.map { $0.items.map(\.title) }.dropLast().last == ["Cancel task"])
+    #expect(menu.groups.last?.items.map(\.title) == [Self.blockedBy, Self.repeatItem])
+    #expect(menu.more.suffix(3).map(\.title) == ["Cancel task", Self.blockedBy, Self.repeatItem])
+  }
+
+  @Test func the_day_rows_menu_holds_the_third_group_on_a_past_day_after_bring_to_today() throws {
+    let past = "2026-11-24"
+    let workspace = try TestWorkspace.make(
+      pages: [TestWorkspace.day(past, rows: [TestWorkspace.row("t")])],
+      tasks: [TestWorkspace.task("t", createdOn: "2026-11-01")])
+    let block = Block(
+      id: "row:t", type: "task", props: ["taskId": .string("t"), "role": .string("plan"), "planDate": .string(past)],
+      children: [])
+    let found = RowFacts.of(
+      row: block, pageDate: try Self.day(past), in: workspace, index: TodoIndex(workspace),
+      today: try Self.day(Self.today))
+    let menu = try #require(found?.menu)
+    #expect(menu.groups.map { $0.items.map(\.title) } == [["Bring to today"], [Self.blockedBy, Self.repeatItem]])
+    #expect(menu.swipe.map(\.title) == ["Bring to today"])
+    #expect(menu.more.map(\.title) == [Self.blockedBy, Self.repeatItem])
+  }
+
+  @Test func a_done_or_cancelled_day_row_has_no_third_group() throws {
+    #expect(try facts(of: try workspace(status: "done")).menu == nil)
+    let cancelled = try #require(try facts(of: try workspace(status: "cancelled")).menu)
+    #expect(cancelled.groups.map { $0.items.map(\.title) } == [["Restore"]])
+    #expect(cancelled.more.isEmpty)
+  }
+
+  @Test func a_to_do_with_no_words_offers_blocked_by_alone() throws {
+    let blank = try TestWorkspace.make(
+      pages: [TestWorkspace.day(Self.today, rows: [TestWorkspace.row("t")])],
+      tasks: [TestWorkspace.task("t", title: "")])
+    let menu = try #require(try facts(of: blank).menu)
+    #expect(menu.groups.last?.items.map(\.title) == [Self.blockedBy])
+    #expect(menu.more.last?.title == Self.blockedBy)
+  }
+
+  @Test func the_third_group_is_in_more_and_not_in_swipe() throws {
+    let plan = try #require(try facts(of: try workspace()).menu)
+    let reference = try #require(
+      try facts(of: try workspace(role: "reference"), role: "reference", planDate: "").menu)
+    for menu in [plan, reference] {
+      #expect(!menu.swipe.contains { $0.action == .pickBlockers || $0.action == .editRepeat })
+      #expect(menu.more.contains { $0.action == .pickBlockers } && menu.more.contains { $0.action == .editRepeat })
+    }
+  }
+
   @Test func only_a_task_block_has_facts() throws {
     let workspace = try workspace()
     let paragraph = Block(id: "p", type: "paragraph", props: ["taskId": .string("t")], children: [])

@@ -498,9 +498,11 @@ private func type(of action: JSONValue) -> String? { action.objectValue?["type"]
     #expect(sheet.preferredStyle == .actionSheet)
     #expect(
       sheet.actions.map(\.title) == [
-        "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…", "Cancel task", "Cancel",
+        "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…", "Cancel task", "Blocked by…", "Repeat…",
+        "Cancel",
       ])
-    #expect(sheet.actions.map(\.style) == [.default, .default, .default, .destructive, .cancel])
+    #expect(
+      sheet.actions.map(\.style) == [.default, .default, .default, .destructive, .default, .default, .cancel])
     #expect(await h.server.sent.isEmpty, "opening it sends nothing")
     day.close()
   }

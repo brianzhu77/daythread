@@ -20,11 +20,15 @@ private actor CountedGate {
   private(set) var calls = 0
   private(set) var lent: [Bool] = []
   private(set) var asked: [LocalDate] = []
+  /// Per call, whether the index it was lent holds the to-do `lent-only`, which only a lent index of another
+  /// workspace holds.
+  private(set) var lentTheMarked: [Bool] = []
 
-  func called(_ day: LocalDate, lent previous: Bool) -> Int {
+  func called(_ day: LocalDate, lent previous: TodoIndex?) -> Int {
     calls += 1
     asked.append(day)
-    lent.append(previous)
+    lent.append(previous != nil)
+    lentTheMarked.append(previous?.task("lent-only") != nil)
     return calls
   }
 
@@ -35,7 +39,7 @@ private actor CountedGate {
 
   nonisolated var read: OffMainReader<LocalDate, Int>.Read {
     { [self] from, previous in
-      let number = await called(from.asked, lent: previous != nil)
+      let number = await called(from.asked, lent: previous)
       try? await waits.wait(.zero)
       return (TodoIndex(from.workspace), number)
     }
@@ -60,6 +64,8 @@ private final class Probe {
   /// What `moved` reported: the state each reading found unchanged moved the shown lists to.
   var moved: [OffMainReader<LocalDate, Int>.ReadAt] = []
   var updatesNeeded = 0
+  /// What the reader is lent while it holds no index of its own; set before `reader` is first read.
+  var lend: (@MainActor () -> (workspace: Workspace, index: TodoIndex, owner: String?)?)?
 
   lazy var reader = OffMainReader<LocalDate, Int>(
     model: harness.model, read: gate.read,
@@ -68,7 +74,7 @@ private final class Probe {
       self?.appliedAt.append(readAt)
     },
     needsUpdate: { [weak self] in self?.updatesNeeded += 1 },
-    moved: { [weak self] readAt in self?.moved.append(readAt) })
+    moved: { [weak self] readAt in self?.moved.append(readAt) }, lend: lend)
 
   init() async throws {
     harness = try await TasksScreen.harness()
@@ -92,6 +98,12 @@ private final class Probe {
     await gate.waits.release(number)
     try await soon { self.applied.count == before + 1 }
   }
+}
+
+/// The account a test's lend says its index was built under.
+@MainActor
+private final class LentOwner {
+  var owner = "one"
 }
 
 private let tomorrow = LocalDate("2026-11-27")!
@@ -399,5 +411,56 @@ struct OffMainReaderTests {
     #expect(probe.applied.count == 1)
     #expect(probe.appliedAt.count == 1)
     #expect(probe.reader.shown == nil)
+  }
+
+  // MARK: Forgetting and lending (1e.3c, D62)
+
+  @Test func forget_drops_the_index_and_the_shown_reading() async throws {
+    let probe = try await Probe()
+    probe.reader.appeared()
+    try await probe.readAndApplied(TasksFixtures.today, number: 0)
+    #expect(probe.reader.holdsAnIndex)
+    #expect(probe.reader.shown != nil)
+
+    probe.reader.forget()
+    #expect(!probe.reader.holdsAnIndex)
+    #expect(probe.reader.shown == nil)
+    #expect(probe.reader.appliedOwner == nil)
+    // Its asks reset: the same ask is read again, lent nothing.
+    try await probe.readAndApplied(TasksFixtures.today, number: 1)
+    #expect(await probe.gate.lent == [false, false])
+  }
+
+  @Test func a_reading_out_when_forgotten_keeps_no_index() async throws {
+    let probe = try await Probe()
+    probe.reader.appeared()
+    probe.reader.ask(TasksFixtures.today)
+    try await eventually { await probe.gate.waits.requested.count == 1 }
+    probe.reader.forget()
+    await probe.gate.waits.release(0)
+    try await soon { probe.updatesNeeded == 1 }
+    #expect(!probe.reader.holdsAnIndex)
+    #expect(probe.applied.isEmpty)
+  }
+
+  @Test func a_lent_index_is_the_first_reads_previous() async throws {
+    let probe = try await Probe()
+    let other = try copy(pages: [], tasks: [task("lent-only", "Lent")])
+    let lentIndex = TodoIndex(other)
+    let lentTo = LentOwner()
+    probe.lend = { (other, lentIndex, lentTo.owner) }
+    probe.reader.appeared()
+    try await probe.readAndApplied(TasksFixtures.today, number: 0)
+    #expect(await probe.gate.lentTheMarked == [true], "the lent index is the first reading's previous")
+    // Once it holds an index of its own, that one is lent, not the hook's.
+    try await probe.readAndApplied(tomorrow, number: 1)
+    #expect(await probe.gate.lentTheMarked == [true, false])
+    #expect(await probe.gate.lent == [true, true])
+
+    // An index lent under another account is not taken.
+    probe.reader.forget()
+    lentTo.owner = "two"
+    try await probe.readAndApplied(TasksFixtures.today, number: 2)
+    #expect(await probe.gate.lent == [true, true, false])
   }
 }
