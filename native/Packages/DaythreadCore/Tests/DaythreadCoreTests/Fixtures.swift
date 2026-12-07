@@ -449,3 +449,41 @@ extension Fixtures {
       after: try #require(object["after"].flatMap(Workspace.init), "after: \(name)"))
   }
 }
+
+/// A shared case of `blockers/actions/`: one `link-tasks` and what the server answered, or refused.
+struct BlockerActionCase {
+  var name: String
+  var before: Workspace
+  var taskId: String
+  var at: String
+  var action: JSONValue
+  /// Nil when refused.
+  var receipt: JSONObject?
+  var refusal: String?
+}
+
+extension Fixtures {
+  static func blockerActionNames() throws -> [String] {
+    try FileManager.default.contentsOfDirectory(atPath: core.appending(path: "blockers/actions").path)
+      .filter { $0.hasSuffix(".json") }
+      .map { String($0.dropLast(".json".count)) }
+      .sorted()
+  }
+
+  static func blockerActionCase(_ name: String) throws -> BlockerActionCase {
+    let object = try #require(try json("blockers/actions/\(name).json").objectValue)
+    return BlockerActionCase(
+      name: name,
+      before: try #require(object["before"].flatMap(Workspace.init), "before: \(name)"),
+      taskId: try #require(object["taskId"]?.stringValue, "taskId: \(name)"),
+      at: try #require(object["at"]?.stringValue, "at: \(name)"),
+      action: try #require(object["action"], "action: \(name)"),
+      receipt: object["receipt"]?.objectValue,
+      refusal: object["refusal"]?.stringValue)
+  }
+
+  /// The names of `blockers/picker.json`'s cases, in the file's order (read without `#require`: test arguments).
+  static func blockerPickerNames() throws -> [String] {
+    (try json("blockers/picker.json").arrayValue ?? []).compactMap { $0.objectValue?["name"]?.stringValue }
+  }
+}
