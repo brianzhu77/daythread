@@ -777,6 +777,39 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     seats.expectNothingNearMore(in: free)
     shown.close()
   }
+
+  // MARK: The anchor where rows are inset (Task 7)
+
+  /// Measured before any change (Task 7, Step 1): a cell's `directionalLayoutMargins` already hold the list's trailing
+  /// safe area (16 plus the inset, its content view's 16 do not), and `sourceRect` subtracts the cell's, so the anchor
+  /// already follows `⋯` where rows are inset. The rect is held to the drawn ink, not to a formula.
+  @Test(arguments: [CGFloat(0), 44]) func the_anchor_stands_on_the_menu_button_with_a_trailing_inset(
+    inset: CGFloat
+  ) throws {
+    let shownLists = try TasksFixtures.lists(.today)
+    let shown = try ShownList(shownLists)
+    shown.window.rootViewController?.additionalSafeAreaInsets.right = inset
+    shown.window.layoutIfNeeded()
+    let pack = try TasksFixtures.item("pack", in: shownLists)
+    #expect(shown.list.collectionView.safeAreaInsets.right == inset, "the inset reached the list")
+    let rect = try #require(shown.list.sourceRect(of: pack))
+    let packRow = try DrawnRow(pack, in: shown)
+    // Not `ofEveryCellClippedOrNot`: with an inset the clipped and the unclipped drawings differed in 2 of 3 runs
+    // (measured; where was not looked into), which is no business of the anchor. The unclipped drawing holds `⋯`.
+    let free = try Ink(ListDrawing.image(of: shown.list.collectionView, clippingCells: false))
+
+    // `⋯`'s ink: the first line's last three runs, its three dots.
+    let runs = free.inkColumns(rows: packRow.firstLine)
+    try #require(runs.count >= 3, "no `⋯` (the ellipsis symbol) on the first line: \(runs)")
+    let dots = runs[runs.count - 3].lowerBound..<runs[runs.count - 1].upperBound
+    let inkMiddle = CGFloat(dots.lowerBound + dots.upperBound) / 2
+    #expect(abs(rect.midX - inkMiddle) <= 1, "the anchor \(rect) against the middle of `⋯`'s ink \(dots) at \(inkMiddle)")
+    #expect(rect.height == 44)
+    #expect(
+      rect.midY >= CGFloat(packRow.firstLine.lowerBound) && rect.midY <= CGFloat(packRow.firstLine.upperBound),
+      "the anchor's middle \(rect.midY) is on the words' first line \(packRow.firstLine)")
+    shown.close()
+  }
 }
 
 /// A drawn row's places, in the list's content coordinates, read from the list as laid out.

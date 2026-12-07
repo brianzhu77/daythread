@@ -1242,6 +1242,17 @@ a state's `Open` 118.514, `Upcoming` 156.559, the index whole 186.919, reusing 7
 
 ### Task 7
 
+- **The premise was false; `sourceRect(of:)` is unchanged.** Measured in a hosted phone-wide window (402 points) with the
+  list's host given `additionalSafeAreaInsets.right` 0 and 44, row `pack` at the default size: the list's
+  `safeAreaInsets.right` 0 and 44; the cell's `directionalLayoutMargins.trailing` 16 and 60 (its content view's 16 and
+  16, `insetsLayoutMarginsFromSafeArea` true on both); the current rect `(342, 47, 44, 44)` and `(298, 47, 44, 44)`,
+  `midX` 364 and 320; the middle of `⋯`'s ink columns (its three dots, 356..<371 and 312..<328) 363.5 and 320. Off by
+  0.5 and 0, inside the brief's 1 point. So the cell's margins hold the safe area, and `sourceRect` subtracting them is
+  already the right x; §17.7's "less the safe-area inset, less the content view's margin" would count the inset twice.
+  Only a test was added, pinning the anchor to the drawn ink with and without an inset. Not seen on a real screen: the
+  simulator's iPhone does not turn the app to landscape, so no row is inset there; the hosted test's set inset proves the
+  rect.
+
 ### Task 8
 
 ### Task 9
