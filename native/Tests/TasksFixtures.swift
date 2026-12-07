@@ -340,6 +340,20 @@ struct TasksScreen {
     drawn()
   }
 
+  /// The repeat editor presented over the screen, once presented (soon: UIKit presents it in a later turn), its model
+  /// and its controller.
+  func editor() async throws -> (model: RepeatEditorModel, controller: RepeatEditorController) {
+    try await soon {
+      guard let presented = screen.presentedViewController else { return false }
+      return !presented.isBeingPresented && presented.viewIfLoaded?.window != nil
+    }
+    let navigation = try #require(screen.presentedViewController as? UINavigationController, "no editor presented")
+    let controller = try #require(navigation.viewControllers.first as? RepeatEditorController)
+    let model = try #require(screen.repeatEditor)
+    #expect(controller.editor === model)
+    return (model, controller)
+  }
+
   var notice: Notice? { screen.screenNotice.notice.shown }
 
   /// The notice's `Undo`, tapped.
