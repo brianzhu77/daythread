@@ -6,7 +6,7 @@ import UIKit
 
 @testable import DaythreadUI
 
-/// What the reader reported once: `applied`'s two arguments (a tuple is not `Equatable`).
+/// What the reader reported once: `applied`'s lists and owner (a tuple is not `Equatable`); its state is `appliedAt`.
 private struct Applied: Equatable {
   let lists: Int
   let owner: String?
@@ -55,12 +55,20 @@ private final class Probe {
   let harness: Harness
   let gate = CountedGate()
   var applied: [Applied] = []
+  /// The state each reading reported through `applied` is of, in the order applied.
+  var appliedAt: [OffMainReader<LocalDate, Int>.ReadAt] = []
+  /// What `moved` reported: the state each reading found unchanged moved the shown lists to.
+  var moved: [OffMainReader<LocalDate, Int>.ReadAt] = []
   var updatesNeeded = 0
 
   lazy var reader = OffMainReader<LocalDate, Int>(
     model: harness.model, read: gate.read,
-    applied: { [weak self] lists, owner in self?.applied.append(Applied(lists: lists, owner: owner)) },
-    needsUpdate: { [weak self] in self?.updatesNeeded += 1 })
+    applied: { [weak self] lists, owner, readAt in
+      self?.applied.append(Applied(lists: lists, owner: owner))
+      self?.appliedAt.append(readAt)
+    },
+    needsUpdate: { [weak self] in self?.updatesNeeded += 1 },
+    moved: { [weak self] readAt in self?.moved.append(readAt) })
 
   init() async throws {
     harness = try await TasksScreen.harness()
@@ -305,5 +313,66 @@ struct OffMainReaderTests {
     await probe.gate.waits.release(1)
     try await soon { !probe.applied.isEmpty }
     #expect(probe.applied == [Applied(lists: 2, owner: "one")], "only the reading started after the change")
+  }
+
+  // MARK: The state a reading is of (§17.5's hold waits for a reading at or past a published number)
+
+  @Test func applied_hands_the_reading_its_state() async throws {
+    let probe = try await Probe()
+    probe.reader.appeared()
+    probe.reader.ask(TasksFixtures.today)
+    // Read in the ask's turn: the state the workspace read is of.
+    let asked = probe.reader.readAtNow
+    try await eventually { await probe.gate.waits.requested.count == 1 }
+    await probe.gate.releaseAll()
+    try await soon { probe.applied.count == 1 }
+
+    #expect(probe.appliedAt == [asked])
+    #expect(probe.moved.isEmpty, "a reading applied moves nothing")
+  }
+
+  @Test func a_reading_found_unchanged_reports_the_state_it_moved_to() async throws {
+    let probe = try await Probe()
+    probe.reader.appeared()
+    try await probe.readAndApplied(TasksFixtures.today, number: 0)
+    let first = try #require(probe.appliedAt.first)
+
+    // A state that changes only the offline flag: the server, asked, does not answer.
+    await probe.harness.model.refresh()
+    try await soon { probe.model.state.offline }
+    probe.reader.ask(TasksFixtures.today)
+    let asked = probe.reader.readAtNow
+    // In the ask's turn, before the reading can return: a tick's record replayed, so the state drawn moves on.
+    #expect(probe.model.tick(taskId: "bank"))
+    #expect(probe.reader.readAtNow != asked)
+
+    try await soon { !probe.moved.isEmpty }
+    #expect(probe.moved == [asked], "the state the reading read, not the one drawn when it returned")
+    #expect(asked != first, "the state moved on from the one applied")
+    #expect(probe.applied.count == 1)
+    #expect(probe.appliedAt == [first])
+    #expect(probe.reader.readingsApplied == 1)
+    #expect(await probe.gate.calls == 1, "the reader is not called")
+  }
+
+  /// A reading that would be found unchanged, started before an account change: dropped whole, it reports nothing,
+  /// neither through `applied` nor through `moved`.
+  @Test func a_reading_dropped_by_an_account_change_moves_nothing() async throws {
+    let probe = try await Probe()
+    probe.reader.appeared()
+    try await probe.readAndApplied(TasksFixtures.today, number: 0)
+    await probe.harness.model.refresh()
+    try await soon { probe.model.state.offline }
+
+    probe.reader.ask(TasksFixtures.today)
+    #expect(probe.reader.readingsStarted == 2)
+    // In the ask's turn: the reading is out, and returns only after the reset.
+    probe.reader.accountChanged()
+    try await soon { probe.updatesNeeded == 1 }
+
+    #expect(probe.moved.isEmpty)
+    #expect(probe.applied.count == 1)
+    #expect(probe.appliedAt.count == 1)
+    #expect(probe.reader.shown == nil)
   }
 }

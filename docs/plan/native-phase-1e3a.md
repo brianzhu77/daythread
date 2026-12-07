@@ -1455,6 +1455,24 @@ the 10-line limit with no change of this task in it: the 10-line figure reads 3.
 load, so the records kept whole cost nothing measurable there. The index reusing the last (with ancestry) read 77 to
 80 ms on both trees.
 
+### Task 6, the Tasks reading
+
+2026-12-06, Debug, the iPhone 17 simulator (iOS 26.5), this Mac, on the merged head (`a63849ec` plus this task's
+change). `TypingFeelTests/test_the_tasks_reading_on_a_large_workspace` alone, `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`,
+twice, in one taking of the lock right after the unit suite and the Catalyst build. A watcher sampled `pgrep -x
+xcodebuild` and the load every 15 s: one build (this one) in every sample; the load average 8.3 / 10.4 / 11.6 in the
+first run and 7.7 / 10.2 / 11.5 in the second (other work on this Mac).
+
+| Run | Index whole | Index reusing | Tasks state `Open` | `Upcoming` | Spread `Open` / `Upcoming` |
+|---|---|---|---|---|---|
+| 1 | 192.320 | 76.233 | 122.444 | 162.032 | 123.918 / 160.440 |
+| 2 | 191.085 | 75.202 | 121.171 | 160.125 | 122.234 / 159.572 |
+
+Medians in ms ("a state" is the index reusing plus the list). At or a little under Task 3's figures (`Open` 123 to 131
+ms, `Upcoming` 164 to 168 ms, index reusing 77 to 80 ms), and as expected: the test times `TodoIndex` and `TaskLists.of` directly, which this task does not
+change; what it adds to a reading with no sheet asked (one `Optional.map` on nil in `readReading`) is read from the
+code, not measured.
+
 ## Decisions made while building
 
 Each with its reason and what it costs if it is wrong.
@@ -1661,3 +1679,102 @@ skipped and 0 failures (the brief's 740 plus Task 5's 8 `AppModelChangeTests`); 
 - **`TasksViewController+Actions.swift`'s `case .editRepeat` does nothing yet** (a bare `break`, commented as wired in
   Task 7/8), the smallest edit that keeps the `switch` exhaustive. The menu's own guard already refuses an item that is
   not in `menus[row.menuKey]`, which `Repeat…` never is; Task 7 changes that where it wires the case.
+
+### Task 6
+
+**Counts.** Before (Step 1, on `9d882b68`: the integration head `b6eec7ab` plus Task 3's `67c375ea`), by `@Test` count,
+none parameterised: `TasksScreenTests` 21, `TasksActionTests` 34, `TasksListTests` 27, `CalendarScreenTests` 17,
+`AppTabBarTests` 24, `OffMainReaderTests` 13 (the brief's "ten" plus Task 2's review round's three); `TasksFixtures.swift`
+holds none. The app's unit suite on the base: 748 tests in 57 suites with 1 known issue (the figure given, not re-run).
+After: the five suites above at the same counts, their files and `TasksFixtures.swift` unchanged (`git diff --stat` against
+`9d882b68` and against the merged `613afb3a` prints nothing for the six); `OffMainReaderTests` 16 (13 + 3);
+`TasksSheetReadingTests` 6. The app's unit suite: before merging `613afb3a`, `Test run with 757 tests in 58 suites passed`
+with 1 known issue (748 + 9), 28 XCTest with 5 skipped. On the merged head (`a63849ec` plus this task's change): the
+first run, the first after the session's restart, failed with 62 issues in suites this task does not touch
+(`DayFactsActionTests`, `DayFactsViewTests`, `DraftAskTests`, `DraftHoldTests`, `DraftSuggestionTests`,
+`EventJumpTests`: ten-second waits timing out, and two ink-band reads of the day strip at the accessibility sizes), in
+703 s against 384 s before, the load average 8 to 11; the same tree run again at once passed: `Test run with 757 tests
+in 58 suites passed` with 1 known issue, 28 XCTest with 5 skipped, 0 failures, in 396 s, every one of the seven suites
+named here passing. Read as the restarted simulator's first run under load, not measured further. The Mac Catalyst
+build succeeds.
+
+**Which number a reading's state compares with the answer's.** `ReadAt.published` (`OffMainReader.swift:36-37`), made by
+`readAtNow` (`:125`) from `model.state.published`, read in the same turn as the workspace a reading reads (`:174`).
+`Changed.published` (`AppModel.swift:738`) is `answer.published` (`:801`), `Performed.Answer.published`: the
+`SyncState.published` of the first state holding the answer. Both are the one counter the engine numbers its states with
+(`SyncState.swift:250-252`: one past the current at every publish that says something new), so a reading at or past
+the answer is `readAt.published >= changed.published`. `ReadAt.replayed` is not comparable with it (records replayed,
+not states).
+
+**Decisions the brief left open, or the code changed under it:**
+
+- **`OffMainReaderTests` keeps `Applied(lists:owner:)`**; the state each `applied` hands is recorded in `appliedAt`
+  beside it, and `moved` in `moved`. The brief had `Applied` gain `readAt`, which would have changed the expectations of
+  the existing tests (`probe.applied == [Applied(lists: 2, owner: "one")]`); the controller's dispatch allows only what
+  the new signature forces. So the existing tests' bodies are byte for byte; the forced edit is the harness's closure
+  (`lists, owner, readAt in`, the third recorded into `appliedAt`) and its `moved:` argument, plus the struct's comment.
+  The new tests assert `appliedAt == [asked]` for the brief's `applied.last?.readAt == reader.readAtNow`.
+- **A reading dropped by a reset moves nothing**, pinned by a third new test,
+  `a_reading_dropped_by_an_account_change_moves_nothing`: a reading that would be found unchanged (an `offline`-only
+  state after one applied) is started and the reset made in the ask's turn, so it returns after it; `moved` stays empty,
+  `applied` at one, `shown` nil. The code's order gives it: `returned` drops a reading of an earlier reset count before
+  either closure (`OffMainReader.swift:190`), and the overtaken and wrong-owner paths return before the `.unchanged`
+  branch too. `moved` is called only where `shown` moved (`:219`).
+- **The sheet is part of what is asked** (`TasksAsked.sheet`), so `ReadFrom.asked` differs when only the sheet does and
+  the off-main comparison (`OffMainReader.swift:80`, `from == shown`) does not find it unchanged: opening a sheet over
+  an unchanged workspace starts a reading (the ask's key holds `asked`) and is applied, lists and all. Equal lists
+  re-applied cost no snapshot (`TasksList.apply` reconfigures changed rows only, none here). Pinned by
+  `opening_and_closing_a_sheet_asks_a_reading_and_reuses_the_index` (one reading more each way, lent the index) and
+  `a_sheet_asked_is_read_with_the_lists` (`readingsApplied` one more).
+- **`moved` on the Tasks screen keeps the sheet's reading and moves its state** only when there is one: an unchanged
+  reading's `asked`, sheet included, is the shown one's, so the last sheet reading applied is still the reading of that
+  sheet. With no sheet reading it does nothing.
+- **`applied` sets `sheetReading` to nil when the reading asked no sheet**, so closing a sheet ends its reading at the
+  next reading; `sheet`'s `didSet` asks only when the value changes.
+- **The cost rule, read from the code:** `readReading` calls the five-argument `read` once (one index built, reusing
+  `previous`) and reads the sheet from that index only when `asked.sheet` is set (`from.asked.sheet.map`). Counted for
+  the first half: in `opening_and_closing_…` the recorder sees exactly one call per reading started, each after the
+  first lent an index. No counter was added for "no sheet read with no sheet asked": the screen's `read` is injected,
+  `RepeatEditor.Value.of` is not, and the brief asks no such test.
+- **The `changes(…, todoRepeats:)` fixture** writes the list whole when given and nothing otherwise; no test of this
+  task uses it yet (Task 7 does). Every existing call is unchanged.
+- **Merge.** `613afb3a` (Task 3's review round and Task 4) merged into this branch after the red commit and before the
+  `feat` commit, by the controller's message; no conflict.
+
+**The review's round.**
+
+- **The sheet's reading is keyed by the sheet it was asked for.** `TasksReading.sheet` is a `TasksReading.Sheet {
+  asked: TasksSheet; reading: TasksSheetReading }` (a struct: `Equatable`, where a tuple is not); `sheetReading` is
+  `(sheet:, reading:, readAt:)?`. A reading's sheet part is kept only when `asked` is the screen's `sheet` now (its
+  lists are applied as before); a change of `sheet` drops a `sheetReading` of another sheet at once, so closing clears
+  it and a reading out returns into nothing; `moved(to:)` moves only a reading of the open sheet, and only when the
+  shown reading was asked for it (`reader.shown?.from.asked.sheet`). Before, a reading out across a change handed the
+  last sheet's value (nil included) as the new one's. Pinned by `a_reading_of_the_last_sheet_is_not_kept_for_the_new_one`,
+  `a_sheet_closed_with_its_reading_out_gets_no_reading_back` and `the_last_sheets_to_do_gone_is_not_the_new_sheets`: each
+  takes the screen off its window with the reading held (off the window no ask follows the change, so the held
+  reading is applied, not overtaken), changes the sheet, releases it. If wrong: the editor waits one reading longer
+  after its sheet changes. `opening_and_closing_a_sheet_asks_a_reading_and_reuses_the_index` waited for the closing
+  reading by `sheetReading == nil`, true at once now: it waits by `readingsApplied` and expects the nil at once (its
+  counts unchanged). Mutation (not committed, put back): the key check in `sheetApplied` and the clear in `sheet`'s
+  `didSet` removed: the three new tests failed (`:203`, `:233` and `:236`, `:249`, each `sheetReading == nil`), and
+  `opening_and_closing…` at `:79`.
+- **`OffMainReader`'s `.unchanged` branch says why `shown` is never nil there** (only a reset clears it, and a reading
+  started before one is dropped first). Comment only.
+- **The state `moved` hands is the reading's own**, now told apart: in
+  `a_reading_found_unchanged_reports_the_state_it_moved_to` a tick is made in the ask's turn (its record is replayed at
+  once, `AppModel.tick`), so `readAtNow` has moved on before the reading can return; `moved == [asked]`, the state read
+  with the workspace. The code already handed that one (`start()` reads it beside the workspace); nothing changed.
+- **`moved` with no sheet reading hands none**: `a_reading_found_unchanged_with_no_sheet_hands_no_sheet_reading`.
+- **Counts after the round.** `OffMainReaderTests` 16 and `TasksSheetReadingTests` 10: 26 in 2 suites passed. The app's
+  unit suite in full: `Test run with 761 tests in 58 suites passed` with 1 known issue (757 + 4), 28 XCTest with 5
+  skipped and 0 failures; the Mac Catalyst build succeeds. The six suites kept byte for byte still are.
+
+**Found by the review, for Task 7's builder** (not built here):
+
+- Present the editor so the Tasks screen gets no `viewDidDisappear`: a full-screen presentation stops every reading
+  (`disappeared()`) and the hold would never end; the planned popover, adapted to a sheet, keeps the screen in its window.
+- The hold compares against `sheetReading.readAt` at the moment it starts as well as in later `applied` / `moved`
+  calls: a reading at or past the answer's number may have landed before `change` returns (Review Focus 2).
+- When the load after an answer failed, `Changed.published` is the state published last before the answer
+  (`SyncState.swift`, `Performed.Answer.published`), so the hold ends with the form showing the old rule until a later
+  load brings the change.
