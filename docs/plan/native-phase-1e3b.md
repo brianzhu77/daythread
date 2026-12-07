@@ -1142,6 +1142,19 @@ to make. Nothing in Tasks 1 to 8 runs against production.
 
 ### Task 1, the typing budget and the Tasks reading
 
+Each run alone inside the simulator's lock, one after the other, on the head `86cdaf1a`, after the whole unit suite and
+the Mac Catalyst build (2026-12-07, about 05:52 to 05:56 local). Medians of five runs, in ms.
+
+| Run | Load average before (1, 5, 15 min) | 300 lines (limit 10.56) | 10 lines (limit 4.0065) |
+|---|---|---|---|
+| Typing budget, first (`TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`, `TypingFeelTests`, 20 tests, `** TEST SUCCEEDED **`) | 5.92 5.92 5.55 | 7.980 | 3.502 |
+| Typing budget, second (the same) | 5.92 6.11 5.68 | 7.924 | 3.426 |
+
+The Tasks reading (`test_the_tasks_reading_on_a_large_workspace` alone, load 6.08 6.21 5.77, `** TEST SUCCEEDED **`):
+a state's `Open` 118.514, `Upcoming` 156.559, the index whole 186.919, reusing 72.580 (the spread fixture: `Open`
+120.044, `Upcoming` 154.481, whole 185.100, reusing 72.780). Every figure is inside the range 1e.3a and main read
+(Global Constraints): keeping the links in `readBlockers` costs nothing these runs can see.
+
 ### Task 4, the picker
 
 ### Task 8, read inside the whole unit suite
@@ -1151,6 +1164,46 @@ to make. Nothing in Tasks 1 to 8 runs against production.
 (Each builder writes only under its own task's heading.)
 
 ### Task 1
+
+- **The final sigma (Questions 3), measured before any rule was added:** Swift's `lowercased()` (this Mac's toolchain)
+  maps each scalar alone: `"ΟΔΟΣ".lowercased()` gave `οδοσ` (U+03BF U+03B4 U+03BF U+03C3), `"ΟΔΟΣ ΚΑΙ"` gave
+  `οδοσ και`, `"Σ"` gave `σ`, `"ΣΑΣ."` gave `σασ.`; `"İzmir"` gave `i̇zmir` (U+0069 U+0307 …), as JavaScript does. They
+  differ on the sigma, so `BlockerPicker.key` applies Unicode's Final_Sigma itself, and only when the trimmed name holds a
+  `Σ` (U+03A3): a cased scalar before it past any case-ignorable ones and none after it past the same gives `ς`, else `σ`;
+  the runs between are lowered by `lowercased()` as before. Seen red first: with `key` as `trimmed.lowercased()` alone,
+  `a_final_sigma_keys_as_javascript_does` failed on its four sigma-at-the-end lines (`key("ΟΔΟΣ")`, `key("ΟΔΟΣ ΚΑΙ")`,
+  `key(" ΟΔΟΣ ")`, the match of `οδος`) and passed `key("Σ")`; every other test passed.
+- **`Picks.toggle` is the brief's rule with its two leftovers undone** (a deviation, its own red commit `82ec1860`). The
+  brief's rule ("if picked: remove from `ticked` if there, else insert into `unticked`; if not: remove from `unticked` if
+  there, else append to `ticked`") loses a tap when the links change under his ticks: a to-do he ticked and that was then
+  linked elsewhere stays checked when he taps it (only `ticked` loses it, `linked` still picks it), and one he unticked
+  and that was then taken off elsewhere stays unchecked when he taps it. As built: picked, it leaves `ticked` and, when
+  linked, joins `unticked`; not picked, it leaves `unticked` and, when not linked, joins `ticked`. Where `ticked` holds
+  nothing linked and `unticked` nothing unlinked (every state reached while the links stand still) this is the brief's
+  rule exactly; `picks_keep_his_ticks_apart_from_the_links` passes unchanged, and
+  `a_tap_turns_the_check_over_after_the_links_change_under_it` pins the two cases.
+- **The first to-do of an id stands for the id in the options**: the set of ids seen takes an id at its first to-do,
+  before the blank-title, itself and live tests, so a later to-do of that id is never offered even when the first is left
+  out (as `index.task` and every other reading take the first).
+- **The loops' walk** builds `blocker -> [blocked]` once per reading from `index.links` (only when there are links) and
+  walks it breadth first from the to-do; `loopReason`'s own walk runs only for a reached option that is not linked, along
+  the index's `blocked -> [blocker]` map (`linksByBlocked`, reached through the internal `blockerIds(ofBlocked:)`, not
+  built again). `deletedTasks` is read (first of an id, a title that is not a string read as blank) only when some option
+  is reached. `walked` counts each link examined by either walk.
+- **Tests added beyond the brief's list**, each small: `the_same_option_ids_are_compared_in_order_by_code_units`
+  (`sameOptionIds`), `the_label_counts_the_linked`, `a_blank_title_reads_untitled`, `a_blank_added_title_reads_blockers_changed`;
+  in `the_first_breadth_first_path_names_the_deleted_to_do` two paths of one length (through a live `k` and the deleted
+  `g`), the one whose first link comes first naming or not naming `Grout` (Review Focus 3: with the brief's direct link
+  the one-step path always wins whatever the order, so link order alone was not pinned); in
+  `linked_blockers_are_every_link_to_a_to_do_in_link_order`, `index.links` keeps the link to `gone`.
+- **Counts before and after** (Core `swift test`): 518 tests in 65 suites before; 541 in 69 after, every one passing.
+  `BlockerTests` (4 tests, its shared file's 9 cases), `TodoIndexTests` (12), `TodoIndexAncestryTests` (10),
+  `TodoIndexLookupTests` (5), `TodoIndexRepeatTests` (4), `TodoIndexDueTests` (3) unchanged and passing.
+- The red commit `801e1acd` failed to compile on what did not exist (`value of type 'TodoIndex' has no member
+  'linkedBlockers'`, `… no member 'links'`, `static member 'isLive' cannot be used on instance of type 'TodoIndex'`; with
+  the index's part written, `cannot find 'BlockerPicker' in scope` in the three other files). One of its lines,
+  `#expect(!first.sameOptionIds(as: Self.reading(…)))`, was a test's own error (a throwing call inside `#expect` with
+  no `try`) and was rewritten in the feat commit to read the two values first.
 
 ### Task 2
 
