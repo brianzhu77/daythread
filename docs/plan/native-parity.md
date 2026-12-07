@@ -157,6 +157,10 @@ shown.
   no `from`) for `Plan today` and `Bring back to today` (`date` today), a day of `Another day` and a day picked in its
   calendar; `not-today` (`date` today, `onlyThisDay: true`, the day row's form) for `Not today`; `undo` for the notice's
   `Undo`. A tick on Tasks is the day page's `task-status`, through the outbox.
+- The repeat editor's changes (slice 1e.3a), presented from Tasks: `set-todo-repeat` (`taskId`, `repeat` the rule
+  `ruleAfter` builds from the rule shown, its keys `every`, `interval`, `from`, then `weekdays` and `until` when
+  present, or `null` for `Off`; `today`; `at`), one per change, sent the same way (waited for, `readsBeyond: true`,
+  never while the to-do's own page has words not saved, after they are saved); `undo` for the notice's `Undo`.
 
 - The day draft (slice 1d.2a). `POST /api/v1/day-draft` (`{ date, operationId }`), outside passes and the outbox, for
   today's page: its `setDraft` (the web's `set-draft` command as text) is sent as it came, read by nothing in the app,
@@ -169,4 +173,4 @@ shown.
   planned on, or `null`) for a skip's `Undo`. Each of these four is sent as a row's actions are (waited for,
   `readsBeyond: true`, after his words on today's page are saved, never while today's page has a draft).
 
-Nothing else is sent: no delete of a page, no repeat or blocker change, no date set.
+Nothing else is sent: no delete of a page, no blocker change, no date set.

@@ -127,6 +127,15 @@ public enum RepeatEditor {
     public let isOn: Bool
     /// False for the last one on: a weekly repeat always has a day.
     public let isEnabled: Bool
+
+    /// The editor draws a change out with the days it sends on (`RepeatEditorModel.shownWeekdays`).
+    public init(day: Int, letter: String, name: String, isOn: Bool, isEnabled: Bool) {
+      self.day = day
+      self.letter = letter
+      self.name = name
+      self.isOn = isOn
+      self.isEnabled = isEnabled
+    }
   }
 
   /// What the editor shows for a to-do (§17.8).

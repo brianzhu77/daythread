@@ -129,6 +129,10 @@
     /// The last reading handed of the sheet open now, with that sheet and the state it is of (applied, or moved on by
     /// a reading found unchanged); nil with no sheet, and until the open sheet's first reading is applied.
     private(set) var sheetReading: (sheet: TasksSheet, reading: TasksSheetReading, readAt: ReadAt)?
+    /// The repeat editor up (or going), and its navigation controller while presented; set by the extension in
+    /// `TasksViewController+Repeat.swift`, so not `private(set)`.
+    var repeatEditor: RepeatEditorModel?
+    weak var repeatNavigation: UINavigationController?
 
     /// From `viewIsAppearing` until `viewDidDisappear`: only then does a reading start.
     var inWindow: Bool { reader.inWindow }
@@ -267,6 +271,7 @@
     private func sheetApplied(_ read: TasksReading.Sheet?, at readAt: ReadAt) {
       guard let read, let sheet, read.asked == sheet else { return }
       sheetReading = (sheet, read.reading, readAt)
+      repeatEditorRead(read.reading, at: readAt)
     }
 
     /// A reading found the workspace unchanged: what was asked, the sheet included, is what the shown reading was of,
@@ -274,6 +279,7 @@
     private func moved(to readAt: ReadAt) {
       guard let sheetReading, sheetReading.sheet == sheet, reader.shown?.from.asked.sheet == sheet else { return }
       self.sheetReading = (sheetReading.sheet, sheetReading.reading, readAt)
+      repeatEditorRead(nil, at: readAt)
     }
 
     // MARK: The segments
@@ -369,6 +375,8 @@
     /// Another account, or none: `Today` from the top, nothing of the last account's held, kept or said. It may run
     /// while the screen is off its window, its view not even loaded (the tab bar's reset).
     private func accountChanged() {
+      // The editor first: nothing of the last account's is sent from it (its controls check its owner too).
+      dismissRepeatEditor()
       accountResets += 1
       for timer in holdTimers.values { timer.wait.cancel() }
       holdTimers = [:]

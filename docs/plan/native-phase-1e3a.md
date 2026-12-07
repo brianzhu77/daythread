@@ -1778,3 +1778,155 @@ not states).
 - When the load after an answer failed, `Changed.published` is the state published last before the answer
   (`SyncState.swift`, `Performed.Answer.published`), so the hold ends with the form showing the old rule until a later
   load brings the change.
+
+### Task 7
+
+**Order.** Step 1 (the keyboard toolbar on the simulator) was taken after the red and green commits' code, not
+before: the check needs the editor's own `Every` field in its own sheet, and a scratch built for it alone would have
+been the same view written twice. Its scratch (a launch argument `-ScratchRepeatEditor <title>` read by an extension of
+the Tasks screen, presenting the editor on that to-do once its lists were applied, and a UI test
+`ScratchRepeatEditorUITests` against 3747) was never committed and is deleted; nothing of it ships. The red commit was
+made before any source file was edited.
+
+**The keyboard toolbar (Step 1): SwiftUI's `ToolbarItemGroup(placement: .keyboard)` works inside the editor's
+`UIHostingController` with no SwiftUI navigation stack.** Measured on the real screen (iPhone 17, iOS 26.5, light and
+dark, from the accessibility tree): the number pad's frame `(0, 583, 402, 233)`, a `Done` button at `(318.7, 524,
+62.3 × 36)`, its bottom 23 points above the pad, drawn by iOS 26 as a floating glass capsule at the trailing edge with
+no bar behind it; tapped, the pad goes and nothing is sent (the text was the stored `1`). That form is built; the
+`UITextField` fallback was not needed. Screenshots `bins-keyboard-light.png`, `bins-keyboard-dark.png`.
+
+**Decisions the brief left open, or the code changed under it:**
+
+- **The keyed reading (Task 6's review round) replaces the brief's `(reading:, readAt:)?`.** The editor is handed a
+  reading only where the screen keeps one for its sheet: `sheetApplied` (a reading asked for the open sheet) calls
+  `repeatEditorRead(reading, at:)`, and `moved(to:)` (only when the shown reading was asked for the open sheet) calls
+  `repeatEditorRead(nil, at:)`, which is `editor.shown(at:)`. `.repeatEditor(nil)` of the editor's own sheet is the only
+  thing that closes it; a nil `sheetReading` (the first reading of the sheet not landed yet) is never read as "gone".
+  If wrong: a reading of another sheet would be handed (it cannot: both paths check the key).
+- **The hold compares against the last reading handed, whenever it was handed.** The model keeps `shownAt`, the
+  published number of the last reading handed to it (at presentation, the shown reading's); `answered` opens at once
+  when `shownAt >= published`, else waits for `show`/`shown` at or past it. So a reading at or past the answer that
+  landed before `change` returned (Task 6's finding a), or a sheet reading landing while the send is out, is counted.
+  Readings handed during `.sending` update `value` and `shownAt` but do not release (the answer is not in). If wrong:
+  the form opens one reading late or early.
+- **Before the sheet's first keyed reading** (about one reading's time after presentation), a change is built from the
+  value presented, its hold ends at the first reading of this sheet at or past the answer (the sheet's first reading
+  is asked when `sheet` is set, and every later one is keyed). Presented over an older reading, the form is held until
+  the first reading handed at or past `readAtNow.published` (Questions 3), not compared with `shownAt` at
+  presentation (a reading equal in published number but not in replayed records still waits for one reading).
+- **When the load after an answer failed** (Task 6's finding b), `published` is the last state before the answer: the
+  check at `answered` finds a reading at or past it already handed and opens at once, showing the old rule; no second
+  wait. Read from the code, not tested.
+- **Presented as a popover adapted to a sheet, never full screen** (finding c), pinned by
+  `the_tasks_screen_stays_in_its_window_under_the_editor` (the reader's `inWindow` after the presentation and a turn).
+- **`popoverSize` is set on the root `RepeatEditorController`, not on the navigation controller.** Measured in the
+  hosted test: a navigation controller given 320 × 480 reported 320 × 534 once presented (UIKit adds its bar's
+  height). So the form is 320 × 480 and the navigation controller's width 320; the test asserts those two instead of
+  the brief's `navigation.preferredContentSize == 320 × 480` (changed after the red commit). If wrong: the popover is
+  54 points taller than planned, iPad and the Mac only.
+- **`RepeatEditor.WeekdayToggle` gained a public memberwise `init`** (Core): `shownWeekdays` redraws the toggles with
+  the days a change out sends. No other Core change.
+- **`sayNotDone()` and `anchorRect(of:)` are internal** (were private in `TasksViewController+Actions.swift`), used by
+  the new extension. `repeatEditor` is `var` (not `private(set)`), set by that extension; `repeatNavigation` is weak.
+- **Left for Task 8:** `case .editRepeat: break` in `TasksViewController+Actions.swift`'s `choose`, and its guard that
+  refuses an item not in `menus[row.menuKey]` (which never holds `Repeat…`), are unchanged. The editor is reached only
+  through `presentRepeatEditor(for:)`.
+- **`still`** reads the same owner, the to-do open in the drawn workspace, and `RepeatEditor.menuLabel(rule: the
+  editor's rule, title: the to-do's title now) != nil` (words or a repeat), so no Core internals are exposed. If wrong:
+  a blank to-do with a repeat could not be turned off (it can).
+- **The notice's `Acted.view`** is the list selected at the send (the editor belongs to no list); `undo(_:)` does not
+  read it.
+- **A tap on a held row while `Every` is edited** ends the editing through a clear overlay on each held row, present only
+  in `.editingEvery` (a disabled SwiftUI control takes no tap of its own); hidden from VoiceOver. Not testable hosted
+  (a SwiftUI view hands a unit test no elements); the model's `choose` in `.editingEvery` commits only, which is.
+- **`Ends on`** is a compact `DatePicker` counting days in UTC (a `LocalDate`'s start is its midnight in UTC), so its
+  days are the dates' own whatever the device's zone; its range starts at the earlier of `untilFrom` and the stored end.
+- **Tests beyond the brief's:** `the_tasks_screen_stays_in_its_window_under_the_editor`. The Review Focus 1 test first
+  makes an offline state (a refresh the server does not answer) so that the already-applied answer's state is
+  numbered past every reading handed: with the copy loaded equal and nothing else differing, the engine publishes no
+  new number, the check at `answered` releases the form, and the test would pass with `moved` not handed (the first
+  mutation run below showed exactly that). It also asserts the answer's state is a new number.
+- **The mutation that first did not bite.** Hold off written as `release(); return` before the `switch`: Swift read
+  `return` followed by the `switch` on the next line as `return switch …`, so the switch still ran; the run reported
+  only `:371`. Rewritten as `release()` inside the case.
+
+**Mutations (each not committed, put back; the source diff checked after):**
+
+- The hold off (`answered` releases a done answer at once): `two_edits_in_quick_succession_the_second_waits_for_the_first_shown`
+  failed at `:305` (the wait for `.awaitingShow` timed out); `a_reading_of_the_answers_state_handed_before_the_answer_releases_it_at_once`
+  at `:370` (`phase == .awaitingShow(published: 7)`) and `:371` (`pending == sent`).
+- `moved` not handed to the editor (`repeatEditorRead(nil, at:)` removed): `an_answer_whose_reading_finds_nothing_new_releases_the_form`
+  failed at `:397` (the wait for `.open` timed out) and `:402` (`pending == nil`). Before the test's offline step was
+  added, it passed (above).
+- The release check at `answered` removed (a done answer always waits): `a_reading_of_the_answers_state_handed_before_the_answer_releases_it_at_once`
+  failed at `:362` (`phase == .open`) and `:363` (`pending == nil`).
+- Extra, both at once: the dismissal in `accountChanged()` and the one for `.repeatEditor(nil)` removed:
+  `a_reading_saying_the_to_do_is_no_longer_open_closes_it_sending_nothing` failed at `:622` (nothing presented, timed
+  out), `:624`, `:625`; `an_account_change_closes_it_and_every_control_does_nothing` at `:640` (timed out), `:641`. Its
+  "nothing sent" held throughout (the controls' owner check).
+
+**The look (Step 5), on the real screen** (scratch UI test through `ui-test.sh` against 3747; the server's `todoRepeats`
+read before and after, byte for byte equal; nothing sent: the editor opened, the pad's `Done` and the bar's `Done`
+with the text unchanged, the `Repeat` menu opened and `Weekly`, the value held, chosen again, which `ruleAfter` sends
+nothing for). Seen, described plainly:
+
+- *Medium detent, light and dark* (`bins-medium-light.png`, `bins-medium-dark.png`): the sheet takes the lower half
+  over the dimmed Tasks list, the grabber at its top; the bar reads `Repeat` over `Take out the bins` (smaller, grey),
+  `Done` in iOS 26's glass capsule at the trailing side; then one grouped section: `Repeat … Weekly ⌃⌄` (a pop-up in the
+  tint), `Every … 1 week`, the seven letters `S M T W T F S` with `S` (the slot's Sunday) on, drawn as a pale tinted
+  circle and dimmed (the last one on, disabled), the others plain tinted letters; `From … Its day`, `Ends … Never`; the
+  footer `Next Sun, Dec 13` in grey. The web's phone sheet in arrangement: header of the property's name over the
+  to-do's words with `Done`, the rows in the web's order, the footer line. Two things beside the web: the form starts
+  some 50 points under the bar (the grouped `Form`'s own top margin), and the weekday row's separator is inset further
+  than the others (the system's for a row without a leading label). Off (`pack-off-light.png`): the bar over
+  `Pack the bag`, one row `Repeat … Off`.
+- *The keyboard* (`bins-keyboard-light.png`, `-dark.png`): the sheet goes to its large height; the field's caret
+  before `1`; every other control dimmed (held); `Done` floats over the pad at the trailing edge.
+- *The `Repeat` menu* (`fixed-bins-repeat-menu-light.png`): the system's menu over the sheet, `Off, Daily, Weekly
+  (checked), Monthly, Yearly`.
+- *The large detent* (`bins-large-light.png`): the same form at the top of a full-height sheet, the rest empty.
+- *The largest text size* (`-UIPreferredContentSizeCategoryName` AccessibilityXXXL; it starts at the large detent):
+  first build (`bins-largest-1.png`): **wrong**: `Every` stood flush at the cell's edge, the `1` far right with a
+  large empty band and `week` gone off the row (the field had been sized to its text, `.fixedSize()`). Fixed: the
+  field is `@ScaledMetric` 44 points wide at the body style; retaken (`fixed-bins-largest-1.png`): each row stacks its
+  label over its value (`Repeat` / `Weekly ⌃⌄`, `Every` / `1 week`), the value centred under `Every` rather than at the
+  leading edge, and the toggles in two lines, `S M T W` then `T F S` (D48); `fixed-bins-largest-2.png`,`-3.png` scroll
+  to `From`, `Ends` and the footer, nothing cut.
+- *Not caught:* the form held mid-send (3747 has no slow proxy, and the look writes nothing); the popover at regular
+  width (the iPhone does not turn the app); its presentation is the hosted test's.
+
+Inside the lock after each run: `content_size large`, `appearance light`, read back as `large` and `light`.
+
+**The review's round** (approved; small things before the merge):
+
+- **`1 week` at the accessibility sizes:** the field's text is leading-aligned there (`dynamicTypeSize.isAccessibilitySize`),
+  trailing below them. Retaken (`r2-bins-largest-1.png`): `Every` over `1` at the row's leading edge; the field's own
+  width (44 points scaled, room for three digits) still stands between `1` and `week`, so the unit sits well to its
+  right. Below the accessibility sizes unchanged.
+- **The weekday row's separator** starts where the others do (`.alignmentGuide(.listRowSeparatorLeading)` on the row).
+  Retaken (`r2-bins-medium-light.png`): the line under the letters begins at the rows' text inset, as `Every`'s and
+  `From`'s do.
+- **The gap under the bar** is left as the system draws it (the controller's ruling), listed for his eye.
+- **`closeRepeatEditor` sends a pending `Every` at once when nothing presents the sheet any more** (the dismissal's
+  completion would never run), and in the completion only when no account change came meanwhile (the screen's reset
+  count, so an account going away and back inside the 0.3 s dismissal sends nothing) and no other editor is up. Red
+  first: `closing_after_the_sheet_has_gone_still_sends_every` (the sheet dismissed from code, which tells the screen
+  nothing, then `closeRepeatEditor()`) failed at `:579`, nothing sent. The reset-count check is not tested: an account
+  change through the fake server cannot be held inside a dismissal's animation; the owner check (`sheetStartable`) was
+  already there for a plain change.
+- **The load-failed path, tested** (`an_answer_whose_load_failed_opens_the_form_on_the_old_rule`): an applied answer
+  whose changes the copy cannot apply (from a revision it does not hold), so the engine loads the copy whole, and that
+  load unanswered. Passed at once on the form: `.open`, `pending` nil, the old rule shown (`every == .week`), the
+  notice `Repeats every day`; a later full copy holding the day rule is read, and the next change is built from it
+  (`{"every":"day","interval":3,"from":"schedule"}`). **The notice offers no `Undo` there** (the review expected one):
+  `offersUndo` reads the copy's slot, and the copy did not get the answer; the test records that (`undoing == nil`).
+- **The date picker's zone, on the simulator as it is** (its zone America/Vancouver, UTC−7; no device setting
+  changed; scratch hook and UI test not committed): `Ends` → `On a date` on `Take out the bins` (seed slot 2026-12-06)
+  stored `until` 2027-01-03 (28 days on, as expected); the compact picker drew `Jan 3, 2027`; a day picked in its
+  calendar, 2027-01-05, sent `until` 2027-01-05. None off by one. The seed was put back with the throwing helpers
+  (`require` a `set-todo-repeat` of the seed's rule, `requireSoon` the server's `todoRepeats` byte for byte as before
+  the run): it landed.
+- **Recorded:** a swipe down commits `Every` when the keyboard resigns, while the sheet is still up (the focus change
+  reaches the model before UIKit's dismissal ends), so a swipe abandoned halfway still commits; D37 allows it.
+  `repeatEditor` is an internal `var` because the extension that sets it is in another file. `turns()` is used only
+  for "nothing more happened" checks, after a positive wait.
