@@ -165,6 +165,23 @@ import Testing
     #expect(picks == BlockerPicker.Picks())
   }
 
+  /// The links change under his ticks (another device): a tap still turns the check over.
+  @Test func a_tap_turns_the_check_over_after_the_links_change_under_it() {
+    var picks = BlockerPicker.Picks()
+    picks.toggle("b", linked: [])
+    // `b` linked elsewhere while it was ticked here: unticking it takes it off.
+    picks.toggle("b", linked: ["b"])
+    #expect(!picks.isPicked("b", linked: ["b"]))
+    #expect(picks.change(linked: ["b"]) == BlockerPicker.Change(add: [], remove: ["b"]))
+
+    var unticked = BlockerPicker.Picks()
+    unticked.toggle("a", linked: ["a"])
+    // `a` taken off elsewhere while it was unticked here: ticking it adds it.
+    unticked.toggle("a", linked: [])
+    #expect(unticked.isPicked("a", linked: []))
+    #expect(unticked.change(linked: []) == BlockerPicker.Change(add: ["a"], remove: []))
+  }
+
   @Test func the_label_counts_the_linked() {
     #expect(BlockerPicker.label(linkedCount: 0) == "Blocked by…")
     #expect(BlockerPicker.label(linkedCount: 1) == "Blocked by 1…")
