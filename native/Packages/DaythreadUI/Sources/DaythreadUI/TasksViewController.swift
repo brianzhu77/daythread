@@ -43,9 +43,11 @@
       _ from: OffMainReader<TasksAsked, TasksReading>.ReadFrom, _ previous: TodoIndex?, _ read: Read
     ) async -> (TodoIndex, TasksReading) {
       let (index, lists) = await read(from.workspace, previous, from.asked.view, from.today, from.asked.held)
-      let sheet = from.asked.sheet.map {
-        TasksSheetReading.of(
-          $0, index: index, today: from.today, weekStartsOnMonday: from.workspace.weekStartsOnMonday)
+      let sheet = from.asked.sheet.map { asked in
+        TasksReading.Sheet(
+          asked: asked,
+          reading: TasksSheetReading.of(
+            asked, index: index, today: from.today, weekStartsOnMonday: from.workspace.weekStartsOnMonday))
       }
       return (index, TasksReading(lists: lists, sheet: sheet))
     }
@@ -110,21 +112,23 @@
       read: { [read] from, previous in await TasksViewController.readReading(from, previous, read) },
       applied: { [weak self] reading, _, readAt in
         self?.applied(reading.lists)
-        self?.sheetReading = reading.sheet.map { ($0, readAt) }
+        self?.sheetApplied(reading.sheet, at: readAt)
       },
       needsUpdate: { [weak self] in self?.setNeedsUpdateProperties() },
       moved: { [weak self] readAt in self?.moved(to: readAt) })
 
-    /// The sheet whose reading is asked; a change asks a reading.
+    /// The sheet whose reading is asked; a change asks a reading, and forgets the reading of the sheet before it at
+    /// once.
     var sheet: TasksSheet? {
       didSet {
         guard sheet != oldValue else { return }
+        if sheetReading?.sheet != sheet { sheetReading = nil }
         setNeedsUpdateProperties()
       }
     }
-    /// The last sheet reading handed and the state it is of (applied, or moved on by a reading found unchanged); nil
-    /// when the last reading applied asked no sheet.
-    private(set) var sheetReading: (reading: TasksSheetReading, readAt: ReadAt)?
+    /// The last reading handed of the sheet open now, with that sheet and the state it is of (applied, or moved on by
+    /// a reading found unchanged); nil with no sheet, and until the open sheet's first reading is applied.
+    private(set) var sheetReading: (sheet: TasksSheet, reading: TasksSheetReading, readAt: ReadAt)?
 
     /// From `viewIsAppearing` until `viewDidDisappear`: only then does a reading start.
     var inWindow: Bool { reader.inWindow }
@@ -258,11 +262,18 @@
       list.collectionView.isHidden = false
     }
 
+    /// A reading's sheet part, kept only when it was asked for the sheet open now: a reading out when the sheet changed
+    /// or closed returns with the last one's, whose value (nil included) is not the open sheet's.
+    private func sheetApplied(_ read: TasksReading.Sheet?, at readAt: ReadAt) {
+      guard let read, let sheet, read.asked == sheet else { return }
+      sheetReading = (sheet, read.reading, readAt)
+    }
+
     /// A reading found the workspace unchanged: what was asked, the sheet included, is what the shown reading was of,
-    /// so the sheet's reading stands, now of `readAt`.
+    /// so the open sheet's reading stands, now of `readAt`, when the shown reading was asked for that sheet.
     private func moved(to readAt: ReadAt) {
-      guard let sheetReading else { return }
-      self.sheetReading = (sheetReading.reading, readAt)
+      guard let sheetReading, sheetReading.sheet == sheet, reader.shown?.from.asked.sheet == sheet else { return }
+      self.sheetReading = (sheetReading.sheet, sheetReading.reading, readAt)
     }
 
     // MARK: The segments

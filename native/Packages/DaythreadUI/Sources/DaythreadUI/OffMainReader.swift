@@ -214,6 +214,8 @@
       guard case .read(let index, let lists) = reading else {
         // Equal to the shown lists' source: the new copy is kept, so the old workspace is not held beside it, with the
         // state it is of, so a screen reuses the index at that state.
+        // `shown` is never nil here: only a reset clears it, and a reset bumps `resets`, so a reading started before
+        // it was dropped above; one started after it found no `shown` to equal and was read.
         if let index = shown?.index {
           shown = Shown(from: from, readAt: readAt, index: index)
           moved(readAt)

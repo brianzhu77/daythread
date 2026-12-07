@@ -73,10 +73,13 @@ private func tasksWorldAt(revision: Int) throws -> Workspace {
     #expect(tasks.screen.readingsStarted == started + 1)
     #expect(await recorder.lent == [false, true], "one call, lent the lists' index")
 
+    // Closing forgets the sheet's reading at once; the reading it asks is waited for by its count.
+    let applied = tasks.screen.readingsApplied
     tasks.screen.sheet = nil
+    #expect(tasks.screen.sheetReading == nil)
     try await soon {
       tasks.drawn()
-      return tasks.screen.sheetReading == nil
+      return tasks.screen.readingsApplied == applied + 1
     }
     #expect(tasks.screen.readingsStarted == started + 2)
     #expect(await recorder.lent == [false, true, true])
