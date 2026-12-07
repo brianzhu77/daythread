@@ -55,6 +55,7 @@
       }
       navigation.presentationController?.delegate = self
       present(navigation, animated: true)
+      sheetsPresented += 1
       return true
     }
 

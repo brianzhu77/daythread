@@ -27,11 +27,14 @@
 
     /// What this screen asks its reader for, besides the state, today and the account: the list chosen, the to-dos
     /// whose tick is held, and the sheet open over it, if any. The sheet is part of what is asked, so opening one over
-    /// an unchanged workspace is a reading of its own, never found unchanged.
+    /// an unchanged workspace is a reading of its own, never found unchanged. `opening` counts the sheets presented:
+    /// a sheet reopened on the same to-do is a new ask, never equal to the one before it, whose reading may stand
+    /// forgotten (a swipe closed it and the reading with no sheet was out when the second opened).
     struct TasksAsked: Equatable, Sendable {
       let view: TaskLists.View
       let held: Set<String>
       var sheet: TasksSheet? = nil
+      var opening = 0
     }
 
     /// The state a workspace drawn is of (`OffMainReader.ReadAt`).
@@ -138,6 +141,9 @@
     /// `TasksViewController+Blockers.swift`.
     var blockerPicker: BlockerPickerModel?
     weak var blockerNavigation: UINavigationController?
+    /// The sheets presented so far, either: part of what is asked (`TasksAsked.opening`). Bumped by the presentation
+    /// helper in `TasksViewController+Repeat.swift`, so not `private(set)`.
+    var sheetsPresented = 0
 
     /// From `viewIsAppearing` until `viewDidDisappear`: only then does a reading start.
     var inWindow: Bool { reader.inWindow }
@@ -251,7 +257,7 @@
       // Until the first lists of this account arrive the list has nothing to show, not even its control.
       list.collectionView.isHidden = appliedOwner == nil || appliedOwner != owner
 
-      reader.ask(TasksAsked(view: selectedView, held: Set(held.keys), sheet: sheet))
+      reader.ask(TasksAsked(view: selectedView, held: Set(held.keys), sheet: sheet, opening: sheetsPresented))
     }
 
     // MARK: Readings
