@@ -52,6 +52,21 @@ import Testing
     #expect(!drawn(bins, drawnDone: true, actionsEnabled: false).markEnabled)
   }
 
+  /// Whenever a row draws its mark, its menu offers the item the mark chooses, in every list: a mark whose tap finds no
+  /// `Repeat…` would do nothing, in silence (1e.3b adds `Blocked by…` to the same group).
+  @Test func every_row_that_draws_its_mark_offers_the_item_it_chooses() throws {
+    var marks = 0
+    for view in TaskLists.View.allCases {
+      let viewLists = try TasksFixtures.lists(view)
+      for row in viewLists.sections.flatMap(\.rows) where drawn(row).showsRepeat {
+        marks += 1
+        #expect(
+          drawn(row).repeatItem(of: viewLists.menu(of: row))?.action == .editRepeat, "\(view): \(row.taskId)")
+      }
+    }
+    #expect(marks > 0, "no row of the fixtures repeats: the check would not tell")
+  }
+
   /// The mark's target: the glyph with `moreInset` each side (D46), not widened to 44 as `⋯`'s is.
   @Test func the_repeat_marks_target_is_its_glyph_and_eight_points_each_side() {
     #expect(TaskRowLook.repeatMarkWidth(glyph: 17) == 33)

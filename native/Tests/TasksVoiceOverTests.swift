@@ -26,7 +26,9 @@ import UIKit
 struct TasksVoiceOverTests {
   /// The elements VoiceOver is handed for `taskId`'s row in `Today`, each `label=value{actions}` with whether it has
   /// the button trait, once `count` are there; the app's accessibility on meanwhile, put back after.
-  private func handed(_ taskId: String, count: Int) async throws -> [(read: String, button: Bool)] {
+  private func handed(
+    _ taskId: String, count: Int, size: UIContentSizeCategory = .large
+  ) async throws -> [(read: String, button: Bool)] {
     let accessibility = try AppAccessibility()
     let found = accessibility.isOn
     print("TasksVoiceOverTests: the app's accessibility read \(found) before")
@@ -37,6 +39,7 @@ struct TasksVoiceOverTests {
     }
     let window = try testWindow(width: 402)
     defer { window.isHidden = true }
+    window.traitOverrides.preferredContentSizeCategory = size
     let root = UIViewController()
     window.rootViewController = root
     window.makeKeyAndVisible()
@@ -73,8 +76,12 @@ struct TasksVoiceOverTests {
   }
 
   /// The mark is its own element, a button named for the repeat, between the words (which no longer say it) and `⋯`.
-  @Test func voiceover_is_handed_the_repeat_mark_as_a_button() async throws {
-    let binsElements = try await handed("bins", count: 4)
+  /// At the largest text size too, where the mark is drawn under the words: still its own element, after them.
+  @Test(arguments: [false, true])
+  func voiceover_is_handed_the_repeat_mark_as_a_button(atTheLargestSize largest: Bool) async throws {
+    let size: UIContentSizeCategory = largest ? .accessibilityExtraExtraExtraLarge : .large
+    let binsElements = try await handed("bins", count: 4, size: size)
+    print("TasksVoiceOverTests: \(size.rawValue) read \(binsElements)")
     #expect(
       binsElements.map(\.read) == [
         "Mark Take out the bins done=not done{}",
