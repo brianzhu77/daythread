@@ -90,9 +90,24 @@ final class RepeatEditorModel {
   /// commits the number and fires another control); otherwise nothing.
   func choose(_ edit: RepeatEditor.Edit) {
     switch phase {
-    case .open: onEdit?(edit)
+    case .open:
+      // A menu picker hands back the value it shows when it is chosen again; the web's `<select>` sends only on a
+      // change, and `ruleAfter` would read `Weekly` again as "no weekdays".
+      guard !shows(edit) else { return }
+      onEdit?(edit)
     case .editingEvery: commitEvery()
     case .sending, .awaitingShow: break
+    }
+  }
+
+  /// Whether a picker's edit is the value its picker shows now.
+  private func shows(_ edit: RepeatEditor.Edit) -> Bool {
+    let fields = shownFields
+    switch edit {
+    case .every(let every): return every == fields.every
+    case .from(let from): return from == fields.from
+    case .ends(let ends): return ends == fields.ends
+    case .interval, .weekdays, .until: return false
     }
   }
 
