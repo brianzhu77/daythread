@@ -127,9 +127,10 @@
 
     private var hasMarks: Bool { look.tag != nil }
 
-    /// The `Blocked by` line (D43), its words and place those of the words it was (footnote, secondary, one line cut at
-    /// its end): a plain button, a menu of the blockers' titles, or static text; a kept line an empty, hidden one. Never
-    /// disabled: opening a line is not an action (§17.4).
+    /// The `Blocked by` line (D43), its words and place those of the words it was (footnote, secondary; one line cut at
+    /// its end, wrapping in full at the accessibility sizes): a plain button, a menu of the blockers' titles, or static
+    /// text; a kept line its old words, hidden, so the row holds its height. Never disabled: opening a line is not an
+    /// action (§17.4).
     @ViewBuilder private var blockedLine: some View {
       switch look.blockedControl {
       case .noLine:

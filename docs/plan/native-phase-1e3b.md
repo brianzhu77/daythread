@@ -1568,8 +1568,8 @@ docs are exempt. Every claim of a frame or a pixel was measured before the fix.
   |---|---|---|---|---|---|---|---|---|---|---|---|
   | before 1 | 9.352 | 9.078 | 4.253 | 4.295 | 51.129 | 130.137 | 8.442 | 147.610 | 9.025 | 8.973 | 9.351 |
   | before 2 | 8.760 | 9.278 | 4.327 | 4.325 | 48.888 | 129.293 | 8.375 | 143.292 | 8.677 | 8.626 | 9.148 |
-  | after 1 | 9.060 | 9.086 | 4.177 | 4.144 | 53.331 | 128.532 | 9.447 | 148.494 | 8.613 | 8.841 | 8.787 |
-  | after 2 | 8.994 | 9.098 | 4.275 | 4.221 | 52.517 | 122.956 | 8.162 | 144.169 | 8.169 | 7.876 | 8.511 |
+  | after 1 | 9.060 | 9.086 | 4.177 | 4.144 | 49.311 | 128.532 | 9.447 | 148.494 | 8.613 | 8.841 | 8.787 |
+  | after 2 | 8.994 | 9.098 | 4.275 | 4.221 | 47.346 | 122.956 | 8.162 | 144.169 | 8.169 | 7.876 | 8.511 |
 
   The 10-line bar (4.0065) is missed in every run, with links and without alike; the same miss on `86cdaf1a` under the
   same load ruled it the machine's (the controller's ruling). Every other bar is met in the counted runs; the links
