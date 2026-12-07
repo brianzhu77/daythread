@@ -794,8 +794,9 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     #expect(shown.list.collectionView.safeAreaInsets.right == inset, "the inset reached the list")
     let rect = try #require(shown.list.sourceRect(of: pack))
     let packRow = try DrawnRow(pack, in: shown)
-    // Not `ofEveryCellClippedOrNot`: with an inset the clipped and the unclipped drawings differed in 2 of 3 runs
-    // (measured; where was not looked into), which is no business of the anchor. The unclipped drawing holds `⋯`.
+    // Not `ofEveryCellClippedOrNot`: with an inset the clipped and the unclipped drawings differed in 14 to 16 of 20
+    // runs (measured), inside the cell's own bounds in the circle and words' columns, still there after a turn of the
+    // run loop, none at `⋯`: no business of the anchor. The unclipped drawing holds `⋯`.
     let free = try Ink(ListDrawing.image(of: shown.list.collectionView, clippingCells: false))
 
     // `⋯`'s ink: the first line's last three runs, its three dots.
