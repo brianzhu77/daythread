@@ -1080,7 +1080,7 @@ to make. Nothing in Tasks 1 to 8 runs against production.
   kept`)**; D40 (checks in the list, no chips of what is picked); D43 (a blocker's line opens only on a live day page;
   elsewhere words, or a disabled item); D44 (the Today tab, the day opened in place; Tasks keeps its list); R3 (the
   picker opens at once with an empty list, filled when the reading lands); R4 (the jump taken at the first draw after
-  Today appears); R5 (an add for a set-aside to-do with no line is refused, a removal accepted, as §17.6 corrected); R6
+  Today appears); R5 (of two to-dos with one id the picker lists the first only); D51 as §17.6 corrected (an add for a set-aside to-do with no line is refused, a removal accepted); R6
   (`Blocked by 2…` chosen from a menu that read otherwise is taken); and Questions 5 (a link made elsewhere while the
   picker is open is kept), 7 (the line's target over the words' last line), 8 (the line above the tag at the
   accessibility sizes). Record the results here and set the Status line.
