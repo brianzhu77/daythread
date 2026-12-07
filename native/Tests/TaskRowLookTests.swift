@@ -8,11 +8,11 @@ import Testing
 @Suite struct TaskRowLookTests {
   private func drawn(
     _ row: TaskLists.Row, drawnDone: Bool = false, acting: Bool = false, actionsEnabled: Bool = true,
-    keepsBlockedLine: Bool = false, accessibilitySize: Bool = false, step: CGFloat = 44
+    keptBlockedLine: String? = nil, accessibilitySize: Bool = false, step: CGFloat = 44
   ) -> TaskRowLook {
     TaskRowLook(
       row: row, drawnDone: drawnDone, acting: acting, actionsEnabled: actionsEnabled,
-      keepsBlockedLine: keepsBlockedLine, accessibilitySize: accessibilitySize, step: step)
+      keptBlockedLine: keptBlockedLine, accessibilitySize: accessibilitySize, step: step)
   }
 
   @Test func the_words_ink() throws {
@@ -168,9 +168,9 @@ import Testing
     let open = try TasksFixtures.lists(.open)
     let paint = try TasksFixtures.listed("paint", in: open)
     #expect(drawn(paint).blockedControl == .words("Blocked by Buy paint"))
-    #expect(drawn(paint, keepsBlockedLine: true).blockedControl == .words("Blocked by Buy paint"))
+    #expect(drawn(paint, keptBlockedLine: "Blocked by Buy paint").blockedControl == .words("Blocked by Buy paint"))
     let bike = try TasksFixtures.listed("bike", in: open)
-    #expect(drawn(bike, keepsBlockedLine: true).blockedControl == .kept)
+    #expect(drawn(bike, keptBlockedLine: "Blocked by Pack the bag").blockedControl == .kept("Blocked by Pack the bag"))
     #expect(drawn(bike).blockedControl == .noLine)
   }
 
@@ -197,7 +197,7 @@ import Testing
     let paint = try TasksFixtures.listed("paint", in: openLists)
     #expect(drawn(paint).blockedControl == .words("Blocked by Buy paint"))
     let pack = try TasksFixtures.listed("pack", in: todayLists)
-    #expect(drawn(pack, keepsBlockedLine: true).blockedControl == .kept)
+    #expect(drawn(pack, keptBlockedLine: "Blocked by 2").blockedControl == .kept("Blocked by 2"))
     #expect(drawn(pack).blockedControl == .noLine)
     // Ids are compared by code units: a block id canonically equal to `row-flights`'s but not the same is another.
     #expect(

@@ -904,6 +904,39 @@ private func copy() throws -> Workspace {
     window.isHidden = true
   }
 
+  /// §17.7: the line's day page went to Trash since the reading the row was drawn with: no live page by the draw, so
+  /// `Couldn't find that line`, and the jump is taken once.
+  @Test func a_blockers_line_whose_page_went_to_trash_says_couldnt_find_that_line() async throws {
+    let h = try await TasksScreen.harness(world: try TasksFixtures.linkedWorkspace())
+    let (tabBar, window) = try await tasksShownOverToday(h)
+    let dayScreen = tabBar.dayScreen
+    var object = try #require(try TasksFixtures.linkedWorkspace().json().objectValue)
+    let pages = try #require(object["pages"]?.arrayValue).map { page -> JSONValue in
+      guard var fields = page.objectValue, fields["id"]?.stringValue == "day:2026-11-27" else { return page }
+      fields["trashedAt"] = .string("2026-11-26T10:00:00.000Z")
+      fields["trashId"] = .string("trash-day:2026-11-27")
+      return .object(fields)
+    }
+    object["pages"] = .array(pages)
+    try await publish(h, object)
+    let opener = try #require(tabBar.tasksScreen.onOpenLine)
+
+    opener(tomorrow, "row-flights")
+
+    try await soon { dayScreen.notice.shown?.text == "Couldn't find that line" }
+    #expect(dayScreen.notice.shown == Notice(text: "Couldn't find that line", kind: .notFound, undoing: nil))
+    #expect(dayScreen.pendingJump == nil, "taken")
+    #expect(dayScreen.date == tomorrow)
+    if case .page? = dayScreen.content { Issue.record("a live page of tomorrow drawn") }
+    // Taken once: a later draw says nothing again.
+    dayScreen.notice.dismiss()
+    dayScreen.setNeedsUpdateProperties()
+    dayScreen.updatePropertiesIfNeeded()
+    try await turns()
+    #expect(dayScreen.notice.shown == nil)
+    window.isHidden = true
+  }
+
   @Test func the_today_tab_goes_back_to_today_from_another_day() async throws {
     let h = try await Harness(copy: try copy())
     let tabs = try tabs(h)

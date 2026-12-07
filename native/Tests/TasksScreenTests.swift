@@ -393,8 +393,8 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
     try await soon { tasks.screen.readingsApplied > appliedBefore }
     let paint = try tasks.item("paint")
     #expect(tasks.screen.list.lists?.row(paint)?.blockedBy == nil)
-    #expect(tasks.screen.list.state.keptBlocked == [paint])
-    #expect(try tasks.look("paint").blockedControl == .kept)
+    #expect(tasks.screen.list.state.keptBlocked == [paint: "Blocked by Buy paint"])
+    #expect(try tasks.look("paint").blockedControl == .kept("Blocked by Buy paint"))
     #expect(tasks.screen.held["buy"] == .done, "its hold not answered")
 
     tasks.screen.list.onDragBegan?()
@@ -428,7 +428,7 @@ private func typed(_ taskId: String, _ title: String, on pageId: String, in work
 
     tasks.screen.tick("buy")
     try await soon { tasks.screen.readingsApplied > appliedBefore }
-    #expect(tasks.screen.list.state.keptBlocked == [paint])
+    #expect(tasks.screen.list.state.keptBlocked == [paint: "Blocked by Buy the paint and the brushes"])
     let kept = try paintFrame()
     print("TasksScreenTests: paint's row with its line \(before), kept \(kept), a footnote line \(footnote)")
     #expect(abs(kept.height - before.height) <= 0.5, "the kept line holds the wrapped line's height")

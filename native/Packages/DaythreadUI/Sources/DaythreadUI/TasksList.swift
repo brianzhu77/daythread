@@ -18,8 +18,9 @@
       var acting: String?
       /// False while any action is out, here or on the day screen.
       var actionsEnabled = true
-      /// The rows whose `Blocked by` line went and is kept, drawn empty, until he scrolls (D23).
-      var keptBlocked: Set<TaskLists.ItemID> = []
+      /// The rows whose `Blocked by` line went and is kept, drawn empty, until he scrolls (D23), each with the words
+      /// it had, which hold its height (two lines or more where it wraps, from the accessibility sizes).
+      var keptBlocked: [TaskLists.ItemID: String] = [:]
     }
 
     let collectionView: UICollectionView
@@ -187,7 +188,7 @@
       let traits = collectionView.traitCollection
       return TaskRowLook(
         row: row, drawnDone: held == .done, acting: state.acting == row.taskId,
-        actionsEnabled: state.actionsEnabled && held == nil, keepsBlockedLine: state.keptBlocked.contains(item),
+        actionsEnabled: state.actionsEnabled && held == nil, keptBlockedLine: state.keptBlocked[item],
         accessibilitySize: traits.preferredContentSizeCategory.isAccessibilityCategory, step: step(for: traits))
     }
 

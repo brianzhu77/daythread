@@ -782,7 +782,8 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
     #expect(controlInk.bytes == wordsInk.bytes, "\(size.rawValue): the list drawn with the control differs from words")
 
     if size.isAccessibilityCategory {
-      // Under the words two lines of ink: the line, then the tag (`Due today`, the narrower).
+      // Under the words the line, wrapped (§17.10: from the accessibility sizes it wraps), then the tag's line
+      // (`Due today`, the narrower).
       let wordsBottom = controlRow.frame.minY + 9 + controlRow.wordsHeight("Call the bank", besides: 0)
       let under = controlInk.inkRows(
         columns: controlRow.wordsColumns(besides: 0), rows: Int(wordsBottom)..<Int(controlRow.frame.maxY))
@@ -794,9 +795,10 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
           bands.append(y..<(y + 1))
         }
       }
-      try #require(bands.count == 2, "\(size.rawValue): ink under the words \(bands)")
+      try #require(bands.count >= 3, "\(size.rawValue): ink under the words \(bands)")
       let lineEnd = try #require(controlInk.inkColumns(rows: bands[0]).last).upperBound
-      let tagEnd = try #require(controlInk.inkColumns(rows: bands[1]).last).upperBound
+      let tagBand = try #require(bands.last)
+      let tagEnd = try #require(controlInk.inkColumns(rows: tagBand).last).upperBound
       #expect(lineEnd > tagEnd, "\(size.rawValue): the first line under the words ends at \(lineEnd), the second \(tagEnd)")
     } else {
       let openLists = try TasksFixtures.lists(.open, in: linked)
@@ -912,6 +914,10 @@ private func titles(_ menu: UIMenu) -> [String] { menu.children.map(\.title) }
       return
     }
     let openInk = try Ink.ofEveryCellClippedOrNot(open.list.collectionView)
+    // Brought on screen, its cell drawn: at the largest size `Open`'s rows stand below the window.
+    let bikePath = try #require(open.list.dataSource.indexPath(for: .row(bikeItem)))
+    open.list.collectionView.scrollToItem(at: bikePath, at: .top, animated: false)
+    open.window.layoutIfNeeded()
     let bike = try DrawnRow(bikeItem, in: open)
     let bikeBottom = bike.frame.minY + 9 + bike.wordsHeight("Fix the bike", besides: 0) + 3
     let bikeUnder = openInk.inkRows(columns: bike.wordsColumns(besides: 0), rows: Int(bikeBottom)..<Int(bike.frame.maxY))

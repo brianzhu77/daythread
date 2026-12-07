@@ -257,6 +257,48 @@ enum BlockedByWayIn: CaseIterable, Sendable {
     tasks.close()
   }
 
+  /// A sheet reopened is a new ask: picker A swiped away asks a reading with no sheet; picker B, opened on the same to-do
+  /// while that reading is out, asks one of its own, which is not found equal to A's and fills B's list.
+  @Test func a_picker_reopened_while_the_closing_reading_is_out_is_filled() async throws {
+    let gate = ReadGate()
+    let h = try await harness()
+    let tasks = try TasksScreen(h, read: gate.read)
+    tasks.screen.select(.open)
+    try await eventually {
+      await gate.releaseAll()
+      return tasks.screen.list.lists?.view == .open && tasks.screen.list.lists?.rows(of: "bike").first != nil
+    }
+    let bikeItem = try tasks.item("bike")
+    tasks.screen.presentBlockerPicker(for: bikeItem)
+    let first = try await picker(on: tasks)
+    try await eventually {
+      await gate.releaseAll()
+      return first.model.value != nil
+    }
+    let asked = await gate.waits.requested.count
+
+    // UIKit dismisses A, then tells the screen: a reading with no sheet is asked, and held.
+    let navigation = try #require(tasks.screen.presentedViewController)
+    let presentation = try #require(navigation.presentationController)
+    navigation.dismiss(animated: false)
+    try await soon { tasks.screen.presentedViewController == nil }
+    tasks.screen.presentationControllerDidDismiss(presentation)
+    #expect(tasks.screen.sheet == nil)
+    tasks.drawn()
+    try await eventually { await gate.waits.requested.count == asked + 1 }
+
+    tasks.screen.presentBlockerPicker(for: bikeItem)
+    let second = try await picker(on: tasks)
+    #expect(second.model !== first.model)
+    try await eventually {
+      await gate.releaseAll()
+      return second.model.value != nil
+    }
+    #expect(tasks.screen.sheetReading?.sheet == .blockerPicker(taskId: "bike"))
+    #expect(await h.server.sent.isEmpty)
+    tasks.close()
+  }
+
   // MARK: What a way out sends
 
   @Test func done_sends_one_link_tasks_with_the_diff() async throws {

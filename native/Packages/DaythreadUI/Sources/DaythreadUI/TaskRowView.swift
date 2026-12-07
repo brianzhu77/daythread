@@ -134,9 +134,9 @@
       switch look.blockedControl {
       case .noLine:
         EmptyView()
-      case .kept:
-        // Drawn empty at the footnote's height: a space holds it.
-        lineWords(" ").accessibilityHidden(true)
+      case .kept(let words):
+        // Drawn empty at the height of the words it had: laid out, not shown.
+        lineWords(words).hidden().accessibilityHidden(true)
       case .words(let words):
         lineWords(words)
       case .one(let words, let day, let blockId):
@@ -169,8 +169,12 @@
       }
     }
 
+    /// One line cut at its end below the accessibility sizes; from them it wraps (§17.10), as the words do.
     private func lineWords(_ words: String) -> some View {
-      Text(words).font(.footnote).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+      Text(words).font(.footnote).foregroundStyle(.secondary)
+        .lineLimit(look.accessibilitySize ? nil : 1)
+        .truncationMode(.tail)
+        .fixedSize(horizontal: false, vertical: look.accessibilitySize)
     }
 
     /// The line's tap target at least 44 points tall (Questions 7): the label padded by `lineTargetGrowth` and the same

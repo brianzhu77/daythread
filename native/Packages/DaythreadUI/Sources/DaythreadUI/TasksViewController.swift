@@ -106,7 +106,7 @@
     private var holdTimers: [String: (token: Int, wait: Task<Void, Never>)] = [:]
     private var holdTokens = 0
     /// The rows whose `Blocked by` line a reading took away, kept drawn empty until he next drags the list (D23).
-    private var keptBlocked: Set<TaskLists.ItemID> = []
+    private var keptBlocked: [TaskLists.ItemID: String] = [:]
     /// The lists worked out off the main actor, one reading at a time, while the screen is on screen (§16.9).
     private(set) lazy var reader = OffMainReader<TasksAsked, TasksReading>(
       model: model,
@@ -263,9 +263,10 @@
     private func applied(_ lists: TaskLists) {
       // A line a reading takes away from a row drawn with one is kept, drawn empty, so the rows under it stay put.
       let previous = list.lists
-      var keeping: Set<TaskLists.ItemID> = []
+      var keeping: [TaskLists.ItemID: String] = [:]
       for row in lists.sections.flatMap(\.rows) where row.blockedBy == nil {
-        if keptBlocked.contains(row.id) || previous?.row(row.id)?.blockedBy != nil { keeping.insert(row.id) }
+        // The words it had hold its height: those it was first kept with, else the line just taken away.
+        if let words = keptBlocked[row.id] ?? previous?.row(row.id)?.blockedBy { keeping[row.id] = words }
       }
       list.apply(lists)
       if keeping != keptBlocked {
@@ -374,7 +375,7 @@
 
     private func endKeptBlocked() {
       guard !keptBlocked.isEmpty else { return }
-      keptBlocked = []
+      keptBlocked = [:]
       drawState()
     }
 
@@ -399,7 +400,7 @@
       for timer in holdTimers.values { timer.wait.cancel() }
       holdTimers = [:]
       held = [:]
-      keptBlocked = []
+      keptBlocked = [:]
       // No sheet of the last account's is asked or handed on.
       sheet = nil
       sheetReading = nil
