@@ -70,6 +70,19 @@ private enum Answer {
     return try #require(Workspace(.object(object)))
   }
 
+  /// The whole world at `revision`, `pack` repeating weekly from today beside `bins`.
+  static func packRepeatingWeekly(revision: Int) throws -> Workspace {
+    var object = try #require(try TasksFixtures.workspace().json().objectValue)
+    object["revision"] = .number(String(revision))
+    let pack: JSONValue = .object([
+      "id": .string("repeat-pack"), "taskId": .string("pack"), "every": .string("week"), "interval": .number("1"),
+      "from": .string("schedule"), "slot": .string("2026-11-26"), "start": .string("2026-11-26"),
+      "createdAt": .string("2026-11-26T12:00:00.000Z"),
+    ])
+    object["todoRepeats"] = .array((object["todoRepeats"]?.arrayValue ?? []) + [pack])
+    return try #require(Workspace(.object(object)))
+  }
+
   /// A line `words` typed at the end of the world's page `pageId`: the document as drawn with it, and the one it was
   /// typed on. `taskId`: the line is a to-do row of that id, a plan row with no day, as a row typed on a day page is.
   static func typed(_ words: String, on pageId: String, taskId: String? = nil, in workspace: Workspace?) throws
@@ -123,7 +136,7 @@ private enum Answer {
   private func firstItem(of taskId: String, in tasks: TasksScreen) throws -> RowMenu.Item {
     let shown = try #require(tasks.screen.list.lists)
     let drawnRow = try #require(shown.row(try tasks.item(taskId)))
-    return try #require(shown.menus[drawnRow.menuKey]?.groups.first?.items.first)
+    return try #require(shown.menu(of: drawnRow).groups.first?.items.first)
   }
 
   /// Chooses `title` in the action sheet showing: the sheet goes, and once it has gone its action's handler runs, as
@@ -1024,6 +1037,143 @@ private enum Answer {
       await h.server.sent.last
         == Command.planTask(taskId: "read", date: LocalDate("2026-11-27")!, from: nil, today: today))
     #expect(tasks.notice?.text == "Moved to Fri 11/27")
+    tasks.close()
+  }
+
+  // MARK: Repeat… (1e.3a: the menu's third group, `More`, and the mark)
+
+  @Test func repeat_chosen_presents_the_editor() async throws {
+    let h = try await TasksScreen.harness()
+    let tasks = try TasksScreen(h)
+    try await soon { isListed(tasks, .today, "pack") }
+
+    try tasks.choose("Repeat…", on: "pack")
+    let shown = try await tasks.editor()
+
+    #expect(shown.model.taskId == "pack")
+    #expect(tasks.screen.sheet == .repeatEditor(taskId: "pack"))
+    #expect(tasks.notice == nil)
+    #expect(await h.server.sent.isEmpty, "opening it sends nothing")
+    tasks.close()
+  }
+
+  @Test func more_holds_another_day_pick_date_and_repeat() async throws {
+    let h = try await TasksScreen.harness()
+    let tasks = try TasksScreen(h)
+    try await soon { isListed(tasks, .today, "pack") }
+
+    tasks.screen.presentMore(try tasks.item("pack"))
+    try await soon { tasks.screen.presentedViewController is UIAlertController }
+    let sheet = try #require(tasks.screen.presentedViewController as? UIAlertController)
+    #expect(
+      sheet.actions.map(\.title) == [
+        "Tomorrow · Fri 11/27", "This weekend · Sat 11/28", "Next week · Mon 11/30", "Pick date…", "Repeat…",
+        "Cancel",
+      ])
+
+    try await chooseInAlert("Repeat…", on: tasks.screen)
+    let shown = try await tasks.editor()
+    #expect(shown.model.taskId == "pack")
+    #expect(tasks.notice == nil)
+    #expect(await h.server.sent.isEmpty)
+    tasks.close()
+  }
+
+  /// The third group's item is matched on its action alone (§17.4, R6): its words are live, and a rule changed while
+  /// the menu was open must not turn the choice into a refusal.
+  @Test func repeat_from_a_menu_whose_title_changed_is_taken() async throws {
+    let h = try await TasksScreen.harness()
+    let tasks = try TasksScreen(h)
+    try await soon { isListed(tasks, .today, "pack") }
+    let before = try #require(tasks.screen.list.lists)
+    let packRow = try #require(before.row(try tasks.item("pack")))
+    let oldChoice = try #require(before.menu(of: packRow).groups.last?.items.first)
+    #expect(oldChoice.title == "Repeat…")
+    #expect(oldChoice.action == .editRepeat)
+
+    // Made to repeat on another device while its menu was open.
+    await h.server.add([.workspace(.full(try Answer.packRepeatingWeekly(revision: 2), owner: "one"))])
+    await h.model.refresh()
+    try await soon {
+      (try? tasks.look("pack"))?.row.repeatLabel == "Repeat · Every week…"
+        && tasks.screen.shown?.readAt == tasks.screen.readAtNow
+    }
+    tasks.screen.list.perform(oldChoice, on: try tasks.item("pack"))
+    let shown = try await tasks.editor()
+
+    #expect(shown.model.taskId == "pack")
+    #expect(shown.model.value.fields.every == .week)
+    #expect(tasks.notice == nil, "no `Not done`")
+    tasks.close()
+  }
+
+  /// Every other item still needs its whole self, title included: a menu made before midnight holds Thursday's days.
+  /// `This weekend · Sat 11/28` is the case the title decides: Friday's menu holds the same action as `Tomorrow · Sat
+  /// 11/28`.
+  @Test func a_menu_item_of_another_title_still_needs_its_title() async throws {
+    let clock = TasksScreen.thursdayNoon()
+    let h = try await TasksScreen.harness(clock: clock)
+    let tasks = try TasksScreen(h)
+    tasks.screen.select(.open)
+    try await soon { isListed(tasks, .open, "read") }
+    let thursday = try #require(tasks.screen.list.lists)
+    let thursdays = thursday.menu(of: try #require(thursday.row(try tasks.item("read")))).groups.flatMap(\.items)
+    let thursdaysTomorrow = try #require(thursdays.first { $0.title == "Tomorrow · Fri 11/27" })
+    let thursdaysWeekend = try #require(thursdays.first { $0.title == "This weekend · Sat 11/28" })
+
+    clock.date = Date(timeIntervalSince1970: 1_795_737_601)  // 2026-11-27T00:00:01Z
+    h.model.checkToday()
+    try await soon { tasks.screen.list.lists?.today == LocalDate("2026-11-27") && isListed(tasks, .open, "read") }
+    let friday = try #require(tasks.screen.list.lists)
+    let fridays = friday.menu(of: try #require(friday.row(try tasks.item("read")))).groups.flatMap(\.items)
+    #expect(fridays.contains { $0.action == thursdaysWeekend.action && $0.title != thursdaysWeekend.title })
+
+    for kept in [thursdaysWeekend, thursdaysTomorrow] {
+      tasks.screen.list.perform(kept, on: try tasks.item("read"))
+      try await soon { tasks.notice != nil }
+      #expect(tasks.notice == notDone, "\(kept.title)")
+      tasks.screen.screenNotice.dismiss()
+      try await soon { tasks.notice == nil }
+    }
+    try await turns()
+    #expect(await h.server.sent.isEmpty)
+    tasks.close()
+  }
+
+  /// The mark's tap chooses the menu's `Repeat…` through the list's one entry point: the editor; while an action is
+  /// out, nothing, in silence (the gate).
+  @Test func the_mark_chooses_repeat_through_the_one_entry_point() async throws {
+    final class Holder {}
+    let h = try await TasksScreen.harness()
+    let tasks = try TasksScreen(h)
+    try await soon { isListed(tasks, .today, "bins") }
+    let shownLists = try #require(tasks.screen.list.lists)
+    let binsItem = try tasks.item("bins")
+    let binsRow = try #require(shownLists.row(binsItem))
+    let markChoice = try #require(try tasks.look("bins").repeatItem(of: shownLists.menu(of: binsRow)))
+
+    let other = Holder()
+    #expect(h.model.beginAction(for: other))
+    try await soon {
+      tasks.drawn()
+      return !tasks.screen.list.state.actionsEnabled
+    }
+    #expect(!(try tasks.look("bins").markEnabled))
+    tasks.screen.list.perform(markChoice, on: binsItem)
+    try await turns()
+    #expect(tasks.screen.presentedViewController == nil)
+    #expect(tasks.notice == nil, "the gate refuses in silence")
+    h.model.endAction(for: other)
+    try await soon {
+      tasks.drawn()
+      return tasks.screen.list.state.actionsEnabled
+    }
+
+    tasks.screen.list.perform(markChoice, on: binsItem)
+    let shown = try await tasks.editor()
+    #expect(shown.model.taskId == "bins")
+    #expect(shown.model.value.fields.every == .week)
+    #expect(await h.server.sent.isEmpty)
     tasks.close()
   }
 }

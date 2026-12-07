@@ -32,8 +32,30 @@ import Testing
     #expect(bins.repeatName == "Repeats every week")
     #expect(drawn(bins).showsRepeat)
     #expect(!drawn(bins, drawnDone: true).showsRepeat)
-    #expect(drawn(bins).spoken == "Take out the bins, Repeats every week")
+    // The repeat's name is the mark's own element (a button), no longer part of the words.
+    #expect(drawn(bins).spoken == "Take out the bins")
     #expect(drawn(bins, drawnDone: true).spoken == "Take out the bins")
+  }
+
+  /// The mark's tap chooses the menu's `Repeat…` item (whatever its words now), enabled when the row's actions are.
+  @Test func the_repeat_mark_chooses_the_menus_repeat_item() throws {
+    let todayLists = try TasksFixtures.lists(.today)
+    let bins = try TasksFixtures.listed("bins", in: todayLists)
+    let binsChoice = try #require(drawn(bins).repeatItem(of: todayLists.menu(of: bins)))
+    #expect(binsChoice.action == .editRepeat)
+    #expect(binsChoice.title == "Repeat · Every week…")
+    let keyed = try #require(todayLists.menus[bins.menuKey])
+    #expect(drawn(bins).repeatItem(of: keyed) == nil, "the keyed menu holds no third group")
+
+    #expect(drawn(bins).markEnabled)
+    #expect(!drawn(bins, actionsEnabled: false).markEnabled, "held, or an action out")
+    #expect(!drawn(bins, drawnDone: true, actionsEnabled: false).markEnabled)
+  }
+
+  /// The mark's target: the glyph with `moreInset` each side (D46), not widened to 44 as `⋯`'s is.
+  @Test func the_repeat_marks_target_is_its_glyph_and_eight_points_each_side() {
+    #expect(TaskRowLook.repeatMarkWidth(glyph: 17) == 33)
+    #expect(TaskRowLook.repeatMarkWidth(glyph: 40) == 56)
   }
 
   @Test func the_tag_goes_under_the_words_only_at_the_accessibility_sizes() throws {
