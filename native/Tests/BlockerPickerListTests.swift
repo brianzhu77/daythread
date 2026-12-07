@@ -129,28 +129,20 @@ private struct PickerScreen {
     controller.updateSearchResults(for: searching)
   }
 
-  /// The search bar's own Cancel, tapped: its control in the bar when one is drawn, else the bar's delegate told.
+  /// The search ended as its Cancel ends it. A hosted window draws no Cancel control (measured: no control labelled
+  /// `Cancel`, `showsCancelButton` false, no bar delegate), so the search controller is made inactive, which clears the
+  /// bar's text and hands it to `updateSearchResults`, as the Cancel does.
   func cancel() throws {
-    let bar = try #require(search).searchBar
-    if let control = Self.control(in: bar, labelled: "Cancel") {
-      control.sendActions(for: .touchUpInside)
-      control.sendActions(for: .primaryActionTriggered)
-      return
-    }
-    let delegate = try #require(bar.delegate, "no Cancel drawn in the bar and no delegate")
-    delegate.searchBarCancelButtonClicked?(bar)
+    try #require(search).isActive = false
   }
 
-  private static func control(in view: UIView, labelled label: String) -> UIControl? {
-    if let control = view as? UIControl,
-      (control as? UIButton)?.currentTitle == label || control.accessibilityLabel == label
-    {
-      return control
-    }
-    for subview in view.subviews {
-      if let found = control(in: subview, labelled: label) { return found }
-    }
-    return nil
+  /// The field focused in an active search.
+  func focus() async throws {
+    let searching = try #require(search)
+    let searchField = try #require(field)
+    searching.isActive = true
+    searchField.becomeFirstResponder()
+    try await soon { searching.isActive && searchField.isFirstResponder }
   }
 
   func close() {
@@ -398,28 +390,32 @@ private struct PickerScreen {
     screen.close()
   }
 
-  @Test func cancel_hands_the_query_back_or_clears_it_to_every_option() async throws {
+  @Test func cancel_with_nothing_typed_filters_nothing() async throws {
+    let screen = try PickerScreen()
+    screen.controller.show(try pickerReading(of: "bike", in: try TasksFixtures.workspace()))
+    try await screen.focus()
+    let untyped = screen.model.filters
+    let reloaded = screen.model.reloads
+    try screen.cancel()
+    try await soon { screen.search?.isActive == false }
+    #expect(screen.model.filters == untyped)
+    #expect(screen.model.reloads == reloaded)
+    screen.close()
+  }
+
+  @Test func cancel_with_a_query_clears_it_to_every_option() async throws {
     let screen = try PickerScreen()
     screen.controller.show(try pickerReading(of: "bike", in: try TasksFixtures.workspace()))
     let everything = screen.texts
-    let searching = try #require(screen.search)
-
-    searching.isActive = true
-    try await soon { searching.isActive }
-    let untyped = screen.model.filters
-    try screen.cancel()
-    try await soon { !searching.isActive }
-    #expect(screen.model.filters == untyped, "nothing typed: Cancel filters nothing")
-
-    searching.isActive = true
-    try await soon { searching.isActive }
+    try await screen.focus()
     try screen.type("pa")
     #expect(screen.texts == ["Pack the bag", "Paint the fence", "Buy paint"])
     let typed = screen.model.filters
     try screen.cancel()
-    try await soon { !searching.isActive }
+    try await soon { screen.search?.isActive == false }
+    #expect(screen.search?.searchBar.text == "")
     #expect(screen.model.query == "")
-    #expect(screen.model.filters == typed + 1, "Cancel clears the query: one filter")
+    #expect(screen.model.filters == typed + 1, "one filter")
     #expect(screen.texts == everything)
     #expect(screen.itemCount == everything.count)
     screen.close()

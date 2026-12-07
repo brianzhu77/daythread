@@ -18,17 +18,19 @@
     /// From the first `viewDidAppear` (tests: what the keyboard rule runs after).
     private(set) var hasAppeared = false
     private let searchController = UISearchController(searchResultsController: nil)
-    /// Made in `init`: UIKit refuses a registration made while it asks for a cell.
-    private var rowRegistration: UICollectionView.CellRegistration<UICollectionViewListCell, Int>?
+    /// Made in `init`, from the model alone: UIKit refuses a registration made while it asks for a cell.
+    private let rowRegistration: UICollectionView.CellRegistration<UICollectionViewListCell, Int>
+    /// Rows reconfigured on screen (tests).
+    private(set) var rowsReconfigured = 0
 
     init(model: BlockerPickerModel, subtitle: String) {
       self.model = model
       list = UICollectionView(
         frame: .zero, collectionViewLayout: UICollectionViewCompositionalLayout.list(using: .init(appearance: .plain)))
-      super.init(nibName: nil, bundle: nil)
-      rowRegistration = UICollectionView.CellRegistration { [weak self] cell, _, row in
-        self?.configure(cell, row: row)
+      rowRegistration = UICollectionView.CellRegistration { [model] cell, _, row in
+        Self.configure(cell, row: row, model: model)
       }
+      super.init(nibName: nil, bundle: nil)
       // A reading may be shown before the view loads.
       list.dataSource = self
       list.delegate = self
@@ -92,8 +94,7 @@
 
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell
     {
-      // Set in `init`, before anything can ask for a cell.
-      collectionView.dequeueConfiguredReusableCell(using: rowRegistration!, for: indexPath, item: indexPath.item)
+      collectionView.dequeueConfiguredReusableCell(using: rowRegistration, for: indexPath, item: indexPath.item)
     }
 
     func collectionView(_ collectionView: UICollectionView, shouldHighlightItemAt indexPath: IndexPath) -> Bool {
@@ -110,15 +111,10 @@
       redraw(model.tap(indexPath.item))
     }
 
-    private func option(at row: Int) -> BlockerPicker.Option? {
-      guard let value = model.value, model.matches.indices.contains(row) else { return nil }
-      return value.options[model.matches[row]]
-    }
+    private func isAvailable(_ row: Int) -> Bool { model.option(atRow: row)?.why == nil }
 
-    private func isAvailable(_ row: Int) -> Bool { option(at: row)?.why == nil }
-
-    private func configure(_ cell: UICollectionViewListCell, row: Int) {
-      guard let option = option(at: row) else { return }
+    private static func configure(_ cell: UICollectionViewListCell, row: Int, model: BlockerPickerModel) {
+      guard let option = model.option(atRow: row) else { return }
       var content = UIListContentConfiguration.valueCell()
       content.text = option.words
       content.secondaryText = option.why
@@ -146,9 +142,10 @@
       case .reconfigure(let ids):
         let wanted = Set(ids.map { Array($0.utf16) })
         let paths = list.indexPathsForVisibleItems.filter { path in
-          option(at: path.item).map { wanted.contains(Array($0.taskId.utf16)) } ?? false
+          model.option(atRow: path.item).map { wanted.contains(Array($0.taskId.utf16)) } ?? false
         }
         if !paths.isEmpty { list.reconfigureItems(at: paths) }
+        rowsReconfigured += paths.count
       }
       showEmpty()
     }

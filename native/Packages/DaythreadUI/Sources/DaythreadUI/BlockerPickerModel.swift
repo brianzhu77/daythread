@@ -27,6 +27,11 @@ final class BlockerPickerModel {
   private(set) var filters = 0
   private(set) var reloads = 0
   private(set) var reconfigures = 0
+  /// Times `show` looked an option's id up in what is picked (tests).
+  private(set) var pickLookups = 0
+  /// The picked ids by code units, made once whenever the picks or the links change, so a row's check is one lookup;
+  /// `picks` stays the truth for what is sent.
+  private var pickedKeys: Set<[UInt16]> = []
 
   init(taskId: String, owner: String) {
     self.taskId = taskId
@@ -38,16 +43,22 @@ final class BlockerPickerModel {
   func show(_ next: BlockerPicker.Value) -> Redraw {
     let last = value
     let lastMatches = matches
+    let lastPicked = pickedKeys
     value = next
     keys = next.options.map(\.key)
+    pickedKeys = Self.keys(of: picks.picked(linked: next.linked))
     matches = filtered()
     guard let last, last.sameOptionIds(as: next), matches == lastMatches else { return reloaded() }
+    // Only the ids whose check turned over are looked up, and only when there are any.
+    let flipped = lastPicked.symmetricDifference(pickedKeys)
     let changed = matches.compactMap { place -> String? in
       let was = last.options[place]
       let now = next.options[place]
-      let drawnAlike =
-        Self.same(was.words, now.words) && Self.same(was.why, now.why)
-        && picks.isPicked(was.taskId, linked: last.linked) == picks.isPicked(now.taskId, linked: next.linked)
+      var drawnAlike = Self.same(was.words, now.words) && Self.same(was.why, now.why)
+      if drawnAlike, !flipped.isEmpty {
+        pickLookups += 1
+        drawnAlike = !flipped.contains(Array(now.taskId.utf16))
+      }
       return drawnAlike ? nil : now.taskId
     }
     return reconfigured(changed)
@@ -69,12 +80,17 @@ final class BlockerPickerModel {
     let option = value.options[matches[row]]
     guard option.why == nil else { return .nothing }
     picks.toggle(option.taskId, linked: value.linked)
+    pickedKeys = Self.keys(of: picks.picked(linked: value.linked))
     return reconfigured([option.taskId])
   }
 
-  func isPicked(_ option: BlockerPicker.Option) -> Bool {
-    picks.isPicked(option.taskId, linked: value?.linked ?? [])
+  /// The option listed at `row`, nil past the list.
+  func option(atRow row: Int) -> BlockerPicker.Option? {
+    guard let value, matches.indices.contains(row) else { return nil }
+    return value.options[matches[row]]
   }
+
+  func isPicked(_ option: BlockerPicker.Option) -> Bool { pickedKeys.contains(Array(option.taskId.utf16)) }
 
   /// What his commit sends against the latest reading's links; nil without a reading, or when nothing would change.
   var change: BlockerPicker.Change? {
@@ -86,6 +102,8 @@ final class BlockerPickerModel {
     filters += 1
     return BlockerPicker.matching(keys, query: query)
   }
+
+  private static func keys(of ids: [String]) -> Set<[UInt16]> { Set(ids.map { Array($0.utf16) }) }
 
   /// Equal by code units, nil equal only to nil.
   private static func same(_ one: String?, _ other: String?) -> Bool {
