@@ -118,7 +118,9 @@ private func said(_ text: String) -> JSONValue { .object(["message": .string(tex
     let navigation = try #require(tasks.screen.presentedViewController as? UINavigationController)
     #expect(navigation.viewControllers.first === shown.controller)
     #expect(navigation.modalPresentationStyle == .popover)
-    #expect(navigation.preferredContentSize == CGSize(width: 320, height: 480))
+    // The form's size; UIKit adds the navigation bar's height to the navigation controller's.
+    #expect(shown.controller.preferredContentSize == CGSize(width: 320, height: 480))
+    #expect(navigation.preferredContentSize.width == 320)
     let popover = try #require(navigation.popoverPresentationController)
     #expect(popover.sourceView === tasks.screen.list.collectionView)
     #expect(popover.sourceRect == tasks.screen.list.sourceRect(of: binsItem))
@@ -378,7 +380,13 @@ private func said(_ text: String) -> JSONValue { .object(["message": .string(tex
     let h = try await harness()
     let tasks = try TasksScreen(h)
     let shown = try await open("bins", on: tasks)
+    // Offline (the server, asked, does not answer): a state of its own, the workspace unchanged, so the answer's state
+    // below, back online, is numbered past every reading so far and is read as unchanged too.
+    await h.model.refresh()
+    try await soon { h.model.state.offline }
+    try await soon { tasks.screen.sheetReading?.readAt == tasks.screen.readAtNow }
     let appliedBefore = tasks.screen.readingsApplied
+    let publishedBefore = h.model.state.published
 
     // What the engine asks after `already-applied`: the whole copy (`SyncEngine+Outbox.swift`, `have` nil).
     await h.server.add([
@@ -388,6 +396,7 @@ private func said(_ text: String) -> JSONValue { .object(["message": .string(tex
     try await soon { tasks.notice != nil }
     try await soon { shown.model.phase == .open }
 
+    #expect(h.model.state.published > publishedBefore, "the answer's state is a new one")
     #expect(tasks.notice?.text == "Repeats every day", "the fallback: an already-applied answer has no receipt")
     #expect(tasks.screen.readingsApplied == appliedBefore, "nothing new was read")
     #expect(shown.model.pending == nil)

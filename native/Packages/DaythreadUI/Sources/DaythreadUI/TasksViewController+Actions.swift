@@ -114,7 +114,7 @@
     }
 
     /// The row's trailing square, or a point in the middle of the list's visible part when the row is not drawn.
-    private func anchorRect(of itemID: TaskLists.ItemID) -> CGRect {
+    func anchorRect(of itemID: TaskLists.ItemID) -> CGRect {
       let bounds = list.collectionView.bounds
       return list.sourceRect(of: itemID) ?? CGRect(x: bounds.midX, y: bounds.midY, width: 0, height: 0)
     }
@@ -236,7 +236,7 @@
     }
 
     /// `Not done · your text is kept`, with no `Undo`.
-    private func sayNotDone() {
+    func sayNotDone() {
       screenNotice.say(.notDone)
       noticeOf = nil
     }
