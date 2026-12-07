@@ -25,10 +25,11 @@ import UIKit
     "only when asked: TEST_RUNNER_TASKS_VOICEOVER_ORDER=1 with -only-testing:DaythreadTests/TasksVoiceOverTests"))
 struct TasksVoiceOverTests {
   /// The elements VoiceOver is handed for `taskId`'s row in `Today`, each `label=value{actions}` with whether it has
-  /// the button trait, once `count` are there; the app's accessibility on meanwhile, put back after.
+  /// the button trait and its frame (VoiceOver's focus ring), once `count` are there; the app's accessibility on
+  /// meanwhile, put back after.
   private func handed(
     _ taskId: String, count: Int, size: UIContentSizeCategory = .large
-  ) async throws -> [(read: String, button: Bool)] {
+  ) async throws -> [(read: String, button: Bool, frame: CGRect)] {
     let accessibility = try AppAccessibility()
     let found = accessibility.isOn
     print("TasksVoiceOverTests: the app's accessibility read \(found) before")
@@ -50,14 +51,15 @@ struct TasksVoiceOverTests {
     list.apply(lists)
     window.layoutIfNeeded()
     let path = try #require(list.dataSource.indexPath(for: .row(try TasksFixtures.item(taskId, in: lists))))
-    var read: [(read: String, button: Bool)] = []
+    var read: [(read: String, button: Bool, frame: CGRect)] = []
     try await soon {
       guard let cell = list.collectionView.cellForItem(at: path) else { return false }
       read = accessibilityElements(in: cell).map { element in
         let actions = (element.accessibilityCustomActions ?? []).map(\.name).joined(separator: ";")
         return (
           "\(element.accessibilityLabel ?? "")=\(element.accessibilityValue ?? ""){\(actions)}",
-          element.accessibilityTraits.contains(.button)
+          element.accessibilityTraits.contains(.button),
+          element.accessibilityFrame
         )
       }
       return read.count == count
@@ -91,5 +93,44 @@ struct TasksVoiceOverTests {
         "Actions for Take out the bins={}",
       ])
     #expect(binsElements.count == 4 && binsElements[2].button, "the mark has the button trait")
+  }
+
+  /// The words' element holds the words' 9 points above and below (§15.3) in its frame, the area VoiceOver rings and
+  /// finds by touch, as it did before Task 8's round; from the accessibility sizes a repeating row's bottom 9 stand
+  /// under the mark's line, outside it. The mark's own frame is at least 44 points tall at both sizes (parked item
+  /// 23), beside `⋯` and under the words.
+  @Test(arguments: [false, true])
+  func the_words_element_holds_their_padding_and_the_mark_is_44_tall(atTheLargestSize largest: Bool) async throws {
+    let size: UIContentSizeCategory = largest ? .accessibilityExtraExtraExtraLarge : .large
+    let body = UIFont.preferredFont(
+      forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: size))
+    // The words drawn at the body style in the element's width (its padding is vertical only).
+    func drawnHeight(_ words: String, width: CGFloat) -> CGFloat {
+      (words as NSString).boundingRect(
+        with: CGSize(width: width, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin,
+        attributes: [.font: body], context: nil
+      ).height
+    }
+
+    let packElements = try await handed("pack", count: 3, size: size)
+    let packWords = packElements[1].frame
+    let packDrawn = drawnHeight("Pack the bag", width: packWords.width)
+    print("TasksVoiceOverTests: \(size.rawValue) pack's words element \(packWords), the words drawn \(packDrawn) tall")
+    #expect(
+      packWords.height >= packDrawn + 18 - 1,
+      "\(size.rawValue): pack's words element \(packWords.height) tall, the words \(packDrawn) and 9 each side")
+
+    let binsElements = try await handed("bins", count: 4, size: size)
+    let binsWords = binsElements[1].frame
+    let binsDrawn = drawnHeight("Take out the bins", width: binsWords.width)
+    let binsPadding: CGFloat = largest ? 9 : 18
+    let mark = binsElements[2].frame
+    print(
+      "TasksVoiceOverTests: \(size.rawValue) bins' words element \(binsWords), the words drawn \(binsDrawn) tall;"
+        + " the mark \(mark)")
+    #expect(
+      binsWords.height >= binsDrawn + binsPadding - 1,
+      "\(size.rawValue): bins' words element \(binsWords.height) tall, the words \(binsDrawn) and \(binsPadding)")
+    #expect(mark.height >= 44, "\(size.rawValue): the mark's element \(mark.height) tall")
   }
 }
