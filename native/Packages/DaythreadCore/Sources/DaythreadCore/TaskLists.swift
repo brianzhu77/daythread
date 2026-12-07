@@ -30,6 +30,51 @@ public struct TaskLists: Hashable, Sendable {
     public let plannedToday: Bool
   }
 
+  /// One of a row's blockers in force (`TaskListBlocker`): its title as stored and the line opening it goes to. Its
+  /// ids compare by code units, as `ItemID`'s do: `Row`'s equality decides whether a cell is reconfigured, and a
+  /// blocker's id changed only in its normalisation would leave the cell holding the old one. The words compare as
+  /// `String`s.
+  public struct Blocker: Hashable, Sendable {
+    /// A row of the blocker on a live page; `day` is the page's date when it is a day page.
+    public struct Line: Hashable, Sendable {
+      public let pageId: String
+      public let blockId: String
+      public let day: LocalDate?
+
+      public static func == (lhs: Line, rhs: Line) -> Bool {
+        lhs.pageId.hasSameCodeUnits(as: rhs.pageId) && lhs.blockId.hasSameCodeUnits(as: rhs.blockId)
+          && lhs.day == rhs.day
+      }
+
+      public func hash(into hasher: inout Hasher) {
+        hasher.combine(CodeUnitKey(pageId))
+        hasher.combine(CodeUnitKey(blockId))
+        hasher.combine(day)
+      }
+    }
+
+    public let taskId: String
+    public let words: String
+    /// `todoLine`: its row on its own page (`sourcePageId`), else its first; nil when no row is on a live page.
+    public let line: Line?
+
+    public static func == (lhs: Blocker, rhs: Blocker) -> Bool {
+      lhs.taskId.hasSameCodeUnits(as: rhs.taskId) && lhs.words == rhs.words && lhs.line == rhs.line
+    }
+
+    public func hash(into hasher: inout Hasher) {
+      hasher.combine(CodeUnitKey(taskId))
+      hasher.combine(words)
+      hasher.combine(line)
+    }
+
+    /// Where a tap opens it: its line on a live day page; nil for a line on any other page, or none.
+    public var opens: (day: LocalDate, blockId: String)? {
+      guard let line, let day = line.day else { return nil }
+      return (day, line.blockId)
+    }
+  }
+
   public struct Row: Hashable, Sendable {
     public let id: ItemID
     public let taskId: String
@@ -49,18 +94,21 @@ public struct TaskLists: Hashable, Sendable {
     /// does not repeat and its title is blank (unreachable in a list: a list holds no to-do with no words).
     public let repeatLabel: String?
     public let blockedBy: String?
+    /// `Blocked by…` or `Blocked by 2…` (`BlockerPicker.label`): it counts every link to a to-do, in force or not.
+    public let blockedByLabel: String
+    /// Its blockers in force, in link order (`index.blockers(of:)`): what `blockedBy` words.
+    public let blockers: [Blocker]
     public let menuKey: MenuKey
 
     /// What VoiceOver reads for the words: `under <parent>, ` when it has one, then the words, the tag, `Not today` (an
-    /// Upcoming row set aside), `Blocked by …`, comma-joined. Never the repeat's name: the repeat mark is its own
-    /// element, a button named `repeatName` (§17.10).
+    /// Upcoming row set aside), comma-joined. Never the repeat's name nor `Blocked by …`: the repeat mark and the line
+    /// are elements of their own (§17.10).
     public var spoken: String {
       var parts: [String] = []
       if let parentWords { parts.append("under \(parentWords)") }
       parts.append(words)
       if let tag { parts.append(tag) }
       if id.view == .upcoming, setAside { parts.append("Not today") }
-      if let blockedBy { parts.append(blockedBy) }
       return parts.joined(separator: ", ")
     }
 
@@ -127,6 +175,16 @@ public struct TaskLists: Hashable, Sendable {
     return workspace.pages.first { $0.type == "daily" && $0.date == day && ($0.trashedAt?.isEmpty ?? true) }?.id
   }
 
+  /// `todoLine` (`todos-source.ts`): the first to-do of the id's row on its `sourcePageId` page, else its first row;
+  /// `rows(of:)` is in the workspace's page order, then each page's document order, as `taskRows` walks.
+  private static func todoLine(of taskId: String, index: TodoIndex) -> Blocker.Line? {
+    guard let task = index.task(taskId) else { return nil }
+    let rows = index.rows(of: taskId)
+    let ownPage = task.sourcePageId.flatMap { source in rows.first { $0.pageId.hasSameCodeUnits(as: source) } }
+    guard let found = ownPage ?? rows.first else { return nil }
+    return Blocker.Line(pageId: found.pageId, blockId: found.blockId, day: found.day)
+  }
+
   /// `getUpcomingByDate`'s facts of a to-do: its planned day, its Start and its Due, each from `tomorrow` on, in the
   /// order the web meets them (`do`, `start`, `due`).
   private static func upcomingFacts(of task: TodoTask, index: TodoIndex, from tomorrow: LocalDate)
@@ -185,6 +243,7 @@ public struct TaskLists: Hashable, Sendable {
       guard let task = index.task(id) else { return nil }
       let parentTitle = outsideParent.flatMap { index.task($0)?.title }
       let tag = label ?? DateTag.text(for: task, today: today, pageDate: today, planned: index.plannedOn(id))
+      let blockersInForce = index.blockers(of: id)
       return Row(
         id: ItemID(view: view, date: date, taskId: task.id), taskId: task.id, words: task.title, depth: depth,
         parentWords: parentTitle.flatMap { Workspace.isBlankInJavaScript($0) ? nil : $0 },
@@ -192,7 +251,11 @@ public struct TaskLists: Hashable, Sendable {
         // A repeat is only ever of an open to-do, so a held done to-do (whose repeat moved on) draws none.
         repeatName: index.repeatRule(of: id)?.markName,
         repeatLabel: RepeatEditor.menuLabel(rule: index.repeatRule(of: id), title: task.title),
-        blockedBy: Blockers.words(index.blockers(of: id)),
+        blockedBy: Blockers.words(blockersInForce),
+        blockedByLabel: BlockerPicker.label(linkedCount: index.linkedBlockers(of: id).count),
+        blockers: blockersInForce.map {
+          Blocker(taskId: $0.id, words: $0.title, line: todoLine(of: $0.id, index: index))
+        },
         menuKey: MenuKey(setAside: setAside, plannedToday: index.plannedOn(id) == today))
     }
 
@@ -263,16 +326,18 @@ public struct TaskLists: Hashable, Sendable {
 
   // MARK: Reading
 
-  /// The row's menu: its key's menu, then the third group, untitled, holding `Repeat…` when the row has a label; `more`
-  /// gains that item after `Pick date…`, `swipe` is unchanged. Built when asked, never stored per row.
+  /// The row's menu: its key's menu, then the third group, untitled: `Blocked by…` always, then `Repeat…` when the row
+  /// has a label (`listRowMenu`); `more` gains the same items after `Pick date…`, `swipe` is unchanged. `Repeat…` stays
+  /// the last group's (the mark chooses it there). Built when asked, never stored per row.
   public func menu(of row: Row) -> RowMenu {
     let keyed =
       menus[row.menuKey]
       ?? RowMenu.tasks(setAside: row.menuKey.setAside, plannedToday: row.menuKey.plannedToday, today: today)
-    guard let label = row.repeatLabel else { return keyed }
-    let item = RowMenu.Item(title: label, action: .editRepeat, destructive: false)
+    let third =
+      [RowMenu.Item(title: row.blockedByLabel, action: .pickBlockers, destructive: false)]
+      + (row.repeatLabel.map { [RowMenu.Item(title: $0, action: .editRepeat, destructive: false)] } ?? [])
     return RowMenu(
-      groups: keyed.groups + [RowMenu.Group(title: nil, items: [item])], swipe: keyed.swipe, more: keyed.more + [item])
+      groups: keyed.groups + [RowMenu.Group(title: nil, items: third)], swipe: keyed.swipe, more: keyed.more + third)
   }
 
   /// Every item of a to-do, in the lists' order.

@@ -40,6 +40,17 @@ public enum Command {
     return .object(action)
   }
 
+  /// `{ type, taskId, add, remove, at }` (`blockers.tsx:72`); `at` as `isoTime`.
+  public static func linkTasks(taskId: String, add: [String], remove: [String], at: Date) -> JSONValue {
+    var action = JSONObject()
+    action["type"] = .string("link-tasks")
+    action["taskId"] = .string(taskId)
+    action["add"] = .array(add.map { .string($0) })
+    action["remove"] = .array(remove.map { .string($0) })
+    action["at"] = .string(isoTime(at))
+    return .object(action)
+  }
+
   private static func isoTime(_ date: Date) -> String {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -150,8 +161,9 @@ public enum Command {
     return .object(action)
   }
 
-  /// `rowAction`: what a row action sends, from the day of the page the row is on. Nil for `pickDate` and `editRepeat`, which the
-  /// screen turns into `move` once a day is picked.
+  /// `rowAction`: what a row action sends, from the day of the page the row is on. Nil for `pickDate` (the screen turns
+  /// it into `move` once a day is picked), `editRepeat` and `pickBlockers` (the screen presents their sheets, which send
+  /// their own commands).
   public static func forRow(_ action: RowAction, taskId: String, pageDate: LocalDate, today: LocalDate) -> JSONValue? {
     switch action {
     case .move(let date): planTask(taskId: taskId, date: date, from: pageDate, today: today)
@@ -159,7 +171,7 @@ public enum Command {
     case .notToday: notToday(taskId: taskId, date: pageDate)
     case .cancel: taskStatus(taskId: taskId, status: .cancelled, today: today)
     case .restore: taskStatus(taskId: taskId, status: .open, today: today)
-    case .pickDate, .editRepeat: nil
+    case .pickDate, .editRepeat, .pickBlockers: nil
     }
   }
 

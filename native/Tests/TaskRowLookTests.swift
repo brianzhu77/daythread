@@ -8,11 +8,11 @@ import Testing
 @Suite struct TaskRowLookTests {
   private func drawn(
     _ row: TaskLists.Row, drawnDone: Bool = false, acting: Bool = false, actionsEnabled: Bool = true,
-    keepsBlockedLine: Bool = false, accessibilitySize: Bool = false, step: CGFloat = 44
+    keptBlockedLine: String? = nil, accessibilitySize: Bool = false, step: CGFloat = 44
   ) -> TaskRowLook {
     TaskRowLook(
       row: row, drawnDone: drawnDone, acting: acting, actionsEnabled: actionsEnabled,
-      keepsBlockedLine: keepsBlockedLine, accessibilitySize: accessibilitySize, step: step)
+      keptBlockedLine: keptBlockedLine, accessibilitySize: accessibilitySize, step: step)
   }
 
   @Test func the_words_ink() throws {
@@ -167,10 +167,41 @@ import Testing
   @Test func the_blocked_line() throws {
     let open = try TasksFixtures.lists(.open)
     let paint = try TasksFixtures.listed("paint", in: open)
-    #expect(drawn(paint).blockedLine == "Blocked by Buy paint")
-    #expect(drawn(paint, keepsBlockedLine: true).blockedLine == "Blocked by Buy paint")
+    #expect(drawn(paint).blockedControl == .words("Blocked by Buy paint"))
+    #expect(drawn(paint, keptBlockedLine: "Blocked by Buy paint").blockedControl == .words("Blocked by Buy paint"))
     let bike = try TasksFixtures.listed("bike", in: open)
-    #expect(drawn(bike, keepsBlockedLine: true).blockedLine == "")
-    #expect(drawn(bike).blockedLine == nil)
+    #expect(drawn(bike, keptBlockedLine: "Blocked by Pack the bag").blockedControl == .kept("Blocked by Pack the bag"))
+    #expect(drawn(bike).blockedControl == .noLine)
+  }
+
+  /// One blocker whose line is on a live day page: a button opening it; several: a menu of their titles in link order,
+  /// one whose line is on no day page disabled (nil); one that cannot open: words; a kept empty line: no control.
+  @Test func the_blocked_line_is_a_button_a_menu_or_words() throws {
+    let world = try TasksFixtures.linkedWorkspace()
+    let todayLists = try TasksFixtures.lists(.today, in: world)
+    let openLists = try TasksFixtures.lists(.open, in: world)
+    let bank = try TasksFixtures.listed("bank", in: todayLists)
+    #expect(
+      drawn(bank).blockedControl
+        == .one("Blocked by Book the flights", day: LocalDate("2026-11-27")!, blockId: "row-flights"))
+    let bike = try TasksFixtures.listed("bike", in: openLists)
+    #expect(
+      drawn(bike).blockedControl
+        == .several(
+          "Blocked by 2",
+          items: [
+            BlockedControl.Item(
+              title: "Pack the bag", opens: BlockedControl.Opens(day: LocalDate("2026-11-26")!, blockId: "row-pack")),
+            BlockedControl.Item(title: "Buy paint", opens: nil),
+          ]))
+    let paint = try TasksFixtures.listed("paint", in: openLists)
+    #expect(drawn(paint).blockedControl == .words("Blocked by Buy paint"))
+    let pack = try TasksFixtures.listed("pack", in: todayLists)
+    #expect(drawn(pack, keptBlockedLine: "Blocked by 2").blockedControl == .kept("Blocked by 2"))
+    #expect(drawn(pack).blockedControl == .noLine)
+    // Ids are compared by code units: a block id canonically equal to `row-flights`'s but not the same is another.
+    #expect(
+      BlockedControl.one("x", day: TasksFixtures.today, blockId: "caf\u{E9}")
+        != BlockedControl.one("x", day: TasksFixtures.today, blockId: "cafe\u{301}"))
   }
 }

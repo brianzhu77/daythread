@@ -7,7 +7,12 @@ import XCTest
 /// and the form held until it shows the answer, so a test waits for the control it touches next to be enabled. Each test
 /// that writes has the server put `Repeat me` (no repeat) and `Stop repeating` (daily) back when it ends, by the server's
 /// own `set-todo-repeat`, waited for; a restore that does not land stops the class. Today is the server's, read from the
-/// wrapper. (1e.3b adds the blocker picker's tests here.)
+/// wrapper.
+///
+/// And `Blocked by…` (slice 1e.3b, §17.4, §17.6 and §17.7): the blocker picker opened from a row's `⋯`, its search, a
+/// pick, `Done`, the notice and `Undo`; a loop greyed with its reason; the row's `Blocked by` line opening a blocker's
+/// line on the Today tab, for one blocker and from the menu of two; a line on a document page as words; and how it all
+/// looks. A test that may change a link has the server put the seed's four links back (`link-tasks`) when it ends.
 final class RepeatBlockerUITests: XCTestCase {
   /// The first test whose restore could not put the seed back, and why: every later test of the class stops in
   /// `setUp`, naming it. Set once. Also written to the seeded server (`SeededServer.markSeedChanged`): the test runner
@@ -178,6 +183,256 @@ final class RepeatBlockerUITests: XCTestCase {
       app.staticTexts["Next \(Words.nextDayLabel(today, adding: 1))"].waitForExistence(timeout: 10),
       "still a next day")
     app.terminate()
+  }
+
+  // MARK: Blocked by…
+
+  /// `Plan the trip`'s `⋯`, `Blocked by…`: the picker opens on its list, the keyboard down (compact width); `tiles`
+  /// typed leaves `Order tiles`, which a tap checks; `Done` sends it, and the notice says the server's words with `Undo`,
+  /// which takes the link off again, on the server too.
+  @MainActor
+  func test_blocked_by_a_search_a_pick_done_the_notice_and_undo() async throws {
+    let server = try repeatsServer()
+    putTheLinksBackWhenDone()
+    let app = try openTasks()
+    try choose("Blocked by…", fromTheMenuOf: "Plan the trip", in: app)
+    let bar = app.navigationBars["Blocked by"]
+    XCTAssertTrue(bar.waitForExistence(timeout: 10), "the picker")
+    XCTAssertTrue(bar.staticTexts["Plan the trip"].exists, "its subtitle, the to-do's words")
+    XCTAssertTrue(option("Hang the shelf", in: app).waitForExistence(timeout: 10), "its list, filled")
+    // After the list is up (the sheet has appeared): nothing takes the field at compact width, for a while either.
+    // Measured on this screen: the field activated from code at compact width (the regular width's rule) takes no
+    // keyboard, but its search turns active and draws its cancel button (iOS 26 names it `Close`), so that is read.
+    let field = app.searchFields["Search Blocked by"]
+    let cancel = bar.buttons["Close"]
+    XCTAssertTrue(field.waitForExistence(timeout: 10), "the search field")
+    XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 2), "the keyboard down as it opens")
+    XCTAssertFalse(cancel.exists, "the search not active as it opens")
+    field.tap()
+    XCTAssertTrue(cancel.waitForExistence(timeout: 10), "the search active once he taps it, its Close drawn")
+    field.typeText("tiles")
+    let tiles = option("Order tiles", in: app)
+    XCTAssertTrue(waitUntil { tiles.exists && !self.option("Hang the shelf", in: app).exists }, "only Order tiles")
+    try tick(tiles, in: app)
+
+    // From `Done` to `Undo` nothing waits but for what it reads: the notice comes only once the sheet has gone (the
+    // change is sent on the way out) and lives 8 seconds from the answer, and each wait of UI automation's costs about
+    // one.
+    bar.buttons["Done"].tap()
+    XCTAssertTrue(app.showsNotice("Blocked by Order tiles", timeout: 10), "the notice")
+    // The row's own line, a button in the list (the notice is not in it): `Plan the trip` had no blocker before.
+    let rowsLine = app.collectionViews.firstMatch.buttons["Blocked by Order tiles"]
+    XCTAssertTrue(rowsLine.waitForExistence(timeout: 3), "the row's line with the answer")
+    tapUndo(in: app)
+    XCTAssertTrue(app.showsNotice("Undone", timeout: 30))
+    XCTAssertTrue(rowsLine.waitForNonExistence(timeout: 10), "the row's line gone with Undo")
+    try await server.requireSoon("the seed's links", timeout: 30) {
+      try await server.blockerLinks() == Self.seedLinks
+    }
+    app.terminate()
+  }
+
+  /// `Fix the door`'s picker: `Sand the door`, which waits on it, reads `Waits on this one` and takes no tick; with
+  /// nothing changed `Done` sends nothing. The tap on it lands between two on `Order tiles` that each turned its check
+  /// over, so it was not lost to the sheet's opening.
+  @MainActor
+  func test_a_loop_is_greyed_with_its_reason() async throws {
+    let server = try repeatsServer()
+    putTheLinksBackWhenDone()
+    let before = try await server.blockerLinks()
+    XCTAssertEqual(before, Self.seedLinks)
+    let app = try openTasks()
+    try choose("Blocked by…", fromTheMenuOf: "Fix the door", in: app)
+    let bar = app.navigationBars["Blocked by"]
+    XCTAssertTrue(bar.waitForExistence(timeout: 10), "the picker")
+    try growThePicker(in: app)
+    let sand = option("Sand the door", in: app)
+    XCTAssertTrue(waitUntilHittable(sand), "Sand the door listed")
+    XCTAssertTrue(sand.staticTexts["Waits on this one"].exists, "its reason: \(sand.debugDescription)")
+    let tiles = option("Order tiles", in: app)
+
+    try tick(tiles, in: app)
+    sand.tap()
+    tiles.tap()
+    XCTAssertTrue(waitUntil { tiles.exists && !tiles.isSelected }, "Order tiles' tick taken back")
+    XCTAssertFalse(sand.isSelected, "the loop takes no tick")
+
+    bar.buttons["Done"].tap()
+    XCTAssertTrue(bar.waitForNonExistence(timeout: 10), "closed")
+    XCTAssertFalse(app.buttons["Undo"].waitForExistence(timeout: 3), "nothing changed: no notice")
+    let after = try await server.blockerLinks()
+    XCTAssertEqual(after, before, "nothing was sent: the links are as they were")
+    app.terminate()
+  }
+
+  /// `Sand the door`'s line, `Blocked by Fix the door`, a button: the Today tab, today's page, `Fix the door`'s line on
+  /// screen where the page's end lets it come (a third of the way down if the page is long enough).
+  @MainActor
+  func test_one_blockers_line_opens_todays_page_at_the_line() throws {
+    let today = try Wrapper.today()
+    endTheAppFirstWhenDone()
+    let app = try openTasks()
+    let sandsLine = app.buttons["Blocked by Fix the door"]
+    try reach(sandsLine, in: app)
+    sandsLine.tap()
+
+    XCTAssertTrue(waitUntil { app.tabBars.buttons["Today"].isSelected }, "the Today tab")
+    let fix = app.line("Fix the door")
+    XCTAssertTrue(
+      waitUntil(timeout: 15) { self.landed(fix, atAThird: true, in: app) },
+      "Fix the door's line landed: \(fix.exists ? "\(fix.frame)" : "not on screen"), \(Self.thirdDown(in: app))")
+    keepScreenshot("the line opened, today")
+    // The day's header scrolled away with the page's top: today's page, read once back at the top.
+    app.scrollToTheTop()
+    XCTAssertTrue(app.buttons[dayHeader(today)].waitForExistence(timeout: 10), "today's page")
+    app.terminate()
+  }
+
+  /// `Hang the shelf`'s line, `Blocked by 2`, a menu of its blockers' titles in link order; `Measure the wall` opens
+  /// tomorrow's page on the Today tab, its line on screen.
+  @MainActor
+  func test_the_menu_of_two_opens_tomorrows_line() throws {
+    let today = try Wrapper.today()
+    endTheAppFirstWhenDone()
+    let app = try openTasks()
+    let menu = app.buttons["Blocked by 2"]
+    try reach(menu, in: app)
+    menu.tap()
+    let tiles = app.buttons["Order tiles"]
+    let wall = app.buttons["Measure the wall"]
+    XCTAssertTrue(wall.waitForExistence(timeout: 10), "the menu")
+    XCTAssertTrue(tiles.exists, "Order tiles in the menu")
+    XCTAssertLessThan(tiles.frame.minY, wall.frame.minY, "in link order")
+    wall.tap()
+
+    XCTAssertTrue(waitUntil { app.tabBars.buttons["Today"].isSelected }, "the Today tab")
+    XCTAssertTrue(app.buttons[dayHeader(today, adding: 1)].waitForExistence(timeout: 10), "tomorrow's page")
+    let measure = app.line("Measure the wall")
+    XCTAssertTrue(
+      waitUntil(timeout: 15) { self.landed(measure, atAThird: false, in: app) },
+      "Measure the wall's line landed: \(measure.exists ? "\(measure.frame)" : "not on screen")")
+    keepScreenshot("the line opened from the menu, tomorrow")
+    app.terminate()
+  }
+
+  /// `Mount the mirror`'s blocker, `Buy paint`, has its line on `Errands`, a document page: its line is words, no
+  /// control (D43).
+  @MainActor
+  func test_a_line_on_errands_is_words() throws {
+    endTheAppFirstWhenDone()
+    let app = try openTasks()
+    // Found by its words whatever it is, then asked what it is.
+    let mirrorsLine = app.collectionViews.firstMatch.descendants(matching: .any)
+      .matching(NSPredicate(format: "label == %@", "Blocked by Buy paint")).firstMatch
+    try reach(mirrorsLine, in: app)
+    XCTAssertFalse(app.buttons["Blocked by Buy paint"].exists, "no button of it")
+    XCTAssertEqual(mirrorsLine.elementType, .staticText, "static text: \(mirrorsLine.debugDescription)")
+    XCTAssertTrue(app.buttons["Blocked by Fix the door"].exists, "while a line that opens is one")
+    app.terminate()
+  }
+
+  /// The evidence of `tests/evidence/native-phase-1e3b/`, of the device's screen, at compact width only (an iPhone 17
+  /// is compact in both orientations, so the picker's popover at regular width is not shown): light, the rows with
+  /// their lines, the menu of two open, the picker keyboard down, a search, a tick, a loop's reason, the notice after a
+  /// pick with `Undo` (tapped at once, then the seed's links waited for); dark, the rows, the menu of two and a loop's
+  /// reason; the largest text size (the app's launch argument), light, the blocked rows and the picker at its large
+  /// detent. The appearance is put back in a synchronous teardown block of its own.
+  @MainActor
+  func test_blocked_by_looks() async throws {
+    let appearance = XCUIDevice.shared.appearance
+    addTeardownBlock { XCUIDevice.shared.appearance = appearance }
+    let server = try repeatsServer()
+    putTheLinksBackWhenDone()
+    XCUIDevice.shared.appearance = .light
+    let app = try openTasks()
+    try lookAtTheLines(in: app, named: "")
+
+    try choose("Blocked by…", fromTheMenuOf: "Plan the trip", in: app)
+    let bar = app.navigationBars["Blocked by"]
+    XCTAssertTrue(bar.waitForExistence(timeout: 10))
+    XCTAssertTrue(option("Hang the shelf", in: app).waitForExistence(timeout: 10))
+    XCTAssertFalse(app.keyboards.firstMatch.exists)
+    keepScreenshot("picker")
+    let field = app.searchFields["Search Blocked by"]
+    field.tap()
+    field.typeText("tiles")
+    let tiles = option("Order tiles", in: app)
+    XCTAssertTrue(waitUntil { tiles.exists && !self.option("Hang the shelf", in: app).exists })
+    keepScreenshot("picker, search tiles")
+    try tick(tiles, in: app)
+    keepScreenshot("picker, order tiles ticked")
+    bar.buttons["Done"].tap()
+    // One screenshot between the notice and `Undo`, which is then tapped at once (the notice lives 8 seconds).
+    XCTAssertTrue(app.showsNotice("Blocked by Order tiles", timeout: 10), "the notice")
+    keepScreenshot("notice with undo")
+    tapUndo(in: app)
+    XCTAssertTrue(app.showsNotice("Undone", timeout: 30))
+    try await server.requireSoon("the seed's links", timeout: 30) {
+      try await server.blockerLinks() == Self.seedLinks
+    }
+
+    try lookAtTheLoop(in: app, named: "")
+    app.terminate()
+
+    XCUIDevice.shared.appearance = .dark
+    let dark = try openTasks()
+    try lookAtTheLines(in: dark, named: ", dark")
+    try lookAtTheLoop(in: dark, named: ", dark")
+    dark.terminate()
+    XCUIDevice.shared.appearance = .light
+
+    let largest = try openTasks(arguments: [
+      "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+    ])
+    let shelf = largest.buttons["Blocked by 2"]
+    try reach(shelf, in: largest)
+    keepScreenshot("rows with lines, largest text")
+    let sandLine = largest.buttons["Blocked by Fix the door"]
+    try reach(sandLine, in: largest)
+    keepScreenshot("rows with lines, largest text, lower")
+    try choose("Blocked by…", fromTheMenuOf: "Fix the door", in: largest)
+    XCTAssertTrue(largest.navigationBars["Blocked by"].waitForExistence(timeout: 10))
+    XCTAssertTrue(
+      largest.buttons["Sheet Grabber"].value as? String != "Half screen", "the large detent at the largest size")
+    XCTAssertTrue(waitUntilHittable(option("Repeat me", in: largest)))
+    keepScreenshot("picker, largest text")
+    largest.navigationBars["Blocked by"].buttons["Done"].tap()
+    XCTAssertTrue(largest.navigationBars["Blocked by"].waitForNonExistence(timeout: 10))
+    largest.terminate()
+
+    let after = try await server.blockerLinks()
+    XCTAssertEqual(after, Self.seedLinks, "the seed's links at the end")
+  }
+
+  /// Today's rows with their `Blocked by` lines, then the menu of two opened and closed; screenshots named with `suffix`.
+  @MainActor
+  private func lookAtTheLines(in app: XCUIApplication, named suffix: String) throws {
+    let menu = app.buttons["Blocked by 2"]
+    try reach(app.buttons["Blocked by Fix the door"], in: app)
+    XCTAssertTrue(waitUntilHittable(menu), "Hang the shelf's line on screen with Sand the door's")
+    keepScreenshot("rows with lines\(suffix)")
+    menu.tap()
+    XCTAssertTrue(app.buttons["Measure the wall"].waitForExistence(timeout: 10), "the menu")
+    keepScreenshot("menu of two\(suffix)")
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+    XCTAssertTrue(app.buttons["Measure the wall"].waitForNonExistence(timeout: 10), "the menu closed")
+  }
+
+  /// `Fix the door`'s picker at its large detent, `Sand the door` greyed with `Waits on this one`; closed with nothing
+  /// changed. A screenshot named with `suffix`.
+  @MainActor
+  private func lookAtTheLoop(in app: XCUIApplication, named suffix: String) throws {
+    try choose("Blocked by…", fromTheMenuOf: "Fix the door", in: app)
+    let bar = app.navigationBars["Blocked by"]
+    XCTAssertTrue(bar.waitForExistence(timeout: 10))
+    try growThePicker(in: app)
+    let sand = option("Sand the door", in: app)
+    XCTAssertTrue(waitUntilHittable(sand))
+    XCTAssertTrue(sand.staticTexts["Waits on this one"].exists)
+    keepScreenshot("picker, a loop's reason\(suffix)")
+    bar.buttons["Done"].tap()
+    XCTAssertTrue(bar.waitForNonExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["Undo"].waitForExistence(timeout: 3), "nothing changed: no notice")
   }
 
   // MARK: How it looks
@@ -394,11 +649,98 @@ final class RepeatBlockerUITests: XCTestCase {
   @MainActor
   private func choose(_ item: String, fromTheMenuOf title: String, in app: XCUIApplication) throws {
     let more = app.buttons["Actions for \(title)"]
-    XCTAssertTrue(more.waitForExistence(timeout: 10), "\(title)'s ⋯")
+    try reach(more, in: app)
     more.tap()
     let choice = app.buttons[item]
-    XCTAssertTrue(choice.waitForExistence(timeout: 10), "⋯'s menu holds \(item)")
+    // From the accessibility sizes the menu is taller than the screen: its third group is scrolled to.
+    var scrolls = 0
+    while !choice.waitForExistence(timeout: 3), scrolls < 4 {
+      app.staticTexts["Another day"].firstMatch.swipeUp()
+      scrolls += 1
+    }
+    XCTAssertTrue(choice.exists, "⋯'s menu holds \(item)")
     choice.tap()
+  }
+
+  /// Drags the Tasks list a little at a time (down when the element stands above the bar, else up) until the element is
+  /// wholly between the navigation bar and the tab bar and takes a touch: today's page holds more rows than the
+  /// screen, and at the largest text size a row is about a third of it.
+  @MainActor
+  private func reach(
+    _ element: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+  ) throws {
+    let list = app.collectionViews.firstMatch
+    XCTAssertTrue(list.waitForExistence(timeout: 10), "the list", file: file, line: line)
+    for _ in 0..<12 {
+      // Read at once first: a predicate's wait of a second can end before it is evaluated again.
+      if onScreen(element, in: app) || waitUntil(timeout: 2, { self.onScreen(element, in: app) }) { return }
+      let down = element.exists && element.frame.minY < app.navigationBars.firstMatch.frame.maxY
+      let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+      start.press(
+        forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: down ? 220 : -220)), withVelocity: .slow,
+        thenHoldForDuration: 0.1)
+    }
+    XCTAssertTrue(
+      onScreen(element, in: app), "\(element) on screen: \(element.exists ? "\(element.frame)" : "none")",
+      file: file, line: line)
+  }
+
+  /// Whether the element takes a touch and is wholly under the navigation bar and above the tab bar.
+  @MainActor
+  private func onScreen(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+    guard element.exists, element.isHittable else { return false }
+    let top = app.navigationBars.firstMatch.frame.maxY
+    let tabs = app.tabBars.firstMatch
+    let bottom = tabs.exists ? tabs.frame.minY : app.windows.firstMatch.frame.maxY
+    return element.frame.minY >= top - 1 && element.frame.maxY <= bottom + 1
+  }
+
+  /// A day page's line after a jump: on screen, and with `atAThird` its words' top within 30 points of a third of the
+  /// way down the list's area (the row's top stands there; its words a few points lower). Without it, only on screen:
+  /// a short page cannot bring a line that far down (the jump goes as far as the content allows).
+  @MainActor
+  private func landed(_ line: XCUIElement, atAThird: Bool, in app: XCUIApplication) -> Bool {
+    onScreen(line, in: app) && (!atAThird || abs(line.frame.minY - Self.thirdDown(in: app)) < 30)
+  }
+
+  /// A third of the way down the list's area under the navigation bar and above the tab bar: where a jump puts a row's
+  /// top (`MorningUITests`).
+  @MainActor
+  private static func thirdDown(in app: XCUIApplication) -> CGFloat {
+    let top = app.navigationBars.firstMatch.frame.maxY
+    let tabs = app.tabBars.firstMatch
+    let bottom = tabs.exists ? tabs.frame.minY : app.windows.firstMatch.frame.maxY
+    return top + (bottom - top) / 3
+  }
+
+  /// The picker's row with these words: a cell labelled with them (then `, <reason>` when it has one). The Tasks rows
+  /// behind the sheet hold the same words as static text but their cells have no label, so the label tells them apart.
+  @MainActor
+  private func option(_ title: String, in app: XCUIApplication) -> XCUIElement {
+    app.cells.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", title, "\(title), ")).firstMatch
+  }
+
+  /// A picker row tapped once it takes a touch, and its check waited for: a tap that follows the sheet's opening can
+  /// be lost, so nothing goes on before the row reads selected.
+  @MainActor
+  private func tick(_ row: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line)
+    throws
+  {
+    XCTAssertTrue(waitUntilHittable(row), "\(row) can be touched", file: file, line: line)
+    row.tap()
+    XCTAssertTrue(
+      waitUntil { row.exists && row.isSelected }, "the row ticked: \(row.debugDescription)", file: file, line: line)
+  }
+
+  /// The picker's sheet dragged by its grabber to the large detent, so its first rows all show.
+  @MainActor
+  private func growThePicker(in app: XCUIApplication) throws {
+    let grabber = app.buttons["Sheet Grabber"]
+    XCTAssertTrue(grabber.waitForExistence(timeout: 10), "the sheet's grabber")
+    guard grabber.value as? String == "Half screen" else { return }
+    let start = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -400)))
+    XCTAssertTrue(waitUntil { grabber.value as? String != "Half screen" }, "the large detent")
   }
 
   /// The notice's `Undo`, tapped as soon as it is there: an action's notice lives 8 seconds.
@@ -510,6 +852,46 @@ final class RepeatBlockerUITests: XCTestCase {
     }
   }
 
+  /// The seed's links (`ui-test.sh`), in order, as `blockerLinks()` words them.
+  private static let seedLinks = [
+    "Hang the shelf < Order tiles", "Hang the shelf < Measure the wall", "Mount the mirror < Buy paint",
+    "Sand the door < Fix the door",
+  ]
+
+  /// The seed's four links, when a test changed them: every other link taken off its to-do and any of the four that is
+  /// missing added again (`link-tasks`), then read back in order. A link added again goes last, so a seed link a test
+  /// took off cannot be put back in its place: the read-back then fails and stops the class.
+  private func putTheLinksBackWhenDone() {
+    guard let server = try? repeatsServer() else { return endTheAppFirstWhenDone() }
+    restoreWhenDone("the seed's links") {
+      let at = ISO8601DateFormatter.withFractionalSeconds.string(from: Date())
+      let held = try await server.blockerLinkIds()
+      var wanted: [(blocked: String, blocker: String)] = []
+      for words in Self.seedLinks {
+        let titles = words.components(separatedBy: " < ")
+        wanted.append((try await server.repeatsTaskId(titles[0]), try await server.repeatsTaskId(titles[1])))
+      }
+      let isWanted = { (link: (blocked: String, blocker: String)) in
+        wanted.contains { $0.blocked == link.blocked && $0.blocker == link.blocker }
+      }
+      let extra = held.filter { !isWanted($0) }
+      for blocked in Set(extra.map(\.blocked)) {
+        try await server.require([
+          "type": "link-tasks", "taskId": blocked, "add": [String](),
+          "remove": extra.filter { $0.blocked == blocked }.map(\.blocker), "at": at,
+        ])
+      }
+      for link in wanted where !held.contains(where: { $0.blocked == link.blocked && $0.blocker == link.blocker }) {
+        try await server.require([
+          "type": "link-tasks", "taskId": link.blocked, "add": [link.blocker], "remove": [String](), "at": at,
+        ])
+      }
+      try await server.requireSoon("the seed's four links, in order") {
+        try await server.blockerLinks() == Self.seedLinks
+      }
+    }
+  }
+
   /// The screen as it is now, kept in the test's results under `name` (the evidence of `tests/evidence/`): the
   /// device's screen, so a menu, a sheet and the notice are in it.
   @MainActor
@@ -543,6 +925,27 @@ extension SeededServer {
     let taskId = try await repeatsTaskId(title)
     let records = try await workspace().workspace["todoRepeats"] as? [[String: Any]] ?? []
     return records.filter { $0["taskId"] as? String == taskId }
+  }
+
+  /// The links the server holds (`workspace.links`), in order, as ids.
+  fileprivate func blockerLinkIds() async throws -> [(blocked: String, blocker: String)] {
+    Self.linkIds(in: try await workspace().workspace)
+  }
+
+  /// The links the server holds, in order, each `<blocked> < <blocker>` by the to-dos' words (`?` for an id of none),
+  /// from one reading of the workspace.
+  fileprivate func blockerLinks() async throws -> [String] {
+    let held = try await workspace().workspace
+    let tasks = held["tasks"] as? [[String: Any]] ?? []
+    let title = { (id: String) in
+      tasks.first { $0["id"] as? String == id }?["title"] as? String ?? "?"
+    }
+    return Self.linkIds(in: held).map { "\(title($0.blocked)) < \(title($0.blocker))" }
+  }
+
+  private static func linkIds(in workspace: [String: Any]) -> [(blocked: String, blocker: String)] {
+    let held = workspace["links"] as? [[String: Any]] ?? []
+    return held.map { ($0["blockedId"] as? String ?? "?", $0["blockerId"] as? String ?? "?") }
   }
 
   /// Whether `Stop repeating` repeats as seeded: one record, daily, interval 1, from its day, no weekdays, no end.

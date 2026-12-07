@@ -41,6 +41,11 @@ public struct TodoIndex: Sendable {
   private var repeatRules: [CodeUnitKey: RepeatRule] = [:]
   private var repeatRecords: [CodeUnitKey: TodoRepeat] = [:]
   private var blockersByTask: [CodeUnitKey: [TodoTask]] = [:]
+  /// Every link that reads, in link order, in force or not and whatever its ends are: the loops' walk counts a deleted
+  /// to-do's links too (`loopThrough`).
+  private(set) var links: [(blocked: String, blocker: String)] = []
+  /// By blocked id, the blocker id of each of its links, in link order.
+  private var linksByBlocked: [CodeUnitKey: [String]] = [:]
   /// By Due date, the ids of the first to-do of each id, in the workspace's order (`due(on:)`).
   private var dueByDay: [LocalDate: [String]] = [:]
   /// Every draft page not in Trash that reads, in the workspace's order (`takenOver`, `decidedElsewhere`,
@@ -232,18 +237,23 @@ public struct TodoIndex: Sendable {
   }
 
   /// `blockedNow` over `liveTaskIds`: a link is in force while both ends have a row on a live page, the blocker is
-  /// open (paused still holds) and the to-do itself is open. A link that does not read is not in force.
+  /// open (paused still holds) and the to-do itself is open. A link that does not read is not in force, nor kept.
   private mutating func readBlockers(in workspace: Workspace) {
-    guard let links = workspace.rest["links"]?.arrayValue, !links.isEmpty else { return }
+    guard let stored = workspace.rest["links"]?.arrayValue, !stored.isEmpty else { return }
     var live: [CodeUnitKey: TodoTask] = [:]
     for task in workspace.tasks where rowsByTask[CodeUnitKey(task.id)] != nil { live[CodeUnitKey(task.id)] = task }
-    for link in links {
+    links.reserveCapacity(stored.count)
+    for link in stored {
       guard let blockedId = link.objectValue?["blockedId"]?.stringValue,
-        let blockerId = link.objectValue?["blockerId"]?.stringValue,
-        let blocked = live[CodeUnitKey(blockedId)], let blocker = live[CodeUnitKey(blockerId)],
+        let blockerId = link.objectValue?["blockerId"]?.stringValue
+      else { continue }
+      let blockedKey = CodeUnitKey(blockedId)
+      links.append((blockedId, blockerId))
+      linksByBlocked[blockedKey, default: []].append(blockerId)
+      guard let blocked = live[blockedKey], let blocker = live[CodeUnitKey(blockerId)],
         blocked.status == .open, blocker.status == .open
       else { continue }
-      blockersByTask[CodeUnitKey(blocked.id), default: []].append(blocker)
+      blockersByTask[blockedKey, default: []].append(blocker)
     }
   }
 
@@ -343,6 +353,18 @@ public struct TodoIndex: Sendable {
 
   /// Its blockers in force, in the order the links were made (`blockedNow` over `liveTaskIds`); empty when none.
   public func blockers(of taskId: String) -> [TodoTask] { blockersByTask[CodeUnitKey(taskId)] ?? [] }
+
+  /// `linkedBlockers` (`blockers-view.ts:21`): the blocker of each of its links that is a to-do of the workspace, in
+  /// force or not, in link order; a link repeated counts twice. What the picker ticks and the menu counts.
+  public func linkedBlockers(of taskId: String) -> [String] {
+    (linksByBlocked[CodeUnitKey(taskId)] ?? []).filter { tasksById[CodeUnitKey($0)] != nil }
+  }
+
+  /// The blocker id of each link of this blocked id, in link order, whatever either end is (`loopThrough`'s map).
+  func blockerIds(ofBlocked key: CodeUnitKey) -> [String] { linksByBlocked[key] ?? [] }
+
+  /// `liveTaskIds`: a row of it is on a live page.
+  public func isLive(_ taskId: String) -> Bool { rowsByTask[CodeUnitKey(taskId)] != nil }
 
   /// The day `task` has been carried since, when it is open on today's plan and that is at least a week ago
   /// (`carriedSince` in `src/domain/carried.ts`). It counts from the later of the day it was first saved and the last

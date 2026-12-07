@@ -18,8 +18,9 @@
       var acting: String?
       /// False while any action is out, here or on the day screen.
       var actionsEnabled = true
-      /// The rows whose `Blocked by` line went and is kept, drawn empty, until he scrolls (D23).
-      var keptBlocked: Set<TaskLists.ItemID> = []
+      /// The rows whose `Blocked by` line went and is kept, drawn empty, until he scrolls (D23), each with the words
+      /// it had, which hold its height (two lines or more where it wraps, from the accessibility sizes).
+      var keptBlocked: [TaskLists.ItemID: String] = [:]
     }
 
     let collectionView: UICollectionView
@@ -43,6 +44,9 @@
     var onChoose: ((TaskLists.ItemID, RowMenu.Item, LocalDate) -> Void)?
     var onMore: ((TaskLists.ItemID) -> Void)?
     var onDragBegan: (() -> Void)?
+    /// A row's `Blocked by` line (or an item of its menu) tapped: the blocker's day and line. Not an action: not gated,
+    /// and offered while the row is held.
+    var onOpenLine: ((LocalDate, String) -> Void)?
 
     private(set) var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
 
@@ -184,7 +188,7 @@
       let traits = collectionView.traitCollection
       return TaskRowLook(
         row: row, drawnDone: held == .done, acting: state.acting == row.taskId,
-        actionsEnabled: state.actionsEnabled && held == nil, keepsBlockedLine: state.keptBlocked.contains(item),
+        actionsEnabled: state.actionsEnabled && held == nil, keptBlockedLine: state.keptBlocked[item],
         accessibilitySize: traits.preferredContentSizeCategory.isAccessibilityCategory, step: step(for: traits))
     }
 
@@ -348,7 +352,8 @@
         cell.contentConfiguration = UIHostingConfiguration {
           TaskRowView(
             look: drawn, menu: menu, tick: { [weak self] in self?.tick(item) },
-            choose: { [weak self] choice in self?.perform(choice, on: item) })
+            choose: { [weak self] choice in self?.perform(choice, on: item) },
+            openLine: { [weak self] day, blockId in self?.onOpenLine?(day, blockId) })
         }
         .margins(.vertical, 0)
         .minSize(height: 44)

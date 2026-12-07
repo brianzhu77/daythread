@@ -39,9 +39,13 @@ public enum JSONValue: Hashable, Sendable {
 }
 
 extension String {
-  /// Equality by UTF-8 code units. `==` treats canonically equivalent strings (NFC and NFD forms)
-  /// as equal, which would hide an edit that only changes the normalization.
-  func hasSameCodeUnits(as other: String) -> Bool {
+  /// Whether the two strings hold the same code units, which is how ids are compared.
+  ///
+  /// `==` treats canonically equivalent strings (an NFC `é` and an NFD `e` with its accent) as equal, so it would
+  /// hide an edit that only changes the normalization, or make two ids the server keeps apart one. Use this wherever
+  /// two strings must be the same bytes the server compares. It reads UTF-8; two Swift strings have equal UTF-8 code
+  /// units exactly when they have equal UTF-16 code units, so it is the same test as `utf16.elementsEqual`.
+  public func hasSameCodeUnits(as other: String) -> Bool {
     utf8.elementsEqual(other.utf8)
   }
 }

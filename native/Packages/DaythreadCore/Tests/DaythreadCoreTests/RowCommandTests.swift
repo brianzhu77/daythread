@@ -50,6 +50,16 @@ import Testing
         == "")
   }
 
+  @Test func pick_blockers_sends_nothing() throws {
+    let today = try Self.day("2026-11-26")
+    #expect(Command.forRow(.pickBlockers, taskId: "t", pageDate: today, today: today) == nil)
+    let receipt = try #require(Receipt(try json(#"{"operationId":"c","message":"Blocked by Buy paint"}"#)))
+    let task = try #require(TodoTask(TestWorkspace.task("t", status: "open")))
+    #expect(
+      RowNotice.text(after: .pickBlockers, task: task, pageDate: today, today: today, receipt: receipt, plannedAfter: today)
+        == "")
+  }
+
   @Test func a_refused_undo_is_the_same_command() throws {
     for name in ["undo-after-a-later-change", "undo-after-ensure-day"] {
       let entry = try Fixtures.actionCase(name)

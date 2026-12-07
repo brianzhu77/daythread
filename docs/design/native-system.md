@@ -167,15 +167,15 @@
 | Do, Start, Due (Do · Due, Do · Start · Due) | An `Upcoming` row's label, in place of its tag; red under the tag's rule |
 | · Not today | After an `Upcoming` row's label, for a to-do set aside |
 | ↳ Clean the garage | A Tasks row's parent line, above its words, when no ancestor of the to-do is in the list |
-| Blocked by Buy paint, Blocked by 2 | A Tasks row's line under its words |
+| Blocked by Buy paint, Blocked by 2 | A Tasks row's line under its words (from the accessibility sizes, above the tag's line). From slice 1e.3b a control, its words and place unchanged (footnote, secondary, one line cut at its end below the accessibility sizes; from them it wraps, a button's words and a menu's label alike, and a line taken away by a reading keeps its height, D23): for one blocker whose line is on a live day page a plain button, for several a menu (a SwiftUI `Menu`, no indicator) of the blockers' titles in link order, an item whose line is on no day page disabled; one blocker that cannot open stays words. A tap opens the blocker's line on the Today tab (that day shown, the line a third of the way down and tinted at the day's first draw; `Couldn't find that line` when it is gone by then). Its target is at least 44 points tall, grown over the words' last line and the column's padding below, so nothing drawn moves. Never disabled: opening a line is not an action. VoiceOver meets it as its own element after the words: a button `Blocked by Buy paint`, a pop-up button `Blocked by 2`, or static text |
 | Mark Buy paint done; not done, done | A Tasks row's circle's VoiceOver label and value |
 | Actions for Buy paint | A Tasks row's `⋯` VoiceOver label |
 | under Clean the garage | Before a Tasks row's words for VoiceOver, when the row has a parent line |
 | Plan today, Bring back to today, Not today | The first item of a Tasks row's menu, context menu and custom actions: `Not today` when the to-do is planned today, `Bring back to today` in `Not today`, else `Plan today`; then `Another day` with its days and `Pick date…` |
 | Plan today, Bring back, Not today; More | A Tasks row's trailing swipe: the first item with its short title, then `More` |
 | Tomorrow · Fri 11/27, This weekend · Sat 11/28, Next week · Mon 11/30, Pick date…, Cancel | `More` in a Tasks row's swipe (slice 1e.1): the system's action sheet (`UIAlertController`, `.actionSheet`, default look) with the row's `Another day` items in the web's order and the system's `Cancel`; a popover from the row's trailing square (where `⋯` is drawn), from the middle of the list when the row is not drawn. Nothing destructive: a Tasks row has no `Cancel task`. Seen on the simulator (slice 1e.1, Task 11): iOS 26 draws this sheet on a phone as a menu of three rounded buttons over the list, with no `Cancel` button drawn (a tap outside cancels); it stands beside the row with its arrow at the row's `⋯` (the anchor's x is the list's own, since an open swipe slides the row's layout; retaken after the fix wave) |
-| Repeat…, Repeat · Every week… | A Tasks row's third group (slice 1e.3a, §17.4): after `Another day`, untitled, one item, `Repeat…`, or the rule's words when it repeats (`Repeat · Every week…`, `repeatMenuLabel`); in `⋯`'s menu as a section of its own, in the context menu inline, as VoiceOver's last custom action, and in `More`'s sheet after `Pick date…` (D49: the web's Tasks has no swipe). It opens the repeat editor for the row's to-do. Matched on its action alone when chosen (its words change with the rule while the menu is open: a rule changed meanwhile still opens the editor); every other item is matched whole, title included. Not offered on a held row or while any action is out |
-| Repeats every week | A Tasks row's repeat mark (slice 1e.3a, D46): a button, the `repeat` symbol at the footnote's size in the tertiary colour, its target the glyph plus 8 points each side wide and at least 44 points tall, beside `⋯` and level with the words' first line below the accessibility sizes; from them on the tag's line under the words, after the tag (alone at the words' leading edge when there is none), so the words keep their column (beside `⋯` its target and `⋯`'s took some 146 of a 402-point row there; ruled in review). Its VoiceOver label is the repeat's name (`Repeats every 2 weeks on Mon, Thu`, …), its own element between the words and `⋯`; the words no longer say it. A tap opens the repeat editor, as `Repeat…`; disabled (the system's dimmed look) while the row's actions are held. Not drawn while a tick is held. The day page's mark (above) is unchanged until 1e.3c |
+| Repeat…, Repeat · Every week… | A Tasks row's third group (slice 1e.3a, §17.4): after `Another day`, untitled; from slice 1e.3b it holds `Blocked by…` (`Blocked by 2…` with blockers) then `Repeat…`, or the rule's words when it repeats (`Repeat · Every week…`, `repeatMenuLabel`); in `⋯`'s menu as a section of its own, in the context menu inline, as VoiceOver's last custom action, and in `More`'s sheet after `Pick date…` (D49: the web's Tasks has no swipe). It opens the repeat editor for the row's to-do. Matched on its action alone when chosen (its words change with the rule while the menu is open: a rule changed meanwhile still opens the editor); every other item is matched whole, title included. Not offered on a held row or while any action is out |
+| Repeats every week | A Tasks row's repeat mark (slice 1e.3a, D46): a button, the `repeat` symbol at the footnote's size in the tertiary colour, its target the glyph plus 8 points each side wide and at least 44 points tall, beside `⋯` and level with the words' first line below the accessibility sizes; from them on the tag's line under the words (under the `Blocked by` line when the row has one, slice 1e.3b), after the tag (alone at the words' leading edge when there is none), so the words keep their column (beside `⋯` its target and `⋯`'s took some 146 of a 402-point row there; ruled in review). Its VoiceOver label is the repeat's name (`Repeats every 2 weeks on Mon, Thu`, …), its own element between the words and `⋯`, after the `Blocked by` line when there is one (slice 1e.3b); the words no longer say it. A tap opens the repeat editor, as `Repeat…`; disabled (the system's dimmed look) while the row's actions are held. Not drawn while a tick is held. The day page's mark (above) is unchanged until 1e.3c |
 | On today | The Tasks screen's notice (slice 1e.1) after `Plan today`, `Bring back to today`, or today picked in a Tasks row's calendar: `plan-task` with today and no `from`. 8 seconds, with `Undo` while the server's slot holds it |
 | Moved to Sat 11/28 | The Tasks screen's notice after a day of a Tasks row's `Another day`, or a later day picked in its calendar: the short form, as the strip's. The to-do leaves the lists it is no longer in with the state holding the answer; one planned today stays in `Today`, its first item `Plan today` again (D25: no `from` is sent, so today's row stays as history) |
 | Not today — won’t carry over (· due Thu still tracked), Removed from Thu · still planned for Fri | The Tasks screen's notice after a Tasks row's `Not today`, the day row's words: it sends the day row's `not-today` with today and `onlyThisDay`; `Removed from …` when another device had planned it elsewhere meanwhile. 8 seconds, with `Undo` while the server's slot holds it |
@@ -189,6 +189,11 @@
 | Ends; Never, On a date; Ends on | The editor's `Ends` row: a menu `Picker`; with `On a date`, a compact `DatePicker` labelled `Ends on` offering days from the later of the repeat's own day and today (D47) |
 | Next Mon, Dec 7; Next Sun, Nov 29 if done today; Next Wed, Nov 24, 2027; Ends after this one | The editor's section footer (the system's footnote), when it repeats: `nextLine`, the year only when not today's |
 | Repeats every week, Repeats every 2 weeks on Mon, Thu, Repeats every 5 days, from when it's done, Repeat off | The Tasks screen's notice after a repeat change: the server's receipt; for an `already-applied` answer, which has none, the same words composed from the rule sent. 8 seconds, with `Undo` while the server's slot holds it; under the sheet's dimming while the sheet is up, its `Undo` reachable once the sheet goes (D36). A refused or failed change says `Not done · your text is kept` (D42: the web says the server's words), and so does a change whose to-do is no longer open, or has neither words nor a repeat, once his words are handed over |
+| Blocked by…, Blocked by 2… | A Tasks row's third group (slice 1e.3b, §17.4): before `Repeat…`, `Blocked by…`, or the count of its links (`blockedByLabel`); in `⋯`'s menu, the context menu, VoiceOver's custom actions and `More`'s sheet (after `Pick date…`, before `Repeat…`). It opens the blocker picker for the row's to-do. Matched on its action alone when chosen, as `Repeat…` (R6: a link made elsewhere while the menu is open still opens the picker) |
+| Blocked by; Fix the bike (Untitled); Done | The blocker picker's navigation bar (slice 1e.3b, §17.6): the title `Blocked by`, iOS 26's subtitle the to-do's words as stored (`Untitled` when blank), one plain bar button `Done` (D38), as the repeat editor's |
+| Search; Search Blocked by; No options yet | The picker's search field (a `UISearchController` stacked under the title; its Cancel is the system's), its VoiceOver label, and the words shown when the to-do has nothing to offer and nothing is typed. A query with no match is an empty list, no words |
+| Waits on this one, Would make a loop through Order tiles (deleted), Would make a loop through a to-do (deleted) | An option that would close a loop: greyed (the tertiary colour) with its reason, not tappable. The row is the system's value cell: the reason stands at the row's trailing end on the words' line (seen so on the simulator's screen for `Waits on this one`, slice 1e.3b's Task 8), not under the words |
+| Blocked by Buy paint, Unblocked, 2 blockers taken off, Blockers changed | The Tasks screen's notice after the picker: the server's receipt; for an `already-applied` answer, which has none, the same words composed from the change sent (the one added's title from the reading the picker showed). 8 seconds, with `Undo` while the server's slot holds it, said once the sheet has gone. A refused or failed change, one whose to-do is gone by then, or one the app-wide gate refuses says `Not done · your text is kept`; closing it with nothing changed (nothing ticked, or a tick taken back) sends nothing and says nothing |
 
 The sign-in lines are the web's (`src/routes/sign-in.tsx`).
 
@@ -383,20 +388,24 @@ editable text, `native-app.md` §4):
   list's row is set aside; tertiary when an action on its to-do is out; tertiary and struck through while a tick is
   held. **The tag** (footnote, secondary; the system's red when its Due date has passed), then ` · Not today` for a
   set-aside to-do in `Upcoming`: at the line's end, level with the words' first line, never cut, below the
-  accessibility sizes; under the words, at their leading edge and wrapping, from them. **The repeat mark** (slice
+  accessibility sizes; under the words, at their leading edge and wrapping, from them, and there under the `Blocked by`
+  line when there is one, outside the words' element but read with the words, so VoiceOver's focus ring on the words
+  does not enclose it (slice 1e.3b, its plan's Question 8). **The repeat mark** (slice
   1e.3a, D46) is a button: the `repeat` symbol in the tertiary colour, gone while a tick is held, its target the glyph
   plus 8 points each side and at least 44 points tall; before `⋯`, level with the words' first line, below the
   accessibility sizes, and from them after the tag on its line under the words (alone there at the words' leading edge
-  when there is no tag); a tap opens the repeat editor. VoiceOver meets it after the words and before `⋯` at every
-  size. `⋯` is the `ellipsis` symbol in the secondary colour, a target of at least 44
+  when there is no tag); a tap opens the repeat editor. VoiceOver meets it after the words and the `Blocked by` line,
+  before `⋯`, at every size. `⋯` is the `ellipsis` symbol in the secondary colour, a target of at least 44
   points that grows with the glyph and keeps 8 points each side of it (so the words and a tag under them stay at
   least 8 points from its ink at every size), level with the words' first line; its menu is the row's first group, then a
   section titled `Another day`, then (slice 1e.3a) an untitled section holding `Repeat…`. **VoiceOver:** three
-  elements, four on a row that repeats: the circle (`Mark <words> done`, value `not done` or `done`), the words read as
-  one element (`under <parent>, ` first when there is a parent line, then the words, the tag, `Not today`, `Blocked by
-  …`) carrying the menu's items as custom actions in the menu's order (SwiftUI hands them over in the reverse of their
-  declaration, so they are declared last to first), the repeat mark (a button named for the repeat, `Repeats every
-  week`), and `⋯` (`Actions for <words>`).
+  elements, one more for a `Blocked by` line and one more on a row that repeats: the circle (`Mark <words> done`, value
+  `not done` or `done`), the words read as one element (`under <parent>, ` first when there is a parent line, then the
+  words, the tag, `Not today`; from slice 1e.3b no longer `Blocked by …`) carrying the menu's items as custom actions
+  in the menu's order (SwiftUI hands them over in the reverse of their declaration, so they are declared last to
+  first), the `Blocked by` line as its own element after the words (a button `Blocked by Book the flights`, a pop-up
+  button `Blocked by 2`, static text when it cannot open), the repeat mark (a button named for the repeat, `Repeats
+  every week`), and `⋯` (`Actions for <words>`).
 - **Its actions:** the list's trailing swipe (the first item with its short title, then `More`; no full swipe), the
   list's context menu on a touch and hold (the first group inline, then an `Another day` submenu, then `Repeat…`
   inline), `⋯`'s menu, the custom actions and the repeat mark all run one entry point; none is offered while the row is
@@ -454,6 +463,16 @@ outside close it. **It closes from elsewhere:** a reading in which its to-do is 
 or removed elsewhere) dismisses it, animated, nothing sent or said; another account dismisses it at once, by
 the Tasks screen's reset, nothing sent, and a control of it reached afterwards does nothing (it checks the account it
 was made under).
+
+The blocker picker (slice 1e.3b, §17.6), presented by the Tasks screen for one to-do through the same helper as the
+repeat editor (the same popover from the row's trailing square, 320 by 480 at regular width; at compact width a sheet
+with a medium and a large detent, at large from the accessibility sizes, the grabber shown), the screen staying in its
+window under it. It opens at once with an empty list and no words of loading, filled when the reading of its to-do
+lands; every later reading of that to-do redraws it, his ticks kept by id. At compact width the search field is not
+focused when it opens. **Nothing is sent while it is up.** `Done`, a swipe down or a tap outside close it and, once
+the sheet has gone, send one `link-tasks` with what he changed against the links the latest reading holds, waited for
+as a Tasks action (D36); a second way out reported late finds no picker and sends nothing. It closes from elsewhere,
+animated, nothing sent or said: a reading in which no to-do has its id, or another account.
 
 The Calendar list (`CalendarList`, in `native/Packages/DaythreadUI`, slice 1e.2): ten days as one plain list, read
 only; it acts on nothing.

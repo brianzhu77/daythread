@@ -49,7 +49,7 @@ native/scripts/ui-test.sh -only-testing:DaythreadUITests                        
 native/scripts/ui-test.sh -only-testing:DaythreadUITests/TickUITests/test_a_tap_ticks_and_a_second_tap_unticks
 native/scripts/ui-test.sh -only-testing:DaythreadUITests/DraftUITests           # the day draft's UI tests only
 native/scripts/ui-test.sh -only-testing:DaythreadUITests/CalendarUITests        # the Calendar's UI tests only
-native/scripts/ui-test.sh -only-testing:DaythreadUITests/RepeatBlockerUITests   # the repeat editor's UI tests only
+native/scripts/ui-test.sh -only-testing:DaythreadUITests/RepeatBlockerUITests   # the repeat editor's and the blocker picker's
 native/scripts/ui-test.sh --serve                                               # the seeded servers only, until Ctrl-C
 ```
 
@@ -194,8 +194,21 @@ change in the editor holds its form until the form shows the answer, so a test w
 to be enabled. Its pickers read `<row>, <value>` (`Repeat, Weekly`), its weekday toggles are switches named for the
 day, its field is `Every how many`, the number pad's `Done` is in a toolbar, and its `Ends on` is a compact date
 picker whose calendar names its days as the day picker's do ("Friday, January 1", `Next Month`), so `calendarDay`
-picks them; that calendar closes on a tap outside it. Its screenshots are in `tests/evidence/native-phase-1e3a/`. 1e.3b
-adds the blocker picker's tests to the class and its to-dos to the seed.
+picks them; that calendar closes on a tap outside it. Its screenshots are in `tests/evidence/native-phase-1e3a/`.
+
+The blocker picker and the `Blocked by` line (slice 1e.3b) are tested in the same class on the same server. The seed
+adds, after the repeats, six to-dos on today's page ("Hang the shelf", "Order tiles", "Mount the mirror", "Fix the
+door", "Sand the door", "Plan the trip"), "Measure the wall" on tomorrow's page and "Buy paint" on `Errands`, and four
+links, one `link-tasks` each, in this order: "Hang the shelf" blocked by "Order tiles", then by "Measure the wall" (its
+line the menu `Blocked by 2`), "Mount the mirror" by "Buy paint" (a line on a document page: words), "Sand the door" by
+"Fix the door" (a line that opens; in "Fix the door"'s picker, "Sand the door" greyed with `Waits on this one`). It
+reads each to-do's page and the four links in order back and stops on a mismatch. "Plan the trip", linked to nothing,
+is the one the tests pick for. Each test that may change a link has the server take off every link that is not the
+seed's and add any of the four that is missing (`link-tasks`), then read the four back in order; a restore that fails
+stops the class by the same page. Today's page now holds more rows than the screen, so a test drags the Tasks list to a
+row before it touches it. The picker's rows are cells holding the to-do's words as static text, a picked one with the
+selected trait; a tap that follows the sheet's opening can be lost, so a test waits for the trait before it goes on.
+Its screenshots are in `tests/evidence/native-phase-1e3b/`.
 
 **Not between midnight and 01:00.** In that hour the simulator and macOS read the workspace's zone,
 America/Vancouver, as UTC−7 (`MST`, permanent) while the seeding server's Node reads it as UTC−8 (`PST`), so a seed's
@@ -326,7 +339,7 @@ Leave it off in CI and on other machines: their times differ, and a budget from 
 
 `--serve` seeds the same seven servers (and the proxies) and keeps them until Ctrl-C, for looking at the app by hand: launch it with
 `xcrun simctl launch <simulator> app.daythread.Daythread -DaythreadServerURL http://127.0.0.1:3741
--DaythreadStoreName test-<anything>` (3743 for the strip above the page, 3744 for the day draft, 3747 for the Tasks tab, 3748 for the Calendar, 3749 for the repeat editor; a `test-` store is removed when the wrapper
+-DaythreadStoreName test-<anything>` (3743 for the strip above the page, 3744 for the day draft, 3747 for the Tasks tab, 3748 for the Calendar, 3749 for the repeat editor and the blocker picker; a `test-` store is removed when the wrapper
 stops). Screenshots:
 `xcrun simctl io <simulator> screenshot <file>.png`.
 

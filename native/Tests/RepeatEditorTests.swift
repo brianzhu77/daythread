@@ -194,6 +194,46 @@ private func said(_ text: String) -> JSONValue { .object(["message": .string(tex
     tasks.close()
   }
 
+  /// A sheet reopened is a new ask: editor A swiped away asks a reading with no sheet; editor B, opened on the same to-do
+  /// while that reading is out, asks one of its own, not found equal to A's, and is handed its reading.
+  @Test func an_editor_reopened_while_the_closing_reading_is_out_is_handed_its_reading() async throws {
+    let gate = ReadGate()
+    let h = try await harness()
+    let tasks = try TasksScreen(h, read: gate.read)
+    try await eventually {
+      await gate.releaseAll()
+      return tasks.screen.readingsApplied == 1
+    }
+    let binsItem = try tasks.item("bins")
+    tasks.screen.presentRepeatEditor(for: binsItem)
+    let first = try await tasks.editor()
+    try await eventually {
+      await gate.releaseAll()
+      return tasks.screen.sheetReading?.sheet == .repeatEditor(taskId: "bins")
+    }
+    let asked = await gate.waits.requested.count
+
+    let navigation = try #require(tasks.screen.presentedViewController)
+    let presentation = try #require(navigation.presentationController)
+    navigation.dismiss(animated: false)
+    try await soon { tasks.screen.presentedViewController == nil }
+    tasks.screen.presentationControllerDidDismiss(presentation)
+    #expect(tasks.screen.sheet == nil)
+    tasks.drawn()
+    try await eventually { await gate.waits.requested.count == asked + 1 }
+
+    tasks.screen.presentRepeatEditor(for: binsItem)
+    let second = try await tasks.editor()
+    #expect(second.model !== first.model)
+    try await eventually {
+      await gate.releaseAll()
+      return tasks.screen.sheetReading?.sheet == .repeatEditor(taskId: "bins")
+    }
+    #expect(second.model.phase == .open)
+    #expect(await h.server.sent.isEmpty)
+    tasks.close()
+  }
+
   @Test func a_to_do_not_open_in_the_shown_reading_presents_nothing() async throws {
     let h = try await harness()
     let tasks = try TasksScreen(h)

@@ -1,4 +1,3 @@
-import DaythreadCore
 import DaythreadSync
 import Foundation
 import Synchronization
@@ -6,6 +5,7 @@ import UIKit
 import XCTest
 
 @testable import Daythread
+@testable import DaythreadCore
 @testable import DaythreadEditor
 @testable import DaythreadUI
 
@@ -67,6 +67,18 @@ final class TypingFeelTests: XCTestCase {
 
   func test_typing_into_the_5th_line_of_10() async throws {
     let median = try await measureTyping(lines: 10, into: 5)
+    try checkBudget(median, against: Self.measuredMedian.shortPage)
+  }
+
+  /// The same two pages with the linked fixture's 602 links in the workspace (`workspace(…, linked: true)`): the
+  /// index keeps every link it reads at each build (`native-phase-1e3b.md`, the fix wave's C1), held to the same budget.
+  func test_typing_into_the_150th_line_of_300_with_links() async throws {
+    let median = try await measureTyping(lines: 300, into: 150, linked: true)
+    try checkBudget(median, against: Self.measuredMedian.longPage)
+  }
+
+  func test_typing_into_the_5th_line_of_10_with_links() async throws {
+    let median = try await measureTyping(lines: 10, into: 5, linked: true)
     try checkBudget(median, against: Self.measuredMedian.shortPage)
   }
 
@@ -382,8 +394,8 @@ final class TypingFeelTests: XCTestCase {
 
   /// The large workspace of the draft view's test: 3,000 to-dos on 300 day pages of 10 rows, 200 chips, 100 set aside,
   /// 100 due, today's draft of 20 open suggestions and a stored draft on each of the 365 days before today; with
-  /// `tasks`, the Tasks fixture added (`workspace(…, tasks:)`).
-  private static func largeWorkspace(tasks: Bool = false) throws -> Workspace {
+  /// `tasks`, the Tasks fixture added (`workspace(…, tasks:)`); with `linked`, its links too (`workspace(…, linked:)`).
+  private static func largeWorkspace(tasks: Bool = false, linked: Bool = false) throws -> Workspace {
     let todayRows = (1...10).map { todoRow("line-\($0)", "todo-\($0)", on: today, words: words(of: $0)) }
     let fixture = DraftFixture(pastDays: yearOfDrafts) { offered in
       var items = (0..<10).map { carriedItem("c\($0)", offered[$0], anchor: "line-\($0 % 5 + 1)", state: "open") }
@@ -396,7 +408,7 @@ final class TypingFeelTests: XCTestCase {
     }
     return try workspace(
       todayLines: todayRows, todayTasks: (1...10).map { todo("todo-\($0)") }, pastRows: 10, chips: 200,
-      chipsToday: 3, drafts: fixture, tasks: tasks)
+      chipsToday: 3, drafts: fixture, tasks: tasks, linked: linked)
   }
 
   // MARK: Tasks
@@ -553,6 +565,156 @@ final class TypingFeelTests: XCTestCase {
     }
   }
 
+  /// The bars of the picker's cost (§17.8's 1e.3b rows), in milliseconds, held only where the budget is enforced: a
+  /// state's reading with the picker open (the index reusing, `Open` and the picker), the list's first `show` and its
+  /// layout, a keystroke, and a reading with one title changed.
+  private static let pickerBars = (reading: 150.0, firstShow: 100.0, keystroke: 16.0, reconfigure: 16.0)
+
+  /// The Tasks screen's reading with the blocker picker of `todo-1` open, on the linked fixture
+  /// (`largeWorkspace(tasks: true, linked: true)`, Task 3 of `native-phase-1e3b.md`). Each run, off the main thread as
+  /// the screen's reader runs: the index reusing the one before, `Open`, then the picker's value alone; per run and
+  /// medians, and their sum against its bar. The links the loops' walk visits are counted and bounded: the walk from the
+  /// to-do once over the 602 links, and one walk back for each of the 20 options it reaches.
+  func test_the_tasks_reading_with_the_picker_open_on_a_large_workspace() async throws {
+    let workspace = try Self.largeWorkspace(tasks: true, linked: true)
+    let runs = await Self.readingWithThePicker(of: workspace)
+    for run in runs {
+      print(
+        "TypingFeel: picker reading, index reusing \(Self.shown([run.reusing])) ms, Open \(Self.shown([run.open])) ms,",
+        "picker \(Self.shown([run.picker])) ms, \(run.options) options, walked \(run.walked) links")
+    }
+    let sums = runs.map { $0.reusing + $0.open + $0.picker }
+    let medianSum = Self.median(sums)
+    print(
+      "TypingFeel: picker reading medians, index reusing \(Self.shown([Self.median(runs.map(\.reusing))])) ms, Open",
+      "\(Self.shown([Self.median(runs.map(\.open))])) ms, picker \(Self.shown([Self.median(runs.map(\.picker))])) ms;",
+      "a state with the picker open (index reusing, Open and the picker): runs \(Self.shown(sums)), median",
+      "\(Self.shown([medianSum])) ms (bar \(Self.pickerBars.reading)); walked \(runs.first?.walked ?? -1) links")
+    for run in runs {
+      XCTAssertEqual(run.options, 2_999, "every live to-do but todo-1")
+      XCTAssertLessThanOrEqual(run.walked, 602 * 21, "the walk from the to-do once and one back for each it reaches")
+    }
+    if Self.budgetIsEnforced {
+      XCTAssertLessThanOrEqual(medianSum, Self.pickerBars.reading, "ms, a state with the picker open")
+    }
+  }
+
+  /// The picker's list on the main actor (a phone-wide window, the controller in a navigation controller), with the
+  /// linked fixture's picker of `todo-1`: each run a new controller, then the first `show` of its 2,999 options and the
+  /// layout after it; a keystroke `o` (the filter, `reloadData`, the layout); a reading with one title changed (the row
+  /// reconfigured, the layout). The readings are made once, before the runs, as the screen's reader makes them off the
+  /// main actor. Per run and medians, each against its bar.
+  func test_the_pickers_list_on_a_large_workspace() throws {
+    let workspace = try Self.largeWorkspace(tasks: true, linked: true)
+    let opened = try XCTUnwrap(
+      BlockerPicker.Value.of(taskId: "todo-1", in: workspace, index: TodoIndex(workspace, ancestry: true)))
+    let retitled = try Self.retitling("todo-2", to: "A to-do, now renamed", in: workspace)
+    let renamed = try XCTUnwrap(
+      BlockerPicker.Value.of(taskId: "todo-1", in: retitled, index: TodoIndex(retitled, ancestry: true)))
+    XCTAssertTrue(opened.sameOptionIds(as: renamed))
+    let clock = ContinuousClock()
+    var firstRuns: [Double] = []
+    var keystrokeRuns: [Double] = []
+    var reconfigureRuns: [Double] = []
+    var matched = 0
+    for _ in 0..<Self.runs {
+      let window = try testWindow(width: 402)
+      let model = BlockerPickerModel(taskId: "todo-1", owner: "one")
+      let controller = BlockerPickerViewController(model: model, subtitle: opened.title)
+      let navigation = UINavigationController(rootViewController: controller)
+      window.rootViewController = navigation
+      window.makeKeyAndVisible()
+      defer { window.isHidden = true }
+      window.layoutIfNeeded()
+      let searching = try XCTUnwrap(controller.navigationItem.searchController)
+
+      let first = clock.measure {
+        controller.show(opened)
+        window.layoutIfNeeded()
+      }
+      XCTAssertGreaterThan(controller.list.visibleCells.count, 10, "a screen of rows is drawn")
+      let reloads = model.reloads
+      let filters = model.filters
+      // Setting the text hands it to `updateSearchResults` (UIKit's own call); the call after it is the same text.
+      let keystroke = clock.measure {
+        searching.searchBar.text = "o"
+        controller.updateSearchResults(for: searching)
+        window.layoutIfNeeded()
+      }
+      XCTAssertEqual(model.reloads, reloads + 1, "one reload a keystroke")
+      XCTAssertEqual(model.filters, filters + 1, "one filter a keystroke")
+      matched = model.matches.count
+      let reconfigures = model.reconfigures
+      let reconfigure = clock.measure {
+        controller.show(renamed)
+        window.layoutIfNeeded()
+      }
+      XCTAssertEqual(model.reloads, reloads + 1, "a title changed reloads nothing")
+      XCTAssertEqual(model.reconfigures, reconfigures + 1, "a title changed reconfigures its row")
+      firstRuns.append(first / .milliseconds(1))
+      keystrokeRuns.append(keystroke / .milliseconds(1))
+      reconfigureRuns.append(reconfigure / .milliseconds(1))
+    }
+    let medians = (Self.median(firstRuns), Self.median(keystrokeRuns), Self.median(reconfigureRuns))
+    print(
+      "TypingFeel: picker list, \(opened.options.count) options; first show and layout runs \(Self.shown(firstRuns)),",
+      "median \(Self.shown([medians.0])) ms (bar \(Self.pickerBars.firstShow)); keystroke o, \(matched) matches, runs",
+      "\(Self.shown(keystrokeRuns)), median \(Self.shown([medians.1])) ms (bar \(Self.pickerBars.keystroke)); a title",
+      "changed, reconfigured, runs \(Self.shown(reconfigureRuns)), median \(Self.shown([medians.2])) ms (bar",
+      "\(Self.pickerBars.reconfigure))")
+    if Self.budgetIsEnforced {
+      XCTAssertLessThanOrEqual(medians.0, Self.pickerBars.firstShow, "ms, the first show and its layout")
+      XCTAssertLessThanOrEqual(medians.1, Self.pickerBars.keystroke, "ms, a keystroke")
+      XCTAssertLessThanOrEqual(medians.2, Self.pickerBars.reconfigure, "ms, a title changed")
+    }
+  }
+
+  /// The picker's reading timed off the main thread; a function of its own for CI's compiler (Xcode 26.6), as
+  /// `reportTheTasksReading`: it refuses the detached task written inside the test ("pattern that the region-based
+  /// isolation checker does not understand how to check").
+  private static func readingWithThePicker(of workspace: Workspace) async
+    -> [(reusing: Double, open: Double, picker: Double, options: Int, walked: Int)]
+  {
+    let today = Self.today
+    let count = Self.runs
+    return await Task.detached { Self.timeTheReadingWithThePicker(of: workspace, today: today, runs: count) }.value
+  }
+
+  /// Each run of the reading with the picker open, in milliseconds: the index reusing the one before (built whole once,
+  /// untimed), `Open` from it, then the picker's value alone, with its options and the links its walks visited. Off
+  /// the main actor, as the screen's reader is.
+  nonisolated private static func timeTheReadingWithThePicker(of workspace: Workspace, today: LocalDate, runs: Int)
+    -> [(reusing: Double, open: Double, picker: Double, options: Int, walked: Int)]
+  {
+    let clock = ContinuousClock()
+    func timed<Value>(_ work: () -> Value) -> (Value, Double) {
+      var value: Value?
+      let duration = clock.measure { value = work() }
+      return (value!, duration / .milliseconds(1))
+    }
+    var before = TodoIndex(workspace, ancestry: true)
+    return (0..<runs).map { _ in
+      let (reusing, reusingTime) = timed { TodoIndex(workspace, reusing: before, ancestry: true) }
+      before = reusing
+      let (_, openTime) = timed { TaskLists.of(.open, in: workspace, index: reusing, today: today, holding: []) }
+      var walked = 0
+      let (read, pickerTime) = timed {
+        BlockerPicker.of(taskId: "todo-1", in: workspace, index: reusing, walked: &walked)
+      }
+      return (reusingTime, openTime, pickerTime, read?.options.count ?? -1, walked)
+    }
+  }
+
+  /// `workspace` with the to-do `id` titled `title`.
+  private static func retitling(_ id: String, to title: String, in workspace: Workspace) throws -> Workspace {
+    var copy = workspace
+    let place = try XCTUnwrap(copy.tasks.firstIndex { $0.id == id })
+    var raw = copy.tasks[place].raw
+    raw["title"] = .string(title)
+    copy.tasks[place] = try XCTUnwrap(TodoTask(.object(raw)))
+    return copy
+  }
+
   /// Each run of the reading, in milliseconds: the index whole, the index reusing it, then `Open` and `Upcoming` read
   /// from the second. Off the main actor, as the screen's reader is.
   nonisolated private static func timeTheTasksReading(of workspace: Workspace, today: LocalDate, runs: Int)
@@ -602,6 +764,29 @@ final class TypingFeelTests: XCTestCase {
     XCTAssertEqual(upcomingRows.first, 2_910, "Upcoming's rows tomorrow")
     XCTAssertEqual(upcomingRows.dropFirst().prefix(29), Array(repeating: 10, count: 29)[...], "a start and a plan")
     XCTAssertEqual(upcomingRows.dropFirst(30), Array(repeating: 5, count: 30)[...], "a start alone")
+  }
+
+  /// The linked variant of the Tasks fixture (`largeWorkspace(tasks: true, linked: true)`) reads as it is built: its
+  /// 602 links, and the picker of `todo-1` over them: every live to-do but itself, chain 0 waiting on it and chain 1
+  /// closing a loop through the deleted `Order tiles`, every other option offered. Not budgeted; fast.
+  func test_the_linked_fixture_holds_its_chains_and_its_cycle() throws {
+    let workspace = try Self.largeWorkspace(tasks: true, linked: true)
+    XCTAssertEqual(workspace.rest["links"]?.arrayValue?.count, 602)
+    let index = TodoIndex(workspace, ancestry: true)
+    let read = try XCTUnwrap(BlockerPicker.Value.of(taskId: "todo-1", in: workspace, index: index))
+    let ids = workspace.tasks.map(\.id)
+    let waiting = read.options.filter { $0.why == BlockerPicker.waitsOnThisOne }.map(\.taskId)
+    let looping = read.options.filter { $0.why == "Would make a loop through Order tiles (deleted)" }.map(\.taskId)
+    print(
+      "TypingFeel: linked fixture, \(read.options.count) options, \(waiting.count) waiting on todo-1,",
+      "\(looping.count) looping through Order tiles")
+    // Every to-do but itself and the 10 on the day template (a template is no live page, §17.6).
+    XCTAssertEqual(read.options.count, 2_999)
+    XCTAssertFalse(read.options.contains { $0.taskId.hasPrefix("template-") }, "the template's to-dos")
+    XCTAssertEqual(waiting, Array(ids[1_210..<1_220]), "chain 0")
+    XCTAssertEqual(looping, Array(ids[1_220..<1_230]), "chain 1")
+    XCTAssertEqual(read.options.filter { $0.why == nil }.count, read.options.count - 20, "the rest offered")
+    XCTAssertEqual(read.linked, [])
   }
 
   /// The variant of the Tasks fixture with its due dates spread as a real year's would be: every to-do due tomorrow
@@ -914,10 +1099,14 @@ final class TypingFeelTests: XCTestCase {
   }
 
   /// Types `keystrokes` characters at the end of line `target` (1-based) of a page of `count` lines, `runs` times, and
-  /// returns the median of the runs' milliseconds per keystroke to the list laid out.
-  private func measureTyping(lines count: Int, into target: Int) async throws -> Double {
+  /// returns the median of the runs' milliseconds per keystroke to the list laid out. With `linked`, the workspace
+  /// holds the linked fixture's links.
+  private func measureTyping(lines count: Int, into target: Int, linked: Bool = false) async throws -> Double {
     let variant = try XCTUnwrap(Self.variant, "DAYTHREAD_FEEL_DRAFT is placed, held or off")
-    let (model, engine, late) = try await model(page: count)
+    let (model, engine, late) = try await model(page: count, linked: linked)
+    if linked {
+      XCTAssertEqual(model.workspace?.rest["links"]?.arrayValue?.count, 602, "the linked fixture's links are shown")
+    }
     let published = Published(following: engine.states, page: Self.today)
     defer { published.stop() }
     // A hold of suggestions never runs out here: the `held` variant types with it pending.
@@ -1053,7 +1242,7 @@ final class TypingFeelTests: XCTestCase {
 
     let median = Self.median(runs)
     print(
-      "TypingFeel: \(count) lines, line \(target), draft \(variant.rawValue), events \(Self.eventsVariant?.rawValue ?? "?"), moves \(Self.movesVariant?.rawValue ?? "?"), \(suggestions ?? 0) suggestions on the page, \(screen.handedGuests.filter { $0.menu != nil }.count) of them with a menu, ms per keystroke to the",
+      "TypingFeel: \(count) lines\(linked ? " with links" : ""), line \(target), draft \(variant.rawValue), events \(Self.eventsVariant?.rawValue ?? "?"), moves \(Self.movesVariant?.rawValue ?? "?"), \(suggestions ?? 0) suggestions on the page, \(screen.handedGuests.filter { $0.menu != nil }.count) of them with a menu, ms per keystroke to the",
       "list laid out: runs \(Self.shown(runs)),",
       "median \(Self.shown([median])); to the engine's state drawn (not budgeted): runs \(Self.shown(drawnRuns)),",
       "median \(Self.shown([Self.median(drawnRuns)]))")
@@ -1506,9 +1695,16 @@ final class TypingFeelTests: XCTestCase {
   /// today, five a day; to-dos 1,000 to 1,149 are planned on the 30 days after today, five a day, on day pages of their
   /// own (so they are out of `Open` and in `Upcoming`); on every sixth past page, 50 in all, the second row is nested
   /// under the first; and a day template holds 10 rows of 10 to-dos of its own, nested two deep.
+  ///
+  /// With `linked` (`native-phase-1e3b.md`, Task 3), links over the plain open past to-dos, counting the workspace's
+  /// to-dos from 0: 60 chains of ten, chain `c` the to-dos `1_210 + 10c ..< 1_220 + 10c`, each member blocked by the next
+  /// (9 links a chain); chain 0's last blocked by `todo-1`, chain 1's last by `tiles-gone`, and every later chain's first
+  /// by the to-do `1_810 + c`; then `tiles-gone` blocked by `todo-1` and by chain 1's first, a cycle through a deleted
+  /// to-do (`deletedTasks` holds `tiles-gone`, `Order tiles`). 602 links, in that order.
   private static func workspace(
     todayLines: [String], todayTasks: [JSONValue], pastRows: Int, chips: Int, chipsToday: Int,
-    drafts: DraftFixture? = nil, todayTasksLast: Bool = false, chipsOnDocuments: Int = 0, tasks withTasks: Bool = false
+    drafts: DraftFixture? = nil, todayTasksLast: Bool = false, chipsOnDocuments: Int = 0, tasks withTasks: Bool = false,
+    linked: Bool = false
   ) throws -> Workspace {
     var tasks = todayTasks
     var past: [(day: LocalDate, lines: [String])] = []
@@ -1585,11 +1781,39 @@ final class TypingFeelTests: XCTestCase {
         ]))
       tasks += (0..<10).map { todo("template-\($0)") }
     }
-    return try XCTUnwrap(
-      Workspace(
-        .object([
-          "revision": .number("1"), "timezone": .string("UTC"), "pages": .array(pages), "tasks": .array(tasks),
-        ])))
+    var world: JSONObject = [
+      "revision": .number("1"), "timezone": .string("UTC"), "pages": .array(pages), "tasks": .array(tasks),
+    ]
+    if linked {
+      let ids = try tasks.map { try XCTUnwrap($0.objectValue?["id"]?.stringValue) }
+      world["links"] = .array(chainedLinks(of: ids).map(link))
+      world["deletedTasks"] = .array([.object(["id": .string("tiles-gone"), "title": .string("Order tiles")])])
+    }
+    return try XCTUnwrap(Workspace(.object(world)))
+  }
+
+  /// The links of `workspace(…, linked: true)`, `(blocked, blocker)`, over the workspace's to-do ids in order.
+  private static func chainedLinks(of ids: [String]) -> [(blocked: String, blocker: String)] {
+    var pairs: [(blocked: String, blocker: String)] = []
+    for chain in 0..<60 {
+      let members = Array(ids[(1_210 + 10 * chain)..<(1_220 + 10 * chain)])
+      for member in 0..<9 { pairs.append((members[member], members[member + 1])) }
+      switch chain {
+      case 0: pairs.append((members[9], "todo-1"))
+      case 1: pairs.append((members[9], "tiles-gone"))
+      default: pairs.append((members[0], ids[1_810 + chain]))
+      }
+    }
+    pairs.append(("tiles-gone", "todo-1"))
+    pairs.append(("tiles-gone", ids[1_220]))
+    return pairs
+  }
+
+  private static func link(_ pair: (blocked: String, blocker: String)) -> JSONValue {
+    .object([
+      "blockedId": .string(pair.blocked), "blockerId": .string(pair.blocker),
+      "createdAt": .string("2026-11-20T09:00:00.000Z"),
+    ])
   }
 
   /// `parent`, a row with no children, holding `children`.
@@ -1763,7 +1987,7 @@ final class TypingFeelTests: XCTestCase {
   /// and have no row today, and the past pages hold 200 chips, 2 of them dated today. With `draft`, today's page has
   /// a ready draft of `typingSuggestions` suggestions placed above the line typed into, and each of the
   /// `yearOfDrafts` days before it a stored draft of 20 decided items.
-  private static func typingWorkspace(page count: Int, draft: Bool) throws -> Workspace {
+  private static func typingWorkspace(page count: Int, draft: Bool, linked: Bool = false) throws -> Workspace {
     var tasks: [JSONValue] = []
     let slot = Self.slotId(of: count)
     let lines = (1...count).map { index in
@@ -1810,7 +2034,7 @@ final class TypingFeelTests: XCTestCase {
     let events = try XCTUnwrap(Self.eventsVariant, "DAYTHREAD_FEEL_EVENTS is few or twenty")
     let copy = try Self.workspace(
       todayLines: lines, todayTasks: tasks, pastRows: 100, chips: 200, chipsToday: events == .twenty ? 10 : 2,
-      drafts: fixture, todayTasksLast: true, chipsOnDocuments: events == .twenty ? 10 : 0)
+      drafts: fixture, todayTasksLast: true, chipsOnDocuments: events == .twenty ? 10 : 0, linked: linked)
     Self.expectTheStrip(of: copy)
     if draft { Self.expectTheDraft(of: copy, suggestions: Self.typingSuggestions, slot: slot) }
     return copy
@@ -1821,9 +2045,9 @@ final class TypingFeelTests: XCTestCase {
   ///
   /// With the `held` variant the copy has no draft for today: the draft page comes back in the `LateDraft`, to be
   /// brought by `bring()` once the first keystroke is in.
-  private func model(page count: Int) async throws -> (AppModel, SyncEngine, LateDraft) {
+  private func model(page count: Int, linked: Bool = false) async throws -> (AppModel, SyncEngine, LateDraft) {
     let variant = try XCTUnwrap(Self.variant, "DAYTHREAD_FEEL_DRAFT is placed, held or off")
-    var copy = try Self.typingWorkspace(page: count, draft: variant != .off)
+    var copy = try Self.typingWorkspace(page: count, draft: variant != .off, linked: linked)
     let late = LateDraft()
     if variant == .held {
       let id = "draft:day:\(Self.today.value)"

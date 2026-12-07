@@ -29,25 +29,34 @@
       let controller = RepeatEditorController(editor: editor)
       controller.onDone = { [weak self] in self?.closeRepeatEditor() }
       let navigation = UINavigationController(rootViewController: controller)
+      guard presentSheet(navigation, for: itemID) else { return }
+      repeatEditor = editor
+      repeatNavigation = navigation
+      sheet = .repeatEditor(taskId: taskId)
+    }
+
+    /// A sheet of this screen presented for the item's row: a popover from the row at regular width; at compact width
+    /// UIKit adapts it to a sheet, which leaves this screen in its window (a full-screen presentation would end its
+    /// readings, and the hold with them). False, presenting nothing, while something is presented, an action is out or
+    /// the screen is off its window.
+    func presentSheet(_ navigation: UINavigationController, for itemID: TaskLists.ItemID) -> Bool {
+      guard presentedViewController == nil, !model.actionIsOut, inWindow else { return false }
       navigation.navigationBar.prefersLargeTitles = false
-      // A popover from the row at regular width; at compact width UIKit adapts it to a sheet, which leaves this screen
-      // in its window (a full-screen presentation would end its readings, and the hold with them).
       navigation.modalPresentationStyle = .popover
       if let popover = navigation.popoverPresentationController {
         popover.sourceView = list.collectionView
         popover.sourceRect = anchorRect(of: itemID)
         let sheet = popover.adaptiveSheetPresentationController
         sheet.detents = [.medium(), .large()]
-        // At the accessibility sizes the form never fits the medium detent (Questions 12).
+        // At the accessibility sizes neither sheet fits the medium detent (Questions 12, 1e.3b's Questions 16).
         sheet.selectedDetentIdentifier =
           traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .large : .medium
         sheet.prefersGrabberVisible = true
       }
       navigation.presentationController?.delegate = self
-      repeatEditor = editor
-      repeatNavigation = navigation
       present(navigation, animated: true)
-      sheet = .repeatEditor(taskId: taskId)
+      sheetsPresented += 1
+      return true
     }
 
     /// The sheet's `Done`: a pending `Every` taken, the sheet dismissed, that edit sent once it has gone (at once when
@@ -70,8 +79,10 @@
       }
     }
 
-    /// A swipe down or a tap outside (UIKit has dismissed it): the pending `Every` sent; the editor forgotten.
+    /// A swipe down or a tap outside (UIKit has dismissed it): the picker's change sent (`blockerPickerDismissed`), or
+    /// the editor's pending `Every`; the sheet forgotten.
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+      if blockerPickerDismissed(presentationController) { return }
       guard let editor = repeatEditor, presentationController.presentedViewController === repeatNavigation else {
         return
       }
@@ -151,6 +162,9 @@
       case .repeatEditor(nil):
         // Ticked, cancelled or removed elsewhere: nothing sent, nothing said (the web's `over`).
         dismissRepeatEditor()
+      case .blockerPicker:
+        // Another sheet's reading: the guard above keeps it from here.
+        break
       }
     }
 

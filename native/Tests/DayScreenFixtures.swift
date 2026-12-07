@@ -68,10 +68,11 @@ func copy(revision: Int = 1, pages: [JSONValue], tasks: [JSONValue], undo: JSONV
 
 /// From `from` to `revision`, writing `pages` and `tasks`; the slot is this command's when `undo` names it.
 /// `todoRepeats`, when given, is the workspace's whole list of repeat records after the change (the server sends it
-/// whole, never as upserts).
+/// whole, never as upserts). `links`, when given, is the workspace's whole list of links after the change, `(blocked,
+/// blocker)` in order (sent whole too).
 func changes(
   from: Int, to revision: Int, pages: [JSONValue] = [], tasks: [JSONValue] = [], undo operationId: String? = nil,
-  todoRepeats: [JSONValue]? = nil
+  todoRepeats: [JSONValue]? = nil, links: [(blocked: String, blocker: String)]? = nil
 ) throws -> WorkspaceChanges {
   var object: JSONObject = [
     "from": .number(String(from)), "revision": .number(String(revision)), "timezone": .string("UTC"),
@@ -80,6 +81,15 @@ func changes(
   ]
   object["undo"] = operationId.map { marker($0, revision) } ?? .null
   if let todoRepeats { object["todoRepeats"] = .array(todoRepeats) }
+  if let links {
+    object["links"] = .array(
+      links.map { link in
+        .object([
+          "blockedId": .string(link.blocked), "blockerId": .string(link.blocker),
+          "createdAt": .string("2026-11-20T09:00:00.000Z"),
+        ])
+      })
+  }
   return try #require(WorkspaceChanges(.object(object)))
 }
 

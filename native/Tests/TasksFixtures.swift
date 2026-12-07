@@ -53,8 +53,12 @@ enum TasksFixtures {
   }
 
   /// The world, each to-do's fields in `changing` laid over its own (`["bank": ["deadlineOn": …]]`). `grandchild`
-  /// nests `cream` (`Buy sun cream`) under `sun` on today's page, a row at depth 2.
-  static func workspace(changing changes: [String: JSONObject] = [:], grandchild: Bool = false) throws -> Workspace {
+  /// nests `cream` (`Buy sun cream`) under `sun` on today's page, a row at depth 2. `links` are the world's, in order:
+  /// by default the one, `paint` blocked by `buy`.
+  static func workspace(
+    changing changes: [String: JSONObject] = [:], grandchild: Bool = false,
+    links: [(blocked: String, blocker: String)] = [(blocked: "paint", blocker: "buy")]
+  ) throws -> Workspace {
     let today = "2026-11-26"
     let sunChildren = grandchild ? [row("cream", on: today)] : []
     let pages: [JSONValue] = [
@@ -92,13 +96,26 @@ enum TasksFixtures {
           "createdAt": .string("2026-11-20T09:00:00.000Z"),
         ])
       ]),
-      "links": .array([
-        .object([
-          "blockedId": .string("paint"), "blockerId": .string("buy"), "createdAt": .string("2026-11-20T09:00:00.000Z"),
-        ])
-      ]),
+      "links": .array(
+        links.map { link in
+          .object([
+            "blockedId": .string(link.blocked), "blockerId": .string(link.blocker),
+            "createdAt": .string("2026-11-20T09:00:00.000Z"),
+          ])
+        }),
     ]
     return try #require(Workspace(.object(world)))
+  }
+
+  /// The world with more links (1e.3b's line): `bank` blocked by `flights` (its line on tomorrow's page), `bike` by
+  /// `pack` (today's page) and `buy` (the errands document, no day to open), `paint` by `buy` as in the world.
+  static func linkedWorkspace(changing changes: [String: JSONObject] = [:]) throws -> Workspace {
+    try workspace(
+      changing: changes,
+      links: [
+        (blocked: "bank", blocker: "flights"), (blocked: "bike", blocker: "pack"), (blocked: "bike", blocker: "buy"),
+        (blocked: "paint", blocker: "buy"),
+      ])
   }
 
   /// `TaskLists.of` on the world (or on `workspace`), on Thursday.
@@ -194,7 +211,8 @@ struct Ink {
   }
 
   /// The list drawn with every cell clipped to its bounds and not, which must be the same pixels (nothing of a cell
-  /// lies outside it); the unclipped drawing.
+  /// lies outside it); the unclipped drawing. Not valid on a list with a safe-area inset: measured (1e.3b, Task 7),
+  /// the two drawings differ inside the cells there.
   @MainActor
   static func ofEveryCellClippedOrNot(
     _ list: UICollectionView, sourceLocation: SourceLocation = #_sourceLocation

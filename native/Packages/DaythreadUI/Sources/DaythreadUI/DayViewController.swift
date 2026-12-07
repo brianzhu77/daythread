@@ -158,10 +158,17 @@
     /// The jump waiting for its day's draw: that day and the line. Set by `openEvent`; settable so a test can pin the
     /// draw's check alone. It belongs to the account it was made under (`pendingJumpOwner`).
     var pendingJump: (day: LocalDate, blockId: String)? {
-      didSet { pendingJumpOwner = pendingJump == nil ? nil : model.state.owner }
+      didSet {
+        pendingJumpOwner = pendingJump == nil ? nil : model.state.owner
+        pendingJumpIsABlockersLine = false
+      }
     }
     /// The account the pending jump was made under: a draw of another account's copy drops it.
     private var pendingJumpOwner: String?
+    /// The pending jump is a blocker's line from a Tasks row (`openLine`): its day with no live page by the draw says
+    /// `Couldn't find that line` (§17.7), where an events row's jump shows the day's empty state and nothing more
+    /// (§14.7). Set after `pendingJump`, whose every change clears it.
+    private var pendingJumpIsABlockersLine = false
     /// How many times the header was laid out (`layOutHeader`): what a test waits on for the strip's later layout.
     private(set) var headerLayouts = 0
     /// The index the events rows were last composed with: an events row's tap reads its event again from it.
@@ -793,16 +800,34 @@
       }
     }
 
+    /// A blocker's line, from a Tasks row (§17.7): that day shown, if it is not the day drawn, and the jump left for the
+    /// first draw, which runs once the screen is in its window. Never taken here: the screen is away when the tab bar
+    /// calls this, its list not laid out, and nothing draws it while it is away (measured: no `showDay` ran for a state
+    /// published while Tasks showed, so `takePendingJump` needs no guard of its own). Set last, after `open`, which drops
+    /// a jump of another day.
+    func openLine(_ blockId: String, on day: LocalDate) {
+      if day != date { open(day == model.today ? nil : day) }
+      pendingJump = (day, blockId)
+      pendingJumpIsABlockersLine = true
+      setNeedsUpdateProperties()
+    }
+
     /// The jump, taken at the first draw at which no merge is being handed over, and no longer kept: on its day's live
     /// page, unless a line took the keyboard since the tap (he went on doing something else), the line a third of the
-    /// way down and tinted, or `Couldn't find that line`; at any other draw (another day, no live page) dropped.
+    /// way down and tinted, or `Couldn't find that line`; at any other draw (another day, no live page) dropped. A
+    /// blocker's line whose day has no live page by then (it went to Trash since the reading the tap was made from)
+    /// says `Couldn't find that line` too (§17.7).
     private func takePendingJump() {
       guard let jump = pendingJump, !merging else { return }
       let owner = pendingJumpOwner
+      let isABlockersLine = pendingJumpIsABlockersLine
       pendingJump = nil
-      guard owner == model.state.owner, jump.day == date, case .page? = content, !document.lineHasKeyboard else {
+      guard owner == model.state.owner, jump.day == date else { return }
+      guard case .page? = content else {
+        if isABlockersLine { lineNotFound() }
         return
       }
+      guard !document.lineHasKeyboard else { return }
       if document.scroll(toRow: jump.blockId, animated: false, position: .thirdDown) {
         document.tint(row: jump.blockId)
       } else {

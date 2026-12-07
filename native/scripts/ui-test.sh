@@ -29,7 +29,9 @@
 #         yesterday (both history sentences)
 #   3749  sign-in off, seeded for the repeat editor (slice 1e.3a): on today's page `Repeat me` (no repeat) and `Stop
 #         repeating` (daily) for the tests that write; three repeating to-dos the tests only read (one due days ago, its
-#         tag beside the mark; one weekly on two weekdays; one with an end date); forty more on `Errands`
+#         tag beside the mark; one weekly on two weekdays; one with an end date); forty more on `Errands`; and for the
+#         blocker picker and the `Blocked by` line (slice 1e.3b) six more on today's page, one on tomorrow's and one on
+#         `Errands`, with four links between them
 # 3741 holds a hand-written empty draft for today, so its tests meet no draft line.
 # Each server keeps its SQLite file in a directory under the system temp directory; all are stopped and their
 # directories removed on exit, however the run ends, and so are the stores the UI tests made in the app's container.
@@ -735,7 +737,7 @@ echo "ui-test: seeded the calendar on $calendar_port"
 # The repeat editor (slice 1e.3a) on its own server, through the server's own commands, from the repository root (it
 # imports `pageContentKey`, as the Calendar's seed, whose helpers these are): `Repeat me` and `Stop repeating` for the
 # tests that write, each put back when its test ends; three repeating to-dos the tests only read, for the screen's looks;
-# forty more on `Errands`, so `Open` scrolls. 1e.3b extends it (`native-phase-1.md` §17.11).
+# forty more on `Errands`, so `Open` scrolls; 1e.3b's blockers' to-dos and links (`native-phase-1.md` §17.11).
 (cd "$repo" && node --no-warnings --input-type=module - "http://127.0.0.1:$repeats_port" "$work/repeats-today" <<'REPEATS'
 const { pageContentKey } = await import('./src/domain/editor-document.ts')
 const base = process.argv[2]
@@ -763,7 +765,7 @@ const taskId = async title => {
   if (!task) throw new Error(`no to-do "${title}"`)
   return task.id
 }
-// No page is saved yet (1e.3b's lines will be): kept so the helpers are the Calendar seed's.
+// No page is saved (each blocker's line is the row `add-task` writes): kept so the helpers are the Calendar seed's.
 const save = async (operationId, pageId, change) => {
   const { workspace } = await read()
   const page = workspace.pages.find(page => page.id === pageId)
@@ -805,10 +807,37 @@ await repeat('water-the-fern', 'Water the fern', {
 await add('take-vitamins', 'Take vitamins')
 await repeat('take-vitamins', 'Take vitamins', { every: 'day', interval: 1, from: 'schedule', until: addDays(today, 14) })
 
+// The blocker picker and the `Blocked by` line (slice 1e.3b, `native-phase-1.md` §17.11), after the repeats so their
+// rows stay first on today's page: `Hang the shelf` blocked by two (the menu of two), `Order tiles` on today's page and
+// `Measure the wall` on tomorrow's; `Mount the mirror` blocked by `Buy paint`, whose line is on `Errands` (words, no
+// control); `Sand the door` blocked by `Fix the door` (one line that opens; in `Fix the door`'s picker the loop's
+// `Waits on this one`); `Plan the trip` with nothing linked, for the test that picks.
+for (const [key, title] of [
+  ['hang-the-shelf', 'Hang the shelf'], ['order-tiles', 'Order tiles'], ['mount-the-mirror', 'Mount the mirror'],
+  ['fix-the-door', 'Fix the door'], ['sand-the-door', 'Sand the door'], ['plan-the-trip', 'Plan the trip'],
+]) await add(key, title)
+const tomorrow = addDays(today, 1)
+await send('repeats-tomorrow', { type: 'ensure-day', date: tomorrow })
+await send('repeats-add-measure-the-wall', {
+  type: 'add-task', pageId: `day:${tomorrow}`, title: 'Measure the wall', plannedOn: tomorrow,
+})
+
 await send('repeats-errands', { type: 'create-document', title: 'Errands', body: 'Errands', pageId: 'repeats-errands' })
 for (let index = 1; index <= 40; index++) {
   const title = `Errand ${String(index).padStart(2, '0')}`
   await send(`repeats-errand-${index}`, { type: 'add-task', pageId: 'repeats-errands', title })
+}
+await send('repeats-add-buy-paint', { type: 'add-task', pageId: 'repeats-errands', title: 'Buy paint' })
+
+// The four links, one command each, so their order is the one written here.
+const links = [
+  ['Hang the shelf', 'Order tiles'], ['Hang the shelf', 'Measure the wall'], ['Mount the mirror', 'Buy paint'],
+  ['Sand the door', 'Fix the door'],
+]
+for (const [index, [blocked, blocker]] of links.entries()) {
+  await send(`repeats-link-${index + 1}`, {
+    type: 'link-tasks', taskId: await taskId(blocked), add: [await taskId(blocker)], remove: [], at,
+  })
 }
 
 // Read back as any client reads it: one record for each repeating to-do, `Stop repeating`'s the seed's, none for
@@ -829,6 +858,25 @@ for (let index = 1; index <= 40; index++) {
     if ((await records(title)).length !== 1) throw new Error(`${title} has no repeat`)
   }
   if ((await records('Water the fern'))[0].weekdays?.length !== 2) throw new Error('Water the fern has not two weekdays')
+
+  // Each blocker test's to-do on its page, and the four links, in order, by the to-dos' words.
+  const pages = [
+    ...['Hang the shelf', 'Order tiles', 'Mount the mirror', 'Fix the door', 'Sand the door', 'Plan the trip']
+      .map(title => [title, page]),
+    ['Measure the wall', `day:${tomorrow}`], ['Buy paint', 'repeats-errands'],
+  ]
+  for (const [title, pageId] of pages) {
+    const found = workspace.tasks.filter(task => task.title === title)
+    if (found.length !== 1 || found[0].sourcePageId !== pageId) {
+      throw new Error(`${title} is not one to-do on ${pageId}: ${JSON.stringify(found)}`)
+    }
+  }
+  const titleOf = id => workspace.tasks.find(task => task.id === id)?.title
+  const held = (workspace.links ?? []).map(link => `${titleOf(link.blockedId)} < ${titleOf(link.blockerId)}`)
+  const wanted = links.map(([blocked, blocker]) => `${blocked} < ${blocker}`)
+  if (JSON.stringify(held) !== JSON.stringify(wanted)) {
+    throw new Error(`the links are not the seed's: ${JSON.stringify(held)}`)
+  }
 }
 const { writeFileSync } = await import('node:fs')
 writeFileSync(process.argv[3], today)

@@ -461,6 +461,122 @@ final class TasksUITests: XCTestCase {
     turnedApp.terminate()
   }
 
+  // MARK: The blocker picker (slice 1e.3b, Task 5)
+
+  /// The evidence of `native-phase-1e3b`'s Task 5, of the device's screen, reading 3747 and writing nothing: `Blocked
+  /// by…` in `⋯`'s menu of a row with no blockers, the picker as it opens (the keyboard down), a search typed (`a`), a
+  /// row ticked; the same in dark and at the largest text size (the large detent). Each look ends with its tick shown:
+  /// the app is ended there, so no `Done` sends it. Then once more the picker opened and closed with `Done` and no tick,
+  /// which sends nothing: the row's words and the server's links, read before and after, are as they were. The
+  /// popover at regular width is not shown: an iPhone 17 is compact in both orientations.
+  @MainActor
+  func test_the_blocker_picker_looks() async throws {
+    let server = try tasksServer()
+    let appearance = XCUIDevice.shared.appearance
+    addTeardownBlock { XCUIDevice.shared.appearance = appearance }
+    endTheAppFirstWhenDone()
+    let title = "Fix the bike"
+    let linksBefore = try await server.links()
+
+    XCUIDevice.shared.appearance = .light
+    let app = try openTasks()
+    try lookAtThePicker(of: title, in: app, named: "")
+    app.terminate()
+
+    XCUIDevice.shared.appearance = .dark
+    let dark = try openTasks()
+    try lookAtThePicker(of: title, in: dark, named: ", dark")
+    dark.terminate()
+    XCUIDevice.shared.appearance = .light
+
+    let largest = try openTasks(arguments: [
+      "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+    ])
+    // A row at the list's top: `Open`'s rows are below the screen at this size. `Pack the bag` has no blockers.
+    try lookAtThePicker(of: "Pack the bag", onOpen: false, in: largest, named: ", largest text")
+    largest.terminate()
+
+    let linksBeforeDone = try await server.links()
+    XCTAssertEqual(linksBeforeDone, linksBefore, "the ended looks sent nothing")
+    let closing = try openTasks()
+    try openThePickerAndCloseItWithNoTick(of: title, in: closing)
+    closing.terminate()
+    let linksAfter = try await server.links()
+    XCTAssertEqual(linksAfter, linksBefore, "nothing was sent: the links are as they were")
+  }
+
+  /// On `Open` (or `Today`), `title`'s `⋯` menu, then its picker: opened, searched, `Call the bank` ticked; each step
+  /// kept as a screenshot named with `suffix`. It ends with the tick on screen: the caller ends the app.
+  @MainActor
+  private func lookAtThePicker(
+    of title: String, onOpen: Bool = true, in app: XCUIApplication, named suffix: String
+  ) throws {
+    if onOpen { app.collectionViews.buttons["Open"].tap() }
+    let row = words(title, prefix: true, in: app)
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
+    let more = app.buttons["Actions for \(title)"]
+    XCTAssertTrue(more.waitForExistence(timeout: 10))
+    more.tap()
+    let blockedBy = app.buttons["Blocked by…"]
+    // From the accessibility sizes the menu is taller than the screen: its third group is scrolled to.
+    var scrolls = 0
+    while !blockedBy.waitForExistence(timeout: 3), scrolls < 4 {
+      app.staticTexts["Another day"].firstMatch.swipeUp()
+      scrolls += 1
+    }
+    XCTAssertTrue(blockedBy.exists, "⋯'s menu holds Blocked by…")
+    keepScreenshot("menu with blocked by\(suffix)")
+    blockedBy.tap()
+
+    let bar = app.navigationBars["Blocked by"]
+    XCTAssertTrue(bar.waitForExistence(timeout: 10), "the picker")
+    let option = app.cells.containing(.staticText, identifier: "Call the bank").firstMatch
+    XCTAssertTrue(option.waitForExistence(timeout: 10), "its list, filled")
+    XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard down as it opens")
+    keepScreenshot("picker\(suffix)")
+
+    let field = app.searchFields["Search Blocked by"]
+    XCTAssertTrue(field.waitForExistence(timeout: 10), "the search field")
+    field.tap()
+    field.typeText("a")
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+    keepScreenshot("picker, search a\(suffix)")
+
+    // A match near the list's top, above the keyboard.
+    let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: option)
+    XCTAssertEqual(waited(hittable, 10), .completed, "Call the bank can be touched")
+    option.tap()
+    let ticked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: option)
+    XCTAssertEqual(waited(ticked, 10), .completed, "the row ticked: \(option.debugDescription)")
+    keepScreenshot("picker, a row ticked\(suffix)")
+  }
+
+  /// On `Open`, `title`'s picker opened and its list filled, then `Done` with nothing ticked: it closes with no notice
+  /// and the row's words and line are as they were.
+  @MainActor
+  private func openThePickerAndCloseItWithNoTick(of title: String, in app: XCUIApplication) throws {
+    app.collectionViews.buttons["Open"].tap()
+    let row = words(title, prefix: true, in: app)
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
+    let labelBefore = row.label
+    let more = app.buttons["Actions for \(title)"]
+    XCTAssertTrue(more.waitForExistence(timeout: 10))
+    more.tap()
+    let blockedBy = app.buttons["Blocked by…"]
+    XCTAssertTrue(blockedBy.waitForExistence(timeout: 10), "⋯'s menu holds Blocked by…")
+    blockedBy.tap()
+
+    let bar = app.navigationBars["Blocked by"]
+    XCTAssertTrue(bar.waitForExistence(timeout: 10), "the picker")
+    let option = app.cells.containing(.staticText, identifier: "Call the bank").firstMatch
+    XCTAssertTrue(option.waitForExistence(timeout: 10), "its list, filled")
+    XCTAssertFalse(option.isSelected, "nothing ticked")
+    bar.buttons["Done"].tap()
+    XCTAssertTrue(bar.waitForNonExistence(timeout: 10), "closed")
+    XCTAssertFalse(app.buttons["Undo"].waitForExistence(timeout: 3), "nothing changed: no notice")
+    XCTAssertEqual(words(title, prefix: true, in: app).label, labelBefore, "the row's words and line unchanged")
+  }
+
   // MARK: Helpers
 
   private func tasksServer() throws -> SeededServer {
@@ -687,6 +803,14 @@ extension SeededServer {
 }
 
 extension SeededServer {
+  /// The workspace's links as the server holds them, each `blocked<blocker`, in order.
+  fileprivate func links() async throws -> [String] {
+    let held = try await workspace().workspace
+    return ((held["links"] as? [[String: Any]]) ?? []).map {
+      "\($0["blockedId"] as? String ?? "?")<\($0["blockerId"] as? String ?? "?")"
+    }
+  }
+
   /// The id of the to-do with these words.
   fileprivate func taskId(_ title: String) async throws -> String {
     let found = try await task(title)

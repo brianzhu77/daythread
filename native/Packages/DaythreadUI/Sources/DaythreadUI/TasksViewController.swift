@@ -27,11 +27,14 @@
 
     /// What this screen asks its reader for, besides the state, today and the account: the list chosen, the to-dos
     /// whose tick is held, and the sheet open over it, if any. The sheet is part of what is asked, so opening one over
-    /// an unchanged workspace is a reading of its own, never found unchanged.
+    /// an unchanged workspace is a reading of its own, never found unchanged. `opening` counts the sheets presented:
+    /// a sheet reopened on the same to-do is a new ask, never equal to the one before it, whose reading may stand
+    /// forgotten (a swipe closed it and the reading with no sheet was out when the second opened).
     struct TasksAsked: Equatable, Sendable {
       let view: TaskLists.View
       let held: Set<String>
       var sheet: TasksSheet? = nil
+      var opening = 0
     }
 
     /// The state a workspace drawn is of (`OffMainReader.ReadAt`).
@@ -47,7 +50,8 @@
         TasksReading.Sheet(
           asked: asked,
           reading: TasksSheetReading.of(
-            asked, index: index, today: from.today, weekStartsOnMonday: from.workspace.weekStartsOnMonday))
+            asked, workspace: from.workspace, index: index, today: from.today,
+            weekStartsOnMonday: from.workspace.weekStartsOnMonday))
       }
       return (index, TasksReading(lists: lists, sheet: sheet))
     }
@@ -105,14 +109,14 @@
     private var holdTimers: [String: (token: Int, wait: Task<Void, Never>)] = [:]
     private var holdTokens = 0
     /// The rows whose `Blocked by` line a reading took away, kept drawn empty until he next drags the list (D23).
-    private var keptBlocked: Set<TaskLists.ItemID> = []
+    private var keptBlocked: [TaskLists.ItemID: String] = [:]
     /// The lists worked out off the main actor, one reading at a time, while the screen is on screen (§16.9).
     private(set) lazy var reader = OffMainReader<TasksAsked, TasksReading>(
       model: model,
       read: { [read] from, previous in await TasksViewController.readReading(from, previous, read) },
-      applied: { [weak self] reading, _, readAt in
+      applied: { [weak self] reading, owner, readAt in
         self?.applied(reading.lists)
-        self?.sheetApplied(reading.sheet, at: readAt)
+        self?.sheetApplied(reading.sheet, of: owner, at: readAt)
       },
       needsUpdate: { [weak self] in self?.setNeedsUpdateProperties() },
       moved: { [weak self] readAt in self?.moved(to: readAt) })
@@ -133,6 +137,13 @@
     /// `TasksViewController+Repeat.swift`, so not `private(set)`.
     var repeatEditor: RepeatEditorModel?
     weak var repeatNavigation: UINavigationController?
+    /// The blocker picker up, and its navigation controller while presented; set by the extension in
+    /// `TasksViewController+Blockers.swift`.
+    var blockerPicker: BlockerPickerModel?
+    weak var blockerNavigation: UINavigationController?
+    /// The sheets presented so far, either: part of what is asked (`TasksAsked.opening`). Bumped by the presentation
+    /// helper in `TasksViewController+Repeat.swift`, so not `private(set)`.
+    var sheetsPresented = 0
 
     /// From `viewIsAppearing` until `viewDidDisappear`: only then does a reading start.
     var inWindow: Bool { reader.inWindow }
@@ -160,6 +171,9 @@
     private(set) var drawnOwner: String?
     /// How many times `accountChanged()` ran (tests).
     private(set) var accountResets = 0
+    /// A row's `Blocked by` line tapped: the blocker's line on that day, opened on the Today tab (set by the tab bar,
+    /// §17.7). The tap reads nothing; the row carries where it opens.
+    var onOpenLine: ((LocalDate, String) -> Void)?
 
     init(
       model: AppModel, noticeSleep: @escaping @Sendable (Duration) async throws -> Void = SyncEngine.sleep,
@@ -200,6 +214,7 @@
       list.onDragBegan = { [weak self] in self?.endKeptBlocked() }
       list.onChoose = { [weak self] itemID, item, madeFor in self?.choose(item, on: itemID, madeFor: madeFor) }
       list.onMore = { [weak self] itemID in self?.presentMore(itemID) }
+      list.onOpenLine = { [weak self] day, blockId in self?.onOpenLine?(day, blockId) }
       screenNotice.notice.onUndo = { [weak self] operationId in self?.undo(operationId) }
       screenNotice.attach(to: view)
     }
@@ -242,7 +257,7 @@
       // Until the first lists of this account arrive the list has nothing to show, not even its control.
       list.collectionView.isHidden = appliedOwner == nil || appliedOwner != owner
 
-      reader.ask(TasksAsked(view: selectedView, held: Set(held.keys), sheet: sheet))
+      reader.ask(TasksAsked(view: selectedView, held: Set(held.keys), sheet: sheet, opening: sheetsPresented))
     }
 
     // MARK: Readings
@@ -254,9 +269,10 @@
     private func applied(_ lists: TaskLists) {
       // A line a reading takes away from a row drawn with one is kept, drawn empty, so the rows under it stay put.
       let previous = list.lists
-      var keeping: Set<TaskLists.ItemID> = []
+      var keeping: [TaskLists.ItemID: String] = [:]
       for row in lists.sections.flatMap(\.rows) where row.blockedBy == nil {
-        if keptBlocked.contains(row.id) || previous?.row(row.id)?.blockedBy != nil { keeping.insert(row.id) }
+        // The words it had hold its height: those it was first kept with, else the line just taken away.
+        if let words = keptBlocked[row.id] ?? previous?.row(row.id)?.blockedBy { keeping[row.id] = words }
       }
       list.apply(lists)
       if keeping != keptBlocked {
@@ -267,11 +283,15 @@
     }
 
     /// A reading's sheet part, kept only when it was asked for the sheet open now: a reading out when the sheet changed
-    /// or closed returns with the last one's, whose value (nil included) is not the open sheet's.
-    private func sheetApplied(_ read: TasksReading.Sheet?, at readAt: ReadAt) {
+    /// or closed returns with the last one's, whose value (nil included) is not the open sheet's. `owner`: the account
+    /// the reading was made under.
+    private func sheetApplied(_ read: TasksReading.Sheet?, of owner: String?, at readAt: ReadAt) {
       guard let read, let sheet, read.asked == sheet else { return }
       sheetReading = (sheet, read.reading, readAt)
-      repeatEditorRead(read.reading, at: readAt)
+      switch sheet {
+      case .repeatEditor: repeatEditorRead(read.reading, at: readAt)
+      case .blockerPicker: blockerPickerRead(read.reading, of: owner, at: readAt)
+      }
     }
 
     /// A reading found the workspace unchanged: what was asked, the sheet included, is what the shown reading was of,
@@ -279,7 +299,11 @@
     private func moved(to readAt: ReadAt) {
       guard let sheetReading, sheetReading.sheet == sheet, reader.shown?.from.asked.sheet == sheet else { return }
       self.sheetReading = (sheetReading.sheet, sheetReading.reading, readAt)
-      repeatEditorRead(nil, at: readAt)
+      switch sheetReading.sheet {
+      case .repeatEditor: repeatEditorRead(nil, at: readAt)
+      // The shown reading's owner: inside `moved`, `shown` is already of this state.
+      case .blockerPicker: blockerPickerRead(nil, of: appliedOwner, at: readAt)
+      }
     }
 
     // MARK: The segments
@@ -357,7 +381,7 @@
 
     private func endKeptBlocked() {
       guard !keptBlocked.isEmpty else { return }
-      keptBlocked = []
+      keptBlocked = [:]
       drawState()
     }
 
@@ -375,13 +399,14 @@
     /// Another account, or none: `Today` from the top, nothing of the last account's held, kept or said. It may run
     /// while the screen is off its window, its view not even loaded (the tab bar's reset).
     private func accountChanged() {
-      // The editor first: nothing of the last account's is sent from it (its controls check its owner too).
+      // The sheets first: nothing of the last account's is sent from them (their sends check their owner too).
+      dismissBlockerPicker()
       dismissRepeatEditor()
       accountResets += 1
       for timer in holdTimers.values { timer.wait.cancel() }
       holdTimers = [:]
       held = [:]
-      keptBlocked = []
+      keptBlocked = [:]
       // No sheet of the last account's is asked or handed on.
       sheet = nil
       sheetReading = nil

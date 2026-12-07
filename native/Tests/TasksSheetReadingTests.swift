@@ -47,6 +47,7 @@ private func tasksWorldAt(revision: Int) throws -> Workspace {
     let editorValue: RepeatEditor.Value? =
       switch sheetRead.reading {
       case .repeatEditor(let found): found
+      case .blockerPicker: nil
       }
     let value = try #require(editorValue)
     #expect(value.fields.every == .week)
@@ -208,8 +209,37 @@ private func tasksWorldAt(revision: Int) throws -> Workspace {
     let editorValue: RepeatEditor.Value? =
       switch kept.reading {
       case .repeatEditor(let found): found
+      case .blockerPicker: nil
       }
     #expect(editorValue?.taskId == "bank")
+    tasks.close()
+  }
+
+  @Test func two_ids_of_one_letter_in_two_forms_are_two_sheets() async throws {
+    // "é" as one scalar, and as "e" with a combining acute: one string to Swift, two ids to the web.
+    let composed = "\u{E9}"
+    let decomposed = "e\u{301}"
+    #expect(composed == decomposed, "one string to Swift")
+    #expect(TasksSheet.blockerPicker(taskId: composed) != .blockerPicker(taskId: decomposed))
+    #expect(TasksSheet.repeatEditor(taskId: composed) != .repeatEditor(taskId: decomposed))
+    #expect(TasksSheet.blockerPicker(taskId: composed) == .blockerPicker(taskId: composed))
+    #expect(TasksSheet.repeatEditor(taskId: composed) != .blockerPicker(taskId: composed))
+
+    let gate = ReadGate()
+    let tasks = try await gatedScreen(gate)
+    try await heldThenAway(tasks, gate, asking: .blockerPicker(taskId: composed), number: 1)
+    tasks.screen.sheet = .blockerPicker(taskId: decomposed)
+    await gate.waits.release(1)
+    try await soon { tasks.screen.readingsApplied == 2 }
+    #expect(tasks.screen.sheetReading == nil, "the composed id's reading is not the decomposed id's")
+
+    try await backAndRead(tasks, gate, number: 2)
+    let kept = try #require(tasks.screen.sheetReading)
+    guard case .blockerPicker(let keptId) = kept.sheet else {
+      Issue.record("not the picker's reading: \(kept.sheet)")
+      return
+    }
+    #expect(Array(keptId.utf16) == Array(decomposed.utf16))
     tasks.close()
   }
 
