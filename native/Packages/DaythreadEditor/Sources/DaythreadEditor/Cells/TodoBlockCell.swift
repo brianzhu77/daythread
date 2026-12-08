@@ -58,13 +58,13 @@
       }
       repeatControl.addAction(UIAction { [weak self] _ in self?.repeatTapped() }, for: .primaryActionTriggered)
       blockedControl.addAction(UIAction { [weak self] _ in self?.lineTapped() }, for: .primaryActionTriggered)
-      // A press ended inside leaves no owner for a later activation with no touch-down (the keyboard's). Added after
-      // the taps: a button's release sends both events at once, to the actions in the order added, and the repeat's
-      // control sends its primary action from its own `.touchUpInside` action, added in its init; either way the tap
-      // reads the owner first.
-      for control in [repeatControl, blockedControl] as [UIControl] {
-        control.addAction(UIAction { [weak self] _ in self?.pressOwner = nil }, for: .touchUpInside)
-      }
+      // A press ended inside leaves no owner for a later activation with no touch-down (the keyboard's). The repeat's
+      // control needs nothing here: each of its releases inside sends its primary action, and `repeatTapped` clears
+      // the owner itself. The line's control is a button whose menu form opens on touch-down and is not known to send a
+      // primary action, so its release clears it. Added after the tap: for a button's release, inside, UIKit was seen to call the
+      // actions in the order added (observed, not documented), so `lineTapped` reads the owner first; were the order
+      // the other way, a press begun on one row and released on a reused cell would open the line of the row it shows.
+      blockedControl.addAction(UIAction { [weak self] _ in self?.pressOwner = nil }, for: .touchUpInside)
       repeatControl.onHighlight = { [weak self] held in self?.press(.repeatMark, held) }
       blockedControl.onHighlight = { [weak self] held in self?.press(.blockedBy, held) }
     }
