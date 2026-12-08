@@ -1172,6 +1172,12 @@ dropped; ink rects not taken.** Under it (fix round 1, `MarksReplica` dropping a
 the label's ink (rule ≤ 1); excess = how far the rect reaches past the label's ink across, on the worse side (rule
 ≤ 6); the label's ink lies inside the rect grown by 1 and inside the lines' typographic box in every measurement.
 
+**Fix round 2: with the lines' box built from the label's ink and the rect held inside it grown by 1 up and down, M1
+passes 73 / 175** (the 174 and the title holding a line break). Every repeat measurement passes (the attachment's frame
+is its image, no leading) and every `Blocked by` at axXXXLarge (leading -0.51); the other 102, every `Blocked by` at
+`.large`, bold, xxxLarge and axMedium, fail on that check alone, at the rect's bottom, by the footnote's leading
+exactly: 2.49, 2.49, 1.33, 1.55. Layout, containment, the ink in the box and excess hold in all 175.
+
 | Case | Part | Pass / run | Worst layout (where) | Worst excess (where) |
 |---|---|---|---|---|
 | a repeat among three marks | repeat | 15 / 15 | 0.67 (`.large` bold, 320) | 5.42 (axXXXL, 820) |
@@ -1320,7 +1326,36 @@ cell's to take, and Task 5 clips the control's area to it, as D53 says.
 - **`MarksReplica.Layout`** (the configured TextKit 2 storage and manager) is internal so the tests draw and read
   lines from the very layout `rects` uses; `marksText` is internal as asked, nothing drawn changed.
 - `Blocked by` is found as the paragraph after "\n", or the whole string when it begins `Blocked by` (no other mark
-  begins so), as `Rects` takes only the string.
+  begins so), as `Rects` takes only the string. (Superseded in fix round 2, below: the prefix is tested first.)
+- **The excess limit of 6 is FITTED to today's repeat symbol**: its worst is 5.50 (axXXXLarge, 820), the symbol image's
+  own margin at the largest size; bold was measured at `.large` only. A miss after an OS update (a redrawn symbol, a
+  new font) reads as drift to be measured again, not as a replica fault.
+- **Fix round 2, the vertical check made honest.** M1's lines' box is now built from the label's ink (it was built
+  from the rect under test, so a rect taking in a line too many passed), and a fourth check holds the rect inside that
+  box grown by 1 up and down. Shown to bite: with `blockedBy` made to take one extra line, axXXXLarge (which passes
+  honestly) fails it in all 24 of its `Blocked by` measurements ("the rect (0.0, 0.0, 205.73, 156.51) reaches 52.0
+  past the ink's lines"); containment and excess did not catch it. **Measured, it fails without the mutation, by the
+  leading and nothing else:** each line's rect is the line's pitch (`lineHeight + leading`), the box ascent to descent,
+  so the rect's bottom passes the box by the font's leading wherever the leading is over 1: 2.49 at `.large` (and
+  bold), 1.33 at xxxLarge, 1.55 at axMedium; 0 at axXXXLarge (leading -0.51), and never at the top. No slack was
+  added; the ruling is the controller's (the rect's last line ending at its descent, or the box taking the leading).
+- **Fix round 2, a blocker's title can hold a line break.** `Blockers.words` (Core, `RepeatRule.swift`) interpolates
+  the title as the server sends it (`TodoTask.title`, nothing strips "\n"), and `TodoBlockCell.marksText` appends the
+  words unchanged. So the paragraphs are taken as `marksText` builds them: a string that begins `Blocked by` is that
+  paragraph whole (no marks); otherwise the first "\n" ends the marks (no mark's own words hold one). Pinned by
+  `a_blocker_title_holding_a_line_break` (red: marks (0, 0, 93.16 by 18.00), `Blocked by` only the second line).
+- **Fix round 2, a blank line adds nothing**, pinned by `a_blank_line_adds_nothing`; and `MarksReplica.Layout` asserts
+  (`assertionFailure`) the one configuration it replays, `numberOfLines` 0 with `.byTruncatingTail`.
+- **Fix round 2, the one-word check tightened to 1 point fails on the glyph's left bearing**: the lone word's ink
+  begins 1.00 (`.large`, bold at 390 and 820), 1.67 (xxxLarge, axMedium), 2.67 (axXXXLarge) right of the line's start
+  (14 of 15). Not loosened; the controller's.
+
+**For Task 5 (from Task 4):**
+
+- (a) `rects` must be computed after layout (`layoutSubviews` or later): `availableWidth` reads the secondary guide's
+  frame, which is stale until the content view lays out.
+- (b) Both the touch area and the `accessibilityFrame` of each control are clipped to the band, with a test at
+  axMedium on a reference row (the line's rect ends 1.34 below the plan button's top; Cost, measured, Task 4).
 
 ### Task 4b
 

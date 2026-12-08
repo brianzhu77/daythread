@@ -29,12 +29,19 @@
       let manager = layout.manager
       let whole = NSRange(location: 0, length: marks.length)
 
+      // The paragraphs as `TodoBlockCell.marksText` builds them: the marks, then "\n" and `Blocked by`. A blocker's
+      // title is the server's as typed and may hold a line break, so a line that begins with `Blocked by` is the
+      // paragraph whole; otherwise the first line break ends the marks (no mark's own words hold one).
       let string = marks.string as NSString
-      let newline = string.range(of: "\n")
-      let blockedStart: Int? =
-        newline.location != NSNotFound
-        ? newline.location + 1 : (string.hasPrefix(blockedByWords) ? 0 : nil)
-      let marksEnd = newline.location != NSNotFound ? newline.location : (blockedStart == nil ? string.length : 0)
+      let blockedStart: Int?
+      let marksEnd: Int
+      if string.hasPrefix(blockedByWords) {
+        (blockedStart, marksEnd) = (0, 0)
+      } else {
+        let newline = string.range(of: "\n")
+        blockedStart = newline.location != NSNotFound ? newline.location + 1 : nil
+        marksEnd = newline.location != NSNotFound ? newline.location : string.length
+      }
       var attachment: Int?
       marks.enumerateAttribute(.attachment, in: whole) { value, range, stop in
         guard value != nil else { return }
@@ -51,7 +58,9 @@
         for line in fragment.textLineFragments {
           let first = start + line.characterRange.location
           let range = NSRange(location: first, length: line.characterRange.length)
-          let bounds = wordsBounds(of: line).offsetBy(dx: origin.x, dy: origin.y)
+          // A line of nothing but spaces draws nothing; it adds nothing to a rect.
+          guard let words = wordsBounds(of: line) else { continue }
+          let bounds = words.offsetBy(dx: origin.x, dy: origin.y)
           if first < marksEnd { rects.marks = rects.marks.map { $0.union(bounds) } ?? bounds }
           if let blockedStart, first >= blockedStart {
             rects.blockedBy = rects.blockedBy.map { $0.union(bounds) } ?? bounds
@@ -72,8 +81,8 @@
     /// draws nothing (and TextKit counts it in the line's width, up to the container's). The box ends at the
     /// rightmost caret position among the line's other characters, so a right-to-left word anywhere in it (its
     /// visual right edge is where it begins) is still covered. The marks' paragraphs run left to right: each begins
-    /// with a mark's words or `Blocked by`.
-    private static func wordsBounds(of line: NSTextLineFragment) -> CGRect {
+    /// with a mark's words or `Blocked by`. Nil for a line of nothing but spaces (or none at all).
+    private static func wordsBounds(of line: NSTextLineFragment) -> CGRect? {
       let bounds = line.typographicBounds
       let string = line.attributedString.string as NSString
       let range = line.characterRange
@@ -83,7 +92,8 @@
       {
         end -= 1
       }
-      guard end < NSMaxRange(range), end > range.location else { return bounds }
+      guard end > range.location else { return nil }
+      guard end < NSMaxRange(range) else { return bounds }
       var right = bounds.minX
       for index in range.location...end { right = max(right, line.locationForCharacter(at: index).x) }
       return CGRect(x: bounds.minX, y: bounds.minY, width: min(bounds.width, right - bounds.minX), height: bounds.height)
@@ -94,7 +104,15 @@
       let storage = NSTextContentStorage()
       let manager = NSTextLayoutManager()
 
+      /// Only the configuration measured (M1) is replayed: the marks label as `UIListContentConfiguration` sets it,
+      /// `numberOfLines` 0 and `.byTruncatingTail`. A label limited in lines cuts its last line where TextKit's
+      /// `maximumNumberOfLines` drops it, and that was never measured against the ink.
       init(of marks: NSAttributedString, width: CGFloat, lineBreakMode: NSLineBreakMode, numberOfLines: Int) {
+        if numberOfLines != 0 || lineBreakMode != .byTruncatingTail {
+          assertionFailure(
+            "MarksReplica replays only the measured label (numberOfLines 0, .byTruncatingTail), not numberOfLines"
+              + " \(numberOfLines) and line break mode \(lineBreakMode.rawValue)")
+        }
         let text = NSMutableAttributedString(attributedString: marks)
         let whole = NSRange(location: 0, length: text.length)
         // A label wraps by word whatever its truncating mode when it may take any number of lines, and cuts only a
