@@ -667,12 +667,12 @@
         let rows = BlockRows.rows(for: page, in: workspace, today: day)
         lone.show(rows[0])
         #expect(!lone.cell.repeatControl.isHidden)
-        lone.cell.repeatControl.sendActions(for: .primaryActionTriggered)
+        touch(lone.cell.repeatControl)
         #expect(lone.reported == [.action(.editRepeat)])
 
         // The cell given another row, one that does not repeat: a tap left over reports nothing.
         lone.show(rows[1])
-        lone.cell.repeatControl.sendActions(for: .primaryActionTriggered)
+        touch(lone.cell.repeatControl)
         #expect(lone.reported == [.action(.editRepeat)], "nothing more is reported")
         #expect(lone.cell.repeatControl.isHidden)
       }
@@ -688,6 +688,35 @@
         return BlockRows.rows(for: page, in: workspace, today: try #require(LocalDate(today)))
       }
 
+      /// A tap on a control as near as a hosted test gets to a touch: the events UIKit sends a plain `UIControl` for a
+      /// touch that ends inside it, `.touchDown` then `.touchUpInside`, and never `.primaryActionTriggered`, which UIKit
+      /// does not send for one (measured on 3749: a real tap on the repeat mark highlighted it and opened nothing). A
+      /// bare `UITouch` cannot drive `touchesBegan` here (it needs the system's event; measured).
+      private func touch(_ control: UIControl, ending end: UIControl.Event = .touchUpInside) {
+        control.sendActions(for: .touchDown)
+        control.sendActions(for: end)
+      }
+
+      @Test func a_touch_that_ends_inside_the_repeat_control_reports_once() throws {
+        let lone = LoneCell()
+        defer { lone.close() }
+        lone.show(try twoRepeatingRows()[0])
+        touch(lone.cell.repeatControl)
+        #expect(lone.reported == [.action(.editRepeat)], "one report for one tap")
+      }
+
+      @Test(arguments: [UIControl.Event.touchUpOutside, .touchCancel])
+      func a_touch_that_ends_outside_or_is_cancelled_reports_nothing(end: UIControl.Event) throws {
+        let lone = LoneCell()
+        defer { lone.close() }
+        lone.show(try twoRepeatingRows()[0])
+        touch(lone.cell.repeatControl, ending: end)
+        #expect(lone.reported.isEmpty)
+        // And leaves nothing behind: the next tap is one report.
+        touch(lone.cell.repeatControl)
+        #expect(lone.reported == [.action(.editRepeat)])
+      }
+
       @Test func a_press_begun_on_one_repeating_row_reports_nothing_once_the_cell_shows_another() throws {
         let lone = LoneCell()
         defer { lone.close() }
@@ -698,8 +727,8 @@
         // The cell given another row that repeats too, while the finger is still down on the first one's mark.
         lone.show(rows[1])
         #expect(!lone.cell.repeatControl.isHidden, "the second row draws its repeat mark")
-        // A release inside: UIKit sends both events at once, to the actions in the order they were added.
-        lone.cell.repeatControl.sendActions(for: [.touchUpInside, .primaryActionTriggered])
+        // A release inside, as UIKit sends it for a plain control: `.touchUpInside` alone.
+        lone.cell.repeatControl.sendActions(for: .touchUpInside)
         #expect(lone.reported.isEmpty, "nothing is reported for a row the cell no longer shows")
       }
 
@@ -749,7 +778,7 @@
         #expect(lone.cell.repeatElement.accessibilityLabel == "Repeats every week")
         let handled = lone.cell.repeatElement.accessibilityActivate()
         // What the system does with an activation the element did not handle: a tap at its activation point.
-        if !handled { lone.cell.repeatControl.sendActions(for: .primaryActionTriggered) }
+        if !handled { touch(lone.cell.repeatControl) }
         #expect(handled)
         #expect(lone.reported == [.action(.editRepeat)])
       }
@@ -760,7 +789,7 @@
         let cell = try cell(screen, 0)
         let selected = line.selectedRange
         #expect(selected == NSRange(location: 16, length: 0))
-        cell.repeatControl.sendActions(for: .primaryActionTriggered)
+        touch(cell.repeatControl)
         screen.window.layoutIfNeeded()
         #expect(line.isFirstResponder)
         #expect(line.selectedRange == selected)
