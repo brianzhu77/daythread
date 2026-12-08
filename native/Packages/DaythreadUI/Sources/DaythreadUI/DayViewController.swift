@@ -847,7 +847,7 @@
 
     /// A day row's `Blocked by` line, or an item of its menu (§18.3, D66): the blocker's line opened. Nothing, in
     /// silence, while a sheet is coming or anything is presented over the page; for a line on no day's page (a
-    /// document's, drawn as a button as on Tasks: the day screen has no page but a day's to open); or for a line the
+    /// backstop: the cell no longer sends one, drawing such a line as words, D56, as on Tasks); or for a line the
     /// row no longer shows (Questions 16: read now, as `rowStillOffers` reads a row). Not a row action: on the page
     /// shown it opens whether or not an action is out; another day is not opened while one is, so its notice and
     /// `Undo` stay with the day they are of.

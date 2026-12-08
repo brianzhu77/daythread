@@ -819,7 +819,11 @@
       func a_control_never_overlaps_the_words_the_circle_or_plan_for_today(
         category: UIContentSizeCategory, repeatArea: CGSize?, lineArea: CGSize
       ) throws {
-        let blocker = try makePage([row("e-paint", "k-paint", "Buy paint", planDate: nil)], id: "errands")
+        // The blocker's line on a live day page (tomorrow's), so the line is a control (D56); the marks drawn are the
+        // same as M2's, whatever page the blocker is on.
+        let blocker = try makePage(
+          [row("e-paint", "k-paint", "Buy paint", planDate: nil)], id: "day:2026-11-27", date: "2026-11-27",
+          type: "daily")
         let screen = try Screen.editing(
           [row("plan", "k-plan", "Read the lease", role: "reference", planDate: nil)],
           tasks: [todo("k-plan"), todo("k-paint", title: "Buy paint")], height: 3000, category: category,

@@ -58,6 +58,11 @@
       }
       repeatControl.addAction(UIAction { [weak self] _ in self?.repeatTapped() }, for: .primaryActionTriggered)
       blockedControl.addAction(UIAction { [weak self] _ in self?.lineTapped() }, for: .primaryActionTriggered)
+      // A press ended inside leaves no owner for a later activation with no touch-down (the keyboard's). Added after
+      // the taps: a release sends both events at once, to the actions in the order added, so the tap reads it first.
+      for control in [repeatControl, blockedControl] as [UIControl] {
+        control.addAction(UIAction { [weak self] _ in self?.pressOwner = nil }, for: .touchUpInside)
+      }
       repeatControl.onHighlight = { [weak self] held in self?.press(.repeatMark, held) }
       blockedControl.onHighlight = { [weak self] held in self?.press(.blockedBy, held) }
     }
@@ -233,8 +238,8 @@
     private var onLineRequested: ((Blocker.Line) -> Void)?
     private var pressOwner: ActionsOwner?
 
-    /// The `Blocked by` line's three forms (D56): one blocker with a line opens it, several are a menu, one with no
-    /// line is words.
+    /// The `Blocked by` line's three forms (D56): one blocker whose line is on a live day page opens it, several are a
+    /// menu, any other one is words. Decided by `Blocker.opens`, as the Tasks row decides it.
     private enum LineForm: Equatable {
       case none
       case button(Blocker.Line)
@@ -256,7 +261,7 @@
         }
         if facts.blockers.count > 1 {
           self = .menu(facts.blockers)
-        } else if let line = facts.blockers.first?.line {
+        } else if let blocker = facts.blockers.first, blocker.opens != nil, let line = blocker.line {
           self = .button(line)
         } else {
           self = .words
@@ -272,8 +277,8 @@
       if case .menu(let blockers) = form {
         blockedControl.menu = UIMenu(
           children: blockers.map { blocker in
-            UIAction(title: blocker.words, attributes: blocker.line == nil ? .disabled : []) { [weak self] _ in
-              guard let line = blocker.line else { return }
+            UIAction(title: blocker.words, attributes: blocker.opens == nil ? .disabled : []) { [weak self] _ in
+              guard blocker.opens != nil, let line = blocker.line else { return }
               self?.requestLine(line, for: owner)
             }
           })

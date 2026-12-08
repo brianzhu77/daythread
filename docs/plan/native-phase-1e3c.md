@@ -311,11 +311,12 @@ None new (§18.5). The middle dot is U+00B7, the ellipsis U+2026; apostrophes AS
   red first, not a throwaway harness; Task 5 calls it from the cell.
 - **`native-parity.md:32` is the Tasks row** (its `Blocked by` line), unchanged in meaning; only its cross-reference to
   the day row's absent line changes (Task 9). The day row's entries are `:64-65`.
-- **A blocker whose line is on a DOCUMENT page draws its `Blocked by` line as a button on a day row**, as the Tasks row
-  does: `Blockers.line` returns a document page's line (`day` nil) as readily as a day page's, so the row's line has
-  one, and D56's sentence that such a line is plain words does not hold (Task 5, `Mount the mirror` in 3749). What a
-  tap on it does is Task 7's: the day screen opens no line on no day's page, in silence (`lineRequested`, Task 7's
-  Decisions).
+- **Task 5's text "a line on a document page is a line, as on Tasks" was wrong and is overruled** (Task 5's
+  `several_are_a_menu_with_an_unopenable_one_disabled`, which had `Grout`'s item, on a document page only, enabled; and
+  Task 5's Decisions entry that followed it). D56 holds: a blocker whose line is not on a live day page is plain words
+  on a day row (no control, no button trait), and its item in the menu of several is disabled, as on the Tasks row. The
+  day row decides it by the same property the Tasks row does, `Blocker.opens` (nil unless the line's `day` is set), not
+  by having a line (Task 7, Fix round 1).
 
 ## Questions the plan raised (decided; the controller may overrule any)
 
@@ -1497,6 +1498,9 @@ cell's to take, and Task 5 clips the control's area to it, as D53 says.
 - **A line on a document page is a button** (`Mount the mirror` in 3749, its blocker on `Errands`), as the brief's
   `several_are_a_menu_…` says (a line, as on Tasks; the day screen refuses to open it, Task 7). D56's sentence calling
   it words is the design's; the brief and Tasks win.
+  - *Note, 2026-12-07 (Task 7, Fix round 1):* overruled. The Tasks row does not draw such a line as a button
+    (`TaskRowLook.blockedControl` decides by `Blocker.opens`, nil for a line with no day), so D56 was not departed from
+    by Tasks and is not by the day row: a document page's line is words, and disabled in the menu. See Corrections.
 - **A blocker in force with no line cannot be made from a workspace**: `TodoIndex.readBlockers` keeps a link only while
   its blocker has a live row, and `Blockers.line` finds that row. The words form (and the menu's disabled item) is
   tested on a cell configured directly with facts made by hand (`@testable import DaythreadCore` in `RowMarksTests`
@@ -1583,15 +1587,15 @@ Carried from Task 5's review:
   more for it. Shown to bite with the identity check replaced by `rectsGuide == nil` (not committed):
   "Expectation failed: back.replicaLayouts == bareLayouts + 1". The guide's sameness across a size change (Task 5's
   measurement) is UIKit's, not the cell's, and is not asserted.
-- **A5**: the Corrections gain the document page's line drawn as a button (D56 against `Blockers.line`).
+- **A5**: reverted in Fix round 1 (below); the Corrections now record the opposite.
 
 Task 7 proper:
 
 - **`lineRequested(rowID:line:)`** is wired to `document.onLineRequested` in `viewDidLoad`. Refused in silence while
   `sheetComing` or anything is presented (a sheet coming or up: the sheet has the screen, D64; nothing is opened
   under it and its row's send is not disturbed: chosen and pinned by `a_line_while_a_sheet_is_coming_or_up_does_nothing`),
-  for a line with no day (a document page's: the button does nothing on the day screen; pinned by
-  `a_line_on_no_days_page_does_nothing`), and for a line the row no longer shows. The last reads the row's facts as
+  for a line with no day (a backstop since Fix round 1: the row draws such a line as words and never sends it; pinned
+  by `a_line_on_no_days_page_does_nothing`, which sends through `onLineRequested` directly), and for a line the row no longer shows. The last reads the row's facts as
   `rowStillOffers` reads a row (Questions 16): `drawnFacts(ofRow:holding:afterHandOver:)`, factored out of
   `drawingThatOffers`, which now uses it too (behaviour unchanged: Task 6's suites pass). Then on the page shown it
   opens whether or not an action is out; to another day it is refused while `model.actionIsOut`.
@@ -1614,6 +1618,20 @@ Task 7 proper:
   failed (the jump taken while away, nothing tinted at the draw).
 - **The exempt tests** (`RowActionsTests`' two through the list, `DayRowSheetsTests.the_repeat_mark_presents_the_editor`)
   were green at once on the merge; each was seen to fail with its rule turned the other way (recorded in the report).
+- **Fix round 1 (D56 stands; the day row does what the Tasks row does):** `TodoBlockCell.LineForm` decides by
+  `Blocker.opens`, not by `line != nil`: the button only for one blocker whose line is on a live day page; one whose
+  line is on a document page (or has none) is words (control hidden, `.staticText`, no activation; a tap there is a tap
+  on the marks, the caret at the words' end); in the menu of several its item is disabled. Red first:
+  `one_blocker_on_a_document_page_is_words`, `a_menu_disables_the_item_whose_line_is_on_a_document_page`, and
+  `several_…` corrected (`Grout` disabled). `lineRequested`'s nil-day guard stays as a backstop;
+  `a_line_on_no_days_page_does_nothing` now checks the row draws words and sends the line through `onLineRequested`
+  itself. A press ended inside (`.touchUpInside`, added after the taps so a release's tap reads the owner first) clears
+  `pressOwner`, so an owner kept across `configure` cannot swallow a later keyboard activation
+  (`a_press_that_ended_leaves_no_owner_behind`; the press-begun test now releases with both events at once). The A5
+  Correction is reverted and replaced (Corrections); Task 5's Decisions entry carries a dated note.
+  `a_control_never_overlaps_the_words_the_circle_or_plan_for_today` had its blocker on a document page (`errands`),
+  so its line became words and the test failed; the blocker now lies on tomorrow's day page. The marks drawn are the
+  same, and the recorded areas hold unchanged.
 
 ### Task 8
 
