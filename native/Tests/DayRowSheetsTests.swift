@@ -182,6 +182,21 @@ actor SheetReadGate {
     day.close()
   }
 
+  @Test func the_repeat_mark_presents_the_editor() async throws {
+    let h = try await harness()
+    let day = try RowScreen(h.model)
+    let shown = try #require(try day.cell("Water the plants") as? TodoBlockCell)
+    #expect(!shown.repeatControl.isHidden, "the row draws its repeat mark as a control")
+
+    shown.repeatControl.sendActions(for: .primaryActionTriggered)
+    #expect(day.screen.sheetComing, "his words are handed over first")
+    let navigation = try await presented(day)
+    #expect(navigation.viewControllers.first is RepeatEditorController)
+    #expect(day.sheets.repeatEditor?.taskId == "water")
+    #expect(day.screen.sheetRow?.rowID == "r1")
+    day.close()
+  }
+
   @Test func edit_repeat_for_a_row_typed_on_waits_for_the_state_holding_his_newest_words() async throws {
     let h = try await harness(
       world: try copy(pages: [page(LocalDate("2026-11-26")!, [line("a", "Morning"), row("n1", "editor-task:n1", "")])], tasks: []))

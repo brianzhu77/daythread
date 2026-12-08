@@ -36,5 +36,17 @@
     override var isHighlighted: Bool {
       didSet { if isHighlighted != oldValue { onHighlight?(isHighlighted) } }
     }
+
+    /// Quiet from the start, as the repeat's control is: hidden until the cell places it over a line that opens.
+    override init(frame: CGRect) {
+      super.init(frame: frame)
+      MarksControl.makeQuiet(self)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// No focus while it is not placed: an unlabelled clear button.
+    override var canBecomeFocused: Bool { !isHidden && super.canBecomeFocused }
   }
 #endif

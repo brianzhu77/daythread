@@ -311,6 +311,12 @@ None new (§18.5). The middle dot is U+00B7, the ellipsis U+2026; apostrophes AS
   red first, not a throwaway harness; Task 5 calls it from the cell.
 - **`native-parity.md:32` is the Tasks row** (its `Blocked by` line), unchanged in meaning; only its cross-reference to
   the day row's absent line changes (Task 9). The day row's entries are `:64-65`.
+- **Task 5's text "a line on a document page is a line, as on Tasks" was wrong and is overruled** (Task 5's
+  `several_are_a_menu_with_an_unopenable_one_disabled`, which had `Grout`'s item, on a document page only, enabled; and
+  Task 5's Decisions entry that followed it). D56 holds: a blocker whose line is not on a live day page is plain words
+  on a day row (no control, no button trait), and its item in the menu of several is disabled, as on the Tasks row. The
+  day row decides it by the same property the Tasks row does, `Blocker.opens` (nil unless the line's `day` is set), not
+  by having a line (Task 7, Fix round 1).
 
 ## Questions the plan raised (decided; the controller may overrule any)
 
@@ -1492,6 +1498,9 @@ cell's to take, and Task 5 clips the control's area to it, as D53 says.
 - **A line on a document page is a button** (`Mount the mirror` in 3749, its blocker on `Errands`), as the brief's
   `several_are_a_menu_…` says (a line, as on Tasks; the day screen refuses to open it, Task 7). D56's sentence calling
   it words is the design's; the brief and Tasks win.
+  - *Note, 2026-12-07 (Task 7, Fix round 1):* overruled. The Tasks row does not draw such a line as a button
+    (`TaskRowLook.blockedControl` decides by `Blocker.opens`, nil for a line with no day), so D56 was not departed from
+    by Tasks and is not by the day row: a document page's line is words, and disabled in the menu. See Corrections.
 - **A blocker in force with no line cannot be made from a workspace**: `TodoIndex.readBlockers` keeps a link only while
   its blocker has a live row, and `Blockers.line` finds that row. The words form (and the menu's disabled item) is
   tested on a cell configured directly with facts made by hand (`@testable import DaythreadCore` in `RowMarksTests`
@@ -1550,6 +1559,79 @@ cell's to take, and Task 5 clips the control's area to it, as D53 says.
   `a_send_after_done_names_the_rows_page_when_the_page_shown_changed`.
 
 ### Task 7
+
+Carried from Task 5's review:
+
+- **A1, the line's control quiet from its init**: `MarksButton` now runs `MarksControl.makeQuiet` in `init(frame:)`
+  (hidden, no element) and takes focus only while shown. Measured on a fresh cell before the change: the button was
+  NOT hidden (the red); `isAccessibilityElement` was already false (an untitled `.custom` button) and
+  `canBecomeFocused` false on this simulator: the review's premise held for the first only. Pinned by
+  `the_controls_are_quiet_until_placed` (a fresh cell, and a row with a repeat and no line).
+- **A2, VoiceOver's activation**: measured before the change, the `Blocked by` element's default activation point was
+  already its frame's midpoint and lay on `blockedControl` (and a hit test there reached it) in the button and the menu
+  form at `.large` and the largest size: green before any change. The override (`accessibilityActivationPoint`, the
+  midpoint of `accessibilityFrame`) is added as asked, so it no longer rests on the system's default; pinned by
+  `voiceovers_activation_of_the_line_lands_on_its_control`. The repeat's element now returns true after an attempted
+  report, taken or refused: before, a refused one returned false and the system's tap at the control reported a
+  second time (red: two reports). Pinned by `one_activation_of_the_repeat_makes_at_most_one_report`.
+- **A3, the owner check, and a defect it found**: `a_press_begun_on_one_repeating_row_reports_nothing_once_the_cell_shows_another`
+  FAILED on the code as built: a report went out after the cell was given the second repeating row. `configure`'s
+  `cancelTracking(with: nil)` ends the press with `.touchCancel`, whose action cleared `pressOwner`, so the tap that
+  followed fell back to `actionsOwner` (the new row) and passed the owner check. Fixed by keeping the press's owner
+  across that cancel (only that change made the test pass, which is what measured the cause). Shown to bite with the
+  owner check in `report(_:for:)` removed (not committed): "RowMarksTests.swift:702:9: Expectation failed:
+  lone.reported.isEmpty" (and the four menu tests of `RowActionsTests` that pin the same check).
+- **A4**: the `print` calls are gone; the control areas' recorded sizes are now in their expectations' messages.
+  `a_new_secondary_guide_is_taken_by_identity` now pins identity: with the marks back at the same size (the frames'
+  key equal to the kept one) the same cell's content view has another guide object, and the replica runs exactly once
+  more for it. Shown to bite with the identity check replaced by `rectsGuide == nil` (not committed):
+  "Expectation failed: back.replicaLayouts == bareLayouts + 1". The guide's sameness across a size change (Task 5's
+  measurement) is UIKit's, not the cell's, and is not asserted.
+- **A5**: reverted in Fix round 1 (below); the Corrections now record the opposite.
+
+Task 7 proper:
+
+- **`lineRequested(rowID:line:)`** is wired to `document.onLineRequested` in `viewDidLoad`. Refused in silence while
+  `sheetComing` or anything is presented (a sheet coming or up: the sheet has the screen, D64; nothing is opened
+  under it and its row's send is not disturbed: chosen and pinned by `a_line_while_a_sheet_is_coming_or_up_does_nothing`),
+  for a line with no day (a backstop since Fix round 1: the row draws such a line as words and never sends it; pinned
+  by `a_line_on_no_days_page_does_nothing`, which sends through `onLineRequested` directly), and for a line the row no longer shows. The last reads the row's facts as
+  `rowStillOffers` reads a row (Questions 16): `drawnFacts(ofRow:holding:afterHandOver:)`, factored out of
+  `drawingThatOffers`, which now uses it too (behaviour unchanged: Task 6's suites pass). Then on the page shown it
+  opens whether or not an action is out; to another day it is refused while `model.actionIsOut`.
+- **`openLine(_:on:)`** commits the composition and ends editing first, then takes the jump at once when the day is
+  the one drawn and the screen is in its window, the flag being the sheets' reader's `inWindow` (set in
+  `viewIsAppearing`, cleared in `viewDidDisappear`). Measured: right after the tab bar's `selectedTab = todayTab` it
+  is still false, so Tasks' path keeps its jump for the first draw (`AppTabBarTests`' "not taken at once" passes
+  unchanged); `view.window != nil` was not used for that reason (not measured; the reader's flag is the screen's
+  own appearance). Tasks' call otherwise unchanged: off the window it was already committed and not editing.
+- **`a_line_gone_by_the_jump_says_couldnt_find_that_line`** needs the check to pass and the draw to see the row gone.
+  The test keeps the server's next state back in a `StateRelay`, queues the menu item's tap as a main-actor job, then
+  releases the relay: the tap is checked against the state drawn, the model takes the kept state next, and the screen
+  draws tomorrow from it (the main actor runs its jobs in the order queued, both before the next layout pass).
+- **Bite checks** (each a change not committed, `DayLineTests` run once): the sheet guard removed:
+  `a_line_while_a_sheet_is_coming_or_up_does_nothing` failed (tint, offset); the row's check removed:
+  `a_line_no_longer_shown_by_the_row_does_nothing` failed (day, offset, tint); a nil day taken as the day shown:
+  `a_line_on_no_days_page_does_nothing` failed (`Couldn't find that line` said); the action-out guard removed:
+  `open_line_to_another_day_while_an_action_is_out_does_nothing` failed, and with it the action's notice lost its
+  `Undo` (Review Focus 5); the in-window condition removed: `open_line_from_tasks_still_waits_for_the_first_draw`
+  failed (the jump taken while away, nothing tinted at the draw).
+- **The exempt tests** (`RowActionsTests`' two through the list, `DayRowSheetsTests.the_repeat_mark_presents_the_editor`)
+  were green at once on the merge; each was seen to fail with its rule turned the other way (recorded in the report).
+- **Fix round 1 (D56 stands; the day row does what the Tasks row does):** `TodoBlockCell.LineForm` decides by
+  `Blocker.opens`, not by `line != nil`: the button only for one blocker whose line is on a live day page; one whose
+  line is on a document page (or has none) is words (control hidden, `.staticText`, no activation; a tap there is a tap
+  on the marks, the caret at the words' end); in the menu of several its item is disabled. Red first:
+  `one_blocker_on_a_document_page_is_words`, `a_menu_disables_the_item_whose_line_is_on_a_document_page`, and
+  `several_…` corrected (`Grout` disabled). `lineRequested`'s nil-day guard stays as a backstop;
+  `a_line_on_no_days_page_does_nothing` now checks the row draws words and sends the line through `onLineRequested`
+  itself. A press ended inside (`.touchUpInside`, added after the taps so a release's tap reads the owner first) clears
+  `pressOwner`, so an owner kept across `configure` cannot swallow a later keyboard activation
+  (`a_press_that_ended_leaves_no_owner_behind`; the press-begun test now releases with both events at once). The A5
+  Correction is reverted and replaced (Corrections); Task 5's Decisions entry carries a dated note.
+  `a_control_never_overlaps_the_words_the_circle_or_plan_for_today` had its blocker on a document page (`errands`),
+  so its line became words and the test failed; the blocker now lies on tomorrow's day page. The marks drawn are the
+  same, and the recorded areas hold unchanged.
 
 ### Task 8
 

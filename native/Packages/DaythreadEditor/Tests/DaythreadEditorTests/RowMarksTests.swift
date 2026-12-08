@@ -622,8 +622,11 @@
       @MainActor private final class LoneCell {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         let cell = TodoBlockCell(frame: CGRect(x: 0, y: 0, width: 390, height: 80))
+        /// Every report the cell attempted, taken or refused.
         var reported: [RowRequest.Kind] = []
         var lines: [Blocker.Line] = []
+        /// What the row's report answers: false refuses it, as the list does while actions are held.
+        var takesReports = true
 
         init() {
           window.makeKeyAndVisible()
@@ -637,7 +640,7 @@
             editable: true, rowID: row.id, taskId: taskId, delegate: nil, onTick: {},
             onRowAction: { [weak self] kind in
               self?.reported.append(kind)
-              return true
+              return self?.takesReports ?? false
             },
             onLineRequested: { [weak self] line in self?.lines.append(line) })
           cell.updateConfiguration(using: cell.configurationState)
@@ -672,6 +675,83 @@
         lone.cell.repeatControl.sendActions(for: .primaryActionTriggered)
         #expect(lone.reported == [.action(.editRepeat)], "nothing more is reported")
         #expect(lone.cell.repeatControl.isHidden)
+      }
+
+      /// Today's page with `Water the plants` and `Feed the cat`, both repeating weekly, read as the list reads them.
+      private func twoRepeatingRows() throws -> [BlockRow] {
+        let page = try makePage(
+          [row("water", "k-water", "Water the plants"), row("cat", "k-cat", "Feed the cat")], id: "day:\(today)",
+          date: today, type: "daily")
+        let workspace = try makeWorkspace(
+          pages: [page], tasks: [todo("k-water"), todo("k-cat")],
+          rest: [("todoRepeats", .array([weekly("k-water"), weekly("k-cat")]))])
+        return BlockRows.rows(for: page, in: workspace, today: try #require(LocalDate(today)))
+      }
+
+      @Test func a_press_begun_on_one_repeating_row_reports_nothing_once_the_cell_shows_another() throws {
+        let lone = LoneCell()
+        defer { lone.close() }
+        let rows = try twoRepeatingRows()
+        lone.show(rows[0])
+        lone.cell.repeatControl.sendActions(for: .touchDown)
+
+        // The cell given another row that repeats too, while the finger is still down on the first one's mark.
+        lone.show(rows[1])
+        #expect(!lone.cell.repeatControl.isHidden, "the second row draws its repeat mark")
+        // A release inside: UIKit sends both events at once, to the actions in the order they were added.
+        lone.cell.repeatControl.sendActions(for: [.touchUpInside, .primaryActionTriggered])
+        #expect(lone.reported.isEmpty, "nothing is reported for a row the cell no longer shows")
+      }
+
+      @Test func a_press_that_ended_leaves_no_owner_behind() throws {
+        let lone = LoneCell()
+        defer { lone.close() }
+        let rows = try twoRepeatingRows()
+        lone.show(rows[0])
+        lone.cell.repeatControl.sendActions(for: .touchDown)
+        lone.show(rows[1])
+        // The press begun on the first row ends inside; then a keyboard's activation, with no touch-down, is the
+        // second row's.
+        lone.cell.repeatControl.sendActions(for: .touchUpInside)
+        lone.cell.repeatControl.sendActions(for: .primaryActionTriggered)
+        #expect(lone.reported == [.action(.editRepeat)], "the activation is the row the cell shows")
+      }
+
+      @Test func the_controls_are_quiet_until_placed() throws {
+        let fresh = TodoBlockCell(frame: CGRect(x: 0, y: 0, width: 390, height: 80))
+        for control in [fresh.repeatControl, fresh.blockedControl] as [UIControl] {
+          let name = String(describing: type(of: control))
+          #expect(control.isHidden, "\(name) on a fresh cell")
+          #expect(!control.isAccessibilityElement, "\(name) on a fresh cell")
+          #expect(!control.canBecomeFocused, "\(name) on a fresh cell")
+        }
+
+        // A row with a repeat and no line: the repeat's control is placed, the line's stays quiet.
+        let lone = LoneCell()
+        defer { lone.close() }
+        lone.show(try twoRepeatingRows()[0])
+        let lineControl = lone.cell.blockedControl
+        #expect(!lone.cell.repeatControl.isHidden, "the repeat's control is placed")
+        #expect(lineControl.isHidden)
+        #expect(!lineControl.isAccessibilityElement)
+        #expect(!lineControl.canBecomeFocused)
+        #expect(lone.cell.accessibilityElements?.contains { $0 as AnyObject === lineControl } == false)
+      }
+
+      /// The repeat's element asks once: refused (actions held) or not, it says it handled the activation, so the
+      /// system does not tap the control under it as well.
+      @Test(arguments: [true, false])
+      func one_activation_of_the_repeat_makes_at_most_one_report(taken: Bool) throws {
+        let lone = LoneCell()
+        defer { lone.close() }
+        lone.takesReports = taken
+        lone.show(try twoRepeatingRows()[0])
+        #expect(lone.cell.repeatElement.accessibilityLabel == "Repeats every week")
+        let handled = lone.cell.repeatElement.accessibilityActivate()
+        // What the system does with an activation the element did not handle: a tap at its activation point.
+        if !handled { lone.cell.repeatControl.sendActions(for: .primaryActionTriggered) }
+        #expect(handled)
+        #expect(lone.reported == [.action(.editRepeat)])
       }
 
       @Test func a_tap_on_the_repeat_control_keeps_the_caret() throws {
@@ -739,7 +819,11 @@
       func a_control_never_overlaps_the_words_the_circle_or_plan_for_today(
         category: UIContentSizeCategory, repeatArea: CGSize?, lineArea: CGSize
       ) throws {
-        let blocker = try makePage([row("e-paint", "k-paint", "Buy paint", planDate: nil)], id: "errands")
+        // The blocker's line on a live day page (tomorrow's), so the line is a control (D56); the marks drawn are the
+        // same as M2's, whatever page the blocker is on.
+        let blocker = try makePage(
+          [row("e-paint", "k-paint", "Buy paint", planDate: nil)], id: "day:2026-11-27", date: "2026-11-27",
+          type: "daily")
         let screen = try Screen.editing(
           [row("plan", "k-plan", "Read the lease", role: "reference", planDate: nil)],
           tasks: [todo("k-plan"), todo("k-paint", title: "Buy paint")], height: 3000, category: category,
@@ -772,11 +856,14 @@
           }
         }
         let size = (repeat: cell.repeatControl.frame.size, line: cell.blockedControl.frame.size)
-        print("controls \(category.rawValue): repeat \(size.repeat) line \(size.line) band \(band)")
         if let repeatArea {
-          #expect(abs(size.repeat.width - repeatArea.width) <= 0.5 && abs(size.repeat.height - repeatArea.height) <= 0.5)
+          #expect(
+            abs(size.repeat.width - repeatArea.width) <= 0.5 && abs(size.repeat.height - repeatArea.height) <= 0.5,
+            "\(category.rawValue): the repeat's area \(size.repeat), recorded \(repeatArea)")
         }
-        #expect(abs(size.line.width - lineArea.width) <= 0.5 && abs(size.line.height - lineArea.height) <= 0.5)
+        #expect(
+          abs(size.line.width - lineArea.width) <= 0.5 && abs(size.line.height - lineArea.height) <= 0.5,
+          "\(category.rawValue): the line's area \(size.line), recorded \(lineArea)")
       }
 
       @Test func a_row_with_both_splits_the_areas_at_the_midpoint() throws {
@@ -814,9 +901,9 @@
 
       /// `Paint the hall` (and the other blocked rows) and their blockers: `Buy paint` on today's page, `Grout` on a
       /// document page only.
-      private func blockedRows(blockers: [String]) throws -> Screen {
+      private func blockedRows(blockers: [String], category: UIContentSizeCategory = .large) throws -> Screen {
         try Screen.editing(
-          blockedBlocks, tasks: blockedTasks, today: today, pages: [try groutsPage()],
+          blockedBlocks, tasks: blockedTasks, category: category, today: today, pages: [try groutsPage()],
           rest: [("links", .array(blockers.map { link(blocked: "k-one", blocker: $0) }))])
       }
 
@@ -881,18 +968,55 @@
         #expect(cell.blockedControl.showsMenuAsPrimaryAction)
         let items = (cell.blockedControl.menu?.children ?? []).compactMap { $0 as? UIAction }
         #expect(items.map(\.title) == ["Buy paint", "Grout", "Tiles"])
-        #expect(items.map { $0.attributes.contains(.disabled) } == [false, false, true])
+        // D56, as on the Tasks row (`Blocker.opens`): only a line on a live day page opens.
+        #expect(items.map { $0.attributes.contains(.disabled) } == [false, true, true])
         #expect(cell.blockedElement.accessibilityTraits == .button)
         #expect(cell.blockedElement.accessibilityRespondsToUserInteraction)
         #expect(cell.blockedElement.accessibilityLabel == "Blocked by 3")
 
-        try #require(items.first).performWithSender(nil, target: nil)
-        try #require(items.dropFirst().first).performWithSender(nil, target: nil)
-        #expect(
-          lone.lines == [
-            Blocker.Line(pageId: "day:\(today)", blockId: "paint", day: LocalDate(today)),
-            Blocker.Line(pageId: "doc", blockId: "grout-row", day: nil),
-          ])
+        for item in items { item.performWithSender(nil, target: nil) }
+        #expect(lone.lines == [Blocker.Line(pageId: "day:\(today)", blockId: "paint", day: LocalDate(today))])
+      }
+
+      @Test func a_menu_disables_the_item_whose_line_is_on_a_document_page() throws {
+        let screen = try blockedRows(blockers: ["k-grout", "k-paint"])
+        var requested: [Blocker.Line] = []
+        screen.controller.onLineRequested = { requested.append($1) }
+        let cell = try cell(screen, 0)
+        #expect(drawnMarks(of: cell)?.string == "Blocked by 2")
+        #expect(!cell.blockedControl.isHidden)
+        #expect(cell.blockedControl.showsMenuAsPrimaryAction)
+        #expect(cell.blockedElement.accessibilityTraits == .button)
+        let items = (cell.blockedControl.menu?.children ?? []).compactMap { $0 as? UIAction }
+        #expect(items.map(\.title) == ["Grout", "Buy paint"], "in link order")
+        #expect(items.map { $0.attributes.contains(.disabled) } == [true, false])
+        for item in items { item.performWithSender(nil, target: nil) }
+        #expect(requested == [Blocker.Line(pageId: "day:\(today)", blockId: "paint", day: LocalDate(today))])
+      }
+
+      @Test func one_blocker_on_a_document_page_is_words() throws {
+        let screen = try blockedRows(blockers: ["k-grout"])
+        var requested: [Blocker.Line] = []
+        screen.controller.onLineRequested = { requested.append($1) }
+        let line = try screen.focus(0)
+        let cell = try cell(screen, 0)
+        #expect(drawnMarks(of: cell)?.string == "Blocked by Grout")
+        #expect(cell.blockedControl.isHidden)
+        #expect(!cell.blockedControl.isAccessibilityElement)
+        #expect(cell.blockedElement.accessibilityTraits == .staticText)
+        #expect(!cell.blockedElement.accessibilityTraits.contains(.button))
+        #expect(!cell.blockedElement.accessibilityRespondsToUserInteraction)
+        #expect(cell.blockedElement.accessibilityLabel == "Blocked by Grout")
+        #expect(!cell.blockedElement.accessibilityActivate(), "VoiceOver's activation is not taken")
+        cell.blockedControl.sendActions(for: .primaryActionTriggered)
+        #expect(requested.isEmpty)
+
+        // A tap on the words `Blocked by Grout` is a tap on the marks: the caret goes in the words, at their end.
+        let drawn = try #require(try replicaRects(of: cell).blockedBy)
+        let onLine = CGPoint(x: drawn.midX, y: drawn.midY)
+        #expect(cell.hitTest(onLine, with: nil) === cell.line)
+        let position = try #require(line.closestPosition(to: cell.convert(onLine, to: line)))
+        #expect(line.offset(from: line.beginningOfDocument, to: position) == ("Paint the hall" as NSString).length)
       }
 
       @Test func one_unopenable_blocker_is_words() throws {
@@ -910,6 +1034,26 @@
         #expect(lone.cell.accessibilityElements?.contains { $0 as AnyObject === lone.cell.blockedElement } == true)
         lone.cell.blockedControl.sendActions(for: .primaryActionTriggered)
         #expect(lone.lines.isEmpty)
+      }
+
+      /// The menu's element leaves its activation to the system, which taps at the element's activation point: it lies
+      /// on the line's control, in both forms, at the default and the largest size.
+      @Test(arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+      func voiceovers_activation_of_the_line_lands_on_its_control(category: UIContentSizeCategory) throws {
+        for (blockers, label) in [(["k-paint"], "Blocked by Buy paint"), (["k-paint", "k-grout"], "Blocked by 2")] {
+          // `Grout`'s line is on a document page: in the menu, disabled, the menu still a control.
+          let screen = try blockedRows(blockers: blockers, category: category)
+          let shown = try cell(screen, 0)
+          #expect(shown.blockedElement.accessibilityLabel == label)
+          #expect(!shown.blockedControl.isHidden, "\(label)")
+          let point = shown.blockedElement.accessibilityActivationPoint
+          // In the cell's space through the screen's offset of the cell's origin (`frameInCell`'s way).
+          let origin = UIAccessibility.convertToScreenCoordinates(CGRect(x: 0, y: 0, width: 1, height: 1), in: shown)
+          let inCell = CGPoint(x: point.x - origin.minX, y: point.y - origin.minY)
+          let control = shown.blockedControl.frame
+          #expect(control.contains(inCell), "\(label): \(inCell) outside the control \(control)")
+          #expect(shown.hitTest(inCell, with: nil) === shown.blockedControl, "\(label): a tap at \(inCell) reaches it")
+        }
       }
 
       @Test func the_line_reports_its_line_while_actions_are_held() throws {
@@ -1023,12 +1167,11 @@
       /// Measured on iOS 26.5: a size change (`.large` to `.accessibilityMedium` through the window's trait override)
       /// keeps the cell and its content view's secondary guide (the same object): the frames' key (the size) is what
       /// runs the replica again there. The marks going and coming back give the content view another guide each time
-      /// (never nil): the controls are hidden, then follow the new guide.
+      /// (never nil): the controls are hidden, then follow the new guide, which is laid out again for its identity
+      /// alone (the marks, the size and the width are those the kept rects were made for).
       @Test func a_new_secondary_guide_is_taken_by_identity() throws {
         let screen = try bookTheFlights()
         let cell = try cell(screen, 0)
-        let content = try #require(cell.contentView as? UIListContentView)
-        let before = try #require(content.secondaryTextLayoutGuide)
         let small = (repeat: cell.repeatElement.accessibilityFrame, line: cell.blockedElement.accessibilityFrame)
         let layouts = cell.replicaLayouts
 
@@ -1037,7 +1180,6 @@
         screen.list.layoutIfNeeded()
         let grown = try self.cell(screen, 0)
         let after = try #require((grown.contentView as? UIListContentView)?.secondaryTextLayoutGuide)
-        print("guide after a size change: same cell \(grown === cell), same guide \(after === before)")
         #expect(grown !== cell || grown.replicaLayouts > layouts, "the size ran the replica again")
         // The controls follow the label as laid out now.
         let rects = try replicaRects(of: grown)
@@ -1058,10 +1200,9 @@
         screen.window.layoutIfNeeded()
         let bare = try self.cell(screen, 0)
         #expect((bare.contentConfiguration as? UIListContentConfiguration)?.secondaryAttributedText == nil)
-        let kept = (bare.contentView as? UIListContentView)?.secondaryTextLayoutGuide
-        print("guide with no marks: \(kept == nil ? "nil" : kept === after ? "the same" : "another")")
         #expect(bare.repeatControl.isHidden)
         #expect(bare.blockedControl.isHidden)
+        let bareLayouts = bare.replicaLayouts
 
         // The marks back, at the same size: the controls lie on the guide the content view has now.
         let marked = try makePage(
@@ -1077,8 +1218,10 @@
             ]))
         screen.window.layoutIfNeeded()
         let back = try self.cell(screen, 0)
-        let guide = (back.contentView as? UIListContentView)?.secondaryTextLayoutGuide
-        print("guide with the marks back: \(guide === after ? "the first" : guide === kept ? "the bare row's" : "another")")
+        let guide = try #require((back.contentView as? UIListContentView)?.secondaryTextLayoutGuide)
+        #expect(back === bare, "the same cell draws the row throughout")
+        #expect(guide !== after, "the marks back come with another guide")
+        #expect(back.replicaLayouts == bareLayouts + 1, "the new guide alone runs the replica again")
         #expect(!back.repeatControl.isHidden && !back.blockedControl.isHidden)
         let again = try replicaRects(of: back)
         #expect(close(frameInCell(back.repeatElement, of: back), try #require(again.repeatMark)))
