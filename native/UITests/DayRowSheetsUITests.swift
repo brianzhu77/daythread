@@ -295,6 +295,8 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
   /// circle, the picker from `Plan the trip`'s swipe and `More`.
   @MainActor
   private func lookAtTheSheets(in app: XCUIApplication, named suffix: String) throws {
+    // Its row is above: `reach` drags toward a row it can see, and the list keeps none it has scrolled far past.
+    app.scrollToTheTop()
     let repeatMe = app.circle("Repeat me")
     try reach(repeatMe, in: app)
     repeatMe.press(forDuration: 1.2)
@@ -343,7 +345,9 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
     let swiped = swipeMore(in: app).exists
     print("SWIPE begun on the menu form: menu \(menu ? "opened" : "not opened"), swipe \(swiped ? "opened" : "not opened")")
     keepScreenshot("a swipe begun on the menu form")
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+    if menu { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap() }
+    // An open swipe is closed by a swipe back on its row (a tap above it leaves it open, measured).
+    if swiped { app.line("Hang the shelf").swipeRight() }
     XCTAssertTrue(app.buttons["Measure the wall"].waitForNonExistence(timeout: 10), "the menu put away")
     XCTAssertTrue(swipeMore(in: app).waitForNonExistence(timeout: 10), "the swipe put away")
   }
@@ -352,6 +356,7 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
   /// what it opens. Recorded as not shown when the simulator does not turn the app.
   @MainActor
   private func afterARotation(in app: XCUIApplication) throws {
+    app.scrollToTheTop()
     let stop = app.line("Stop repeating")
     try reach(stop, in: app)
     let upright = stop.frame
@@ -369,6 +374,7 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
   /// `Stop repeating`'s mark opens its editor and `Sand the door`'s line opens `Fix the door`'s line.
   @MainActor
   private func touchBothControls(in app: XCUIApplication, named suffix: String) throws {
+    app.scrollToTheTop()
     try reach(app.line("Stop repeating"), in: app)
     try tapRepeatMark(of: "Stop repeating", in: app)
     let bar = app.navigationBars["Repeat"]
@@ -427,6 +433,20 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
   /// marks label.
   @MainActor
   private func lineControl(of words: String, in app: XCUIApplication) throws -> XCUIElement {
+    // At the largest size a row is a third of the screen and the list keeps no row it has scrolled far past: from the
+    // top, the list is dragged down the page until it holds the row. Slow drags that hold before they lift: a swipe's
+    // momentum carried the list past the row after it was found, and `reach` cannot tell which way a row it does not
+    // hold lies (measured).
+    if !app.line(words).exists {
+      app.scrollToTheTop()
+      let start = app.collectionViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+      for _ in 0..<15 where !app.line(words).waitForExistence(timeout: 1) {
+        start.press(
+          forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -220)), withVelocity: .slow,
+          thenHoldForDuration: 0.1)
+      }
+      XCTAssertTrue(app.line(words).exists, "the row \(words)")
+    }
     try reach(app.line(words), in: app)
     let cell = row(words, in: app)
     let control = unnamedButtons(in: cell).firstMatch
