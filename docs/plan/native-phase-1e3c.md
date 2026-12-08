@@ -1341,6 +1341,94 @@ cell's to take, and Task 5 clips the control's area to it, as D53 says.
 
 ### Task 8, M5 turn about, the per-state figure, the rects, M6
 
+Main is `0093b1d9` (origin/main, the slice's merge base) in a detached worktree in the builder's scratch folder,
+carrying the test patch of `8605d3d6` (`git diff b6969748..8605d3d6 -- native/Tests/TypingFeelTests.swift`, applied,
+never committed) less the two tests that name code only the head has (`test_the_replica_layouts_of_a_marked_page_s_first_draw`
+and `test_the_day_sheets_reading_on_a_large_workspace`, with their helpers: one contiguous block). The head is
+`8605d3d6`. Each built once (`build-for-testing`, its own derived data) inside one taking of the lock (21:37 to 21:52,
+nothing else of ours running; every log names only its own root), then `test-without-building` with
+`TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`, main then head. Every figure is the test's own median of five runs, ms per
+keystroke to the list laid out (`placed` draft, `few` events, `none` moves). Load is the 1-minute average at the
+pair's start and end. Pairs 1 to 3 are the plan's; pairs 4 and 5 were added at once with the same builds (a second
+taking, 21:52 to 22:02) because the 300-line head read above main in every one of the first three.
+
+**The typing tests, turn about.** Marked = `typingWorkspace(…, linked: true, marked: true)`: line 150 (or 5) a to-do row
+`Due tomorrow · ⟨repeat⟩` over `Blocked by 2` (its blockers `todo-1`, `todo-4` on the same page), 604 links.
+
+| Pair | Load | Marked 300, main / head (head − main) | Marked 10, main / head | 300, main / head | 10, main / head |
+|---|---|---|---|---|---|
+| 1 | 11.8 to 7.7 | 8.322 / 8.361 (+0.039) | 3.732 / 3.739 (+0.007) | 8.061 / 8.133 (+0.072) | 3.606 / 3.599 (−0.007) |
+| 2 | 7.7 to 6.2 | 8.237 / 8.363 (+0.126) | 3.791 / 3.719 (−0.072) | 8.056 / 8.075 (+0.019) | 3.590 / 3.593 (+0.003) |
+| 3 | 6.2 to 7.1 | 8.221 / 8.465 (+0.244) | 3.720 / 3.763 (+0.043) | 7.967 / 8.226 (+0.259) | 3.630 / 3.670 (+0.040) |
+| 4 | 6.9 to 6.8 | 8.237 / 8.322 (+0.085) | 3.738 / 3.780 (+0.042) | 8.047 / 8.092 (+0.045) | 3.574 / 3.557 (−0.017) |
+| 5 | 6.8 to 7.2 | 8.234 / 8.434 (+0.200) | 3.656 / 3.752 (+0.096) | 8.013 / 8.084 (+0.071) | 3.571 / 3.581 (+0.010) |
+| Bar | | 10.56 | 4.0065 | 10.56 | 4.0065 |
+| Spread (pairs 1 to 3; 1 to 5) | | 0.101; 0.101 | 0.071; 0.135 | 0.094; 0.094 | 0.040; 0.059 |
+
+**Verdict: no slice's miss, and no machine's miss.** Every median of both builds is under its bar (the largest, head
+8.465 against 10.56 and head 3.780 against 4.0065), so the turn-about rule has no missed bar to attribute. Recorded
+plainly beside it: **at 300 lines the head reads above main in every pair**, marked by +0.04 to +0.24 (mean +0.14, about
+1.7 %; over main's spread in pairs 2, 3 and 5) and unmarked by +0.02 to +0.26 (mean +0.09; over the spread in pair 3
+only). At 10 lines the head is within main's spread in every pair. The cause is not measured; read from the code, the
+keystroke's timed span (`insertText` and the layout) on the head adds, per to-do cell laid out, the frames' key compare
+in `placement()` (with `RowFacts`' larger equality: labels and blockers) and the controls' placement from the kept
+rects; no replica runs on a keystroke (pinned by `a_keystroke_that_keeps_the_marks_does_not_move_the_controls`).
+
+**The per-state figure** (`test_the_list_reading_of_a_marked_page_per_state`: `ListReading` of the marked 300-line page
+with ` and then` typed into line 150, 101 to-do rows, the state's index built once reusing the one before, 20 runs,
+median), turn about in the same taking, load 7.1 to 7.6:
+
+| Pair | Main | Head | Head − main |
+|---|---|---|---|
+| 1 | 5.905 | 6.025 | +0.120 |
+| 2 | 6.010 | 5.914 | −0.096 |
+| 3 | 5.749 | 5.856 | +0.107 |
+
+Spread 0.261. **Passes**: the head is within main's plus 1 ms in every pair (largest +0.12), and within the spread.
+(The index reusing, built once and not timed, read 73 ms on the head in the trial run; printed only.)
+
+**The rects** (`MarksReplicaTests.the_replica_layout_costs_under_a_millisecond_at_the_largest_size`, on request:
+`Book the flights`, `Due tomorrow · Since Nov 3 · ⟨repeat⟩`, axXXXLarge at 390, available width 279.67, one uncached
+`MarksReplica.rects`, median of 50): **0.131 and 0.135 ms** (a trial run before, 0.134). Bar 1 ms: **passes**. Single
+runs reach 0.51 to 0.66 at most.
+
+**The first draw of the marked page of 300** (`test_the_replica_layouts_of_a_marked_page_s_first_draw`, printed, not
+budgeted): the first draw lays out **4 to-do cells, each running the replica once (4 layouts)**; those four replayed
+cost **0.099 and 0.100 ms** together (median of five), against a first draw of 558 and 494 ms (713 and 715 in two
+trial runs). Bringing line 150 to the middle of the screen (73.5 and 73.1 ms) leaves **9 to-do cells that have run 9
+layouts in all**, replayed at **0.309 and 0.302 ms**. The marked line's cell draws
+`Due tomorrow · ⟨repeat⟩\nBlocked by 2` and has run the replica (asserted). What a person waits for on opening the page
+is the draw, not the replica: under 0.1 ms of about half a second.
+
+**M6, the day sheet's reading** (`test_the_day_sheets_reading_on_a_large_workspace`, on the head, twice: the picker of
+`todo-1` on `largeWorkspace(tasks: true, linked: true)`, through `DayViewController.readSheet`, 2,999 options, median
+of five):
+
+| Run | Load | Warm (index lent) | Cold (no index) |
+|---|---|---|---|
+| 1 | 7.3 | 81.491 | 196.794 |
+| 2 | 7.2 | 82.249 | 202.889 |
+
+(Trial runs: warm 80.112, cold 195.673; the bite run below, warm 82.194, cold 200.827.) Bar 150 ms warm: **passes**.
+Cold is about 2.4 times warm: the year of drafts parsed again, which the lent index spares a sheet's first reading. The
+reader itself, lent that index, applies one reading, `holdsAnIndex` is true, and after `forget()` it is false.
+
+**The editor's first fill and its hold, as Task 6's tests read them (quoted, not timed here).** The first fill is made
+on the main actor before presenting, from the day screen's newest index (`DayViewController.swift:1262`,
+`RepeatEditor.Value.of(…)` with `shownAt: model.state.published, awaiting: nil`), so the editor is filled when it
+appears and nothing waits inside the presentation's animation: `edit_repeat_from_a_day_row_presents_the_editor_after_the_hand_over`
+finds `navigation.viewControllers.first is RepeatEditorController` and `day.sheets.repeatEditor?.taskId == "water"` as
+soon as the sheet is presented, and `the_first_reading_reuses_the_lent_index` finds
+`day.screen.indexesBuilt == built` ("the reading built its own index, off the main actor") with the gate's
+`lent == [true]`. The hold after a send waits for one reading at or past the send's published number
+(`RepeatEditorModel`, `.awaitingShow`), that is one warm reading off the main actor, M6's 81 to 82 ms on this fixture;
+`each_send_begins_and_ends_one_action` finds `h.model.actionsBegun == begun + 1` per send.
+
+**The new bars bite** (each limit turned to 0.001 ms, not committed, one run): M6 failed, "XCTAssertLessThanOrEqual
+failed: ("82.193791") is greater than ("0.001") - ms, the day sheet's reading with the index lent"; the rects failed,
+"Expectation failed: median < 0.001 … median → 0.13775". The marked typing tests use the existing budget check; the
+per-state figure has no bar of its own (judged turn about).
+
 ## Decisions made while building
 
 (Written by the builders, each under its own heading.)
@@ -1634,6 +1722,25 @@ Task 7 proper:
   same, and the recorded areas hold unchanged.
 
 ### Task 8
+
+- **The marked tests run on the linked fixture** (`linked: true, marked: true`), as the brief's "the `602` assertion
+  `604`" implies: the two links of the marked line come after the fixture's 602. The marked line's to-do is added to
+  today's to-dos (`todayTasksLast`), so the past holds one to-do fewer; the strip's and the draft's expectations hold
+  unchanged. The repeat record is written inline (`marking(_:blockedBy:in:)`), not through `DayScreenFixtures`'
+  `repeatRecord`, which main does not have.
+- **Main's copy of the test file is the patch less one block**: the M6 test and the first draw's replica count name
+  `OffMainReader.forget()`/`lend`, `DaySheetReading`, `holdsAnIndex`, `MarksReplica` and `replicaLayouts`, which main
+  lacks, so they would not compile there. They sit in one contiguous block after the per-state test and are cut from
+  main's copy whole; everything main runs is byte for byte the head's.
+- **The per-state test times `ListReading` alone**, with the state's index built once before the runs, reusing the
+  untyped workspace's (as `todoIndex(of:)` does for a new state); the index's own time is printed once.
+- **One test added beyond the brief, `test_the_replica_layouts_of_a_marked_page_s_first_draw`** (printed, not
+  budgeted), for the replica count and cost of a first draw, then of line 150 scrolled to. It types one character at
+  its end: the tear-down waits for the server to hold a save before removing the store, and with no keystroke none ever
+  comes (the first trial hung there until stopped).
+- **Pairs 4 and 5** of the typing tests were run (a second taking of the lock, same builds): the 300-line head read
+  above main in all of pairs 1 to 3. They read the same way; no bar is near.
+- The rects test is gated by `.enabled(if: DAYTHREAD_FEEL_BUDGET == "1")`, as the app's on-request tests are.
 
 ### Task 9
 
