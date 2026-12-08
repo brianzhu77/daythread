@@ -160,6 +160,8 @@ public final class AppModel {
   /// The holder of the action out, by its identity. A holder ends its action before it is gone (its deinit), so the
   /// identity is never one a new object has taken.
   @ObservationIgnored private var actionHolder: ObjectIdentifier?
+  /// How many actions were begun (tests: one per send of a sheet).
+  @ObservationIgnored private(set) var actionsBegun = 0
 
   /// True, and the action held for `holder`, when no action is out; false otherwise, the same holder's included: no
   /// site begins twice.
@@ -167,6 +169,7 @@ public final class AppModel {
     guard actionHolder == nil else { return false }
     actionHolder = ObjectIdentifier(holder)
     actionIsOut = true
+    actionsBegun += 1
     return true
   }
 

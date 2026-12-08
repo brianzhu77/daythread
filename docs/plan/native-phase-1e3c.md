@@ -1232,6 +1232,39 @@ work on the main actor adds one forwarding getter (`sheets.sheet`, `sheets.sheet
 
 ### Task 6
 
+- **The hand-over sends nothing by itself (the code wins over the brief).** `AppModel.handOverHisWords(owner:)` writes
+  his words to the engine and waits for a state that draws them (`draftsWritten`); their save goes to the server ahead
+  of the first command (the outbox's order), as for every row action. So opening a sheet sends nothing, and the
+  brief's "the save of his words is in `server.sent` before anything is presented" cannot hold. The four hand-over
+  tests hold the write in the store instead (`TestStore.holdPut`, and `waitingPuts`, added): nothing is presented
+  while it waits, then the sheet is. `edit_repeat_for_a_row_just_typed_waits_for_its_to_do`: a row offers its third
+  group only once a state draws its to-do (`RowFacts` reads the screen's index of the drawn workspace), so the test
+  types on in a row already drawn and checks the state with his newest words is drawn before the editor opens.
+- **`OffMainReader.forget()` bumps the reset count** (the plan said it would not): otherwise a reading out when the
+  sheet closes would keep its index when it returns, against "a closed sheet holds no index". It is now what
+  `accountChanged()` was, and `accountChanged()` calls it. Pinned by `a_reading_out_when_forgotten_keeps_no_index`.
+- **The reader's lists are `DaySheetReading` (the reading with its `DaySheetAsked`), not `TasksSheetReading`:**
+  `applied` is handed no ask of its own, and `sheetApplied` needs the opening the reading was asked for.
+- **`dismissSheetsIfAway()` runs first in `showDay()` and again at its end** (with the ask for the sheet's reading):
+  at the start `openPage` is still the page drawn before, so midnight moving the page shown is seen only once the
+  draw has handed the new page. `accountChanged()` makes the reader forget, so it is not also called.
+- **P1:** `sheetStartable` and `stillRepeatable` compare the owner by code units (`hasSameCodeUnits`), pinned by
+  `a_sheets_owner_is_compared_by_code_units` ("é" composed against decomposed).
+- **P2: no per-send field copied from Tasks.** The day site's `answered` reads `sheetRow`, the row, page, day and
+  account the sheet was opened from, set before presenting: no sheet presents while an action is out, so it cannot
+  change while a send is out.
+- **The model's counter** is `AppModel.actionsBegun` (`@ObservationIgnored`, counts each `beginAction` that
+  succeeded); `actionOut` became `private(set)` for the tests.
+- **Bite checks:** with the `sheetComing` guards and the `endEditing(true)` taken out, `a_second_request_…` and
+  `edit_repeat_ends_editing_before_the_wait` fail (see the report); restored.
+- **M3** (on the simulator against 3749, inside the lock, through a throwaway UI test that was never committed): with
+  the caret at the end of `Repeat me` and the keyboard up, the circle's menu opens with the keyboard still up and the
+  caret still on the line (a menu leaves the first responder alone). Choosing `Repeat…` brings the editor up at
+  `.medium` with no keyboard behind it and no line focused (D64 ends editing first); after Done the sheet goes and
+  neither comes back (the caret is not put back, as planned). At the largest accessibility text size both sheets open
+  over the day page with their title, the row's words under it and Done readable; the picker's search field and rows
+  and the editor's Repeat, Every, the weekday circles and From wrap or scroll, nothing clipped.
+
 ### Task 7
 
 ### Task 8

@@ -42,6 +42,8 @@ public struct RowFacts: Hashable, Sendable {
   /// The reference row's `Plan for today` button is shown: every open reference row, also when the to-do is already
   /// planned today (as the web draws it; only the swipe and the menu leave the action out then).
   public let planForToday: Bool
+  /// `rowMenu`, with the third group (`Blocked by…`, `Repeat…`) after its last group and after `more`'s items when the
+  /// to-do is open (the web's `⋯` and its phone bar, D59, D60).
   public let menu: RowMenu?
   /// `RepeatRule.markName` of the open to-do's rule; nil otherwise.
   public let repeatName: String?
@@ -93,12 +95,15 @@ public struct RowFacts: Hashable, Sendable {
     }
 
     let inForce = index.blockers(of: taskId)
+    let repeatLabel = RepeatEditor.menuLabel(rule: rule, title: task.title)
+    let blockedByLabel = BlockerPicker.label(linkedCount: index.linkedBlockers(of: taskId).count)
+    var menu = RowMenu.of(task: task, role: role, planned: planned, pageDate: pageDate, today: today)
+    if open, let rowMenu = menu {
+      menu = rowMenu.endingWith(RowMenu.thirdGroup(blockedByLabel: blockedByLabel, repeatLabel: repeatLabel))
+    }
     return RowFacts(
-      marks: marks, blockedBy: Blockers.words(inForce), planForToday: role == .reference && open,
-      menu: RowMenu.of(task: task, role: role, planned: planned, pageDate: pageDate, today: today),
-      repeatName: rule?.markName,
-      repeatLabel: RepeatEditor.menuLabel(rule: rule, title: task.title),
-      blockedByLabel: BlockerPicker.label(linkedCount: index.linkedBlockers(of: taskId).count),
+      marks: marks, blockedBy: Blockers.words(inForce), planForToday: role == .reference && open, menu: menu,
+      repeatName: rule?.markName, repeatLabel: repeatLabel, blockedByLabel: blockedByLabel,
       blockers: inForce.map { Blocker(taskId: $0.id, words: $0.title, line: Blockers.line(of: $0.id, index: index)) })
   }
 

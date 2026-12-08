@@ -108,21 +108,45 @@ actor SheetReadGate {
   /// Answers the command the server holds with `reply`, made with the operation id it was sent under, and returns it.
   @discardableResult
   private func answerHeld(_ h: Harness, _ reply: (String) throws -> TestServer.Reply) async throws -> String {
-    await h.server.callHeld()
+    try await held(h)
     let operationId = try #require(await h.server.operationIds.last)
     await h.server.add([try reply(operationId)])
     await h.server.release()
     return operationId
   }
 
-  /// `Daily` in the editor, the command held, then answered `Repeats every day` with the slot its operation's.
-  private func daily(
-    _ h: Harness, _ editor: RepeatEditorModel, from revision: Int, whileHeld: () async throws -> Void = {}
-  ) async throws -> String {
+  /// Returns once a call waits at the server, or records an issue (with what was sent) after ten seconds: a call
+  /// never made fails the test rather than hanging it.
+  private func held(_ h: Harness, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+    try await eventually({ await h.server.waitingCalls > 0 }, sourceLocation: sourceLocation)
+    guard await h.server.waitingCalls > 0 else {
+      throw NoCallHeld(sent: await sent(h))
+    }
+  }
+
+  private struct NoCallHeld: Error {
+    let sent: [String]
+  }
+
+  /// Returns once a write of his words waits in the store, or fails the test after ten seconds.
+  private func putWaiting(_ h: Harness, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+    try await eventually({ await h.store.waitingPuts > 0 }, sourceLocation: sourceLocation)
+    try #require(await h.store.waitingPuts > 0, "no write of his words waits", sourceLocation: sourceLocation)
+  }
+
+  /// `Daily` in the editor, its command held.
+  private func dailyHeld(_ h: Harness, _ editor: RepeatEditorModel) async throws {
     await h.server.holdCommands()
     editor.choose(.every(.day))
-    await h.server.callHeld()
-    try await whileHeld()
+    try await held(h)
+  }
+
+  /// `Daily` in the editor, the command held, then answered `Repeats every day` with the slot its operation's.
+  @discardableResult
+  private func daily(_ h: Harness, _ editor: RepeatEditorModel, from revision: Int, alreadyHeld: Bool = false)
+    async throws -> String
+  {
+    if !alreadyHeld { try await dailyHeld(h, editor) }
     return try await answerHeld(h) {
       applied(
         try changes(from: revision, to: revision + 1, undo: $0, todoRepeats: [repeatRecord(of: "water", every: "day")]),
@@ -137,23 +161,24 @@ actor SheetReadGate {
   @Test func edit_repeat_from_a_day_row_presents_the_editor_after_the_hand_over() async throws {
     let h = try await harness()
     let day = try RowScreen(h.model)
+    // His words reach the engine through the store: held there, no state draws them yet.
+    await h.store.holdPut()
     try day.type(" now", atEndOf: "Walk")
-    try await soon { !h.model.state.drafts.isEmpty }
-    await h.server.holdSaves()
+    try await putWaiting(h)
 
     try day.menu("Water the plants", "Repeat \u{00B7} Every week\u{2026}")
-    await h.server.callHeld()
-    #expect(await sent(h) == ["save-editor"], "his words first")
-    #expect(day.screen.presentedViewController == nil, "nothing before his words are the server's")
+    #expect(day.screen.sheetComing)
+    try await turns()
+    #expect(day.screen.presentedViewController == nil, "nothing before a state draws his words")
     #expect(day.screen.sheetComing)
 
-    await h.server.add([savedAs(try changes(from: 1, to: 2, pages: [sheetsPage(walk: "Walk now")]))])
-    await h.server.release()
+    await h.store.releasePut()
     let navigation = try await presented(day)
+    #expect(h.model.state.drafts.contains { $0.id == todayPageId }, "the state drawn holds his words")
     #expect(navigation.viewControllers.first is RepeatEditorController)
     #expect(day.sheets.repeatEditor?.taskId == "water")
     #expect(!day.screen.sheetComing)
-    #expect(await sent(h) == ["save-editor"], "opening it sends nothing more")
+    #expect(await h.server.sent.isEmpty, "opening it sends nothing: his words go with the first send")
     day.close()
   }
 
@@ -161,25 +186,22 @@ actor SheetReadGate {
     let h = try await harness(
       world: try copy(pages: [page(LocalDate("2026-11-26")!, [line("a", "Morning"), row("n1", "editor-task:n1", "")])], tasks: []))
     let day = try RowScreen(h.model)
-    try day.type("Feed the cat", atEndOf: "")
-    // The caret goes back to the line above, as he would leave the row.
-    _ = try day.line("Morning").becomeFirstResponder()
+    // The row offers its third group once a state draws the to-do he typed.
+    let typed = try day.type("Feed the cat", atEndOf: "")
     try await soon { (try? day.menuTitles("Feed the cat"))?.contains("Repeat\u{2026}") == true }
-    #expect(h.model.workspace?.task("editor-task:n1") == nil, "the server has no such to-do yet")
-    await h.server.holdSaves()
+    // He types on in it; that write waits in the store, so no state holds his newest words.
+    await h.store.holdPut()
+    typed.insertText(" now")
+    try await putWaiting(h)
 
-    try day.menu("Feed the cat", "Repeat\u{2026}")
-    await h.server.callHeld()
+    try day.menu("Feed the cat now", "Repeat\u{2026}")
     try await turns()
-    #expect(day.screen.presentedViewController == nil, "nothing for a to-do the server does not have")
+    #expect(h.model.workspace?.task("editor-task:n1")?.title == "Feed the cat", "no state holds his newest words")
+    #expect(day.screen.presentedViewController == nil, "nothing before they are handed over")
 
-    let saved = page(LocalDate("2026-11-26")!, [line("a", "Morning"), row("n1", "editor-task:n1", "Feed the cat")])
-    await h.server.add([
-      savedAs(try changes(from: 1, to: 2, pages: [saved], tasks: [task("editor-task:n1", "Feed the cat")]))
-    ])
-    await h.server.release()
+    await h.store.releasePut()
     _ = try await presented(day)
-    #expect(h.model.workspace?.task("editor-task:n1") != nil, "the state holding the to-do is drawn first")
+    #expect(h.model.workspace?.task("editor-task:n1")?.title == "Feed the cat now", "the state holding them drawn first")
     #expect(day.sheets.repeatEditor?.taskId == "editor-task:n1")
     day.close()
   }
@@ -191,18 +213,18 @@ actor SheetReadGate {
     try await soon { !h.model.state.drafts.isEmpty }
     walk.setMarkedText("\u{4ECA}", selectedRange: NSRange(location: 1, length: 0))
     #expect(day.editor.isComposing && day.editor.lineHasKeyboard)
-    await h.server.holdSaves()
+    await h.store.holdPut()
 
     try day.menu("Water the plants", "Repeat \u{00B7} Every week\u{2026}")
-    // In the same turn, before the save is answered.
+    // In the same turn, before the hand-over.
     #expect(!day.editor.lineHasKeyboard, "the keyboard goes down before the wait")
     #expect(!day.editor.isComposing, "no composition left marked")
     #expect(walk.markedTextRange == nil)
-    await h.server.callHeld()
+    // The words committed are what is handed over: their write waits in the store.
+    try await putWaiting(h)
     #expect(day.screen.presentedViewController == nil)
 
-    await h.server.add([savedAs(try changes(from: 1, to: 2, pages: [sheetsPage(walk: "Walk now\u{4ECA}")]))])
-    await h.server.release()
+    await h.store.releasePut()
     _ = try await presented(day)
     #expect(!day.editor.lineHasKeyboard, "the caret is not put back")
     day.close()
@@ -211,23 +233,22 @@ actor SheetReadGate {
   @Test func a_second_request_during_the_hand_over_does_nothing() async throws {
     let h = try await harness()
     let day = try RowScreen(h.model)
+    await h.store.holdPut()
     try day.type(" now", atEndOf: "Walk")
-    try await soon { !h.model.state.drafts.isEmpty }
-    await h.server.holdSaves()
+    try await putWaiting(h)
 
     try day.menu("Water the plants", "Repeat \u{00B7} Every week\u{2026}")
-    await h.server.callHeld()
     #expect(day.screen.sheetComing)
     // Every way in reaches the screen as the same request (the circle's menu, ⌘/'s, VoiceOver's, `More`'s).
     try day.menu("Water the plants", "Blocked by\u{2026}")
     try day.menu("Paint the hall", "Blocked by 1\u{2026}")
     try day.menu("Water the plants", "Repeat \u{00B7} Every week\u{2026}")
     try day.swipe("Paint the hall", "More")
+    try await turns()
     #expect(day.screen.presentedViewController == nil, "More's sheet is not opened either")
     #expect(day.screen.sheetComing)
 
-    await h.server.add([savedAs(try changes(from: 1, to: 2, pages: [sheetsPage(walk: "Walk now")]))])
-    await h.server.release()
+    await h.store.releasePut()
     _ = try await presented(day)
     try await turns()
     #expect(day.sheets.sheetsPresented == 1)
@@ -299,10 +320,10 @@ actor SheetReadGate {
     let editor = try await openEditor(day)
     let begun = h.model.actionsBegun
 
-    try await daily(h, editor, from: 1) {
-      #expect(h.model.actionIsOut, "held while the change is out")
-      #expect(try day.dimmed("Water the plants"))
-    }
+    try await dailyHeld(h, editor)
+    #expect(h.model.actionIsOut, "held while the change is out")
+    #expect(try day.dimmed("Water the plants"))
+    try await daily(h, editor, from: 1, alreadyHeld: true)
     try await soon { !h.model.actionIsOut && day.notice != nil }
     #expect(day.screen.actionOut == nil)
     #expect(h.model.actionsBegun == begun + 1)
@@ -313,7 +334,7 @@ actor SheetReadGate {
     try tap("buy", in: picker)
     await h.server.holdCommands()
     day.sheets.closeBlockerPicker()
-    await h.server.callHeld()
+    try await held(h)
     #expect(h.model.actionIsOut)
     #expect(try day.dimmed("Paint the hall"))
     try await answerHeld(h) { applied(try changes(from: 2, to: 3, undo: $0, links: []), receipt: said("Unblocked")) }
