@@ -730,7 +730,7 @@
         (UIContentSizeCategory.large, CGSize(width: 36.50, height: 20.19), CGSize(width: 126.99, height: 31.57)),
         (.accessibilityMedium, nil, CGSize(width: 207.10, height: 29.38)),
         (.accessibilityExtraExtraExtraLarge, nil, CGSize(width: 205.73, height: 104.16)),
-      ])
+      ] as [(UIContentSizeCategory, CGSize?, CGSize)])
       func a_control_never_overlaps_the_words_the_circle_or_plan_for_today(
         category: UIContentSizeCategory, repeatArea: CGSize?, lineArea: CGSize
       ) throws {
