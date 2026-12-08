@@ -791,6 +791,40 @@
         #expect(measured.ink.height > lineSpacing(shown.font), "the title's break makes two lines")
       }
 
+      // MARK: the cost (Task 8)
+
+      /// One cell's replica layout (an uncached `MarksReplica.rects`, a TextKit 2 stack made and let go) at the largest
+      /// text size, for `Book the flights` (three marks and the repeat mark, as M1 draws it): the median of 50 under
+      /// 1 ms. On request only (`TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`), as the app's typing budget: a time holds only
+      /// on the machine it was measured on.
+      @Test(
+        .enabled(
+          if: ProcessInfo.processInfo.environment["DAYTHREAD_FEEL_BUDGET"] == "1",
+          "only when asked: TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1"))
+      func the_replica_layout_costs_under_a_millisecond_at_the_largest_size() throws {
+        let screen = try showing(
+          [row("three", "k-three", "Book the flights")],
+          tasks: [todo("k-three", deadlineOn: "2026-11-27", createdOn: "2026-11-03")],
+          size: MarksTextSize(category: .accessibilityExtraExtraExtraLarge), width: .compact390,
+          pages: [try draft(carrying: ["k-three"])], rest: [("todoRepeats", .array([weekly("k-three")]))])
+        let shown = try drawn(try todoCell(screen, 0), expecting: "Due tomorrow · Since Nov 3 · \u{FFFC}")
+        #expect(shown.rects.repeatMark != nil, "the replica places the repeat mark it measures")
+        let clock = ContinuousClock()
+        let runs = (0..<50).map { _ in
+          clock.measure {
+            _ = MarksReplica.rects(
+              of: shown.marks, width: shown.width, lineBreakMode: shown.lineBreakMode,
+              numberOfLines: shown.numberOfLines)
+          } / .milliseconds(1)
+        }
+        let median = runs.sorted()[runs.count / 2]
+        print(
+          "Rects: Book the flights at axXXXLarge 390, available \(f(shown.width)), replica layout runs"
+            + " \(runs.map { String(format: "%.3f", $0) }.joined(separator: " ")), median \(String(format: "%.3f", median)) ms"
+            + " (bar 1 ms)")
+        #expect(median < 1, "ms, one replica layout at the largest size")
+      }
+
       // MARK: M2, the bands
 
       @Test(arguments: [
