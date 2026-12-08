@@ -698,8 +698,23 @@
         // The cell given another row that repeats too, while the finger is still down on the first one's mark.
         lone.show(rows[1])
         #expect(!lone.cell.repeatControl.isHidden, "the second row draws its repeat mark")
-        lone.cell.repeatControl.sendActions(for: .primaryActionTriggered)
+        // A release inside: UIKit sends both events at once, to the actions in the order they were added.
+        lone.cell.repeatControl.sendActions(for: [.touchUpInside, .primaryActionTriggered])
         #expect(lone.reported.isEmpty, "nothing is reported for a row the cell no longer shows")
+      }
+
+      @Test func a_press_that_ended_leaves_no_owner_behind() throws {
+        let lone = LoneCell()
+        defer { lone.close() }
+        let rows = try twoRepeatingRows()
+        lone.show(rows[0])
+        lone.cell.repeatControl.sendActions(for: .touchDown)
+        lone.show(rows[1])
+        // The press begun on the first row ends inside; then a keyboard's activation, with no touch-down, is the
+        // second row's.
+        lone.cell.repeatControl.sendActions(for: .touchUpInside)
+        lone.cell.repeatControl.sendActions(for: .primaryActionTriggered)
+        #expect(lone.reported == [.action(.editRepeat)], "the activation is the row the cell shows")
       }
 
       @Test func the_controls_are_quiet_until_placed() throws {
@@ -949,18 +964,55 @@
         #expect(cell.blockedControl.showsMenuAsPrimaryAction)
         let items = (cell.blockedControl.menu?.children ?? []).compactMap { $0 as? UIAction }
         #expect(items.map(\.title) == ["Buy paint", "Grout", "Tiles"])
-        #expect(items.map { $0.attributes.contains(.disabled) } == [false, false, true])
+        // D56, as on the Tasks row (`Blocker.opens`): only a line on a live day page opens.
+        #expect(items.map { $0.attributes.contains(.disabled) } == [false, true, true])
         #expect(cell.blockedElement.accessibilityTraits == .button)
         #expect(cell.blockedElement.accessibilityRespondsToUserInteraction)
         #expect(cell.blockedElement.accessibilityLabel == "Blocked by 3")
 
-        try #require(items.first).performWithSender(nil, target: nil)
-        try #require(items.dropFirst().first).performWithSender(nil, target: nil)
-        #expect(
-          lone.lines == [
-            Blocker.Line(pageId: "day:\(today)", blockId: "paint", day: LocalDate(today)),
-            Blocker.Line(pageId: "doc", blockId: "grout-row", day: nil),
-          ])
+        for item in items { item.performWithSender(nil, target: nil) }
+        #expect(lone.lines == [Blocker.Line(pageId: "day:\(today)", blockId: "paint", day: LocalDate(today))])
+      }
+
+      @Test func a_menu_disables_the_item_whose_line_is_on_a_document_page() throws {
+        let screen = try blockedRows(blockers: ["k-grout", "k-paint"])
+        var requested: [Blocker.Line] = []
+        screen.controller.onLineRequested = { requested.append($1) }
+        let cell = try cell(screen, 0)
+        #expect(drawnMarks(of: cell)?.string == "Blocked by 2")
+        #expect(!cell.blockedControl.isHidden)
+        #expect(cell.blockedControl.showsMenuAsPrimaryAction)
+        #expect(cell.blockedElement.accessibilityTraits == .button)
+        let items = (cell.blockedControl.menu?.children ?? []).compactMap { $0 as? UIAction }
+        #expect(items.map(\.title) == ["Grout", "Buy paint"], "in link order")
+        #expect(items.map { $0.attributes.contains(.disabled) } == [true, false])
+        for item in items { item.performWithSender(nil, target: nil) }
+        #expect(requested == [Blocker.Line(pageId: "day:\(today)", blockId: "paint", day: LocalDate(today))])
+      }
+
+      @Test func one_blocker_on_a_document_page_is_words() throws {
+        let screen = try blockedRows(blockers: ["k-grout"])
+        var requested: [Blocker.Line] = []
+        screen.controller.onLineRequested = { requested.append($1) }
+        let line = try screen.focus(0)
+        let cell = try cell(screen, 0)
+        #expect(drawnMarks(of: cell)?.string == "Blocked by Grout")
+        #expect(cell.blockedControl.isHidden)
+        #expect(!cell.blockedControl.isAccessibilityElement)
+        #expect(cell.blockedElement.accessibilityTraits == .staticText)
+        #expect(!cell.blockedElement.accessibilityTraits.contains(.button))
+        #expect(!cell.blockedElement.accessibilityRespondsToUserInteraction)
+        #expect(cell.blockedElement.accessibilityLabel == "Blocked by Grout")
+        #expect(!cell.blockedElement.accessibilityActivate(), "VoiceOver's activation is not taken")
+        cell.blockedControl.sendActions(for: .primaryActionTriggered)
+        #expect(requested.isEmpty)
+
+        // A tap on the words `Blocked by Grout` is a tap on the marks: the caret goes in the words, at their end.
+        let drawn = try #require(try replicaRects(of: cell).blockedBy)
+        let onLine = CGPoint(x: drawn.midX, y: drawn.midY)
+        #expect(cell.hitTest(onLine, with: nil) === cell.line)
+        let position = try #require(line.closestPosition(to: cell.convert(onLine, to: line)))
+        #expect(line.offset(from: line.beginningOfDocument, to: position) == ("Paint the hall" as NSString).length)
       }
 
       @Test func one_unopenable_blocker_is_words() throws {
@@ -985,13 +1037,12 @@
       @Test(arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
       func voiceovers_activation_of_the_line_lands_on_its_control(category: UIContentSizeCategory) throws {
         for (blockers, label) in [(["k-paint"], "Blocked by Buy paint"), (["k-paint", "k-grout"], "Blocked by 2")] {
+          // `Grout`'s line is on a document page: in the menu, disabled, the menu still a control.
           let screen = try blockedRows(blockers: blockers, category: category)
           let shown = try cell(screen, 0)
           #expect(shown.blockedElement.accessibilityLabel == label)
           #expect(!shown.blockedControl.isHidden, "\(label)")
           let point = shown.blockedElement.accessibilityActivationPoint
-          let element = shown.blockedElement.accessibilityFrame
-          #expect(point == CGPoint(x: element.midX, y: element.midY), "\(label): \(point), the element \(element)")
           // In the cell's space through the screen's offset of the cell's origin (`frameInCell`'s way).
           let origin = UIAccessibility.convertToScreenCoordinates(CGRect(x: 0, y: 0, width: 1, height: 1), in: shown)
           let inCell = CGPoint(x: point.x - origin.minX, y: point.y - origin.minY)

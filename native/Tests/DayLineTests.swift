@@ -281,15 +281,19 @@ private func lineWorld(revision: Int = 1, links: [Link] = allLinks, measureOnTom
     day.close()
   }
 
+  /// The row draws a line on a document page as words (D56, as on Tasks) and never sends it; the screen's own guard is
+  /// a backstop, pinned by sending the line through the editor's `onLineRequested` directly.
   @Test func a_line_on_no_days_page_does_nothing() async throws {
     let h = try await harness(world: try lineWorld(links: [("sand", "grout")]))
     let day = try RowScreen(h.model)
     try await settled(day)
     #expect(try day.marks("Sand the door") == "Blocked by Grout")
+    let shown = try #require(try day.cell("Sand the door") as? TodoBlockCell)
+    #expect(shown.blockedControl.isHidden, "the row draws the line as words")
     let offset = try list(day).contentOffset
 
-    // A document page's line is drawn as a button, as on Tasks; the day screen opens nothing for it.
-    try lineControl(day, "Sand the door").sendActions(for: .primaryActionTriggered)
+    let editor = try #require(day.screen.children.compactMap { $0 as? DocumentViewController }.first)
+    editor.onLineRequested?("sand", Blocker.Line(pageId: "errands", blockId: "grout", day: nil))
     try await turns()
     try expectNothingOpened(day, offset: offset)
     day.close()
@@ -326,6 +330,8 @@ private func lineWorld(revision: Int = 1, links: [Link] = allLinks, measureOnTom
 
   // MARK: A line gone by the jump
 
+  // Rests on the main queue running its jobs first in, first out (the tap, then the kept state); were that order to
+  // change, the test fails loudly (the tap's check would see the row gone, and nothing is said).
   @Test func a_line_gone_by_the_jump_says_couldnt_find_that_line() async throws {
     let relay = StateRelay()
     let h = try await harness(relay: relay)
