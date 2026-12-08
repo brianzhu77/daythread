@@ -182,7 +182,7 @@ actor SheetReadGate {
     day.close()
   }
 
-  @Test func edit_repeat_for_a_row_just_typed_waits_for_its_to_do() async throws {
+  @Test func edit_repeat_for_a_row_typed_on_waits_for_the_state_holding_his_newest_words() async throws {
     let h = try await harness(
       world: try copy(pages: [page(LocalDate("2026-11-26")!, [line("a", "Morning"), row("n1", "editor-task:n1", "")])], tasks: []))
     let day = try RowScreen(h.model)
@@ -203,6 +203,60 @@ actor SheetReadGate {
     _ = try await presented(day)
     #expect(h.model.workspace?.task("editor-task:n1")?.title == "Feed the cat now", "the state holding them drawn first")
     #expect(day.sheets.repeatEditor?.taskId == "editor-task:n1")
+    day.close()
+  }
+
+  @Test func a_present_refused_leaves_the_sheets_row_as_it_was() async throws {
+    let h = try await harness()
+    let day = try RowScreen(h.model)
+    _ = try await openPicker(day)
+    day.sheets.closeBlockerPicker()
+    try await soon { day.screen.presentedViewController == nil }
+    #expect(day.screen.sheetRow?.taskId == "paint")
+
+    try day.menu("Water the plants", "Repeat \u{00B7} Every week\u{2026}")
+    #expect(day.screen.sheetComing)
+    // Something else has the screen once his words are handed over: the sheet's present is refused.
+    let other = UIViewController()
+    day.screen.present(other, animated: false)
+    try await soon { !day.screen.sheetComing }
+    try await turns()
+    #expect(day.screen.presentedViewController === other)
+    #expect(day.sheets.sheet == nil)
+    #expect(day.sheets.sheetsPresented == 1)
+    #expect(day.screen.sheetRow?.taskId == "paint", "a present refused sets no row")
+    other.dismiss(animated: false)
+    day.close()
+  }
+
+  @Test func a_send_after_done_names_the_rows_page_when_the_page_shown_changed() async throws {
+    let yesterday = try #require(LocalDate("2026-11-25"))
+    var object = try #require(try sheetsWorld().json().objectValue)
+    object["pages"] = .array(try #require(object["pages"]?.arrayValue) + [page(yesterday, [line("y", "Then")])])
+    let h = try await harness(world: try #require(Workspace(.object(object))))
+    let day = try RowScreen(h.model)
+    let editor = try await openEditor(day)
+    editor.beginEditingEvery()
+    editor.everyText = "2"
+    await h.server.holdCommands()
+
+    // `Done` sends once the sheet has gone; before then another page is shown.
+    day.sheets.closeRepeatEditor()
+    day.screen.open(yesterday)
+    day.drawn()
+    #expect(day.words.contains("Then"), "yesterday's page shown")
+    #expect(day.screen.sheetRow?.pageId == todayPageId)
+
+    try await answerHeld(h) {
+      applied(
+        try changes(
+          from: 1, to: 2, undo: $0, todoRepeats: [repeatRecord(of: "water", every: "week")]),
+        receipt: said("Repeats every 2 weeks"))
+    }
+    try await soon { !h.model.actionIsOut }
+    try await turns()
+    #expect(await sent(h) == ["set-todo-repeat"])
+    #expect(day.notice == nil, "the send named the row's page, not the one shown: said on no page")
     day.close()
   }
 
@@ -380,6 +434,36 @@ actor SheetReadGate {
     await gate.release(1)
     try await soon { day.sheets.sheetReading != nil }
     #expect(day.sheets.sheetReading?.sheet == .repeatEditor(taskId: "water"))
+    day.close()
+  }
+
+  @Test func the_screen_applies_a_reading_only_to_the_opening_it_was_asked_for() async throws {
+    let gate = SheetReadGate()
+    let h = try await harness()
+    let day = try RowScreen(h.model, sheetRead: gate.read)
+    try day.menu("Water the plants", "Repeat \u{00B7} Every week\u{2026}")
+    _ = try await presented(day)
+    day.sheets.closeRepeatEditor()
+    try await soon { day.screen.presentedViewController == nil }
+    try day.menu("Water the plants", "Repeat \u{00B7} Every week\u{2026}")
+    _ = try await presented(day)
+    #expect(day.sheets.sheetsPresented == 2)
+    #expect(day.sheets.sheetReading == nil, "the reader's own readings are held")
+
+    // Handed straight to the screen, past the reader and its reset count: the opening check alone decides.
+    let workspace = try #require(h.model.workspace)
+    let sheet = TasksSheet.repeatEditor(taskId: "water")
+    let reading = TasksSheetReading.of(
+      sheet, workspace: workspace, index: TodoIndex(workspace), today: h.model.today,
+      weekStartsOnMonday: workspace.weekStartsOnMonday)
+    let readAt = day.sheetReader.readAtNow
+    day.screen.sheetApplied(
+      .init(asked: .init(sheet: sheet, opening: 1), reading: reading), of: h.model.state.owner, at: readAt)
+    #expect(day.sheets.sheetReading == nil, "the first opening's reading is applied to nothing")
+
+    day.screen.sheetApplied(
+      .init(asked: .init(sheet: sheet, opening: 2), reading: reading), of: h.model.state.owner, at: readAt)
+    #expect(day.sheets.sheetReading?.sheet == sheet, "the same reading, asked for the opening up now, is applied")
     day.close()
   }
 

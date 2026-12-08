@@ -317,10 +317,10 @@
     /// or sheet starts.
     private(set) var sheetComing = false
     /// The row the sheet up (or last up) was opened from, and the page, day and account shown then: what its sends'
-    /// notices are of, and what `dismissSheetsIfAway()` compares.
-    private var sheetRow: SheetRow?
+    /// notices are of, and what `dismissSheetsIfAway()` compares (tests read it).
+    private(set) var sheetRow: SheetRow?
 
-    private struct SheetRow {
+    struct SheetRow {
       let rowID: String
       let taskId: String
       let pageId: String
