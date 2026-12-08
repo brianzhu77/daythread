@@ -1746,8 +1746,12 @@ Task 7 proper:
   comes (the first trial hung there until stopped). Since the whole-branch review's fix wave, a failure before that
   keystroke lets the tear-down go without waiting (the test drops its server in a `defer` unless it typed), so it fails
   in seconds with its message rather than hanging CI to its limit.
-- **The editor's first fill and its hold are quoted, not timed here**: the figures and tests named under "The editor's
-  first fill and its hold" are Task 6's (this slice's earlier task), read again; Task 8 measured neither.
+- **What under "The editor's first fill and its hold" is Task 8's, and what is quoted.** Quoted from Task 6's tests,
+  not timed here: the first fill made on the main actor before presenting (no figure; the tests
+  `edit_repeat_from_a_day_row_presents_the_editor_after_the_hand_over`, `the_first_reading_reuses_the_lent_index`
+  and `each_send_begins_and_ends_one_action` and what they find). Task 8's own: the hold's length, 81 to 82 ms, which
+  is Task 8's M6 reading (one warm reading with the index lent) taken as the hold's cost, since the hold waits for one
+  such reading; the hold itself was not timed.
 - **Pairs 4 and 5** of the typing tests were run (a second taking of the lock, same builds): the 300-line head read
   above main in all of pairs 1 to 3. They read the same way; no bar is near.
 - The rects test is gated by `.enabled(if: DAYTHREAD_FEEL_BUDGET == "1")`, as the app's on-request tests are.
@@ -1830,7 +1834,8 @@ Rulings of the controller, recorded as made (not the builder's to change):
   review. Cost if wrong: the two rows drift; the shared fixtures pin the labels, not the form.
 - **M6, left.** A line tap with words typed since the last state builds a full index on the main actor (cold, 197 ms
   on a year's workspace), as the menu's choices already do; a hand check on his data.
-- **M10, unchanged in this slice.** The real-touch UI tests do not run in CI.
+- **M10, unchanged in this slice.** The real-touch UI tests do not run in CI. Cost if wrong: a regression in a real
+  touch shows only in a local run of `ui-test.sh`, not in CI.
 
 What the fix wave found and decided:
 
@@ -1848,6 +1853,12 @@ What the fix wave found and decided:
   dropped in silence, never an action for the wrong row.
 - **A failure before the replica test's keystroke (W1)** now fails in seconds (made to throw once, not committed:
   "XCTUnwrap failed … line 150 is listed", the test failed after 2.191 seconds), where it hung CI to its limit.
+- **A throw inside the typing tests' `model(…)` before the server holds (residue R2)** also fails fast now: the
+  server is kept for the tear-down only once it holds (made to throw once, not committed: two tests failed in 1.137
+  and 0.728 seconds).
+- **A line's jump on the same day (residue R1):** `Fix the door` is the row right above `Sand the door`, so it can
+  lie a third down before the tap. The tests move the list until it plainly does not, assert so, then tap; on Tasks
+  the day page is not on screen before the tap, which is asserted too.
 - **The shared cases of the third group (W5)** gained words that trim to nothing (a tab and spaces; a no-break space
   alone) and a link to a deleted to-do; Core agrees with the web on all three (no change to Core).
 - **The Catalyst hosted run (ruling 6 of fix round 1):** `DaythreadEditor`'s hosted tests do not run on Mac Catalyst
