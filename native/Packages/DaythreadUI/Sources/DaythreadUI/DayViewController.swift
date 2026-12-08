@@ -380,6 +380,7 @@
       heldButton.tintColor = .systemRed
       document.onTick = { [weak self] taskId in self?.tick(taskId) }
       document.onRowAction = { [weak self] request in self?.rowRequested(request) }
+      document.onLineRequested = { [weak self] rowID, line in self?.lineRequested(rowID: rowID, line: line) }
       document.onGuestAction = { [weak self] guestID, actionID in self?.guestTapped(guestID, actionID) }
       notice.onUndo = { [weak self] operationId in self?.undo(operationId) }
       notice.onChoose = { [weak self] operationId, item in self?.chose(item, onNoticeOf: operationId) }
@@ -844,16 +845,40 @@
       }
     }
 
-    /// A blocker's line, from a Tasks row (§17.7): that day shown, if it is not the day drawn, and the jump left for the
-    /// first draw, which runs once the screen is in its window. Never taken here: the screen is away when the tab bar
-    /// calls this, its list not laid out, and nothing draws it while it is away (measured: no `showDay` ran for a state
-    /// published while Tasks showed, so `takePendingJump` needs no guard of its own). Set last, after `open`, which drops
-    /// a jump of another day.
+    /// A day row's `Blocked by` line, or an item of its menu (§18.3, D66): the blocker's line opened. Nothing, in
+    /// silence, while a sheet is coming or anything is presented over the page; for a line on no day's page (a
+    /// document's, drawn as a button as on Tasks: the day screen has no page but a day's to open); or for a line the
+    /// row no longer shows (Questions 16: read now, as `rowStillOffers` reads a row). Not a row action: on the page
+    /// shown it opens whether or not an action is out; another day is not opened while one is, so its notice and
+    /// `Undo` stay with the day they are of.
+    private func lineRequested(rowID: String, line: Blocker.Line) {
+      guard !sheetComing, presentedViewController == nil, let day = line.day,
+        drawnFacts(ofRow: rowID)?.facts.blockers.contains(where: { $0.line == line }) == true
+      else { return }
+      guard day == date || !model.actionIsOut else { return }
+      openLine(line.blockId, on: day)
+    }
+
+    /// A blocker's line, from a Tasks row (§17.7) or a day row's line (§18.3). What he composes is committed and the
+    /// keyboard put away first. On the day drawn with the screen in its window (a day row's tap), the jump is taken at
+    /// once and the page is not opened again. Otherwise that day shown, if it is not the day drawn, and the jump left for
+    /// the first draw, which runs once the screen is in its window: the tab bar calls this while the screen is away, its
+    /// list not laid out, and nothing draws it while it is away (measured: no `showDay` ran for a state published while
+    /// Tasks showed, so `takePendingJump` needs no guard of its own). Set after `open`, which drops a jump of another
+    /// day.
     func openLine(_ blockId: String, on day: LocalDate) {
+      document.commitComposition()
+      viewIfLoaded?.endEditing(true)
+      // The screen's own flag, set when it appears and cleared when it has gone (the sheets' reader keeps it).
+      let atOnce = day == date && sheetReader.inWindow
       if day != date { open(day == model.today ? nil : day) }
       pendingJump = (day, blockId)
       pendingJumpIsABlockersLine = true
-      setNeedsUpdateProperties()
+      if atOnce {
+        takePendingJump()
+      } else {
+        setNeedsUpdateProperties()
+      }
     }
 
     /// The jump, taken at the first draw at which no merge is being handed over, and no longer kept: on its day's live
@@ -1317,27 +1342,38 @@
     /// `rowStillOffers`, handing back the workspace drawn that the row's facts were read from when it offers `action`
     /// (with `afterHandOver`, its index is the one kept).
     private func drawingThatOffers(_ action: RowAction, for request: RowRequest, afterHandOver: Bool) -> Workspace? {
-      guard let mine = document.document, let open = openPage, case .page(let page)? = content,
-        let block = Self.block(request.rowID, in: mine),
-        block.props["taskId"]?.stringValue?.utf8.elementsEqual(request.taskId.utf8) == true,
-        let workspace = model.workspace
-      else { return nil }
-      let drawn = workspace.drawing(draft: mine, of: open.id)
       guard
-        let facts = RowFacts.of(
-          row: block, pageDate: page.date, in: drawn, index: checkIndex(of: drawn, afterHandOver: afterHandOver),
-          today: model.today),
+        let row = drawnFacts(ofRow: request.rowID, holding: request.taskId, afterHandOver: afterHandOver),
         // `planForToday` can be true with no menu only on a page that is not a day's (an open reference row there),
         // where no action is run (`run` needs the page's day) and the list reports none (it checks the menu first).
-        let menu = facts.menu
+        let menu = row.facts.menu
       else { return nil }
+      let drawn = row.drawn
       // As the list checks a request: the reference row's button while the row shows it, any other action while the
       // menu or the swipe holds it.
-      if action == .planForTodayButton { return facts.planForToday ? drawn : nil }
+      if action == .planForTodayButton { return row.facts.planForToday ? drawn : nil }
       let offers =
         menu.groups.contains { $0.items.contains { $0.action == action } }
         || menu.swipe.contains { $0.action == action }
       return offers ? drawn : nil
+    }
+
+    /// The facts of the row `rowID` on the page shown, read now from the workspace as the list draws it (his words in),
+    /// and that workspace; nil when the row is gone, holds another to-do than `taskId` (when given), or has no facts.
+    private func drawnFacts(ofRow rowID: String, holding taskId: String? = nil, afterHandOver: Bool = false)
+      -> (facts: RowFacts, drawn: Workspace)?
+    {
+      guard let mine = document.document, let open = openPage, case .page(let page)? = content,
+        let block = Self.block(rowID, in: mine), let workspace = model.workspace
+      else { return nil }
+      if let taskId, block.props["taskId"]?.stringValue?.utf8.elementsEqual(taskId.utf8) != true { return nil }
+      let drawn = workspace.drawing(draft: mine, of: open.id)
+      guard
+        let facts = RowFacts.of(
+          row: block, pageDate: page.date, in: drawn, index: checkIndex(of: drawn, afterHandOver: afterHandOver),
+          today: model.today)
+      else { return nil }
+      return (facts, drawn)
     }
 
     /// Once his words are handed over, the index of the state drawn next (kept for that draw); before, a tap's.

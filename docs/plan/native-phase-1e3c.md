@@ -1585,6 +1585,36 @@ Carried from Task 5's review:
   measurement) is UIKit's, not the cell's, and is not asserted.
 - **A5**: the Corrections gain the document page's line drawn as a button (D56 against `Blockers.line`).
 
+Task 7 proper:
+
+- **`lineRequested(rowID:line:)`** is wired to `document.onLineRequested` in `viewDidLoad`. Refused in silence while
+  `sheetComing` or anything is presented (a sheet coming or up: the sheet has the screen, D64; nothing is opened
+  under it and its row's send is not disturbed: chosen and pinned by `a_line_while_a_sheet_is_coming_or_up_does_nothing`),
+  for a line with no day (a document page's: the button does nothing on the day screen; pinned by
+  `a_line_on_no_days_page_does_nothing`), and for a line the row no longer shows. The last reads the row's facts as
+  `rowStillOffers` reads a row (Questions 16): `drawnFacts(ofRow:holding:afterHandOver:)`, factored out of
+  `drawingThatOffers`, which now uses it too (behaviour unchanged: Task 6's suites pass). Then on the page shown it
+  opens whether or not an action is out; to another day it is refused while `model.actionIsOut`.
+- **`openLine(_:on:)`** commits the composition and ends editing first, then takes the jump at once when the day is
+  the one drawn and the screen is in its window, the flag being the sheets' reader's `inWindow` (set in
+  `viewIsAppearing`, cleared in `viewDidDisappear`). Measured: right after the tab bar's `selectedTab = todayTab` it
+  is still false, so Tasks' path keeps its jump for the first draw (`AppTabBarTests`' "not taken at once" passes
+  unchanged); `view.window != nil` was not used for that reason (not measured; the reader's flag is the screen's
+  own appearance). Tasks' call otherwise unchanged: off the window it was already committed and not editing.
+- **`a_line_gone_by_the_jump_says_couldnt_find_that_line`** needs the check to pass and the draw to see the row gone.
+  The test keeps the server's next state back in a `StateRelay`, queues the menu item's tap as a main-actor job, then
+  releases the relay: the tap is checked against the state drawn, the model takes the kept state next, and the screen
+  draws tomorrow from it (the main actor runs its jobs in the order queued, both before the next layout pass).
+- **Bite checks** (each a change not committed, `DayLineTests` run once): the sheet guard removed:
+  `a_line_while_a_sheet_is_coming_or_up_does_nothing` failed (tint, offset); the row's check removed:
+  `a_line_no_longer_shown_by_the_row_does_nothing` failed (day, offset, tint); a nil day taken as the day shown:
+  `a_line_on_no_days_page_does_nothing` failed (`Couldn't find that line` said); the action-out guard removed:
+  `open_line_to_another_day_while_an_action_is_out_does_nothing` failed, and with it the action's notice lost its
+  `Undo` (Review Focus 5); the in-window condition removed: `open_line_from_tasks_still_waits_for_the_first_draw`
+  failed (the jump taken while away, nothing tinted at the draw).
+- **The exempt tests** (`RowActionsTests`' two through the list, `DayRowSheetsTests.the_repeat_mark_presents_the_editor`)
+  were green at once on the merge; each was seen to fail with its rule turned the other way (recorded in the report).
+
 ### Task 8
 
 ### Task 9
