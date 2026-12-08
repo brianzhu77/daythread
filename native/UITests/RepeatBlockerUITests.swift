@@ -269,10 +269,12 @@ final class RepeatBlockerUITests: XCTestCase, RepeatsSeedTests {
     let app = try openTasks()
     let sandsLine = app.buttons["Blocked by Fix the door"]
     try reach(sandsLine, in: app)
+    let fix = app.line("Fix the door")
+    // On the Tasks tab the day page is not on screen, so a dead line could not pass by the page's place alone.
+    XCTAssertFalse(landed(fix, atAThird: true, in: app), "not already a third down before the tap")
     sandsLine.tap()
 
     XCTAssertTrue(waitUntil { app.tabBars.buttons["Today"].isSelected }, "the Today tab")
-    let fix = app.line("Fix the door")
     XCTAssertTrue(
       waitUntil(timeout: 15) { self.landed(fix, atAThird: true, in: app) },
       "Fix the door's line landed: \(fix.exists ? "\(fix.frame)" : "not on screen"), \(Self.thirdDown(in: app))")

@@ -122,6 +122,7 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
     let app = try openToday()
     let sandsLine = try lineControl(of: "Sand the door", in: app)
     try reach(sandsLine, in: app)
+    moveFixTheDoorOffTheLanding(keeping: sandsLine, in: app)
     sandsLine.tap()
 
     let fix = app.line("Fix the door")
@@ -290,6 +291,7 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
     try reach(sandsLine, in: app)
     // Only where it differs from `rows with lines`: at the largest size the two lines are not on one screen.
     if !onScreenTogether { keepScreenshot("a line of one\(suffix)") }
+    moveFixTheDoorOffTheLanding(keeping: sandsLine, in: app)
     print("PRESSING the line\(suffix) at \(ISO8601DateFormatter().string(from: Date()))")
     sandsLine.press(forDuration: 4)
     let fix = app.line("Fix the door")
@@ -391,6 +393,7 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
     closeEditor(in: app)
     let sandsLine = try lineControl(of: "Sand the door", in: app)
     try reach(sandsLine, in: app)
+    moveFixTheDoorOffTheLanding(keeping: sandsLine, in: app)
     sandsLine.tap()
     let fix = app.line("Fix the door")
     XCTAssertTrue(
@@ -399,6 +402,28 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
   }
 
   // MARK: Helpers
+
+  /// `Fix the door` is the row right above `Sand the door`: once `Sand the door`'s line is reached, `Fix the door` can
+  /// already lie a third of the way down, where its jump puts it, and a dead line would pass. The list is moved, by
+  /// slow drags, until it plainly does not, with the line still on screen; then that is asserted, before the tap.
+  @MainActor
+  private func moveFixTheDoorOffTheLanding(keeping control: XCUIElement, in app: XCUIApplication) {
+    let fix = app.line("Fix the door")
+    let start = app.collectionViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+    func drag(_ dy: CGFloat) {
+      start.press(
+        forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow,
+        thenHoldForDuration: 0.1)
+    }
+    // The rows moved down first; if that takes the line off the bottom, up past where they were.
+    if landed(fix, atAThird: true, in: app) { drag(140) }
+    if !onScreen(control, in: app) { drag(-280) }
+    if landed(fix, atAThird: true, in: app) { drag(-140) }
+    XCTAssertTrue(onScreen(control, in: app), "the line on screen: \(control.frame)")
+    XCTAssertFalse(
+      landed(fix, atAThird: true, in: app),
+      "not already a third down: \(fix.exists ? "\(fix.frame)" : "none"), \(Self.thirdDown(in: app))")
+  }
 
   /// The app on the repeats server, a store of its own, on today's page with its rows drawn.
   @MainActor

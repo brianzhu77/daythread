@@ -2304,7 +2304,6 @@ final class TypingFeelTests: XCTestCase {
       .account(Account(owner: "one", email: "one@example.com", signIn: true)),
       .workspace(.unchanged(revision: copy.revision, owner: "one")),
     ])
-    self.server = server
     let tokens = MemoryTokenStore()
     try tokens.write(one)
     let engine = SyncEngine(transport: server, tokens: tokens, store: store, sleep: SyncEngine.sleep, now: { noon })
@@ -2317,6 +2316,9 @@ final class TypingFeelTests: XCTestCase {
     ) { model.state.phase == .ready && model.workspace != nil }
     await engine.settled()
     await server.hold()
+    // Kept for the tear-down only once it holds: a throw before this leaves the tear-down nothing to wait for, so the
+    // test fails at once with its message (the tear-down waits for a held save, which only a holding server gets).
+    self.server = server
     return (model, engine, late)
   }
 
