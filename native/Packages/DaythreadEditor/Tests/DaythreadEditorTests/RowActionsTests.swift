@@ -733,6 +733,67 @@
         screen.window.layoutIfNeeded()
         #expect(colour(line, at: 0) == .label)
       }
+
+      // MARK: the repeat mark's control, through the list
+
+      /// Today's page with `Water the plants`, repeating weekly, `Call the bank` and a paragraph.
+      private func repeatingRow() throws -> Screen {
+        var weekly = JSONObject()
+        weekly["id"] = .string("r-k-plan")
+        weekly["taskId"] = .string("k-plan")
+        weekly["slot"] = .string(today)
+        weekly["start"] = .string(today)
+        weekly["every"] = .string("week")
+        weekly["interval"] = .number("1")
+        weekly["from"] = .string("schedule")
+        return try Screen.editing(
+          [
+            taskRow("plan", "k-plan", "Water the plants"), taskRow("other", "k-other", "Call the bank"),
+            block("p", "paragraph", text: "Notes"),
+          ],
+          tasks: [todo("k-plan"), todo("k-other")], today: today, rest: [("todoRepeats", .array([.object(weekly)]))])
+      }
+
+      @Test func a_tap_on_the_repeat_control_reports_edit_repeat_and_keeps_the_caret() throws {
+        let screen = try repeatingRow()
+        var requests: [RowRequest] = []
+        screen.controller.onRowAction = { requests.append($0) }
+        let line = try screen.focus(0)
+        let selected = line.selectedRange
+        let shown = try cell(screen, 0)
+        #expect(!shown.repeatControl.isHidden)
+
+        shown.repeatControl.sendActions(for: .primaryActionTriggered)
+        screen.window.layoutIfNeeded()
+        let request = try #require(requests.first, "nothing reported")
+        #expect(requests.count == 1)
+        #expect(request.kind == .action(.editRepeat))
+        #expect(request.rowID == "plan")
+        #expect(request.taskId == "k-plan")
+        // The menu the row offers now, its third group holding the repeat.
+        let offered = request.menu.groups.flatMap(\.items)
+        #expect(offered.contains { $0.action == .editRepeat && $0.title == "Repeat \u{00B7} Every week\u{2026}" })
+        #expect(line.isFirstResponder, "the caret stays in the words")
+        #expect(line.selectedRange == selected)
+      }
+
+      @Test func a_tap_on_the_repeat_control_while_actions_are_held_reports_nothing() throws {
+        let screen = try repeatingRow()
+        var requests: [RowRequest] = []
+        screen.controller.onRowAction = { requests.append($0) }
+        screen.controller.actingRow = "other"
+        screen.window.layoutIfNeeded()
+        let shown = try cell(screen, 0)
+        #expect(!shown.repeatControl.isHidden)
+
+        shown.repeatControl.sendActions(for: .primaryActionTriggered)
+        #expect(requests.isEmpty, "while another row's action is out")
+
+        screen.controller.actingRow = nil
+        screen.window.layoutIfNeeded()
+        try cell(screen, 0).repeatControl.sendActions(for: .primaryActionTriggered)
+        #expect(requests.map(\.kind) == [.action(.editRepeat)], "once it is answered")
+      }
     }
   }
 #endif
