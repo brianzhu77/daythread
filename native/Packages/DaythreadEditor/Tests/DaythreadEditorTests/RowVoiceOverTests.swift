@@ -88,6 +88,11 @@
         // Where each is, in reading order: the circle before the words, the marks under the words, the repeat after
         // the date tag on the marks' first line, the line under them, and `Plan for today` beside the words at the
         // default size and under the marks from the accessibility sizes.
+        // Each inside the cell, within 1: nothing is drawn, or read, outside the row it belongs to.
+        let row = todoCell.bounds.insetBy(dx: -1, dy: -1)
+        for (index, frame) in frames.enumerated() {
+          #expect(row.contains(frame), "\(names[index]) \(describe(frame)) inside the cell \(describe(todoCell.bounds))")
+        }
         let (circle, words, marks, repeatMark, line, plan) = (frames[0], frames[1], frames[2], frames[3], frames[4], frames[5])
         #expect(circle.maxX <= words.minX + 0.5, "the circle before the words")
         #expect(marks.minY >= words.maxY - 0.5, "the marks under the words")

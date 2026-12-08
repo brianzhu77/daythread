@@ -746,6 +746,22 @@
         #expect(lone.reported == [.action(.editRepeat)], "the activation is the row the cell shows")
       }
 
+      @Test(arguments: [UIControl.Event.touchUpOutside, .touchCancel])
+      func a_press_ended_outside_or_cancelled_leaves_no_owner_behind(end: UIControl.Event) throws {
+        let lone = LoneCell()
+        defer { lone.close() }
+        let rows = try twoRepeatingRows()
+        lone.show(rows[0])
+        lone.cell.repeatControl.sendActions(for: .touchDown)
+        lone.show(rows[1])
+        // The press begun on the first row ends outside or is cancelled; then a keyboard's activation, with no
+        // touch-down, is the second row's, not left to a stale owner.
+        lone.cell.repeatControl.sendActions(for: end)
+        #expect(lone.reported.isEmpty)
+        lone.cell.repeatControl.sendActions(for: .primaryActionTriggered)
+        #expect(lone.reported == [.action(.editRepeat)], "the activation is the row the cell shows")
+      }
+
       @Test func the_controls_are_quiet_until_placed() throws {
         let fresh = TodoBlockCell(frame: CGRect(x: 0, y: 0, width: 390, height: 80))
         for control in [fresh.repeatControl, fresh.blockedControl] as [UIControl] {
