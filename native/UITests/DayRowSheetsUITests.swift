@@ -198,6 +198,7 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
     try reach(words, in: app)
     let marks = try marksLabel(of: "Call mum", in: app)
     XCTAssertTrue(marks.label.hasPrefix("Was due"), "the tag leads the marks: \(marks.label)")
+    try reach(marks, in: app)
     // On the tag's first letters, on its first line.
     marks.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: min(marks.frame.height / 2, 8))).tap()
     XCTAssertTrue(
@@ -292,7 +293,8 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
     print("PRESSING the line\(suffix) at \(ISO8601DateFormatter().string(from: Date()))")
     sandsLine.press(forDuration: 4)
     let fix = app.line("Fix the door")
-    XCTAssertTrue(waitUntil(timeout: 15) { self.onScreen(fix, in: app) }, "the release opens Fix the door's line")
+    XCTAssertTrue(
+      waitUntil(timeout: 15) { self.landed(fix, atAThird: true, in: app) }, "the release opens Fix the door's line")
     XCTAssertFalse(app.keyboards.firstMatch.exists, "the line takes no caret")
   }
 
@@ -391,7 +393,8 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
     try reach(sandsLine, in: app)
     sandsLine.tap()
     let fix = app.line("Fix the door")
-    XCTAssertTrue(waitUntil(timeout: 15) { self.onScreen(fix, in: app) }, "the line opens Fix the door's\(suffix)")
+    XCTAssertTrue(
+      waitUntil(timeout: 15) { self.landed(fix, atAThird: true, in: app) }, "the line opens Fix the door's\(suffix)")
     keepScreenshot("the line touched\(suffix)")
   }
 
