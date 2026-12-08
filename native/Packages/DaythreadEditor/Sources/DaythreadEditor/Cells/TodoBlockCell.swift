@@ -59,7 +59,9 @@
       repeatControl.addAction(UIAction { [weak self] _ in self?.repeatTapped() }, for: .primaryActionTriggered)
       blockedControl.addAction(UIAction { [weak self] _ in self?.lineTapped() }, for: .primaryActionTriggered)
       // A press ended inside leaves no owner for a later activation with no touch-down (the keyboard's). Added after
-      // the taps: a release sends both events at once, to the actions in the order added, so the tap reads it first.
+      // the taps: a button's release sends both events at once, to the actions in the order added, and the repeat's
+      // control sends its primary action from its own `.touchUpInside` action, added in its init; either way the tap
+      // reads the owner first.
       for control in [repeatControl, blockedControl] as [UIControl] {
         control.addAction(UIAction { [weak self] _ in self?.pressOwner = nil }, for: .touchUpInside)
       }
