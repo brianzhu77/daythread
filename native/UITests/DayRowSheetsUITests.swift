@@ -496,9 +496,31 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
     // A coordinate tap lands wherever the point is: the row and its marks are brought on screen first.
     try reach(app.line(words), in: app)
     let marks = try marksLabel(of: words, in: app)
-    try reach(marks, in: app)
+    try bringOnScreen(marks, in: app)
     return marks.coordinate(withNormalizedOffset: .zero)
       .withOffset(CGVector(dx: min(marks.frame.width / 2, 8), dy: min(marks.frame.height / 2, 8)))
+  }
+
+  /// `reach` by the frame alone: a row's marks label lies under its controls, so it is never hittable itself (measured:
+  /// `reach` took the glyph's label for off screen and dragged it out of view). Dragged toward the screen until the
+  /// label lies wholly under the navigation bar and above the tab bar.
+  @MainActor
+  private func bringOnScreen(_ element: XCUIElement, in app: XCUIApplication) throws {
+    func inView() -> Bool {
+      guard element.exists else { return false }
+      let top = app.navigationBars.firstMatch.frame.maxY
+      let tabs = app.tabBars.firstMatch
+      let bottom = tabs.exists ? tabs.frame.minY : app.windows.firstMatch.frame.maxY
+      return element.frame.minY >= top - 1 && element.frame.maxY <= bottom + 1
+    }
+    let start = app.collectionViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+    for _ in 0..<8 where !inView() {
+      let down = element.exists && element.frame.minY < app.navigationBars.firstMatch.frame.maxY
+      start.press(
+        forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: down ? 160 : -160)), withVelocity: .slow,
+        thenHoldForDuration: 0.1)
+    }
+    XCTAssertTrue(inView(), "\(element) on screen: \(element.exists ? "\(element.frame)" : "none")")
   }
 
   @MainActor
