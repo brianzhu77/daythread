@@ -259,8 +259,9 @@
           numberOfLines: drawn.numberOfLines)
         let scale = try #require(drawn.label.window?.screen.scale)
         let height = ceil(layout.manager.usageBoundsForTextContainer.maxY) + 2
-        let image = rendered(bounds: CGRect(x: 0, y: 0, width: ceil(drawn.width) + 2, height: height), scale: scale) {
-          context in
+        // The image starts left of the container so ink drawn before its origin (a glyph's bearing) is seen.
+        let bounds = CGRect(x: -2, y: 0, width: ceil(drawn.width) + 4, height: height)
+        let image = rendered(bounds: bounds, scale: scale) { context in
           layout.manager.enumerateTextLayoutFragments(
             from: layout.manager.documentRange.location, options: [.ensuresLayout]
           ) { fragment in
@@ -268,7 +269,7 @@
             return true
           }
         }
-        return try inkBounds(image, scale: scale, colour: colour)
+        return try inkBounds(image, scale: scale, colour: colour)?.offsetBy(dx: bounds.minX, dy: bounds.minY)
       }
 
       private func painted(_ marks: NSAttributedString, _ range: NSRange) -> NSAttributedString {
@@ -323,8 +324,8 @@
       /// One measurement by M1's rule as the controller restated it (a control's frame is the mark's typographic box,
       /// not its ink): the replica's own drawing of the range within a point of the label's ink on every edge (the
       /// layout is the label's); the label's ink inside the rect grown by a point, its top and bottom inside the
-      /// typographic box (ascent to descent of the footnote font) of the lines the rect spans; the rect beyond the ink
-      /// by at most `excessLimit` on either side.
+      /// typographic box (ascent to descent of the footnote font) of the lines the ink spans, and the rect inside that
+      /// box grown by a point up and down; the rect beyond the ink by at most `excessLimit` on either side.
       private struct Measured {
         let ink: CGRect
         let rect: CGRect
@@ -335,10 +336,14 @@
         /// How far the ink lies outside the lines' typographic box; 0 inside.
         var vertical: CGFloat { max(0, box.minY - ink.minY, ink.maxY - box.maxY) }
         var contained: Bool { rect.insetBy(dx: -1, dy: -1).contains(ink) }
+        /// How far the rect reaches above or below the box of the lines the ink spans; 0 inside. The box comes from
+        /// the label's ink, not from the rect, so a rect that takes in a line too many shows here.
+        var overreach: CGFloat { max(0, box.minY - rect.minY, rect.maxY - box.maxY) }
+        var bounded: Bool { overreach <= 1 }
         /// How far the rect reaches past the ink across, on the worse side (a glyph's bearing, a symbol's margin).
         var excess: CGFloat { max(ink.minX - rect.minX, rect.maxX - ink.maxX) }
         var passes: Bool {
-          (layout.map { $0 <= 1 } ?? false) && contained && vertical <= 0 && excess <= Self.excessLimit
+          (layout.map { $0 <= 1 } ?? false) && contained && vertical <= 0 && bounded && excess <= Self.excessLimit
         }
         static let excessLimit: CGFloat = 6
       }
@@ -385,7 +390,7 @@
           try ink(of: drawn, range: target, colour: colour), "\(tag): the label drew no ink for \(part)")
         let layoutInk = try replicaInk(of: drawn, range: target, colour: colour)
         let measured = Measured(
-          ink: inkRect, rect: rect, box: lineBox(of: rect, font: drawn.font),
+          ink: inkRect, rect: rect, box: lineBox(of: inkRect, font: drawn.font),
           layout: layoutInk.map {
             max(
               abs($0.minX - inkRect.minX), abs($0.maxX - inkRect.maxX), abs($0.minY - inkRect.minY),
@@ -397,11 +402,14 @@
             + " left \(f(inkRect.minX - rect.minX)) right \(f(rect.maxX - inkRect.maxX))"
             + " top \(f(inkRect.minY - rect.minY)) bottom \(f(rect.maxY - inkRect.maxY))"
             + " replica-drawn ink \(layoutInk.map { f($0) } ?? "none") layout \(measured.layout.map { f($0) } ?? "-")"
-            + " excess \(f(measured.excess)) \(measured.passes ? "PASS" : "FAIL")")
+            + " overreach \(f(measured.overreach)) excess \(f(measured.excess)) \(measured.passes ? "PASS" : "FAIL")")
         let layout = try #require(measured.layout, "\(tag) \(part): the replica drew no ink")
         #expect(layout <= 1, "\(tag) \(part): the replica's drawing lies \(layout) from the label's ink")
         #expect(measured.contained, "\(tag) \(part): the ink \(inkRect) lies outside the rect \(rect) grown by 1")
         #expect(measured.vertical <= 0, "\(tag) \(part): the ink lies \(measured.vertical) outside the lines' box")
+        #expect(
+          measured.bounded,
+          "\(tag) \(part): the rect \(rect) reaches \(measured.overreach) past the ink's lines \(measured.box)")
         #expect(
           measured.excess <= Measured.excessLimit, "\(tag) \(part): the rect reaches \(measured.excess) past the ink")
         return measured
@@ -541,7 +549,7 @@
         let last = try #require(try ink(of: lone, range: NSRange(location: lastWord.location + 1, length: 4)))
         let rest = try #require(try ink(of: lone, range: NSRange(location: 0, length: lastWord.location)))
         #expect(rest.maxY <= last.midY, "\(tag): the label drew one word on the last line (\(rest), \(last))")
-        #expect(last.minX < lineSpacing(lone.font) / 2, "\(tag): the last word begins its line (\(last))")
+        #expect(last.minX < 1, "\(tag): the last word begins its line (\(last))")
         #expect(last.maxY <= measured.ink.maxY + 0.01)
       }
 
@@ -726,6 +734,34 @@
         let blockedRect = try #require(rects.blockedBy)
         print("M1: trailing space \(category.rawValue): lines \(lines) widest words \(f(widest)) rect \(f(blockedRect))")
         #expect(abs(blockedRect.width - widest) < 0.5, "the rect \(blockedRect) is as wide as the words \(widest)")
+      }
+
+      /// A line of nothing but spaces draws nothing, so it adds nothing to a paragraph's rect.
+      @Test func a_blank_line_adds_nothing() throws {
+        let font = UIFont.preferredFont(
+          forTextStyle: .footnote, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
+        let words = NSAttributedString(string: "Due tomorrow\nBlocked by Buy paint\n   ", attributes: [.font: font])
+        let rects = MarksReplica.rects(of: words, width: 300, lineBreakMode: .byTruncatingTail, numberOfLines: 0)
+        let blockedRect = try #require(rects.blockedBy)
+        let spacing = lineSpacing(font)
+        print("M1: blank line: blockedBy \(f(blockedRect))")
+        #expect(abs(blockedRect.minY - spacing) < 0.5, "the rect begins on the second line: \(blockedRect)")
+        #expect(abs(blockedRect.height - spacing) < 0.5, "the rect spans the words' line only: \(blockedRect)")
+      }
+
+      /// A blocker's title is the server's as it was typed and may hold a line break; the `Blocked by` paragraph is
+      /// still the whole of it, and with no other mark there are no marks before it.
+      @Test func a_blocker_title_holding_a_line_break() throws {
+        let tasks = [todo("k-nl"), todo("b-nl", title: "Buy\npaint")]
+        let screen = try showing(
+          [row("nl", "k-nl", "Paint the hall")], tasks: tasks, size: MarksTextSize(category: .large),
+          width: .compact390, rest: [("links", .array([link(blocked: "k-nl", blocker: "b-nl")]))])
+        let shown = try drawn(try todoCell(screen, 0), expecting: "Blocked by Buy\npaint")
+        print("M1: title with a line break: marks \(shown.rects.marks.map { f($0) } ?? "nil") blockedBy"
+          + " \(shown.rects.blockedBy.map { f($0) } ?? "nil")")
+        #expect(shown.rects.marks == nil, "no mark comes before Blocked by: \(String(describing: shown.rects.marks))")
+        let measured = try measure(.blockedBy, of: shown, "title-with-a-line-break")
+        #expect(measured.ink.height > lineSpacing(shown.font), "the title's break makes two lines")
       }
 
       // MARK: M2, the bands
