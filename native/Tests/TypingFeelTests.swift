@@ -132,6 +132,10 @@ final class TypingFeelTests: XCTestCase {
   /// for on opening the page, beside the first draw's own time.
   func test_the_replica_layouts_of_a_marked_page_s_first_draw() async throws {
     let (model, _, _) = try await model(page: 300, linked: true, marked: true)
+    // The tear-down waits for the keystroke's save to be held by the server: a failure before the keystroke drops the
+    // server instead, so the test fails at once with its message rather than waiting for a save that never comes.
+    var typed = false
+    defer { if !typed { server = nil } }
     let screen = DayViewController(model: model, holdSleep: neverEnding)
     let window = try feelWindow()
     window.rootViewController = UINavigationController(rootViewController: screen)
@@ -162,6 +166,7 @@ final class TypingFeelTests: XCTestCase {
     XCTAssertTrue(line.becomeFirstResponder())
     line.selectedRange = NSRange(location: (line.text as NSString).length, length: 0)
     line.insertText(" ")
+    typed = true
     window.layoutIfNeeded()
     window.endEditing(true)
   }
@@ -1337,6 +1342,16 @@ final class TypingFeelTests: XCTestCase {
     let words = Self.words(of: target)
     let line = try XCTUnwrap(
       list.visibleCells.lazy.compactMap { Self.textView(in: $0) }.first { $0.text == words }, "line \(target)")
+    if marked {
+      // The row the keystrokes are timed in draws the repeat mark and its line, at 10 lines as at 300.
+      let cell = try XCTUnwrap(
+        list.visibleCells.compactMap { $0 as? TodoBlockCell }.first { $0.line.rowID == "line-\(target)" },
+        "line \(target)'s cell")
+      let marks = (cell.contentConfiguration as? UIListContentConfiguration)?.secondaryAttributedText?.string
+      XCTAssertEqual(marks, "Due tomorrow · \u{FFFC}\nBlocked by 2", "the marked line draws the repeat mark and its line")
+      XCTAssertFalse(cell.repeatControl.isHidden, "the repeat mark's control is placed")
+      XCTAssertFalse(cell.blockedControl.isHidden, "the line's control is placed")
+    }
     XCTAssertTrue(line.becomeFirstResponder())
     window.layoutIfNeeded()
     try expectTheMoves(of: screen, editor: editor, in: list, "before the typing")
