@@ -177,6 +177,9 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
     XCTAssertEqual(unnamedButtons(in: cell).count, 0, "no control in the row: \(cell.debugDescription)")
     XCTAssertTrue(try lineControl(of: "Sand the door", in: app).exists, "while a line that opens has one")
 
+    // Finding `Sand the door`'s control may have moved the list: the mirror's row is brought back first.
+    try reach(words, in: app)
+    try reach(marks, in: app)
     marks.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     XCTAssertTrue(
       waitUntil { (app.focusedLine.value as? String) == "Mount the mirror" },
@@ -273,7 +276,8 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
     try reach(sandsLine, in: app)
     let shelfsLine = try lineControl(of: "Hang the shelf", in: app)
     try reach(shelfsLine, in: app)
-    XCTAssertTrue(onScreen(sandsLine, in: app) || suffix == ", largest text", "both lines on screen")
+    let onScreenTogether = onScreen(sandsLine, in: app)
+    XCTAssertTrue(onScreenTogether || suffix == ", largest text", "both lines on screen")
     print("TREE Hang the shelf\(suffix): \(row("Hang the shelf", in: app).debugDescription)")
     keepScreenshot("rows with lines\(suffix)")
     shelfsLine.tap()
@@ -283,7 +287,8 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
     XCTAssertTrue(app.buttons["Measure the wall"].waitForNonExistence(timeout: 10), "the menu closed")
 
     try reach(sandsLine, in: app)
-    keepScreenshot("a line of one\(suffix)")
+    // Only where it differs from `rows with lines`: at the largest size the two lines are not on one screen.
+    if !onScreenTogether { keepScreenshot("a line of one\(suffix)") }
     print("PRESSING the line\(suffix) at \(ISO8601DateFormatter().string(from: Date()))")
     sandsLine.press(forDuration: 4)
     let fix = app.line("Fix the door")
@@ -460,7 +465,10 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
   /// The repeat glyph of a row whose marks line holds nothing before it: the glyph leads the marks label.
   @MainActor
   private func repeatMarkPoint(of words: String, in app: XCUIApplication) throws -> XCUICoordinate {
+    // A coordinate tap lands wherever the point is: the row and its marks are brought on screen first.
+    try reach(app.line(words), in: app)
     let marks = try marksLabel(of: words, in: app)
+    try reach(marks, in: app)
     return marks.coordinate(withNormalizedOffset: .zero)
       .withOffset(CGVector(dx: min(marks.frame.width / 2, 8), dy: min(marks.frame.height / 2, 8)))
   }
