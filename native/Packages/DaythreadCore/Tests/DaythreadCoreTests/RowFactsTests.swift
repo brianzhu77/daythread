@@ -352,15 +352,56 @@ import Testing
       ])
     let facts = try facts(of: workspace)
     #expect(facts.marks.map(\.words) == ["Due tomorrow", "Since Nov 3", "Repeats every week"])
-    #expect(facts.spoken(regularWidth: false) == "Due tomorrow, Since Nov 3, Repeats every week, Blocked by Buy paint")
+    // The repeat and `Blocked by` are elements of their own (their controls'), so the marks' element leaves them out.
+    #expect(facts.spoken(regularWidth: false) == "Due tomorrow, Since Nov 3")
   }
 
-  @Test func blocked_by_alone_is_spoken() throws {
+  @Test func blocked_by_alone_is_not_spoken() throws {
     let workspace = try TestWorkspace.make(
       pages: [TestWorkspace.day(Self.today, rows: [TestWorkspace.row("t"), TestWorkspace.row("b")])],
       tasks: [TestWorkspace.task("t"), TestWorkspace.task("b", title: "Buy paint")],
       rest: [("links", .array([TestWorkspace.link(blocked: "t", blocker: "b")]))])
-    #expect(try facts(of: workspace).spoken(regularWidth: false) == "Blocked by Buy paint")
+    let facts = try facts(of: workspace)
+    #expect(facts.blockedBy == "Blocked by Buy paint")
+    #expect(facts.spoken(regularWidth: false) == nil)
+    #expect(facts.spoken(regularWidth: true) == nil)
+  }
+
+  @Test func spoken_leaves_out_the_repeat_and_blocked_by() throws {
+    // A regular width mark after the repeat, and a line: a plan row for today whose to-do was planned on Friday
+    // since. (Since is today's plan row's alone and Reference a reference row's, so no row holds both with Moved to.)
+    var task = try #require(TestWorkspace.task("t").objectValue)
+    task["deadlineOn"] = .string("2026-11-28")
+    let moved = try TestWorkspace.make(
+      pages: [
+        TestWorkspace.day(Self.today, rows: [TestWorkspace.row("t"), TestWorkspace.row("b")]),
+        TestWorkspace.day("2026-11-27", rows: [TestWorkspace.row("t")]),
+      ],
+      tasks: [.object(task), TestWorkspace.task("b", title: "Buy paint")],
+      rest: [
+        ("todoRepeats", .array([TestWorkspace.repeatRecord(taskId: "t")])),
+        ("links", .array([TestWorkspace.link(blocked: "t", blocker: "b")])),
+      ])
+    let history = try facts(of: moved)
+    #expect(history.marks.map(\.words) == ["Due Sat", "Repeats every week", "Moved to Fri 11/27"])
+    #expect(history.blockedBy == "Blocked by Buy paint")
+    #expect(history.spoken(regularWidth: true) == "Due Sat, Moved to Fri 11/27")
+    #expect(history.spoken(regularWidth: false) == "Due Sat")
+
+    // A reference row: Due tomorrow, the repeat and Reference, and a line.
+    var referenced = try #require(TestWorkspace.task("t").objectValue)
+    referenced["deadlineOn"] = .string("2026-11-27")
+    let reference = try TestWorkspace.make(
+      pages: [TestWorkspace.day(Self.today, rows: [TestWorkspace.row("t", role: "reference"), TestWorkspace.row("b")])],
+      tasks: [.object(referenced), TestWorkspace.task("b", title: "Buy paint")],
+      rest: [
+        ("todoRepeats", .array([TestWorkspace.repeatRecord(taskId: "t")])),
+        ("links", .array([TestWorkspace.link(blocked: "t", blocker: "b")])),
+      ])
+    let facts = try facts(of: reference, role: "reference", planDate: "")
+    #expect(facts.marks.map(\.words) == ["Due tomorrow", "Repeats every week", "Reference"])
+    #expect(facts.spoken(regularWidth: true) == "Due tomorrow, Reference")
+    #expect(facts.spoken(regularWidth: false) == "Due tomorrow")
   }
 
   @Test func the_date_tag_of_a_reference_row_is_worded_against_today() throws {

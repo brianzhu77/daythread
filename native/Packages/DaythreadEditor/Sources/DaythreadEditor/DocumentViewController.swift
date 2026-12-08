@@ -37,6 +37,9 @@
     /// same), a VoiceOver custom action, the `Plan for today` button. The list presents nothing itself.
     public var onRowAction: ((RowRequest) -> Void)?
 
+    /// A blocker's line asked from a row's `Blocked by` line: not a row action, never held.
+    public var onLineRequested: ((_ rowID: String, _ line: Blocker.Line) -> Void)?
+
     /// The row an action is out for: drawn dimmed (its words and marks in `.tertiaryLabel`), and every row's actions
     /// report nothing until it is nil again. Typing and ticking go on. A guest's id dims that guest (its words, small
     /// text, mark and buttons), and while it is set every guest's actions report nothing too, and their buttons are
@@ -962,7 +965,8 @@
           text: self.drawn[id] ?? AttributedString(),
           editable: self.editableIDs.contains(id), rowID: id, taskId: taskId, delegate: self.lineInput,
           onTick: { [weak self] in self?.onTick?(taskId) },
-          onRowAction: { [weak self] kind in self?.reportRowAction(kind, row: id, taskId: taskId) ?? false })
+          onRowAction: { [weak self] kind in self?.reportRowAction(kind, row: id, taskId: taskId) ?? false },
+          onLineRequested: { [weak self] line in self?.onLineRequested?(id, line) })
       }
       let separator = UICollectionView.CellRegistration<SeparatorBlockCell, String> { [weak self] cell, _, id in
         cell.configure(depth: self?.rowsByID[id]?.depth ?? 0)

@@ -1454,6 +1454,58 @@ cell's to take, and Task 5 clips the control's area to it, as D53 says.
 
 ### Task 5
 
+- **The rects' cache key**: `FramesKey { facts, regularWidth, contentSize, legibilityWeight, width }` (the width is
+  `MarksReplica.availableWidth`), beside the secondary guide compared by identity (`guide !== rectsGuide` drops the
+  kept rects). Dimmed and pressed are colours and in neither. The replica runs in `placement()`, reached from
+  `layoutSubviews` (after `contentView.layoutIfNeeded()`, so the guide's frame is current) and from the elements'
+  frame getters; never from `updateConfiguration`. A keystroke that changes neither the marks nor the width costs one
+  key compare (pinned: `a_keystroke_that_keeps_the_marks_does_not_move_the_controls`, `replicaLayouts` unchanged).
+- **Measured: a size change does not give the content view a new guide.** `.large` to `.accessibilityMedium` through
+  the window's trait override keeps the cell and its `secondaryTextLayoutGuide` (the same object); the frames' key (the
+  size) is what runs the replica there. The marks going and coming back gave another guide object each time (never
+  nil). `a_new_secondary_guide_is_taken_by_identity` keeps its name and pins what was measured: the controls follow the
+  size on the same guide, are hidden when the marks go, and follow the new guide when they come back. A nil guide is
+  handled (both hidden) but no UIKit path here gave one.
+- **A part gone is hidden at once in `updateConfiguration`** (no marks, no repeat, or a line that opens nothing); where
+  a part lies waits for the next layout. New marks call `setNeedsLayout()` (on a marks cache miss only), since marks of
+  the same height lay out the content view and not the cell.
+- **D53's areas are the M2 test's formula**, in the cell: grown toward 44 by 44, clipped to the band (the words'
+  bottom to the cell's bottom, or the plan button's top when it is under), the leading edge off the circle, the
+  trailing edge off a plan button beside, split at the midpoint with both. The reference row's controls measure at
+  390 (width by height): `.large` repeat 36.50 by 20.19, line 126.99 by 31.57; axMedium line 207.10 by 29.38;
+  axXXXLarge line 205.73 by 104.16, all as Task 4 recorded. **Each element's frame is its part clipped to its area**,
+  so neither the touch area nor `accessibilityFrame` meets the plan button: shown to bite by returning the line's
+  unclipped rect (a change not committed): axXXXLarge failed, "Blocked by Buy paint (94.33, 196.84, 205.73, 104.51)
+  over the plan button (94.33, 301.0, 249.0, 52.0)" and out of its band; axMedium (0.22 clear) passed, as measured.
+- **The owner check**: a press records the row it began on (`touchDown`); the repeat's report and the line's request
+  go only while the cell still shows that row (the menu's items capture the row they were made for, as the circle's
+  menu does). A reconfigure for another row cancels a press in progress and its pressed look.
+- **`blockedControl` is a `.custom` `UIButton` subclass (`MarksButton`)** with no title, image or background, so it
+  draws nothing (the plan's Questions 7 said `.plain()` with a clear background; `.custom` is the same with less);
+  `repeatControl` is `MarksControl`. Both have their pressed look through an `isHighlighted` override calling the cell,
+  which rebuilds the marks with the part in `.tertiaryLabel` synchronously (`updateConfiguration(using:)`, as a
+  keystroke does).
+- **VoiceOver's activation**: the repeat's element reports `editRepeat`, the one-line button's element requests the
+  line; the menu's element returns false, so the system taps at its middle, on `blockedControl`, which opens the menu.
+  There is no public pop-up trait: the menu's element is `.button` with `accessibilityRespondsToUserInteraction`; no
+  new words are added.
+- **A line on a document page is a button** (`Mount the mirror` in 3749, its blocker on `Errands`), as the brief's
+  `several_are_a_menu_…` says (a line, as on Tasks; the day screen refuses to open it, Task 7). D56's sentence calling
+  it words is the design's; the brief and Tasks win.
+- **A blocker in force with no line cannot be made from a workspace**: `TodoIndex.readBlockers` keeps a link only while
+  its blocker has a live row, and `Blockers.line` finds that row. The words form (and the menu's disabled item) is
+  tested on a cell configured directly with facts made by hand (`@testable import DaythreadCore` in `RowMarksTests`
+  for `RowFacts`' memberwise init).
+- **`spoken_leaves_out_the_repeat_and_blocked_by` (Core)**: "Due tomorrow, Since Nov 3, Reference" cannot be one row's
+  (Since is a plan row's for today, Reference a reference row's). It pins a plan row moved on (`Due Sat, Moved to Fri
+  11/27` at regular width, `Due Sat` compact) and a reference row (`Due tomorrow, Reference`; `Due tomorrow`), each
+  with a repeat and a line.
+- **Test corrections after the red** (the code unchanged by them): `the_elements_are_…` reads the views' frames, not
+  their `accessibilityFrame` (empty for a view without VoiceOver running); the words' hit is a view inside the text
+  view (`isDescendant(of: line)`); a press and release leave the same string and colours (the symbol's image object is
+  made again, so `isEqual` is false); the screen-to-cell conversion uses `convertToScreenCoordinates`' offset; the
+  reference row's arguments are typed (a second red commit, `b4b96e06`, for CI's compiler as for this one).
+
 ### Task 6
 
 - **The hand-over sends nothing by itself (the code wins over the brief).** `AppModel.handOverHisWords(owner:)` writes
