@@ -1172,11 +1172,35 @@ dropped; ink rects not taken.** Under it (fix round 1, `MarksReplica` dropping a
 the label's ink (rule ≤ 1); excess = how far the rect reaches past the label's ink across, on the worse side (rule
 ≤ 6); the label's ink lies inside the rect grown by 1 and inside the lines' typographic box in every measurement.
 
-**Fix round 2: with the lines' box built from the label's ink and the rect held inside it grown by 1 up and down, M1
-passes 73 / 175** (the 174 and the title holding a line break). Every repeat measurement passes (the attachment's frame
-is its image, no leading) and every `Blocked by` at axXXXLarge (leading -0.51); the other 102, every `Blocked by` at
-`.large`, bold, xxxLarge and axMedium, fail on that check alone, at the rect's bottom, by the footnote's leading
-exactly: 2.49, 2.49, 1.33, 1.55. Layout, containment, the ink in the box and excess hold in all 175.
+**As M1 ends (fix round 3): M1 passes 175 / 175** (the 174 and the title holding a line break), under four checks:
+layout ≤ 1; the ink inside the rect grown by 1 and inside the typographic box of the lines the INK spans; the rect inside
+that box grown by 1 up and down; excess ≤ 6. A paragraph's rect runs from its first line's top to its last line's
+descent (ruling (a)); in fix round 2, before it, the third check failed 102 / 175 by the leading below the last line
+(2.49 `.large` and bold, 1.33 xxxLarge, 1.55 axMedium). Worst figures over all 175: layout 0.67, excess 5.50 (the
+repeat symbol; text 3.47), the rect past the ink's lines 0.51, the ink outside the box 0.00; containment in all 175.
+
+| Case | Part | Pass / run | Worst layout (where) | Worst excess (where) | Worst rect past the ink's lines (where) |
+|---|---|---|---|---|---|
+| a repeat among three marks | repeat | 15 / 15 | 0.67 (`.large` bold, 320) | 5.42 (axXXXL, 820) | 0.00 |
+| a date tag that wraps | repeat | 15 / 15 | 0.67 (`.large` bold, 320) | 5.50 (axXXXL, 820) | 0.00 |
+| the attachment alone on its last line | repeat | 15 / 15 | 0.67 (`.large` bold, 320) | 5.33 (axXXXL, 320) | 0.00 |
+| `Blocked by Buy paint` | blockedBy | 15 / 15 | 0.33 | 3.00 (axXXXL, 320) | 0.51 (axXXXL) |
+| `Blocked by` of two lines | blockedBy | 15 / 15 | 0.33 | 3.31 (axXXXL, 390) | 0.51 (axXXXL) |
+| a wrap leaving one word on the last line | blockedBy | 15 / 15 | 0.33 | 2.67 (axXXXL, 390) | 0.51 (axXXXL) |
+| Chinese title | blockedBy | 15 / 15 | 0.33 | 3.00 (axXXXL, 320) | 0.51 (axXXXL) |
+| emoji title (colour ink counted) | blockedBy | 15 / 15 | 0.33 | 3.46 (axXXXL, 390) | 0.51 (axXXXL) |
+| Hebrew (right-to-left) title | blockedBy | 15 / 15 | 0.33 | 3.47 (axXXXL, 320) | 0.51 (axXXXL) |
+| `Reference` before it (regular) | blockedBy | 15 / 15 | 0.33 | 3.00 (axXXXL, 320) | 0.51 (axXXXL) |
+| `Moved to Fri 11/27` before it (regular) | blockedBy | 15 / 15 | 0.33 | 3.00 (axXXXL, 320) | 0.51 (axXXXL) |
+| after a rotation (390x844, 844x390) | repeat / blockedBy | 4 / 4 | 0.00 / 0.33 | 1.78 / 1.33 | 0.00 |
+| after a reuse, and a fresh cell | repeat / blockedBy | 4 / 4 | 0.00 / 0.33 | 1.78 / 1.33 | 0.00 |
+| the first paragraph (`Due tomorrow\nBlocked by…`) | blockedBy | 1 / 1 | 0.33 | 1.33 | 0.00 |
+| a title holding a line break (`Blocked by Buy\npaint`) | blockedBy | 1 / 1 | 0.33 | 1.00 | 0.00 |
+
+The 0.51 at axXXXLarge is its negative leading: the rect's last line is ascent to descent (52.51), the box's pitch
+52.00. The lone last word's line begins at 0.00 (typographic origin and caret) at every size and width.
+
+The table above it (174 / 174) is fix round 1's, before the vertical check was honest.
 
 | Case | Part | Pass / run | Worst layout (where) | Worst excess (where) |
 |---|---|---|---|---|
@@ -1246,24 +1270,36 @@ containment (ink inside the rect grown by 1) and the vertical rule hold in all 1
 
 | Size | Mark alone: band, repeat rect | Line alone: band, `Blocked by` rect | Both stacked: band, repeat, line | Reference row, plan button |
 |---|---|---|---|---|
-| `.large` | 34.67; 17.00 by 13.33 | 34.67; 126.99 by 18.00 | 52.67; 17.00 by 13.33, 126.99 by 18.00 | beside (87 by 44), band 52.67 |
-| xxxLarge | 42.00; 24.67 by 19.33 | 42.00; 176.89 by 24.00 | 66.00; 24.67 by 19.33, 176.89 by 24.00 | beside (119 by 44), band 66.00 |
-| axMedium | 46.67; 30.00 by 23.33 | 46.67; 207.10 by 29.00 | 75.67; 30.00 by 23.33, 207.10 by 29.00 | under (131 by 44), band 60.67; the line's rect ends 1.34 below the button's top |
-| axXXXLarge | 71.67; 56.67 by 44.33 | 123.67; 205.73 by 104.51 (two lines) | 175.67; 56.67 by 44.33, 205.73 by 104.00 | under (249 by 52), band 160.67 |
+| `.large` | 34.67; 17.00 by 13.33 | 34.67; 126.99 by 15.51 | 52.67; 17.00 by 13.33, 126.99 by 15.51 | beside (87 by 44), band 52.67 |
+| xxxLarge | 42.00; 24.67 by 19.33 | 42.00; 176.89 by 22.67 | 66.00; 24.67 by 19.33, 176.89 by 22.67 | beside (119 by 44), band 66.00 |
+| axMedium | 46.67; 30.00 by 23.33 | 46.67; 207.10 by 27.45 | 75.67; 30.00 by 23.33, 207.10 by 27.45 | under (131 by 44), band 60.67; the line's rect ends 0.22 above the button's top |
+| axXXXLarge | 71.67; 56.67 by 44.33 | 123.67; 205.73 by 105.02 (two lines) | 175.67; 56.67 by 44.33, 205.73 by 104.51 | under (249 by 52), band 160.67; the line's rect ends 0.35 below the button's top |
 
-(After fix round 1. Dropping the trailing space changed one figure: at axXXXLarge the two-line `Blocked by Buy paint`
-rect is 205.73 wide, 215.12 before; every other rect and band is unchanged.)
+(After fix round 3: a `Blocked by` rect ends at its last line's descent, so its height lost the leading below it
+(18.00 to 15.51, 24.00 to 22.67, 29.00 to 27.45) and at axXXXLarge, where the leading is -0.51, gained 0.51 (104.51 to
+105.02, 104.00 to 104.51). The bands and the repeat rects are unchanged. Fix round 1 had changed one figure: at
+axXXXLarge the two-line `Blocked by Buy paint` rect is 205.73 wide, 215.12 before.)
 
 D53's areas as the test computes them (each rect grown toward 44 by 44, centred, clipped to the band and the cell, its
 leading edge kept off the circle where they overlap down, off a plan button beside; with both, split at the midpoint
 between the repeat rect's bottom and the line's top), width by height, `.large`, xxxLarge, axMedium, axXXXLarge: mark
-alone 36.50 by 33.71, 44.00 by 37.42, 44.00 by 39.90, 56.67 by 44.33; line alone 126.99 by 34.67, 176.89 by 38.00,
-207.10 by 40.50, 205.73 by 104.51; both stacked, repeat 36.50 by 20.19, 44.00 by 26.55, 44.00 by 31.28, 56.67 by 44.33
-and line 126.99 by 32.48, 176.89 by 35.45, 207.10 by 38.22, 205.73 by 104.00; the reference row as both at `.large` and
-xxxLarge and axXXXLarge, and at axMedium the line 29.38 tall (clipped at the plan button's top). Task 5 reads these as
-its expected values (within 0.5).
+alone 36.50 by 33.71, 44.00 by 37.42, 44.00 by 39.90, 56.67 by 44.33; line alone 126.99 by 33.76, 176.89 by 37.34,
+207.10 by 39.72, 205.73 by 105.02; both stacked, repeat 36.50 by 20.19, 44.00 by 26.55, 44.00 by 31.28, 56.67 by 44.33
+and line 126.99 by 31.57, 176.89 by 34.79, 207.10 by 37.44, 205.73 by 104.51; the reference row as both at `.large` and
+xxxLarge, and the line clipped at the plan button's top at axMedium (29.38 tall) and axXXXLarge (104.16 tall). Task 5
+reads these as its expected values (within 0.5). (Fix round 3 changed only the line's areas: before it, line alone
+34.67, 38.00, 40.50, 104.51 tall and both stacked 32.48, 35.45, 38.22, 104.00; the axXXXLarge reference row's line was
+not clipped. The mark's areas and the axMedium reference row's 29.38 are unchanged.)
 
-**The axMedium reference row, the line under the plan button (recorded, not a test).** In the cell's space at 390:
+**The reference row's line and the plan button under it, as it ends (fix round 3; printed by `the_bands_per_size`,
+`line-past-plan-top`).** At axMedium the `Blocked by` rect is (64.67, 81.67, 207.10 by 27.45), its bottom at 109.12,
+0.22 ABOVE the button's top (109.33): the 1.34-point overlap below is gone with the leading. At axXXXLarge the rect is
+(94.33, 196.84, 205.73 by 104.51), its bottom at 301.35, 0.35 BELOW the button's top (301.00), across the button's width
+(94.33 to 299.95 of 94.33 to 343.33): the rect's last line is ascent to descent (52.51) where this size's pitch is
+52.00. So one sub-point overlap remains, at axXXXLarge, not axMedium; Task 5 clips the area to the band either way and
+keeps its axMedium test (whether it also tests axXXXLarge, where the overlap now is, is the controller's).
+
+**Before fix round 3: the axMedium reference row, the line under the plan button (recorded, not a test).** In the cell's space at 390:
 the `Blocked by` rect is (64.67, 81.67, 207.10 by 29.00), its bottom edge at 110.67; the plan button, under the marks,
 is (64.67, 109.33, 131.00 by 44.00), its top edge at 109.33. So the rect's BOTTOM edge lies 1.34 below the button's TOP
 edge, across the button's whole width (64.67 to 195.67; the rect runs on to 271.77). The label's ink of the line ends
@@ -1350,12 +1386,23 @@ cell's to take, and Task 5 clips the control's area to it, as D53 says.
   begins 1.00 (`.large`, bold at 390 and 820), 1.67 (xxxLarge, axMedium), 2.67 (axXXXLarge) right of the line's start
   (14 of 15). Not loosened; the controller's.
 
+- **Fix round 3, ruling (a): a paragraph's rect ends at its last line's descent.** Each line's box runs from its top
+  down ascent to descent of its font (`ascender - descender`), not its typographic height (which holds the leading
+  below it); the union keeps the leading between lines. At axXXXLarge (leading -0.51) the same rule makes a line 0.51
+  taller than its pitch. The honest vertical check (20594aea, the red for it) then passes as written: M1 175 / 175,
+  the rect past the ink's lines at most 0.51 (axXXXLarge). M2's `Blocked by` rects and D53's line areas changed by the
+  leading (Cost, measured); the axMedium overlap with the plan button is gone (0.22 clear), and one of 0.35 appears at
+  axXXXLarge.
+- **Fix round 3, the lone last word**: the check is typographic now, the replica's last line's origin and the caret
+  before its first character within 1 of the line's start (0.00 everywhere); the ink's bearing is the excess check's.
+
 **For Task 5 (from Task 4):**
 
 - (a) `rects` must be computed after layout (`layoutSubviews` or later): `availableWidth` reads the secondary guide's
   frame, which is stale until the content view lays out.
 - (b) Both the touch area and the `accessibilityFrame` of each control are clipped to the band, with a test at
-  axMedium on a reference row (the line's rect ends 1.34 below the plan button's top; Cost, measured, Task 4).
+  axMedium on a reference row (measured 1.34 into the plan button before fix round 3, 0.22 clear after it; the one
+  overlap left is 0.35 at axXXXLarge; Cost, measured, Task 4).
 
 ### Task 4b
 

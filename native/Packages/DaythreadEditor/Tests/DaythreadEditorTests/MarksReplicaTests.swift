@@ -352,6 +352,9 @@
       /// the default size, where `lineHeight` is 15.51).
       private func lineSpacing(_ font: UIFont) -> CGFloat { font.lineHeight + font.leading }
 
+      /// A line's words, ascent to descent: a one-line paragraph's rect is this tall, without the leading below.
+      private func wordsHeight(_ font: UIFont) -> CGFloat { font.ascender - font.descender }
+
       private func lineBox(of rect: CGRect, font: UIFont) -> CGRect {
         let pitch = lineSpacing(font)
         let first = (rect.minY / pitch + 0.25).rounded(.down)
@@ -717,11 +720,12 @@
         let marksRect = try #require(shown.rects.marks)
         let blockedRect = try #require(shown.rects.blockedBy)
         let spacing = lineSpacing(shown.font)
+        let words = wordsHeight(shown.font)
         print("M1: paragraphs: marks \(f(marksRect)) blockedBy \(f(blockedRect)) lineHeight \(f(spacing))")
         #expect(abs(marksRect.minY) < 0.5, "the marks begin on the first line")
-        #expect(abs(marksRect.height - spacing) < 0.5, "the marks span the first line only: \(marksRect)")
-        #expect(abs(blockedRect.minY - marksRect.maxY) < 0.5, "Blocked by begins on the second line: \(blockedRect)")
-        #expect(abs(blockedRect.height - spacing) < 0.5, "Blocked by spans the second line: \(blockedRect)")
+        #expect(abs(marksRect.height - words) < 0.5, "the marks span the first line only, to its descent: \(marksRect)")
+        #expect(abs(blockedRect.minY - spacing) < 0.5, "Blocked by begins on the second line: \(blockedRect)")
+        #expect(abs(blockedRect.height - words) < 0.5, "Blocked by spans the second line, to its descent: \(blockedRect)")
         #expect(shown.rects.repeatMark == nil)
         let marksInk = try #require(try ink(of: shown, range: NSRange(location: 0, length: 12)))
         #expect(marksRect.insetBy(dx: -1, dy: -1).contains(marksInk), "the marks' ink \(marksInk) is in \(marksRect)")
@@ -769,7 +773,7 @@
         let spacing = lineSpacing(font)
         print("M1: blank line: blockedBy \(f(blockedRect))")
         #expect(abs(blockedRect.minY - spacing) < 0.5, "the rect begins on the second line: \(blockedRect)")
-        #expect(abs(blockedRect.height - spacing) < 0.5, "the rect spans the words' line only: \(blockedRect)")
+        #expect(abs(blockedRect.height - wordsHeight(font)) < 0.5, "the rect spans the words' line only: \(blockedRect)")
       }
 
       /// A blocker's title is the server's as it was typed and may hold a line break; the `Blocked by` paragraph is
@@ -838,6 +842,8 @@
           if planUnder, let plan { line += " below-plan \(f(cell.bounds.maxY - plan.maxY))" }
           if let repeatRect { line += " repeat \(f(repeatRect))" }
           if let blockedRect { line += " blockedBy \(f(blockedRect))" }
+          // Positive: the line's rect reaches below the plan button's top (Task 5 clips its area to the band).
+          if planUnder, let plan, let blockedRect { line += " line-past-plan-top \(f(blockedRect.maxY - plan.minY))" }
           print(line)
 
           // D53's areas: each part grown toward 44 by 44, centred, clipped to the band and the cell, off the circle

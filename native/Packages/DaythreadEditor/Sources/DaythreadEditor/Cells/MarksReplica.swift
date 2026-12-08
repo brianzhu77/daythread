@@ -82,10 +82,18 @@
     /// rightmost caret position among the line's other characters, so a right-to-left word anywhere in it (its
     /// visual right edge is where it begins) is still covered. The marks' paragraphs run left to right: each begins
     /// with a mark's words or `Blocked by`. Nil for a line of nothing but spaces (or none at all).
+    ///
+    /// Down, the box runs from the line's top to its descent, ascent to descent of the line's font: TextKit sets the
+    /// leading below a line, inside its typographic bounds, and a control ends where the words do. Between lines the
+    /// leading stays inside a paragraph's union; below the last it is not the paragraph's. With a negative leading
+    /// (axXXXLarge) the box is still ascent to descent, a little taller than the line's pitch.
     private static func wordsBounds(of line: NSTextLineFragment) -> CGRect? {
-      let bounds = line.typographicBounds
-      let string = line.attributedString.string as NSString
       let range = line.characterRange
+      var bounds = line.typographicBounds
+      if range.length > 0, let font = line.attributedString.attribute(.font, at: range.location, effectiveRange: nil) as? UIFont {
+        bounds.size.height = font.ascender - font.descender
+      }
+      let string = line.attributedString.string as NSString
       var end = NSMaxRange(range)
       while end > range.location, let scalar = Unicode.Scalar(string.character(at: end - 1)),
         CharacterSet.whitespacesAndNewlines.contains(scalar)
