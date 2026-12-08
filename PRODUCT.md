@@ -50,7 +50,8 @@ when picked, one that would make a loop greyed with its reason), and closing it 
 the notice and Undo; a row's `Blocked by` line opens the blocker's line on the Today tab (one blocker, or a menu of
 several), and stays words when that line is not on a day page. Since 1e.3c a day page's open to-do row offers the
 same two, `Blocked by…` and `Repeat…`, in its circle's menu, its swipe's `More`, ⌘/ and VoiceOver's actions, opening
-the same sheets over the day page once his words are saved; its repeat mark opens the editor, and its `Blocked by`
+the same sheets over the day page once the app holds his words (their save goes to the server ahead of the sheet's
+first change); its repeat mark opens the editor, and its `Blocked by`
 line opens the blocker's line on that page or another day's, neither taking the caret. Pages
 that are not days, chips, links and the formatting bar are not editable yet. The web app and the Home Screen app
 remain what he uses daily until phase 1 is done.

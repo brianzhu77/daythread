@@ -4628,7 +4628,9 @@ dismissal callbacks, the sends through `AppModel.change` with their notices and 
 - `began() -> Bool`: called at each send, before it goes. It is **the only code that begins an action**: the Tasks
   site's checks `sheetStartable` and calls `model.beginAction(for:)` and sets `acting`, as today; the day site's
   refuses when `model.actionIsOut`, else sets `actionOut = .row(rowID)` (whose `didSet` begins the model's action).
-  False: the send says `Not done · your text is kept`, as on Tasks. `RowSheets` never calls `model.beginAction`;
+  False (as built): a repeat's send is dropped in silence (`RowSheets.sendRepeat`, as Tasks' was), and a picker's
+  change says `Not done · your text is kept` (`sendLinks`: his picks are lost otherwise). `RowSheets` never calls
+  `model.beginAction`;
 - `ended()`: with the answer (`acting = nil`; `actionOut = nil`);
 - `answered(Changed)`: the notice and `Undo` on the host.
 
@@ -4931,7 +4933,7 @@ Ordered by how much a person would notice.
 | D64 | On a phone, no focus put back when the editor closes; in the wide layout, the opener or the row | The keyboard goes down when a sheet opens and no caret is put back, on iPad too | One first-responder call on close |
 | D57 | `Blocked by` one line, cut; held until a scroll once it goes (Tasks the same below the accessibility sizes) | Wraps; goes at once, as the day row before this slice | A per-paragraph truncation or D52's fallback, and a scroll observer |
 | D60 | The third group after `Cancel task`, in `⋯` and the bar's `More` | The same; a past day's open row gains `More` in its swipe | One order |
-| D58 | Per control: the mark a button, the line a button or a menu | The marks element split: the marks, the repeat button, the line's button or pop-up | One element list |
+| D58 | Per control: the mark a button, the line a button or a menu | The marks element split: the marks, the repeat button, the line's button or pop-up. VoiceOver reads the day row's repeat then its line, and the Tasks row's line then its repeat, each following its own row's visual order | One element list |
 | D54 | No pressed look on a phone | The part recoloured tertiary while held, on its own cache key | One attribute run |
 | D66 | A blocker's line opens its page's place, in Pages for a document | The existing `openLine` with a commit first and an at-once jump on the page shown; another day opened in place; while an action is out, only on the page shown | One guard |
 | D65 | The page shown (one editor per page) | The page shown, not the to-do's `sourcePageId` as Tasks | One argument |

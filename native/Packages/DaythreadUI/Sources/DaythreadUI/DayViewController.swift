@@ -1222,8 +1222,8 @@
       Task { [weak self, model] in
         let handedOver = await model.handOverHisWords(owner: owner)
         guard let self else { return }
-        // A to-do typed a moment ago is the server's by now, or the sheet does not open (it would send for a to-do the
-        // server does not have).
+        // A to-do typed a moment ago is in a state of the app's own by now (its save goes to the server ahead of the
+        // sheet's first change, which names the page), or the sheet does not open.
         let stillHis =
           handedOver && openPage?.id.utf8.elementsEqual(open.id.utf8) == true
           && openPage?.owner?.utf8.elementsEqual(owner.utf8) == true

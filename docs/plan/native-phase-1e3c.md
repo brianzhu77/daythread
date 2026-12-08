@@ -1374,7 +1374,8 @@ taking, 21:52 to 22:02) because the 300-line head read above main in every one o
 8.465 against 10.56 and head 3.780 against 4.0065), so the turn-about rule has no missed bar to attribute. Recorded
 plainly beside it: **at 300 lines the head reads above main in every pair**, marked by +0.04 to +0.24 (mean +0.14, about
 1.7 %; over main's spread in pairs 2, 3 and 5) and unmarked by +0.02 to +0.26 (mean +0.09; over the spread in pair 3
-only). At 10 lines the head is within main's spread in every pair. The cause is not measured; read from the code, the
+only). At 10 lines the head is within main's spread in every pair. ("Main's spread" is the range of main's five
+medians, pairs 1 to 5, in that column; "over" or "within" it compares the pair's head − main with it.) The cause is not measured; read from the code, the
 keystroke's timed span (`insertText` and the layout) on the head adds, per to-do cell laid out, the frames' key compare
 in `placement()` (with `RowFacts`' larger equality: labels and blockers) and the controls' placement from the kept
 rects; no replica runs on a keystroke (pinned by `a_keystroke_that_keeps_the_marks_does_not_move_the_controls`).
@@ -1742,7 +1743,11 @@ Task 7 proper:
 - **One test added beyond the brief, `test_the_replica_layouts_of_a_marked_page_s_first_draw`** (printed, not
   budgeted), for the replica count and cost of a first draw, then of line 150 scrolled to. It types one character at
   its end: the tear-down waits for the server to hold a save before removing the store, and with no keystroke none ever
-  comes (the first trial hung there until stopped).
+  comes (the first trial hung there until stopped). Since the whole-branch review's fix wave, a failure before that
+  keystroke lets the tear-down go without waiting (the test drops its server in a `defer` unless it typed), so it fails
+  in seconds with its message rather than hanging CI to its limit.
+- **The editor's first fill and its hold are quoted, not timed here**: the figures and tests named under "The editor's
+  first fill and its hold" are Task 6's (this slice's earlier task), read again; Task 8 measured neither.
 - **Pairs 4 and 5** of the typing tests were run (a second taking of the lock, same builds): the 300-line head read
   above main in all of pairs 1 to 3. They read the same way; no bar is near.
 - The rects test is gated by `.enabled(if: DAYTHREAD_FEEL_BUDGET == "1")`, as the app's on-request tests are.
@@ -1768,10 +1773,9 @@ Task 7 proper:
   no such order. Nor, since the fix round, does it rest on the order a control calls one event's actions in (seen to
   be the order added; Apple does not document it): the cell adds no `.touchUpInside` action of its own to the repeat's
   control, and `repeatTapped` clears the press's owner itself (a press ended outside or cancelled is cleared by its
-  own event, pinned by `a_press_ended_outside_or_cancelled_leaves_no_owner_behind`). What still rests on it is the
-  line's control: a `UIButton`, whose release the cell clears on `.touchUpInside` (its menu form is not known to send
-  a primary action), added after `lineTapped`; were UIKit's order the other way, a press begun on one row and
-  released on a reused cell would open the line of the row the cell now shows. A
+  own event, pinned by `a_press_ended_outside_or_cancelled_leaves_no_owner_behind`). The line's control rested on it
+  until the whole-branch review's fix wave, and the order was the other way (below, "Whole-branch review"); nothing
+  rests on it now. A
   hosted test's tap is therefore `.touchDown` then `.touchUpInside` (never `.primaryActionTriggered`): the nearest a
   hosted test gets to a touch. The tests that mean a tap moved to it (the control's report, the caret kept, the press
   begun on one row and released on another, the system's tap after an unhandled VoiceOver activation); the keyboard's
@@ -1813,5 +1817,41 @@ Task 7 proper:
   closed by a swipe back on its row (a tap above it left it open).
 - The looks test catches the pressed look with the host's `simctl io screenshot` about once a second while it holds
   a 4-second press (the test prints the time); a screenshot taken by the test itself would come after the release.
+
+### Whole-branch review
+
+Rulings of the controller, recorded as made (not the builder's to change):
+
+- **M4, left.** Both cache keys hold the whole `RowFacts`, so a state that changes only the menu runs the replica
+  again for the affected visible rows, about 0.13 ms each: correct, and under every bar. Cost if wrong: a few wasted
+  tenths of a millisecond on rare states.
+- **M5, left for the next slice that touches either.** The blockers-in-force rule, the line's form and the picker's
+  subtitle rule are each written twice, for the day row and the Tasks row; a refactor here would land with one
+  review. Cost if wrong: the two rows drift; the shared fixtures pin the labels, not the form.
+- **M6, left.** A line tap with words typed since the last state builds a full index on the main actor (cold, 197 ms
+  on a year's workspace), as the menu's choices already do; a hand check on his data.
+- **M10, unchanged in this slice.** The real-touch UI tests do not run in CI.
+
+What the fix wave found and decided:
+
+- **The line's owner, a real defect (W2).** On a `UIButton`, `.touchUpInside` sent alone also runs the handlers of
+  its primary action, after the actions added for `.touchUpInside` (measured hosted: one `.touchUpInside` opened one
+  line; that and a sent primary action opened two). So the cell's own `.touchUpInside` clear of the press's owner ran
+  before `lineTapped`, and a press begun on one row and released after the cell was given another opened the line of
+  the row it now shows. Red `a_press_on_the_line_begun_on_one_row_opens_nothing_once_the_cell_shows_another`
+  (`RowMarksTests.swift:809`, "Expectation failed: lone.lines.isEmpty"); the fix clears there only in the menu form,
+  whose menu opens on touch-down and which `lineTapped` does not act on. Both taps now clear their owner in their own
+  primary action's handler: **nothing depends on the order a control calls its actions in.** This also explains the
+  earlier hosted guess that failed (sending `.touchUpInside` and the primary action both ran `lineTapped` twice).
+- **A reused cell's owner (W3, ruling: accepted, not changed).** `configure` puts a left-over press's owner back
+  after cancelling it, so it may stay the old row's until the next touch: the bound is one keyboard activation
+  dropped in silence, never an action for the wrong row.
+- **A failure before the replica test's keystroke (W1)** now fails in seconds (made to throw once, not committed:
+  "XCTUnwrap failed … line 150 is listed", the test failed after 2.191 seconds), where it hung CI to its limit.
+- **The shared cases of the third group (W5)** gained words that trim to nothing (a tab and spaces; a no-break space
+  alone) and a link to a deleted to-do; Core agrees with the web on all three (no change to Core).
+- **The Catalyst hosted run (ruling 6 of fix round 1):** `DaythreadEditor`'s hosted tests do not run on Mac Catalyst
+  (no host app: "NSApplication has not been created yet" in each), so the Catalyst build stands alone and the click
+  on the Mac stays a hand check.
 
 ### Task 10
