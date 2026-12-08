@@ -593,9 +593,9 @@
 
       /// The element's frame in the cell's space, from the frame VoiceOver reads (the screen's).
       private func frameInCell(_ element: UIAccessibilityElement, of cell: TodoBlockCell) -> CGRect {
-        let window = cell.window!
-        let inWindow = window.convert(element.accessibilityFrame, from: window.screen.coordinateSpace)
-        return cell.convert(inWindow, from: window)
+        // The screen's frame of the cell's origin gives the offset; the test windows are not scaled.
+        let origin = UIAccessibility.convertToScreenCoordinates(CGRect(x: 0, y: 0, width: 1, height: 1), in: cell)
+        return element.accessibilityFrame.offsetBy(dx: -origin.minX, dy: -origin.minY)
       }
 
       private func colour(of marks: NSAttributedString?, at offset: Int) -> UIColor? {
@@ -689,7 +689,8 @@
         let glyph = try #require(try replicaRects(of: cell).repeatMark)
         #expect(cell.hitTest(CGPoint(x: glyph.midX, y: glyph.midY), with: nil) === cell.repeatControl)
         let words = cell.line.convert(cell.line.bounds, to: cell)
-        #expect(cell.hitTest(CGPoint(x: words.midX, y: words.midY), with: nil) === cell.line)
+        let hit = try #require(cell.hitTest(CGPoint(x: words.midX, y: words.midY), with: nil))
+        #expect(hit.isDescendant(of: cell.line), "the words take a touch on them: \(hit)")
       }
 
       @Test func a_press_does_not_run_the_replica_again() throws {
@@ -718,7 +719,11 @@
         cell.blockedControl.isHighlighted = false
         screen.window.layoutIfNeeded()
         #expect(colour(of: drawnMarks(of: cell), at: blocked) == .secondaryLabel)
-        #expect(drawnMarks(of: cell)?.isEqual(to: marks) == true, "drawn as before the press")
+        // Drawn as before the press (the symbol's image is made again, so the strings are compared, and the colours).
+        #expect(drawnMarks(of: cell)?.string == marks.string)
+        for offset in [0, attachment, blocked] {
+          #expect(colour(of: drawnMarks(of: cell), at: offset) == colour(of: marks, at: offset), "at \(offset)")
+        }
 
         #expect(cell.replicaLayouts == layouts, "a press and a release run the replica no more")
         #expect([cell.repeatControl.frame, cell.blockedControl.frame] == frames)
@@ -965,9 +970,12 @@
         #expect(zip(elements, expected).allSatisfy { $0 === $1 }, "\(elements)")
         let marks = try #require(elements.dropFirst(2).first as? UIAccessibilityElement)
         #expect(marks.accessibilityLabel == "Due tomorrow")
-        for element in elements {
-          let frame = (element as? UIView)?.accessibilityFrame ?? (element as? UIAccessibilityElement)?.accessibilityFrame
-          #expect(frame.map { !$0.isEmpty } == true, "\(element) has a frame on the screen: \(String(describing: frame))")
+        // The views' own frames; the marks' elements' frames as VoiceOver reads them, on the screen.
+        for view in [cell.circle, cell.line, cell.planButton] as [UIView] {
+          #expect(!view.convert(view.bounds, to: nil).isEmpty, "\(view) has a frame")
+        }
+        for element in [marks, cell.repeatElement, cell.blockedElement] {
+          #expect(!element.accessibilityFrame.isEmpty, "\(element.accessibilityLabel ?? "?") has a frame on the screen")
         }
       }
 
@@ -1012,19 +1020,25 @@
         #expect(line.isFirstResponder)
       }
 
+      /// Measured on iOS 26.5: a size change (`.large` to `.accessibilityMedium` through the window's trait override)
+      /// keeps the cell and its content view's secondary guide (the same object): the frames' key (the size) is what
+      /// runs the replica again there. The marks going and coming back give the content view another guide each time
+      /// (never nil): the controls are hidden, then follow the new guide.
       @Test func a_new_secondary_guide_is_taken_by_identity() throws {
         let screen = try bookTheFlights()
         let cell = try cell(screen, 0)
         let content = try #require(cell.contentView as? UIListContentView)
         let before = try #require(content.secondaryTextLayoutGuide)
         let small = (repeat: cell.repeatElement.accessibilityFrame, line: cell.blockedElement.accessibilityFrame)
+        let layouts = cell.replicaLayouts
 
         screen.window.traitOverrides.preferredContentSizeCategory = .accessibilityMedium
         screen.window.layoutIfNeeded()
         screen.list.layoutIfNeeded()
         let grown = try self.cell(screen, 0)
         let after = try #require((grown.contentView as? UIListContentView)?.secondaryTextLayoutGuide)
-        #expect(grown !== cell || after !== before, "the size change gave the content view a new guide")
+        print("guide after a size change: same cell \(grown === cell), same guide \(after === before)")
+        #expect(grown !== cell || grown.replicaLayouts > layouts, "the size ran the replica again")
         // The controls follow the label as laid out now.
         let rects = try replicaRects(of: grown)
         #expect(close(frameInCell(grown.repeatElement, of: grown), try #require(rects.repeatMark)))
@@ -1034,7 +1048,7 @@
         #expect(grown.repeatElement.accessibilityFrame != small.repeat, "the repeat's element moved with the size")
         #expect(grown.blockedElement.accessibilityFrame != small.line)
 
-        // The marks gone (the content view's guide with them): both controls hidden.
+        // The marks gone: both controls hidden.
         let plain = try makePage(
           [row("all", "k-all", "Book the flights"), row("paint", "k-paint", "Buy paint")], id: "day:\(today)",
           date: today, type: "daily")
@@ -1043,9 +1057,32 @@
           in: try makeWorkspace(pages: [plain], tasks: [todo("k-all"), todo("k-paint", title: "Buy paint")]))
         screen.window.layoutIfNeeded()
         let bare = try self.cell(screen, 0)
-        #expect((bare.contentView as? UIListContentView)?.secondaryTextLayoutGuide == nil)
+        #expect((bare.contentConfiguration as? UIListContentConfiguration)?.secondaryAttributedText == nil)
+        let kept = (bare.contentView as? UIListContentView)?.secondaryTextLayoutGuide
+        print("guide with no marks: \(kept == nil ? "nil" : kept === after ? "the same" : "another")")
         #expect(bare.repeatControl.isHidden)
         #expect(bare.blockedControl.isHidden)
+
+        // The marks back, at the same size: the controls lie on the guide the content view has now.
+        let marked = try makePage(
+          [row("all", "k-all", "Book the flights"), row("paint", "k-paint", "Buy paint")], id: "day:\(today)",
+          date: today, type: "daily")
+        screen.controller.replace(
+          document: marked.document,
+          in: try makeWorkspace(
+            pages: [marked, try draft(carrying: ["k-all"])],
+            tasks: [todo("k-all", deadlineOn: "2026-11-27", createdOn: "2026-11-03"), todo("k-paint", title: "Buy paint")],
+            rest: [
+              ("todoRepeats", .array([weekly("k-all")])), ("links", .array([link(blocked: "k-all", blocker: "k-paint")])),
+            ]))
+        screen.window.layoutIfNeeded()
+        let back = try self.cell(screen, 0)
+        let guide = (back.contentView as? UIListContentView)?.secondaryTextLayoutGuide
+        print("guide with the marks back: \(guide === after ? "the first" : guide === kept ? "the bare row's" : "another")")
+        #expect(!back.repeatControl.isHidden && !back.blockedControl.isHidden)
+        let again = try replicaRects(of: back)
+        #expect(close(frameInCell(back.repeatElement, of: back), try #require(again.repeatMark)))
+        #expect(back.blockedControl.frame.insetBy(dx: -0.5, dy: -0.5).contains(try #require(again.blockedBy)))
       }
     }
   }

@@ -47,6 +47,19 @@
       planButton.addAction(
         UIAction { [weak self] _ in _ = self?.onRowAction?(.action(.planForTodayButton)) }, for: .primaryActionTriggered)
       NSLayoutConstraint.activate([planHeight, planWidth])
+
+      // On the cell, above its content view, as the circle is; placed in `layoutSubviews` by frame, no constraint.
+      for control in [repeatControl, blockedControl] as [UIControl] {
+        addSubview(control)
+        control.addInteraction(UIPointerInteraction(delegate: self))
+        // The owner a press began for: a cell given another row while the finger is down reports nothing for it.
+        control.addAction(UIAction { [weak self] _ in self?.pressOwner = self?.actionsOwner }, for: .touchDown)
+        control.addAction(UIAction { [weak self] _ in self?.pressOwner = nil }, for: [.touchUpOutside, .touchCancel])
+      }
+      repeatControl.addAction(UIAction { [weak self] _ in self?.repeatTapped() }, for: .primaryActionTriggered)
+      blockedControl.addAction(UIAction { [weak self] _ in self?.lineTapped() }, for: .primaryActionTriggered)
+      repeatControl.onHighlight = { [weak self] held in self?.press(.repeatMark, held) }
+      blockedControl.onHighlight = { [weak self] held in self?.press(.blockedBy, held) }
     }
 
     @available(*, unavailable)
@@ -67,26 +80,30 @@
       bringSubviewToFront(planButton)
       // The first line is known once the words are laid out at their width; a change of width can change it.
       placeOnFirstLine(firstLineMidline(traits: traitCollection))
+      placeMarksControls()
     }
 
     // MARK: the marks
 
-    /// What the row draws under its words: its to-do's marks and `Blocked by`, read by VoiceOver as one element after
-    /// the words.
+    /// What the row draws under its words: its to-do's marks and `Blocked by`. VoiceOver reads the marks as one
+    /// element after the words, then the repeat mark and the `Blocked by` line as elements of their own.
     private var facts: RowFacts?
-    private lazy var marksElement = MarksElement(accessibilityContainer: self)
+    private lazy var marksElement = PartElement(part: .marks, in: self)
 
-    /// The marks for VoiceOver. Its frame is the marks line's as laid out when asked: other marks of the same height
-    /// lay the content view out again without the cell, so a frame kept from the cell's layout would be stale.
-    private final class MarksElement: UIAccessibilityElement {
+    /// One part of the marks line for VoiceOver. Its frame is the part's as laid out when asked: other marks of the
+    /// same height lay the content view out again without the cell, so a frame kept from the cell's layout would be
+    /// stale.
+    fileprivate final class PartElement: UIAccessibilityElement {
+      enum Part { case marks, repeatMark, blockedBy }
+      let part: Part
+
+      init(part: Part, in cell: TodoBlockCell) {
+        self.part = part
+        super.init(accessibilityContainer: cell)
+      }
+
       override var accessibilityFrameInContainerSpace: CGRect {
-        get {
-          guard let cell = accessibilityContainer as? UIView,
-            let content = (cell as? UICollectionViewListCell)?.contentView as? UIListContentView,
-            let guide = content.secondaryTextLayoutGuide
-          else { return .zero }
-          return content.convert(guide.layoutFrame, to: cell)
-        }
+        get { (accessibilityContainer as? TodoBlockCell)?.elementFrame(of: part) ?? .zero }
         set {}
       }
 
@@ -99,7 +116,17 @@
         }
         set {}
       }
+
+      /// The repeat mark and a line's button act at once; anything else is left to the system's tap at the
+      /// activation point (the frame's middle, on the control): the menu of several opens there through the button.
+      override func accessibilityActivate() -> Bool {
+        (accessibilityContainer as? TodoBlockCell)?.activate(part) ?? false
+      }
     }
+
+    /// The part pressed now, drawn in the tertiary colour while held (D54).
+    enum PressedPart: Equatable { case repeatMark, blockedBy }
+    private var pressed: PressedPart?
 
     /// The marks line as last made, and what it was made from: `updateConfiguration` runs on every keystroke in the
     /// row, and the same marks are handed back then rather than made again.
@@ -107,6 +134,7 @@
       var facts: RowFacts?
       var regularWidth: Bool
       var dimmed: Bool
+      var pressed: PressedPart?
       var contentSize: UIContentSizeCategory
       var legibilityWeight: UILegibilityWeight
     }
@@ -116,25 +144,31 @@
     /// new rows), one quiet line, ` · ` between marks, `Blocked by` on a line of its own; nil when there are none.
     private func marksLine(traits: UITraitCollection) -> (text: NSAttributedString?, spoken: String?) {
       let key = MarksKey(
-        facts: facts, regularWidth: traits.horizontalSizeClass == .regular, dimmed: dimmed,
+        facts: facts, regularWidth: traits.horizontalSizeClass == .regular, dimmed: dimmed, pressed: pressed,
         contentSize: traits.preferredContentSizeCategory, legibilityWeight: traits.legibilityWeight)
       if let madeMarks, madeMarks.key == key { return (madeMarks.text, madeMarks.spoken) }
       let text = facts.flatMap {
-        Self.marksText($0, regularWidth: key.regularWidth, dimmed: key.dimmed, traits: traits)
+        Self.marksText($0, regularWidth: key.regularWidth, dimmed: key.dimmed, traits: traits, pressed: key.pressed)
       }
       let spoken = facts?.spoken(regularWidth: key.regularWidth)
       madeMarks = (key, text, spoken)
+      // New marks may lie elsewhere at the same height, which lays out the content view and not the cell: the
+      // controls follow at the cell's next layout.
+      setNeedsLayout()
       return (text, spoken)
     }
 
-    /// `dimmed`: every mark in the tertiary colour, a passed date tag too, as the words are.
-    static func marksText(_ facts: RowFacts, regularWidth: Bool, dimmed: Bool, traits: UITraitCollection)
-      -> NSAttributedString?
-    {
+    /// `dimmed`: every mark in the tertiary colour, a passed date tag too, as the words are. `pressed`: that part
+    /// (the repeat's symbol, or the whole `Blocked by` paragraph) in the tertiary colour, a colour only, no layout.
+    static func marksText(
+      _ facts: RowFacts, regularWidth: Bool, dimmed: Bool, traits: UITraitCollection, pressed: PressedPart? = nil
+    ) -> NSAttributedString? {
       let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
       let quiet: [NSAttributedString.Key: Any] = [
         .font: font, .foregroundColor: dimmed ? UIColor.tertiaryLabel : UIColor.secondaryLabel,
       ]
+      var held = quiet
+      held[.foregroundColor] = UIColor.tertiaryLabel
       let text = NSMutableAttributedString()
       for mark in facts.marks(regularWidth: regularWidth) {
         if text.length > 0 { text.append(NSAttributedString(string: " · ", attributes: quiet)) }
@@ -144,10 +178,11 @@
           passed[.foregroundColor] = UIColor.systemRed
           text.append(NSAttributedString(string: words, attributes: passed))
         case .repeats:
-          // The symbol stands for the words; VoiceOver reads them from the marks' element.
+          // The symbol stands for the words; VoiceOver reads them from the repeat's element.
           let symbol = UIImage(systemName: "repeat", withConfiguration: UIImage.SymbolConfiguration(font: font))
           let attachment = NSMutableAttributedString(attachment: NSTextAttachment(image: symbol ?? UIImage()))
-          attachment.addAttributes(quiet, range: NSRange(location: 0, length: attachment.length))
+          attachment.addAttributes(
+            pressed == .repeatMark ? held : quiet, range: NSRange(location: 0, length: attachment.length))
           text.append(attachment)
         default:
           text.append(NSAttributedString(string: mark.words, attributes: quiet))
@@ -155,9 +190,264 @@
       }
       if let blockedBy = facts.blockedBy {
         if text.length > 0 { text.append(NSAttributedString(string: "\n", attributes: quiet)) }
-        text.append(NSAttributedString(string: blockedBy, attributes: quiet))
+        text.append(NSAttributedString(string: blockedBy, attributes: pressed == .blockedBy ? held : quiet))
       }
       return text.length > 0 ? text : nil
+    }
+
+    /// Whether the marks drawn hold the repeat's symbol (an open to-do's only).
+    private var drawsRepeat: Bool {
+      facts?.marks.contains { if case .repeats = $0 { true } else { false } } ?? false
+    }
+
+    // MARK: the repeat mark and the `Blocked by` line as controls
+
+    /// Laid over the marks' label, which keeps drawing them (D52): a tap on the repeat's symbol asks for its editor
+    /// (`Repeat…`), one on the `Blocked by` line for a blocker's line; a tap anywhere else on the marks still puts
+    /// the caret in the words. Neither takes the caret or the keyboard.
+    let repeatControl = MarksControl()
+    let blockedControl = MarksButton(type: .custom)
+    /// The repeat control for VoiceOver: a button, its label the repeat's name, no hint, framed on the symbol.
+    private(set) lazy var repeatElement: UIAccessibilityElement = {
+      let element = PartElement(part: .repeatMark, in: self)
+      element.accessibilityTraits = .button
+      return element
+    }()
+    /// The line control for VoiceOver: a button (one blocker), a button opening the menu (several), or static text
+    /// (one with no line), labelled `Blocked by …`, framed on the paragraph.
+    private(set) lazy var blockedElement: UIAccessibilityElement = PartElement(part: .blockedBy, in: self)
+
+    /// How many times the replica laid the marks out (tests bound it: a keystroke or a press runs none).
+    private(set) var replicaLayouts = 0
+    /// Set on every configure so a reused cell never asks for an old row's line.
+    private var onLineRequested: ((Blocker.Line) -> Void)?
+    private var pressOwner: ActionsOwner?
+
+    /// The `Blocked by` line's three forms (D56): one blocker with a line opens it, several are a menu, one with no
+    /// line is words.
+    private enum LineForm: Equatable {
+      case none
+      case button(Blocker.Line)
+      case menu([Blocker])
+      case words
+
+      /// A button or a menu: the control is shown.
+      var opens: Bool {
+        switch self {
+        case .button, .menu: true
+        case .none, .words: false
+        }
+      }
+
+      init(_ facts: RowFacts?) {
+        guard let facts, facts.blockedBy != nil else {
+          self = .none
+          return
+        }
+        if facts.blockers.count > 1 {
+          self = .menu(facts.blockers)
+        } else if let line = facts.blockers.first?.line {
+          self = .button(line)
+        } else {
+          self = .words
+        }
+      }
+    }
+    private var shownLine: (form: LineForm, owner: ActionsOwner)?
+
+    /// The line control's form, its menu and its element, made again only when the form or the row changes.
+    private func showLine(_ form: LineForm, for owner: ActionsOwner) {
+      guard shownLine.map({ $0.form != form || $0.owner != owner }) ?? true else { return }
+      shownLine = (form, owner)
+      if case .menu(let blockers) = form {
+        blockedControl.menu = UIMenu(
+          children: blockers.map { blocker in
+            UIAction(title: blocker.words, attributes: blocker.line == nil ? .disabled : []) { [weak self] _ in
+              guard let line = blocker.line else { return }
+              self?.requestLine(line, for: owner)
+            }
+          })
+        blockedControl.showsMenuAsPrimaryAction = true
+      } else {
+        blockedControl.showsMenuAsPrimaryAction = false
+        blockedControl.menu = nil
+      }
+      switch form {
+      case .button, .menu:
+        blockedElement.accessibilityTraits = .button
+        blockedElement.accessibilityRespondsToUserInteraction = true
+      case .words, .none:
+        blockedElement.accessibilityTraits = .staticText
+        blockedElement.accessibilityRespondsToUserInteraction = false
+      }
+    }
+
+    private func repeatTapped() {
+      defer { pressOwner = nil }
+      guard drawsRepeat, let owner = pressOwner ?? actionsOwner else { return }
+      _ = report(.action(.editRepeat), for: owner)
+    }
+
+    private func lineTapped() {
+      defer { pressOwner = nil }
+      guard case .button(let line) = shownLine?.form, let owner = pressOwner ?? actionsOwner else { return }
+      requestLine(line, for: owner)
+    }
+
+    /// Asks for `line` only while the cell still shows the row the menu or the press was made for. Not a row action:
+    /// nothing holds it.
+    private func requestLine(_ line: Blocker.Line, for owner: ActionsOwner) {
+      guard owner == actionsOwner else { return }
+      onLineRequested?(line)
+    }
+
+    /// VoiceOver's activation of a part: the repeat's editor, or a line's button; false otherwise, so the system taps
+    /// at the element's middle (the menu's button).
+    fileprivate func activate(_ part: PartElement.Part) -> Bool {
+      switch part {
+      case .repeatMark:
+        guard drawsRepeat, let actionsOwner else { return false }
+        return report(.action(.editRepeat), for: actionsOwner)
+      case .blockedBy:
+        guard case .button(let line) = shownLine?.form, let actionsOwner else { return false }
+        requestLine(line, for: actionsOwner)
+        return true
+      case .marks:
+        return false
+      }
+    }
+
+    /// The part is redrawn in the tertiary colour while held and put back on release, in place: the frames' key does
+    /// not hold it, so nothing is laid out again.
+    private func press(_ part: PressedPart, _ held: Bool) {
+      let next = held ? part : (pressed == part ? nil : pressed)
+      guard next != pressed else { return }
+      pressed = next
+      updateConfiguration(using: configurationState)
+    }
+
+    /// What the replica's rects were made from: the marks (not their colours: dimmed and pressed move nothing) and
+    /// the width they were laid out in. The guide is compared by identity beside it.
+    private struct FramesKey: Equatable {
+      var facts: RowFacts?
+      var regularWidth: Bool
+      var contentSize: UIContentSizeCategory
+      var legibilityWeight: UILegibilityWeight
+      var width: CGFloat
+    }
+    private var keptRects: (key: FramesKey, rects: MarksReplica.Rects)?
+    private weak var rectsGuide: UILayoutGuide?
+
+    /// Where the marks' parts lie now, in the cell's space: each part's rect, and each control's touch area.
+    private struct Placement {
+      var marks: CGRect?
+      var repeatMark: CGRect?
+      var blockedBy: CGRect?
+      var repeatArea: CGRect?
+      var blockedArea: CGRect?
+    }
+
+    /// The replica runs only when the frames' key, the width or the guide changed; otherwise the kept rects are
+    /// placed at the guide's origin. Nil when the row draws no marks (no guide).
+    private func placement() -> Placement? {
+      guard let content = contentView as? UIListContentView, let guide = content.secondaryTextLayoutGuide,
+        let made = madeMarks, let text = made.text, let width = MarksReplica.availableWidth(in: content)
+      else { return nil }
+      if guide !== rectsGuide {
+        keptRects = nil
+        rectsGuide = guide
+      }
+      let key = FramesKey(
+        facts: made.key.facts, regularWidth: made.key.regularWidth, contentSize: made.key.contentSize,
+        legibilityWeight: made.key.legibilityWeight, width: width)
+      let rects: MarksReplica.Rects
+      if let keptRects, keptRects.key == key {
+        rects = keptRects.rects
+      } else {
+        let properties = (contentConfiguration as? UIListContentConfiguration)?.secondaryTextProperties
+        rects = MarksReplica.rects(
+          of: text, width: width, lineBreakMode: properties?.lineBreakMode ?? .byTruncatingTail,
+          numberOfLines: properties?.numberOfLines ?? 0)
+        replicaLayouts += 1
+        keptRects = (key, rects)
+      }
+      let origin = content.convert(guide.layoutFrame.origin, to: self)
+      func inCell(_ rect: CGRect?) -> CGRect? { rect?.offsetBy(dx: origin.x, dy: origin.y) }
+      var placed = Placement(
+        marks: inCell(rects.marks), repeatMark: drawsRepeat ? inCell(rects.repeatMark) : nil,
+        blockedBy: facts?.blockedBy == nil ? nil : inCell(rects.blockedBy))
+
+      // D53: each part grown toward 44 by 44, centred, clipped to its band (the words' bottom to the cell's bottom,
+      // or to the plan button's top when it stands under the marks), its leading edge kept off the circle and its
+      // trailing one off a plan button beside; with both, the two meet midway between the symbol and the line.
+      let words = line.convert(line.bounds, to: self)
+      let plan = planButton.isHidden ? nil : planButton.frame
+      let planUnder = plan.map { $0.minY >= words.maxY - 0.5 } ?? false
+      let bottom = planUnder ? (plan?.minY ?? bounds.maxY) : bounds.maxY
+      let split = placed.repeatMark.flatMap { mark in placed.blockedBy.map { (mark.maxY + $0.minY) / 2 } }
+      func area(_ part: CGRect, top: CGFloat, bottom: CGFloat) -> CGRect? {
+        let target = Self.minimumTouchTarget
+        let grown = part.insetBy(dx: min(0, (part.width - target) / 2), dy: min(0, (part.height - target) / 2))
+        var minX = max(grown.minX, bounds.minX)
+        var maxX = min(grown.maxX, bounds.maxX)
+        let minY = max(grown.minY, top)
+        let maxY = min(grown.maxY, bottom)
+        let circleFrame = self.circle.frame
+        if circleFrame.maxY > minY, circleFrame.minY < maxY, circleFrame.maxX > minX {
+          minX = max(minX, circleFrame.maxX)
+        }
+        if let plan, !planUnder, plan.maxY > minY, plan.minY < maxY, plan.minX < maxX { maxX = min(maxX, plan.minX) }
+        guard maxX > minX, maxY > minY else { return nil }
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+      }
+      placed.repeatArea = placed.repeatMark.flatMap { area($0, top: words.maxY, bottom: split ?? bottom) }
+      placed.blockedArea = placed.blockedBy.flatMap { area($0, top: split ?? words.maxY, bottom: bottom) }
+      return placed
+    }
+
+    /// A control's element is framed on its part as far as its area allows: never over the words, the circle, the
+    /// plan button or the other control.
+    fileprivate func elementFrame(of part: PartElement.Part) -> CGRect {
+      guard let placed = placement() else { return .zero }
+      switch part {
+      case .marks: return placed.marks ?? .zero
+      case .repeatMark: return Self.clip(placed.repeatMark, to: placed.repeatArea)
+      case .blockedBy: return Self.clip(placed.blockedBy, to: placed.blockedArea)
+      }
+    }
+
+    private static func clip(_ part: CGRect?, to area: CGRect?) -> CGRect {
+      guard let part, let area else { return .zero }
+      let clipped = part.intersection(area)
+      return clipped.isNull ? .zero : clipped
+    }
+
+    /// Where the pointer highlights each control: its part, not its touch area, in the control's own space.
+    private var pointerRects: (repeatMark: CGRect, blockedBy: CGRect) = (.zero, .zero)
+
+    /// The controls' frames from the guide's frame and the kept rects; no constraint changes. A control is hidden when
+    /// its part is absent, the guide is nil, or the line is words.
+    private func placeMarksControls() {
+      // The secondary guide's frame is the content view's to lay out, after the cell's own.
+      contentView.layoutIfNeeded()
+      let placed = placement()
+      let showsLine = shownLine?.form.opens ?? false
+      pointerRects.repeatMark = place(repeatControl, area: placed?.repeatArea, part: placed?.repeatMark)
+      pointerRects.blockedBy = place(
+        blockedControl, area: showsLine ? placed?.blockedArea : nil, part: placed?.blockedBy)
+      bringSubviewToFront(repeatControl)
+      bringSubviewToFront(blockedControl)
+    }
+
+    /// Shows `control` over `area`, or hides it; the part's rect in the control's space.
+    private func place(_ control: UIControl, area: CGRect?, part: CGRect?) -> CGRect {
+      guard let area, let part else {
+        if !control.isHidden { control.isHidden = true }
+        return .zero
+      }
+      if control.frame != area { control.frame = area }
+      if control.isHidden { control.isHidden = false }
+      return Self.clip(part, to: area).offsetBy(dx: -area.minX, dy: -area.minY)
     }
 
     // MARK: the actions
@@ -318,21 +608,33 @@
       status: TodoTask.Status?, facts: RowFacts?, canBeTicked: Bool, dimmed: Bool = false, depth: Int,
       text: AttributedString,
       editable: Bool, rowID: String, taskId: String, delegate: LineTextViewDelegate?, onTick: @escaping () -> Void,
-      onRowAction: @escaping (RowRequest.Kind) -> Bool = { _ in false }
+      onRowAction: @escaping (RowRequest.Kind) -> Bool = { _ in false },
+      onLineRequested: @escaping (Blocker.Line) -> Void = { _ in }
     ) {
+      let owner = ActionsOwner(rowID: rowID, taskId: taskId)
+      if owner != actionsOwner {
+        // A press left over from the row the cell showed before ends here, and its look with it.
+        repeatControl.cancelTracking(with: nil)
+        blockedControl.cancelTracking(with: nil)
+        pressed = nil
+      }
       self.status = status
       self.facts = facts
       self.dimmed = dimmed
       symbolName = Self.symbol(for: status)
       self.onTick = onTick
       self.onRowAction = onRowAction
+      self.onLineRequested = onLineRequested
       self.canBeTicked = canBeTicked
       // A cancelled to-do cannot be ticked, but its circle still opens its menu (`Restore`).
       circle.isEnabled = canBeTicked || facts?.menu != nil
       circle.accessibilityTraits = canBeTicked ? .button : [.button, .notEnabled]
       setDepth(depth)
       setWords(text, look: wordsLook, editable: editable, rowID: rowID, delegate: delegate)
-      showActions(facts?.menu, for: ActionsOwner(rowID: rowID, taskId: taskId))
+      showActions(facts?.menu, for: owner)
+      showLine(LineForm(facts), for: owner)
+      repeatElement.accessibilityLabel = facts?.repeatName
+      blockedElement.accessibilityLabel = facts?.blockedBy
       isAccessibilityElement = false
       circle.accessibilityValue =
         switch status {
@@ -385,12 +687,20 @@
       content.imageProperties.tintColor = .clear
       let marks = marksLine(traits: state.traitCollection)
       content.secondaryAttributedText = marks.text
+      // A part gone is hidden at once; where a part lies is known only once the content view lays the marks out.
+      if marks.text == nil || !drawsRepeat, !repeatControl.isHidden { repeatControl.isHidden = true }
+      let lineOpens = shownLine?.form.opens ?? false
+      if marks.text == nil || !lineOpens, !blockedControl.isHidden { blockedControl.isHidden = true }
       contentConfiguration = content
       pinWords()
       pinPlanButton(room)
-      let elements: [Any] =
-        [circle, line] + (marks.spoken == nil ? [] : [marksElement]) + (planButton.isHidden ? [] : [planButton])
-      if marksElement.accessibilityLabel != marks.spoken || (accessibilityElements?.count ?? 0) != elements.count {
+      let parts: [AnyObject] =
+        (marks.spoken == nil ? [] : [marksElement]) + (drawsRepeat ? [repeatElement] : [])
+        + (facts?.blockedBy == nil ? [] : [blockedElement])
+      let elements: [AnyObject] = [circle, line] + parts + (planButton.isHidden ? [] : [planButton])
+      if marksElement.accessibilityLabel != marks.spoken
+        || !(accessibilityElements ?? []).elementsEqual(elements, by: { $0 as AnyObject === $1 })
+      {
         marksElement.accessibilityLabel = marks.spoken
         accessibilityElements = elements
       }
@@ -439,6 +749,23 @@
       case .cancelled: "xmark.circle"
       case .open, .other, nil: "circle"
       }
+    }
+  }
+
+  extension TodoBlockCell: @MainActor UIPointerInteractionDelegate {
+    /// On iPad and the Mac the pointer takes the part's shape (the symbol, the line's words), not the touch area's.
+    func pointerInteraction(
+      _ interaction: UIPointerInteraction, regionFor request: UIPointerRegionRequest, defaultRegion: UIPointerRegion
+    ) -> UIPointerRegion? {
+      let rect = interaction.view === repeatControl ? pointerRects.repeatMark : pointerRects.blockedBy
+      return rect.isEmpty ? nil : UIPointerRegion(rect: rect)
+    }
+
+    func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
+      guard let view = interaction.view else { return nil }
+      let parameters = UIPreviewParameters()
+      parameters.visiblePath = UIBezierPath(roundedRect: region.rect, cornerRadius: 4)
+      return UIPointerStyle(effect: .highlight(UITargetedPreview(view: view, parameters: parameters)))
     }
   }
 

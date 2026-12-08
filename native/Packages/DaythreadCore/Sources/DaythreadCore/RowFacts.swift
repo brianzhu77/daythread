@@ -107,10 +107,13 @@ public struct RowFacts: Hashable, Sendable {
     regularWidth ? marks : marks.filter { !$0.regularWidthOnly }
   }
 
-  /// One line for VoiceOver, in order, comma-joined, `Blocked by` last:
-  /// "Due tomorrow, Since Nov 3, Repeats every week, Blocked by Buy paint". Nil when there is nothing to say.
+  /// The marks' element for VoiceOver, in order, comma-joined: "Due tomorrow, Since Nov 3". The repeat's name and
+  /// `Blocked by` are left out: each is an element of its own, its control's. Nil when there is nothing else to say.
   public func spoken(regularWidth: Bool) -> String? {
-    let words = marks(regularWidth: regularWidth).map(\.words) + [blockedBy].compactMap { $0 }
+    let words = marks(regularWidth: regularWidth).compactMap { mark -> String? in
+      if case .repeats = mark { return nil }
+      return mark.words
+    }
     return words.isEmpty ? nil : words.joined(separator: ", ")
   }
 }
