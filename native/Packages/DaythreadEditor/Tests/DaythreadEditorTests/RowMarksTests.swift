@@ -762,6 +762,57 @@
         #expect(lone.reported == [.action(.editRepeat)], "the activation is the row the cell shows")
       }
 
+      /// Today's page with `Paint the hall` and `Sweep the hall`, each blocked by `Buy paint` on the same page: two rows
+      /// whose `Blocked by` line is a button (one blocker on a live day page), read as the list reads them.
+      private func twoRowsBlockedByPaint() throws -> (rows: [BlockRow], paint: Blocker.Line) {
+        let page = try makePage(
+          [row("one", "k-one", "Paint the hall"), row("two", "k-two", "Sweep the hall"), row("paint", "k-paint", "Buy paint")],
+          id: "day:\(today)", date: today, type: "daily")
+        let workspace = try makeWorkspace(
+          pages: [page], tasks: [todo("k-one"), todo("k-two"), todo("k-paint", title: "Buy paint")],
+          rest: [
+            ("links", .array([link(blocked: "k-one", blocker: "k-paint"), link(blocked: "k-two", blocker: "k-paint")]))
+          ])
+        let rows = BlockRows.rows(for: page, in: workspace, today: try #require(LocalDate(today)))
+        return (rows, Blocker.Line(pageId: "day:\(today)", blockId: "paint", day: LocalDate(today)))
+      }
+
+      @Test(arguments: [UIControl.Event.touchUpOutside, .touchCancel])
+      func a_press_on_the_line_ended_outside_or_cancelled_leaves_no_owner_behind(end: UIControl.Event) throws {
+        let lone = LoneCell()
+        defer { lone.close() }
+        let (rows, paint) = try twoRowsBlockedByPaint()
+        lone.show(rows[0])
+        #expect(!lone.cell.blockedControl.isHidden && !lone.cell.blockedControl.showsMenuAsPrimaryAction, "a button")
+        lone.cell.blockedControl.sendActions(for: .touchDown)
+        lone.show(rows[1])
+        lone.cell.blockedControl.sendActions(for: end)
+        #expect(lone.lines.isEmpty)
+        // A keyboard's activation, with no touch-down, is the row the cell shows.
+        lone.cell.blockedControl.sendActions(for: .primaryActionTriggered)
+        #expect(lone.lines == [paint], "the activation is the row the cell shows")
+      }
+
+      /// A press begun on one row's line and released inside after the cell shows another, driven by `.touchDown` then
+      /// `.touchUpInside`: on a button, `.touchUpInside` sent alone also runs the primary action's handlers (measured
+      /// here: one `.touchUpInside` opened one line, and that plus a sent primary action opened two), after the actions
+      /// added for `.touchUpInside` itself.
+      @Test func a_press_on_the_line_begun_on_one_row_opens_nothing_once_the_cell_shows_another() throws {
+        let lone = LoneCell()
+        defer { lone.close() }
+        let (rows, paint) = try twoRowsBlockedByPaint()
+        lone.show(rows[0])
+        lone.cell.blockedControl.sendActions(for: .touchDown)
+        lone.show(rows[1])
+        #expect(!lone.cell.blockedControl.isHidden, "the second row draws its line as a button")
+        lone.cell.blockedControl.sendActions(for: .touchUpInside)
+        #expect(lone.lines.isEmpty, "nothing is opened for a row the cell no longer shows")
+        // And the press leaves no owner: the next tap is the row the cell shows, once.
+        lone.cell.blockedControl.sendActions(for: .touchDown)
+        lone.cell.blockedControl.sendActions(for: .touchUpInside)
+        #expect(lone.lines == [paint], "one line for one tap")
+      }
+
       @Test func the_controls_are_quiet_until_placed() throws {
         let fresh = TodoBlockCell(frame: CGRect(x: 0, y: 0, width: 390, height: 80))
         for control in [fresh.repeatControl, fresh.blockedControl] as [UIControl] {
@@ -909,6 +960,40 @@
         #expect(
           abs(size.line.width - lineArea.width) <= 0.5 && abs(size.line.height - lineArea.height) <= 0.5,
           "\(category.rawValue): the line's area \(size.line), recorded \(lineArea)")
+      }
+
+      /// A marked reference row at the default size whose `Blocked by` line wraps, `Plan for today` beside the words:
+      /// each control and each element in its band, clear of the button, inside the cell (P6).
+      @Test func a_wrapped_line_beside_plan_for_today_stays_in_its_band() throws {
+        let title = "Buy the paint, the brushes and the tape for the hall"
+        let blocker = try makePage(
+          [row("e-paint", "k-paint", title, planDate: nil)], id: "day:2026-11-27", date: "2026-11-27", type: "daily")
+        let screen = try Screen.editing(
+          [row("plan", "k-plan", "Read the lease", role: "reference", planDate: nil)],
+          tasks: [todo("k-plan"), todo("k-paint", title: title)], height: 3000, category: .large, today: today,
+          pages: [blocker],
+          rest: [
+            ("todoRepeats", .array([weekly("k-plan")])), ("links", .array([link(blocked: "k-plan", blocker: "k-paint")])),
+          ])
+        let cell = try cell(screen, 0)
+        #expect(!cell.planButton.isHidden, "the row shows Plan for today")
+        #expect(drawnMarks(of: cell)?.string == "\u{FFFC}\nBlocked by \(title)")
+        let band = band(of: cell)
+        #expect(!band.planUnder, "Plan for today beside the words")
+        let line = frameInCell(cell.blockedElement, of: cell)
+        #expect(line.height > 25, "the line wraps: \(line)")
+        let plan = cell.planButton.frame
+        let parts: [(String, CGRect)] = [
+          ("the repeat's control", cell.repeatControl.frame), ("the repeat", frameInCell(cell.repeatElement, of: cell)),
+          ("the line's control", cell.blockedControl.frame), ("the line", line),
+        ]
+        for (name, frame) in parts {
+          #expect(!frame.isEmpty, "\(name): \(frame)")
+          #expect(frame.minY >= band.top - 0.01 && frame.maxY <= band.bottom + 0.01, "\(name) \(frame) in its band \(band)")
+          let overPlan = frame.intersection(plan)
+          #expect(overPlan.isNull || overPlan.width < 0.01 || overPlan.height < 0.01, "\(name) \(frame) over the plan button \(plan)")
+          #expect(cell.bounds.insetBy(dx: -0.01, dy: -0.01).contains(frame), "\(name) \(frame) inside the cell \(cell.bounds)")
+        }
       }
 
       @Test func a_row_with_both_splits_the_areas_at_the_midpoint() throws {
