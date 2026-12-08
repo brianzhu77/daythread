@@ -1765,8 +1765,13 @@ Task 7 proper:
   `isTouchInside` false; `touchesBegan` needs the system's event (a plain `UIEvent()` throws on
   `_firstTouchForView:`, a nil event does nothing). So the order of `endTracking` against the `.touchUpInside` UIKit
   sends for a real touch could not be measured here. An action on `.touchUpInside` added in the control's init needs
-  no such order: a control calls one event's actions in the order added, so the primary action, and with it
-  `repeatTapped` reading the press's owner, runs before the cell's own `.touchUpInside` action clears that owner. A
+  no such order. Nor, since the fix round, does it rest on the order a control calls one event's actions in (seen to
+  be the order added; Apple does not document it): the cell adds no `.touchUpInside` action of its own to the repeat's
+  control, and `repeatTapped` clears the press's owner itself (a press ended outside or cancelled is cleared by its
+  own event, pinned by `a_press_ended_outside_or_cancelled_leaves_no_owner_behind`). What still rests on it is the
+  line's control: a `UIButton`, whose release the cell clears on `.touchUpInside` (its menu form is not known to send
+  a primary action), added after `lineTapped`; were UIKit's order the other way, a press begun on one row and
+  released on a reused cell would open the line of the row the cell now shows. A
   hosted test's tap is therefore `.touchDown` then `.touchUpInside` (never `.primaryActionTriggered`): the nearest a
   hosted test gets to a touch. The tests that mean a tap moved to it (the control's report, the caret kept, the press
   begun on one row and released on another, the system's tap after an unhandled VoiceOver activation); the keyboard's
