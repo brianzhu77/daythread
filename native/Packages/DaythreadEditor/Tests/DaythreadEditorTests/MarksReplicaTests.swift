@@ -549,8 +549,31 @@
         let last = try #require(try ink(of: lone, range: NSRange(location: lastWord.location + 1, length: 4)))
         let rest = try #require(try ink(of: lone, range: NSRange(location: 0, length: lastWord.location)))
         #expect(rest.maxY <= last.midY, "\(tag): the label drew one word on the last line (\(rest), \(last))")
-        #expect(last.minX < 1, "\(tag): the last word begins its line (\(last))")
+        // Where the word begins is typographic (the ink's left bearing is the excess check's): the replica's last line
+        // starts at the line's start.
+        let start = try #require(lastLineStart(lone), "\(tag): the replica has no last line")
+        print("M1: \(tag) one-word last line: origin \(f(start.origin)) caret \(f(start.caret))")
+        #expect(abs(start.origin) <= 1, "\(tag): the last line's origin is at \(start.origin), not the line's start")
+        #expect(abs(start.caret) <= 1, "\(tag): the caret before the last word is at \(start.caret), not the line's start")
         #expect(last.maxY <= measured.ink.maxY + 0.01)
+      }
+
+      /// Where the replica's last line with characters begins across, in the text's space: its typographic origin, and
+      /// the caret before its first character.
+      private func lastLineStart(_ drawn: Drawn) -> (origin: CGFloat, caret: CGFloat)? {
+        let layout = MarksReplica.Layout(
+          of: drawn.marks, width: drawn.width, lineBreakMode: drawn.lineBreakMode, numberOfLines: drawn.numberOfLines)
+        var start: (origin: CGFloat, caret: CGFloat)?
+        layout.manager.enumerateTextLayoutFragments(
+          from: layout.manager.documentRange.location, options: [.ensuresLayout]
+        ) { fragment in
+          let x = fragment.layoutFragmentFrame.minX
+          for line in fragment.textLineFragments where line.characterRange.length > 0 {
+            start = (x + line.typographicBounds.minX, x + line.locationForCharacter(at: line.characterRange.location).x)
+          }
+          return true
+        }
+        return start
       }
 
       /// The middle of the widths under the row's own at which the replica's layout puts the paragraph's last word
