@@ -39,7 +39,12 @@ wins, and this plan says so under Corrections.
 slice 1e.3b's fix wave, `f871e51f`). **Two pull requests**: Task 1 alone (it touches `src/` and deploys), then Tasks 2 to
 9 (with 4b only if M1 fails) on a branch cut from main once Task 1 is merged.
 
-**Status (2026-12-07):** planned; nothing built.
+**Status (2026-12-07):** Tasks 1 to 9 built. A day row's `Repeat…` and `Blocked by…`, its repeat mark and its
+`Blocked by` line seen on the simulator against 3749 by real touches (`DayRowSheetsUITests`), screenshots in
+`tests/evidence/native-phase-1e3c/`. The simulator pass found that a real tap on the repeat mark opened nothing (the
+hosted tests had sent the control's event by hand); fixed in Task 9 (its Decisions). Not shown: the controls after a
+rotation (the simulator did not turn the app) and the popover at regular width. M4 run in a window on the simulator;
+Task 10, on his data and with VoiceOver on a device, is not done.
 
 ## Global Constraints
 
@@ -1743,5 +1748,65 @@ Task 7 proper:
 - The rects test is gated by `.enabled(if: DAYTHREAD_FEEL_BUDGET == "1")`, as the app's on-request tests are.
 
 ### Task 9
+
+- **A defect found by real touches, and fixed (the controller's ruling).** On 3749 a real tap on `Stop repeating`'s
+  repeat mark highlighted its control (the pressed look drawn) and opened nothing: `MarksControl` is a plain
+  `UIControl`, UIKit sends a plain control no `.primaryActionTriggered` for a touch (a `UIButton` gets one, which is
+  why the line's control worked), and `repeatTapped` listened for that event alone. Every hosted test fired the
+  control with `sendActions(for: .primaryActionTriggered)` by hand, so none could see it. **The lesson: a hosted test
+  that sends a control's event by hand does not prove a touch reaches it**; a control's tap is tested with the events
+  UIKit sends for a touch, and seen once by a real touch. Red `d463195e` (`RowMarksTests.swift:705`,
+  `a_touch_that_ends_inside_the_repeat_control_reports_once`: "Expectation failed: lone.reported ==
+  [.action(.editRepeat)]", nothing reported), then `b28f721d`: `MarksControl` sends `.primaryActionTriggered` from a
+  `.touchUpInside` action added in its init, once per touch that ends inside, none for one that ends outside or is
+  cancelled; `repeatTapped` stays on `.primaryActionTriggered`, so VoiceOver's and the keyboard's paths are unchanged.
+- **Why `.touchUpInside` and not `endTracking`** (measured in a throwaway hosted probe, not committed): a bare
+  `UITouch` reaches `beginTracking`/`endTracking`, but the base `endTracking` sends no event and reads
+  `isTouchInside` false; `touchesBegan` needs the system's event (a plain `UIEvent()` throws on
+  `_firstTouchForView:`, a nil event does nothing). So the order of `endTracking` against the `.touchUpInside` UIKit
+  sends for a real touch could not be measured here. An action on `.touchUpInside` added in the control's init needs
+  no such order: a control calls one event's actions in the order added, so the primary action, and with it
+  `repeatTapped` reading the press's owner, runs before the cell's own `.touchUpInside` action clears that owner. A
+  hosted test's tap is therefore `.touchDown` then `.touchUpInside` (never `.primaryActionTriggered`): the nearest a
+  hosted test gets to a touch. The tests that mean a tap moved to it (the control's report, the caret kept, the press
+  begun on one row and released on another, the system's tap after an unhandled VoiceOver activation); the keyboard's
+  and VoiceOver's activations keep `.primaryActionTriggered`. The press-on-another-row test still bites on that path
+  (the owner check in `report(_:for:)` removed, not committed: "RowMarksTests.swift:732: Expectation failed:
+  lone.reported.isEmpty"). The `Blocked by` control (a `UIButton`) is unchanged; its button form and menu form each
+  opened one line per real tap in `DayRowSheetsUITests` (a hosted guess at the event set UIKit sends a button failed
+  and was not kept: it was not a measurement).
+- **The UI tests' helpers moved** to `native/UITests/RepeatsSeed.swift` as a protocol `RepeatsSeedTests: XCTestCase`
+  both classes adopt, bodies unchanged and access internal; beyond Questions 18's list, the helpers they call or both
+  classes use (`repeatsServer`, the `waitUntil` family, `thirdDown`, `seedLinks`, `picker`, `pick`, `closeEditor`,
+  `option`, `tick`). One shared `RepeatsSeed.changedBy` replaces each class's mutex (a noncopyable `Mutex` cannot be a
+  protocol requirement; one seed, one mark: a failed restore in either stops both). `RepeatBlockerUITests` 12 / 12
+  before and after.
+- **What UI automation sees of a day row** (printed): the marks one static text (`Stop repeating`'s glyph alone,
+  17.3 by 15.7 at the default size), the repeat's control an unnamed Other, the line's an unnamed Button; the parts'
+  VoiceOver elements are not in the tree. A test touches the repeat glyph at the marks label's leading edge and finds
+  the line as the one unnamed button of its row's cell, lying on the marks, and asserts the row by what opens.
+- **M4** (`RowVoiceOverTests`, on request, in a window on the simulator, not on a device): order, labels, traits
+  and frames of a reference row's six elements at `.large` and axXXXLarge, in the cell's space: with VoiceOver off,
+  `convertToScreenCoordinates` gives the views no window origin and the parts' frames come back cell-relative, and a
+  `UIButton`'s own label and traits are empty (its title is asserted). At `.large`: circle (6, 3, 44 by 44), words
+  (56, 15, 231 by 20.33), marks `Due tomorrow` (56, 39.33, 113.78 by 15.51), `Repeats every week` (152.78, 40.38,
+  17.00 by 13.33), `Blocked by Buy paint` (56, 57.33, 126.99 by 15.51), `Plan for today` beside (287, 3, 87 by 44). At
+  axXXXLarge: circle (16, 16.33, 62.33 by 60.33), words (94.33, 15, 279.67 by 125.33), marks (94.33, 144.33, 264.52 by
+  105.02), repeat (113.54, 200.56, 56.67 by 44.33, wrapped under the tag), line (94.33, 248.84, 205.73 by 104.16),
+  `Plan for today` under it (94.33, 353, 249 by 52); a touch 2 points under the line lands on `Plan for today`, 2
+  points inside it on the line's control. No VoiceOver pass on a device was run (Task 10).
+- **The real-screen checks the reviews left:** (a) a horizontal drag begun on `Hang the shelf`'s menu-form line opens
+  the row's swipe, not the menu (`a-swipe-begun-on-the-menu-form-light.png`); (b) not shown: the simulator did not turn the
+  app to landscape (the words' frame unchanged), and no other margin-only relayout was made; (c) at the largest text
+  size the mark and the line take a tap (the editor opens from the mark, `Fix the door`'s line from `Sand the door`'s
+  line) and nothing in the rows or sheets is cut; the tap just under the line on a reference row is M4's (3749 has no
+  reference row); (d) the pressed look, light and dark (and at the largest size): the part drawn lighter while held,
+  the rest of the marks and the row's words unchanged (`repeat-mark-pressed-*.png`, `line-pressed-*.png`).
+- **The looks test's helpers, as measured on the screen:** at the largest size a row is a third of the screen and the
+  list keeps no row it has scrolled far past, so a row not held is found from the top by slow drags (a swipe's
+  momentum carried the list past it, and `reach` cannot tell which way a row it does not hold lies); an open swipe is
+  closed by a swipe back on its row (a tap above it left it open).
+- The looks test catches the pressed look with the host's `simctl io screenshot` about once a second while it holds
+  a 4-second press (the test prints the time); a screenshot taken by the test itself would come after the release.
 
 ### Task 10
