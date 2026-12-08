@@ -313,10 +313,11 @@
 
     // MARK: Sending
 
-    /// The editor's own guard (§17.9): the owner it was made under, no action out (both silent: another account's
-    /// choice, and a race the held controls make unreachable), a copy shown (else said). 1e.3b's Questions 13.
+    /// The editor's own guard (§17.9): the owner it was made under, by code units as every owner check of the sheets,
+    /// no action out (both silent: another account's choice, and a race the held controls make unreachable), a copy
+    /// shown (else said). 1e.3b's Questions 13.
     func sheetStartable(owner: String) -> Bool {
-      guard model.state.owner == owner, !model.actionIsOut else { return false }
+      guard model.state.owner?.hasSameCodeUnits(as: owner) == true, !model.actionIsOut else { return false }
       guard model.state.workspace != nil else {
         site.sayNotDone()
         return false
@@ -358,7 +359,9 @@
     /// Read once his words are handed over: the same account, the to-do open in the drawn workspace, and with words or
     /// a repeat (a to-do with no words can't repeat; one that repeats can still be turned off).
     private func stillRepeatable(_ taskId: String, owner: String, editor: RepeatEditorModel) -> Bool {
-      guard model.state.owner == owner, let task = model.workspace?.task(taskId), task.status == .open else {
+      guard model.state.owner?.hasSameCodeUnits(as: owner) == true, let task = model.workspace?.task(taskId),
+        task.status == .open
+      else {
         return false
       }
       return RepeatEditor.menuLabel(rule: editor.value.repeat?.rule, title: task.title) != nil

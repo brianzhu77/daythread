@@ -227,6 +227,9 @@ actor TestStore: WorkspaceStore {
     heldPuts.removeFirst().resume()
   }
 
+  /// The `put`s waiting to be released.
+  var waitingPuts: Int { heldPuts.count }
+
   /// Returns once a `put` is waiting.
   func putHeld() async {
     if !heldPuts.isEmpty { return }

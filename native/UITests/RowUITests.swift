@@ -288,7 +288,7 @@ final class RowUITests: XCTestCase {
     let expected =
       ["Tomorrow · \(Words.longLabel(today, adding: 1))", "Not today"]
       + Words.anotherDay(today).map { "\($0.label) · \(Words.shortLabel(today, adding: $0.days))" }
-      + ["Pick date…", "Cancel task"]
+      + ["Pick date…", "Cancel task", "Blocked by…", "Repeat…"]
     let first = app.buttons[expected[0]]
     XCTAssertTrue(first.waitForExistence(timeout: 10), "the circle's menu")
     let items = app.buttons.allElementsBoundByIndex

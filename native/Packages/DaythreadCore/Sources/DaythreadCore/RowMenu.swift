@@ -125,6 +125,13 @@ public struct RowMenu: Hashable, Sendable {
         + (repeatLabel.map { [Item(title: $0, action: .editRepeat, destructive: false)] } ?? []))
   }
 
+  /// The menu with `group` after its last group and its items after `more`'s, the swipe unchanged (D60: the web's `⋯`
+  /// and its phone bar's `More` put the third group after `Cancel task`). A past day's row, whose `more` was empty,
+  /// gains `More` in its swipe so.
+  func endingWith(_ group: Group) -> RowMenu {
+    RowMenu(groups: groups + [group], swipe: swipe, more: more + group.items)
+  }
+
   /// A past day's and a cancelled row's one action, in the swipe as well as the menu.
   private static func only(_ item: Item) -> RowMenu {
     RowMenu(groups: [Group(title: nil, items: [item])], swipe: [item], more: [])
