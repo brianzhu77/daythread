@@ -311,6 +311,11 @@ None new (§18.5). The middle dot is U+00B7, the ellipsis U+2026; apostrophes AS
   red first, not a throwaway harness; Task 5 calls it from the cell.
 - **`native-parity.md:32` is the Tasks row** (its `Blocked by` line), unchanged in meaning; only its cross-reference to
   the day row's absent line changes (Task 9). The day row's entries are `:64-65`.
+- **A blocker whose line is on a DOCUMENT page draws its `Blocked by` line as a button on a day row**, as the Tasks row
+  does: `Blockers.line` returns a document page's line (`day` nil) as readily as a day page's, so the row's line has
+  one, and D56's sentence that such a line is plain words does not hold (Task 5, `Mount the mirror` in 3749). What a
+  tap on it does is Task 7's: the day screen opens no line on no day's page, in silence (`lineRequested`, Task 7's
+  Decisions).
 
 ## Questions the plan raised (decided; the controller may overrule any)
 
@@ -1550,6 +1555,35 @@ cell's to take, and Task 5 clips the control's area to it, as D53 says.
   `a_send_after_done_names_the_rows_page_when_the_page_shown_changed`.
 
 ### Task 7
+
+Carried from Task 5's review:
+
+- **A1, the line's control quiet from its init**: `MarksButton` now runs `MarksControl.makeQuiet` in `init(frame:)`
+  (hidden, no element) and takes focus only while shown. Measured on a fresh cell before the change: the button was
+  NOT hidden (the red); `isAccessibilityElement` was already false (an untitled `.custom` button) and
+  `canBecomeFocused` false on this simulator: the review's premise held for the first only. Pinned by
+  `the_controls_are_quiet_until_placed` (a fresh cell, and a row with a repeat and no line).
+- **A2, VoiceOver's activation**: measured before the change, the `Blocked by` element's default activation point was
+  already its frame's midpoint and lay on `blockedControl` (and a hit test there reached it) in the button and the menu
+  form at `.large` and the largest size: green before any change. The override (`accessibilityActivationPoint`, the
+  midpoint of `accessibilityFrame`) is added as asked, so it no longer rests on the system's default; pinned by
+  `voiceovers_activation_of_the_line_lands_on_its_control`. The repeat's element now returns true after an attempted
+  report, taken or refused: before, a refused one returned false and the system's tap at the control reported a
+  second time (red: two reports). Pinned by `one_activation_of_the_repeat_makes_at_most_one_report`.
+- **A3, the owner check, and a defect it found**: `a_press_begun_on_one_repeating_row_reports_nothing_once_the_cell_shows_another`
+  FAILED on the code as built: a report went out after the cell was given the second repeating row. `configure`'s
+  `cancelTracking(with: nil)` ends the press with `.touchCancel`, whose action cleared `pressOwner`, so the tap that
+  followed fell back to `actionsOwner` (the new row) and passed the owner check. Fixed by keeping the press's owner
+  across that cancel (only that change made the test pass, which is what measured the cause). Shown to bite with the
+  owner check in `report(_:for:)` removed (not committed): "RowMarksTests.swift:702:9: Expectation failed:
+  lone.reported.isEmpty" (and the four menu tests of `RowActionsTests` that pin the same check).
+- **A4**: the `print` calls are gone; the control areas' recorded sizes are now in their expectations' messages.
+  `a_new_secondary_guide_is_taken_by_identity` now pins identity: with the marks back at the same size (the frames'
+  key equal to the kept one) the same cell's content view has another guide object, and the replica runs exactly once
+  more for it. Shown to bite with the identity check replaced by `rectsGuide == nil` (not committed):
+  "Expectation failed: back.replicaLayouts == bareLayouts + 1". The guide's sameness across a size change (Task 5's
+  measurement) is UIKit's, not the cell's, and is not asserted.
+- **A5**: the Corrections gain the document page's line drawn as a button (D56 against `Blockers.line`).
 
 ### Task 8
 

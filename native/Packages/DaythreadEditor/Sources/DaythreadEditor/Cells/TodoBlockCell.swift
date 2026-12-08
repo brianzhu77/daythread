@@ -117,6 +117,16 @@
         set {}
       }
 
+      /// Where the system taps for an activation this element leaves to it (the menu of several): the frame's middle,
+      /// which lies on the line's control (the frame is the part clipped to the control's area).
+      override var accessibilityActivationPoint: CGPoint {
+        get {
+          let frame = accessibilityFrame
+          return CGPoint(x: frame.midX, y: frame.midY)
+        }
+        set {}
+      }
+
       /// The repeat mark and a line's button act at once; anything else is left to the system's tap at the
       /// activation point (the frame's middle, on the control): the menu of several opens there through the button.
       override func accessibilityActivate() -> Bool {
@@ -307,7 +317,10 @@
       switch part {
       case .repeatMark:
         guard drawsRepeat, let actionsOwner else { return false }
-        return report(.action(.editRepeat), for: actionsOwner)
+        // Handled whether the report was taken or refused (actions held): false would have the system tap the
+        // control under the element and ask a second time.
+        _ = report(.action(.editRepeat), for: actionsOwner)
+        return true
       case .blockedBy:
         guard case .button(let line) = shownLine?.form, let actionsOwner else { return false }
         requestLine(line, for: actionsOwner)
@@ -613,9 +626,12 @@
     ) {
       let owner = ActionsOwner(rowID: rowID, taskId: taskId)
       if owner != actionsOwner {
-        // A press left over from the row the cell showed before ends here, and its look with it.
+        // A press left over from the row the cell showed before ends here, and its look with it. Its owner is kept:
+        // the cancel clears it (`.touchCancel`), and a tap ending it would then be taken as the new row's.
+        let leftOver = pressOwner
         repeatControl.cancelTracking(with: nil)
         blockedControl.cancelTracking(with: nil)
+        pressOwner = leftOver
         pressed = nil
       }
       self.status = status
