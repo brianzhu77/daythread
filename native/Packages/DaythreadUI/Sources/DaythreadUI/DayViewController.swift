@@ -317,7 +317,9 @@
     /// or sheet starts.
     private(set) var sheetComing = false
     /// The row the sheet up (or last up) was opened from, and the page, day and account shown then: what its sends'
-    /// notices are of, and what `dismissSheetsIfAway()` compares (tests read it).
+    /// notices are of, the page they name, and what `dismissSheetsIfAway()` compares (tests read it). Set only by a
+    /// present that succeeded, and kept once the sheet has gone: `Done` sends after its dismissal, and that send names
+    /// this row's page whatever page is shown by then. No other sheet presents while it is out (`RowSheets.present`).
     private(set) var sheetRow: SheetRow?
 
     struct SheetRow {
@@ -1197,61 +1199,74 @@
         guard let self else { return }
         // A to-do typed a moment ago is the server's by now, or the sheet does not open (it would send for a to-do the
         // server does not have).
-        let offered =
+        let stillHis =
           handedOver && openPage?.id.utf8.elementsEqual(open.id.utf8) == true
           && openPage?.owner?.utf8.elementsEqual(owner.utf8) == true
           && model.state.owner?.utf8.elementsEqual(owner.utf8) == true
+          // No test reaches this: once handed over, the state holds his words and `model.workspace` draws them, so a
+          // to-do the drawn workspace makes of a row is in it too (editing ended before the wait, so the editor's
+          // document is the one handed over). Kept so that a sheet never opens for a to-do the model does not hold,
+          // should the two ever differ.
           && model.workspace?.task(request.taskId) != nil
-          && rowStillOffers(action, for: request, afterHandOver: true)
+        // The workspace the row's facts are read from, its index kept for the draw that follows.
+        let drawn = stillHis ? drawingThatOffers(action, for: request, afterHandOver: true) : nil
         sheetComing = false
-        guard offered, let workspace = model.workspace else { return }
+        guard let drawn else { return }
         presentSheet(
           action,
           for: SheetRow(rowID: request.rowID, taskId: request.taskId, pageId: open.id, pageDate: pageDate, owner: owner),
-          in: workspace)
+          in: drawn)
       }
     }
 
-    /// The editor, filled at once from the screen's index of the workspace drawn (the one the row's facts were just
-    /// read from; its value is one to-do's, cheap), nothing awaited; or the picker, empty until its first reading
-    /// (R3). Each from the row, a popover at regular width and a sheet at compact width.
-    private func presentSheet(_ action: RowAction, for row: SheetRow, in workspace: Workspace) {
-      let index = todoIndex(of: workspace)
+    /// The editor, filled at once from the screen's index of `drawn`, the workspace the row's facts were just read
+    /// from (its index already held: nothing is built here; the value is one to-do's, cheap), nothing awaited; or the
+    /// picker, empty until its first reading (R3). Each from the row, a popover at regular width and a sheet at compact
+    /// width. `sheetRow` is `row` only once a present succeeded.
+    private func presentSheet(_ action: RowAction, for row: SheetRow, in drawn: Workspace) {
+      let index = todoIndex(of: drawn)
       let rowID = row.rowID
       let anchor = RowSheets.Anchor(view: list ?? view) { [weak self] in
         guard let self, let list else { return .zero }
         return document.sourceRect(ofRow: rowID) ?? CGRect(x: list.bounds.midX, y: list.bounds.midY, width: 0, height: 0)
       }
-      // Before presenting: the sheet's first ask and its sends read it.
-      sheetRow = row
+      let presented: Bool
       switch action {
       case .editRepeat:
         guard
           let value = RepeatEditor.Value.of(
-            taskId: row.taskId, index: index, today: model.today, weekStartsOnMonday: workspace.weekStartsOnMonday)
+            taskId: row.taskId, index: index, today: model.today, weekStartsOnMonday: drawn.weekStartsOnMonday)
         else { return }
-        sheets.presentRepeatEditor(
+        presented = sheets.presentRepeatEditor(
           taskId: row.taskId, owner: row.owner, value: value, shownAt: model.state.published, awaiting: nil,
           anchor: anchor)
       case .pickBlockers:
         guard let task = index.task(row.taskId) else { return }
         // Blank after JavaScript's trim exactly when its search key is empty: the reading's own `Untitled` rule.
         let subtitle = BlockerPicker.key(task.title).isEmpty ? BlockerPicker.untitled : task.title
-        sheets.presentBlockerPicker(taskId: row.taskId, owner: row.owner, subtitle: subtitle, anchor: anchor)
+        presented = sheets.presentBlockerPicker(
+          taskId: row.taskId, owner: row.owner, subtitle: subtitle, anchor: anchor)
       default:
-        break
+        return
       }
+      // Nothing reads it while the sheet presents: its first ask reads the sheet, and no send starts before it is up.
+      if presented { sheetRow = row }
     }
 
     /// What `RowSheets` asks of the day screen (Questions 11): each send begun as the row's action (dimmed, every
-    /// row's actions held, `Undo` withdrawn) and ended with its answer, naming the page shown (D65); its notice said
-    /// on that page under that account only, as `run`'s. What a send's notice is of is the row the sheet was opened
-    /// from (`sheetRow`): no sheet is presented while an action is out, so it cannot change while a send is out.
+    /// row's actions held, `Undo` withdrawn) and ended with its answer, naming the page of the row the sheet was opened
+    /// from (D65: the page shown then); its notice said on that page under that account only, as `run`'s. What a send
+    /// names and its notice is of is that row (`sheetRow`): set only by a present that succeeded, and no sheet is
+    /// presented while an action is out, so it cannot change while a send is out.
     private func sheetSite() -> RowSheets.Site {
       RowSheets.Site(
         host: { [weak self] in self },
         inWindow: { [weak self] in self?.sheetReader.inWindow ?? false },
-        pageId: { [weak self] _ in self?.openPage?.id },
+        // The sheet's own row's page, not the one shown when the send goes: `Done` sends once its sheet has gone.
+        pageId: { [weak self] taskId in
+          guard let row = self?.sheetRow, row.taskId.utf8.elementsEqual(taskId.utf8) else { return nil }
+          return row.pageId
+        },
         began: { [weak self] taskId in
           guard let self, !model.actionIsOut, let row = sheetRow, row.taskId.utf8.elementsEqual(taskId.utf8) else {
             return false
@@ -1296,11 +1311,17 @@
     /// `afterHandOver`: asked once his words are handed over, when the workspace checked is the one the state that just
     /// arrived is drawn with next; its index is kept for that draw rather than built twice.
     private func rowStillOffers(_ action: RowAction, for request: RowRequest, afterHandOver: Bool = false) -> Bool {
+      drawingThatOffers(action, for: request, afterHandOver: afterHandOver) != nil
+    }
+
+    /// `rowStillOffers`, handing back the workspace drawn that the row's facts were read from when it offers `action`
+    /// (with `afterHandOver`, its index is the one kept).
+    private func drawingThatOffers(_ action: RowAction, for request: RowRequest, afterHandOver: Bool) -> Workspace? {
       guard let mine = document.document, let open = openPage, case .page(let page)? = content,
         let block = Self.block(request.rowID, in: mine),
         block.props["taskId"]?.stringValue?.utf8.elementsEqual(request.taskId.utf8) == true,
         let workspace = model.workspace
-      else { return false }
+      else { return nil }
       let drawn = workspace.drawing(draft: mine, of: open.id)
       guard
         let facts = RowFacts.of(
@@ -1309,12 +1330,14 @@
         // `planForToday` can be true with no menu only on a page that is not a day's (an open reference row there),
         // where no action is run (`run` needs the page's day) and the list reports none (it checks the menu first).
         let menu = facts.menu
-      else { return false }
+      else { return nil }
       // As the list checks a request: the reference row's button while the row shows it, any other action while the
       // menu or the swipe holds it.
-      if action == .planForTodayButton { return facts.planForToday }
-      return menu.groups.contains { $0.items.contains { $0.action == action } }
+      if action == .planForTodayButton { return facts.planForToday ? drawn : nil }
+      let offers =
+        menu.groups.contains { $0.items.contains { $0.action == action } }
         || menu.swipe.contains { $0.action == action }
+      return offers ? drawn : nil
     }
 
     /// Once his words are handed over, the index of the state drawn next (kept for that draw); before, a tap's.

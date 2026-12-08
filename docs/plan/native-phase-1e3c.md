@@ -1264,6 +1264,14 @@ work on the main actor adds one forwarding getter (`sheets.sheet`, `sheets.sheet
   neither comes back (the caret is not put back, as planned). At the largest accessibility text size both sheets open
   over the day page with their title, the row's words under it and Done readable; the picker's search field and rows
   and the editor's Repeat, Every, the weekday circles and From wrap or scroll, nothing clipped.
+- **Fix round 1 (`sheetRow` and the page a send names):** `sheetRow` is set only once `RowSheets` has presented the
+  sheet (a present refused, off-window or with something else up, leaves the row before it), and it is kept after the
+  sheet goes. The day site's `pageId` is that row's page, not `openPage` at send time, so `Done`'s send (made in the
+  dismissal's completion) names the page the sheet was opened on even when another page is shown by then; its notice
+  is then said on no page. Keeping the row past the close does not meet `dismissSheetsIfAway()` (it acts only while a
+  sheet is up) and cannot be overwritten mid-send (no sheet presents while a send is out, nor while one is still
+  dismissing). Pinned by `a_present_refused_leaves_the_sheets_row_as_it_was` and
+  `a_send_after_done_names_the_rows_page_when_the_page_shown_changed`.
 
 ### Task 7
 
