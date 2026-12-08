@@ -829,7 +829,25 @@ const carryIn = (h: World, date: string, taskId: string) => {
     h.run({ type: 'link-tasks', taskId: taskOf('w'), add: [taskOf('p')], remove: [], at: stamped(3) })
     groupCase('one-blocker-repeats', h, 'w', ['Blocked by 1…', 'Repeat · Every week…'])
   }
-  expect('rows/third-group: the cases', cases.length, 10)
+  // Words that trim to nothing are no words: a tab and spaces, and a no-break space alone (the web's `trim`).
+  const retitled = (words: string) => {
+    const h = world()
+    h.save(todayPage, d => d.map(n => (n.id === 'w' ? { ...n, content: [text(words)] } : n)), { today: TODAY, at: stamped(4) })
+    expect(`rows/third-group: retitled as ${JSON.stringify(words)}`, h.ws.tasks.find(t => t.id === taskOf('w'))?.title, words)
+    return h
+  }
+  groupCase('only-whitespace', retitled('\t  '), 'w', ['Blocked by…'])
+  groupCase('only-a-no-break-space', retitled(' '), 'w', ['Blocked by…'])
+  {
+    // A link to a to-do since deleted (its row taken off the page) is not counted.
+    const h = rowsWorld()
+    saveRows(h, TODAY, plan('w', 'Water the plants'), plan('p', 'Buy paint'), plan('b', 'Buy brushes'))
+    h.run({ type: 'link-tasks', taskId: taskOf('w'), add: [taskOf('p'), taskOf('b')], remove: [], at: stamped(3) })
+    h.save(todayPage, d => d.filter(n => n.id !== 'b'), { today: TODAY, at: stamped(6) })
+    expect('rows/third-group: Buy brushes deleted', [h.ws.tasks.some(t => t.id === taskOf('b')), h.ws.deletedTasks.some(t => t.id === taskOf('b'))], [false, true])
+    groupCase('two-linked-one-deleted', h, 'w', ['Blocked by 1…', 'Repeat…'])
+  }
+  expect('rows/third-group: the cases', cases.length, 13)
   put('rows/third-group.json', cases)
 }
 
