@@ -145,24 +145,98 @@
         #expect(controller.orderedItems == [.line("a"), .line("b"), .line("c")])
       }
 
-      @Test func a_moved_to_do_keeps_its_row() throws {
-        let todoProps: JSONObject = ["taskId": .string("t1")]
-        let told = try telling(
-          [block("t", "task", todoProps, text: "t"), block("a", "paragraph", text: "a"), block("b", "paragraph", text: "b")],
-          tasks: [taskJSON("t1", status: "open")])
-        let landed = told.screen.controller.moveHeld(["t"], to: MoveTarget(id: "b", place: .after))
-        #expect(landed == IndexPath(item: 2, section: 0))
-        #expect(try told.screen.words() == ["a", "b", "t"])
-        let todoRow = try #require(told.screen.controller.rowsByID["t"])
-        guard case .todo(let taskId, _, _, _) = todoRow.kind else {
-          Issue.record("t is drawn as \(todoRow.kind), not a to-do")
-          return
+      /// The to-do row `t` as drawn now: its to-do, status and facts.
+      private func todoOf(_ told: Told) throws -> (taskId: String, status: TodoTask.Status?, facts: RowFacts?) {
+        let drawnRow = try #require(told.screen.controller.rowsByID["t"])
+        guard case .todo(let taskId, let status, _, let facts) = drawnRow.kind else {
+          throw NotATodo(kind: "\(drawnRow.kind)")
         }
-        #expect(taskId == "t1")
+        return (taskId, status, facts)
+      }
+
+      private struct NotATodo: Error { let kind: String }
+
+      @Test func a_moved_to_do_keeps_its_row() throws {
+        let today = "2026-11-26"
+        let todoProps: JSONObject = ["taskId": .string("t1"), "role": .string("plan"), "planDate": .string(today)]
+        let paintProps: JSONObject = ["taskId": .string("k-paint"), "role": .string("plan"), "planDate": .string(today)]
+        var dueTomorrow = JSONObject()
+        dueTomorrow["id"] = .string("t1")
+        dueTomorrow["title"] = .string("Water the fern")
+        dueTomorrow["status"] = .string("open")
+        dueTomorrow["paused"] = .bool(false)
+        dueTomorrow["deadlineOn"] = .string("2026-11-27")
+        dueTomorrow["attentionOn"] = .null
+        var paint = JSONObject()
+        paint["id"] = .string("k-paint")
+        paint["title"] = .string("Buy paint")
+        paint["status"] = .string("open")
+        paint["paused"] = .bool(false)
+        let blockedByPaint: JSONValue = .object(["blockedId": .string("t1"), "blockerId": .string("k-paint")])
+        let screen = try Screen.editing(
+          [
+            block("t", "task", todoProps, text: "t"), block("a", "paragraph", text: "a"),
+            block("b", "paragraph", text: "b"), block("paint", "task", paintProps, text: "Buy paint"),
+          ],
+          tasks: [.object(dueTomorrow), .object(paint)], today: today, rest: [("links", .array([blockedByPaint]))])
+        let told = Told(screen)
+        let shownBefore = try todoOf(told)
+        let factsBefore = try #require(shownBefore.facts)
+        #expect(shownBefore.status == .open)
+        #expect(!factsBefore.marks.isEmpty, "a status mark to keep: Due tomorrow")
+        #expect(factsBefore.blockedBy == "Blocked by Buy paint")
+        let symbolBefore = try #require(try screen.cell(0) as? TodoBlockCell).symbolName
+
+        let landed = screen.controller.moveHeld(["t"], to: MoveTarget(id: "b", place: .after))
+        #expect(landed == IndexPath(item: 2, section: 0))
+        #expect(try screen.words() == ["a", "b", "t", "Buy paint"])
+        let shownAfter = try todoOf(told)
+        #expect(shownAfter.taskId == "t1")
+        #expect(shownAfter.status == shownBefore.status, "its status")
+        #expect(shownAfter.facts?.marks == factsBefore.marks, "its marks")
+        #expect(shownAfter.facts?.blockedBy == factsBefore.blockedBy, "its Blocked by line")
+        #expect(shownAfter.facts == factsBefore, "every fact of its row")
+        #expect(try #require(try screen.cell(2) as? TodoBlockCell).symbolName == symbolBefore, "its circle")
         let saved = try #require(told.reports.first)
         let savedTodo = try #require(Document.blocks(saved).first { $0.id == "t" })
         #expect(savedTodo.type == "task")
-        #expect(savedTodo.props == todoProps)
+        #expect(savedTodo.props == todoProps, "its to-do and its plan (role, plan day)")
+      }
+
+      /// A drop while he composes is refused in silence: a change held meanwhile would be merged from the page before
+      /// the move when the composition ends, and the move lost on screen though saved.
+      @Test func a_move_while_he_composes_is_refused() throws {
+        let told = try telling(threeBullets())
+        let screen = told.screen
+        let stored = try #require(screen.controller.document)
+        let composing = try screen.focus(0)
+        composing.setMarkedText("jin", selectedRange: NSRange(location: 3, length: 0))
+        #expect(screen.controller.isComposing)
+        #expect(screen.controller.moveHeld(["c"], to: MoveTarget(id: "a", place: .before)) == nil)
+        #expect(told.reports.isEmpty)
+        #expect(told.moves.isEmpty)
+        #expect(try #require(screen.controller.document).hasSameCodeUnits(as: stored))
+        #expect(screen.controller.orderedItems == [.line("a"), .line("b"), .line("c")])
+        #expect(screen.controller.isComposing)
+        #expect(composing.markedTextRange != nil)
+        #expect(composing.text == "ajin")
+      }
+
+      /// The controller's ruling: the Undo is refused while he composes (the day screen commits first, Task 10).
+      @Test func undo_while_he_composes_is_refused() throws {
+        let told = try telling(threeBullets())
+        let screen = told.screen
+        _ = screen.controller.moveHeld(["c"], to: MoveTarget(id: "a", place: .before))
+        let tellings = try #require(told.moves.first)
+        let composing = try screen.focus(1)
+        composing.setMarkedText("jin", selectedRange: NSRange(location: 3, length: 0))
+        #expect(screen.controller.isComposing)
+        #expect(!screen.controller.restoreMove(to: tellings.before, ifStill: tellings.after))
+        #expect(told.reports.count == 1)
+        #expect(try #require(screen.controller.document).hasSameCodeUnits(as: tellings.after))
+        #expect(screen.controller.orderedItems == [.line("c"), .line("a"), .line("b")])
+        #expect(composing.markedTextRange != nil)
+        #expect(composing.text == "ajin")
       }
 
       @Test func undo_of_a_move_puts_the_page_back_byte_for_byte() throws {
