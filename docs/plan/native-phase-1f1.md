@@ -1223,6 +1223,31 @@ median is over every call, the first included.
 
 ### Task 4
 
+- `moveHeld` is drawn as a change from outside is (`replace(document:in:)`: `editedPage` set, `redraw`, no caret) and
+  reported as a key the page takes is (`pageTakes`: `report()` after the draw). It never calls `restructure`,
+  `place(caretIn:)` or `becomeFirstResponder`; a line that holds the keyboard at a drop keeps it (`draw`'s own rules),
+  one that does not is not given it.
+- After a move and after an Undo of one, every line the list holds a cell for has its text view's undo emptied (as
+  `restructure` empties the line's and the focused line's), so a shake or Command-Z cannot put old words back over
+  the moved rows. It runs on a drop only, never on a keystroke.
+- The index path answered is the first held line's row; when a guest is in that line's place (an empty line the caret
+  left), the guest's row; else the list's first item. So an accepted drop always answers a path.
+- `restoreMove` also answers false while he composes: his marked words are not in the page yet, and their commit would
+  be read over a page put back under them. While a resign's draw is pending it sets the page and reports, and leaves
+  the drawing to that draw (as `replace`), rather than refusing.
+- `rowsByID` became `private(set)` (internal read) so `a_moved_to_do_keeps_its_row` reads the row's kind.
+- **Fix round 1 (review).** `moveHeld` is also refused in silence (D93's path) while he composes: with marked text
+  and a change from outside held, `commitHeld` merges from the page before the move, which would draw the unmoved
+  page and save it after the move was told. Pinned by `a_move_while_he_composes_is_refused`.
+- **The controller's ruling on `restoreMove` while he composes: it stays refused.** Task 10's day screen calls
+  `commitComposition()` before `restoreMove`, so the byte check then refuses only when the commit changed the page.
+  Pinned by `undo_while_he_composes_is_refused`. **For Task 10:** the save's echo handed back through
+  `replace(document:in:)` must be byte-identical to the document sent, or the `Undo` is refused though nothing
+  changed; Task 10 must pin this with a test.
+- `a_moved_to_do_keeps_its_row` reads a day page with a today: the moved row keeps its status, its marks (`Due
+  tomorrow`), its `Blocked by Buy paint` line, every fact of its row, its circle's symbol and its saved plan props
+  (`role`, `planDate`).
+
 ### Task 5
 
 - **The seed's layout does not read the weekday or the date.** No repeat, no tag, no deadline and no weekday word in any

@@ -257,6 +257,10 @@
     /// time. Never for `edit` or `replace`.
     public var onChange: ((_ document: String, _ singleDeleteIds: [String]) -> Void)?
 
+    /// A drop's move was saved: the notice's words (`Moved '…'`), the page as stored before and after. Called after the
+    /// move's `report()`.
+    public var onMoved: ((_ label: String, _ before: String, _ after: String) -> Void)?
+
     /// Called on the main actor each time he types in a line: a character, a deletion, a paste, a dictation, marked text
     /// changing or committed (every `lineTextDidChange`), and a key the page takes (Return, Tab, Shift-Tab, a Backspace
     /// that joins lines: `line(_:didPress:)` when it is taken) or an arrow that leaves the line (`moveCaret`). Never for
@@ -305,7 +309,8 @@
         drawAgainForToday()
       }
     }
-    private var rowsByID: [String: BlockRow] = [:]
+    /// The rows as drawn last, by id (tests read them).
+    private(set) var rowsByID: [String: BlockRow] = [:]
     private var orderedIDs: [String] = []
     private var drawn: [String: AttributedString] = [:]
     /// The rows whose words can be typed into.
@@ -1338,6 +1343,62 @@
             isHeld: heldIDs.contains(Array(id.utf8))))
       }
       return LandingRows(rows)
+    }
+
+    /// The drop: the page moved, drawn, reported; no caret, the keyboard as it is. Answers the moved first row's index
+    /// path for `coordinator.drop(_:toItemAt:)`, or nil when the drop is refused (D93: nothing saved, nothing said).
+    ///
+    /// Not `restructure`: that ends in `place(caretIn:)`, whose first responder call would bring the keyboard back
+    /// (D73). Drawn as a change from outside is (`replace`), reported as a key the page takes is (`pageTakes`).
+    func moveHeld(_ held: [String], to target: MoveTarget) -> IndexPath? {
+      // A resign's pending draw would draw its older workspace over the move (Question 14). While he composes, a change
+      // held meanwhile is merged from the page before the move when the composition ends, which would undo it on screen.
+      guard let page = editedPage, page.isReadable, redrawAfterResign == nil, !isComposing, let workspace,
+        let pageID = shownPageID,
+        let moved = page.move(held, to: target)
+      else { return nil }
+      // Dropped where it was: the stored string is kept, so nothing is saved or said (Question 3).
+      let before = page.document
+      let after = moved.document
+      guard !after.hasSameCodeUnits(as: before) else { return rowIndexPath(ofFirst: held) }
+      let label = page.movedNotice(held)
+      editedPage = moved
+      redraw(pageID: pageID, pageDate: pageDate, in: workspace)
+      forgetLinesUndo()
+      report()
+      onMoved?(label, before, after)
+      return rowIndexPath(ofFirst: held)
+    }
+
+    /// The notice's Undo: when the page is, byte for byte, `after`, it becomes `before` again (with the rows removed one
+    /// at a time kept), is drawn and reported; no caret. False, and nothing changes, otherwise.
+    ///
+    /// Also false while he composes: his marked words are not in the page yet, and a page put back under them would
+    /// be read over by their commit.
+    public func restoreMove(to before: String, ifStill after: String) -> Bool {
+      guard let page = editedPage, !isComposing, let workspace, let pageID = shownPageID,
+        page.document.hasSameCodeUnits(as: after)
+      else { return false }
+      editedPage = replacing(page, with: before)
+      // A resign's pending draw draws the page as it is then, as for `replace`.
+      if redrawAfterResign == nil { redraw(pageID: pageID, pageDate: pageDate, in: workspace) }
+      forgetLinesUndo()
+      report()
+      return true
+    }
+
+    /// Where the first held line's row is listed now; when a guest is in its place, the guest's; else the first row.
+    private func rowIndexPath(ofFirst held: [String]) -> IndexPath {
+      guard let first = held.first else { return IndexPath(item: 0, section: 0) }
+      if let row = indexPath(ofLine: first) { return row }
+      let inItsPlace = guests.first { $0.place == .replacing(lineID: first) }
+      return inItsPlace.flatMap { dataSource.indexPath(for: .guest($0.id)) } ?? IndexPath(item: 0, section: 0)
+    }
+
+    /// The text views' own undo no longer matches the rows after a move, so a shake or Command-Z cannot put a line's
+    /// old words back over the moved page (as `restructure` empties it).
+    private func forgetLinesUndo() {
+      for line in lines { line.undoManager?.removeAllActions() }
     }
   }
 
