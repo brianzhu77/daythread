@@ -82,6 +82,196 @@ final class TypingFeelTests: XCTestCase {
     try checkBudget(median, against: Self.measuredMedian.shortPage)
   }
 
+  /// The linked pages with the typed line a to-do row that draws the repeat mark and `Blocked by 2`
+  /// (`typingWorkspace(…, marked: true)`, `native-phase-1e3c.md` Task 8, M5): what the day row's controls cost a
+  /// keystroke, judged turn about against main (bars 10.56 and 4.0065 ms, one and a half times the measured medians).
+  func test_typing_into_a_marked_150th_line_of_300() async throws {
+    let median = try await measureTyping(lines: 300, into: 150, linked: true, marked: true)
+    try checkBudget(median, against: Self.measuredMedian.longPage)
+  }
+
+  func test_typing_into_a_marked_5th_line_of_10() async throws {
+    let median = try await measureTyping(lines: 10, into: 5, linked: true, marked: true)
+    try checkBudget(median, against: Self.measuredMedian.shortPage)
+  }
+
+  /// What a state costs the day screen's list reading on the marked page of 300 (M5's per-state figure): the page
+  /// with words typed into the marked line, read by `ListReading` (every to-do row's facts through `RowFacts.of`)
+  /// with the state's index built once, reusing the one before, as the screen's `todoIndex(of:)` keeps it. Twenty
+  /// runs and their median, printed; judged turn about against main (the head within main's plus 1 ms).
+  func test_the_list_reading_of_a_marked_page_per_state() throws {
+    let variant = try XCTUnwrap(Self.variant, "DAYTHREAD_FEEL_DRAFT is placed, held or off")
+    let workspace = try Self.typingWorkspace(page: 300, draft: variant != .off, linked: true, marked: true)
+    let typed = try Self.withWordsTyped(" and then", into: 150, of: workspace)
+    let page = try XCTUnwrap(typed.dayPage(Self.today), "today's page")
+    let clock = ContinuousClock()
+    let before = TodoIndex(workspace)
+    var index: TodoIndex?
+    let indexTime = clock.measure { index = TodoIndex(typed, reusing: before) }
+    let stateIndex = try XCTUnwrap(index)
+    var runs: [Double] = []
+    var rowsRead = 0
+    for _ in 0..<20 {
+      var read: ListReading?
+      let time = clock.measure {
+        read = ListReading(of: page.document, pageDate: Self.today, in: typed, index: stateIndex, today: Self.today)
+      }
+      rowsRead = read?.facts.count ?? -1
+      runs.append(time / .milliseconds(1))
+    }
+    XCTAssertEqual(rowsRead, 101, "every to-do row's facts: the 100 of the page and the marked line")
+    print(
+      "TypingFeel: list reading of a marked page per state, 300 lines, \(rowsRead) to-do rows, index reusing",
+      "\(Self.shown([indexTime / .milliseconds(1)])) ms (not timed below); ListReading runs \(Self.shown(runs)),",
+      "median \(Self.shown([Self.median(runs)])) ms")
+  }
+
+  /// The replica layouts the first draw of the marked page of 300 makes (`MarksReplica.rects`, one per row with marks
+  /// laid out, counted by each cell's `replicaLayouts`), and what they cost together: the same calls replayed with
+  /// each cell's marks and width, five times, the median of the totals. Printed, not budgeted: what a person waits
+  /// for on opening the page, beside the first draw's own time.
+  func test_the_replica_layouts_of_a_marked_page_s_first_draw() async throws {
+    let (model, _, _) = try await model(page: 300, linked: true, marked: true)
+    // The tear-down waits for the keystroke's save to be held by the server: a failure before the keystroke drops the
+    // server instead, so the test fails at once with its message rather than waiting for a save that never comes.
+    var typed = false
+    defer { if !typed { server = nil } }
+    let screen = DayViewController(model: model, holdSleep: neverEnding)
+    let window = try feelWindow()
+    window.rootViewController = UINavigationController(rootViewController: screen)
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    let firstDraw = ContinuousClock().measure {
+      screen.updatePropertiesIfNeeded()
+      window.layoutIfNeeded()
+    }
+    let list = try XCTUnwrap(screen.list)
+    try reportTheReplicaLayouts(in: list, "first draw \(Self.shown([firstDraw / .milliseconds(1)])) ms")
+    // Then the marked line brought to the middle of the screen, as the typing tests do before they type.
+    let editor = try XCTUnwrap(screen.children.compactMap { $0 as? DocumentViewController }.first)
+    let item = try XCTUnwrap(editor.orderedItems.firstIndex(of: .line("line-150")), "line 150 is listed")
+    let scrolled = ContinuousClock().measure {
+      list.scrollToItem(at: IndexPath(item: item, section: 0), at: .centeredVertically, animated: false)
+      window.layoutIfNeeded()
+    }
+    try reportTheReplicaLayouts(in: list, "line 150 scrolled to \(Self.shown([scrolled / .milliseconds(1)])) ms")
+    let marked = try XCTUnwrap(
+      list.visibleCells.compactMap { $0 as? TodoBlockCell }.first { $0.line.rowID == "line-150" }, "line 150's cell")
+    let marks = (marked.contentConfiguration as? UIListContentConfiguration)?.secondaryAttributedText?.string
+    XCTAssertEqual(marks, "Due tomorrow · \u{FFFC}\nBlocked by 2", "the marked line draws the repeat mark and its line")
+    XCTAssertGreaterThan(marked.replicaLayouts, 0, "the marked line's cell ran the replica")
+    // One keystroke, so a save is held by the server, which the tear-down waits for before it removes the store.
+    let line = try XCTUnwrap(
+      list.visibleCells.lazy.compactMap { Self.textView(in: $0) }.first { $0.text == Self.words(of: 150) }, "line 150")
+    XCTAssertTrue(line.becomeFirstResponder())
+    line.selectedRange = NSRange(location: (line.text as NSString).length, length: 0)
+    line.insertText(" ")
+    typed = true
+    window.layoutIfNeeded()
+    window.endEditing(true)
+  }
+
+  /// The replica layouts the list's to-do cells have made so far, and those layouts replayed with each cell's marks
+  /// and width now, five times, the median of the totals; printed.
+  private func reportTheReplicaLayouts(in list: UICollectionView, _ place: String) throws {
+    let cells = list.subviews.compactMap { $0 as? TodoBlockCell }
+    let layouts = cells.reduce(0) { $0 + $1.replicaLayouts }
+    let replayed = try cells.filter { $0.replicaLayouts > 0 }.map { cell in
+      let configuration = try XCTUnwrap(cell.contentConfiguration as? UIListContentConfiguration)
+      let content = try XCTUnwrap(cell.contentView as? UIListContentView)
+      return (
+        marks: try XCTUnwrap(configuration.secondaryAttributedText, "a cell that ran the replica draws marks"),
+        width: try XCTUnwrap(MarksReplica.availableWidth(in: content)),
+        properties: configuration.secondaryTextProperties
+      )
+    }
+    let clock = ContinuousClock()
+    let totals = (0..<Self.runs).map { _ in
+      clock.measure {
+        for cell in replayed {
+          _ = MarksReplica.rects(
+            of: cell.marks, width: cell.width, lineBreakMode: cell.properties.lineBreakMode,
+            numberOfLines: cell.properties.numberOfLines)
+        }
+      } / .milliseconds(1)
+    }
+    XCTAssertGreaterThan(layouts, 0, "\(place): the rows with marks in view ran the replica")
+    print(
+      "TypingFeel: marked page of 300, \(place); \(cells.count) to-do cells, \(replayed.count) of them ran the",
+      "replica, \(layouts) replica layouts in all; those cells' layouts replayed, totals \(Self.shown(totals)),",
+      "median \(Self.shown([Self.median(totals)])) ms")
+  }
+
+  /// The day sheet's reading (M6, `native-phase-1e3c.md` Task 8): the picker of `todo-1` on the linked fixture
+  /// (`largeWorkspace(tasks: true, linked: true)`), read as the day screen's reader reads it
+  /// (`DayViewController.readSheet`: `TodoIndex(reusing:)`, then `TasksSheetReading.of`), off the main actor. Warm,
+  /// the index the day screen lends (one of the same workspace) is reused; cold, none is. Per run and medians; the
+  /// warm median against its bar (150 ms), the cold printed. Then the reader itself, lent that index, reads it once,
+  /// and after `forget()` holds no index (a closed sheet keeps no year's index).
+  func test_the_day_sheets_reading_on_a_large_workspace() async throws {
+    let workspace = try Self.largeWorkspace(tasks: true, linked: true)
+    let lent = TodoIndex(workspace)
+    let runs = await Self.daySheetReadings(of: workspace, lent: lent)
+    for run in runs {
+      print(
+        "TypingFeel: day sheet reading, picker of todo-1, warm \(Self.shown([run.warm])) ms, cold",
+        "\(Self.shown([run.cold])) ms, \(run.options) options")
+      XCTAssertEqual(run.options, 2_999, "every live to-do but todo-1")
+    }
+    let warm = Self.median(runs.map(\.warm))
+    print(
+      "TypingFeel: day sheet reading medians, warm (index lent) \(Self.shown([warm])) ms (bar",
+      "\(Self.pickerBars.reading)), cold (no index) \(Self.shown([Self.median(runs.map(\.cold))])) ms")
+    if Self.budgetIsEnforced {
+      XCTAssertLessThanOrEqual(warm, Self.pickerBars.reading, "ms, the day sheet's reading with the index lent")
+    }
+
+    let harness = try await Harness(copy: workspace)
+    let reader = OffMainReader<DayViewController.DaySheetAsked, DayViewController.DaySheetReading>(
+      model: harness.model, read: DayViewController.readSheet, applied: { _, _, _ in }, needsUpdate: {},
+      lend: { (workspace, lent, "one") })
+    reader.appeared()
+    reader.ask(DayViewController.DaySheetAsked(sheet: .blockerPicker(taskId: "todo-1"), opening: 1))
+    try await until("the reader read the picker", deadline: .seconds(60)) { reader.readingsApplied == 1 }
+    XCTAssertTrue(reader.holdsAnIndex, "a sheet up keeps the index it read")
+    reader.forget()
+    XCTAssertFalse(reader.holdsAnIndex, "after forget() the reader holds no index")
+  }
+
+  /// The day sheet's readings timed off the main thread; a function of its own for CI's compiler (Xcode 26.6), as
+  /// `readingWithThePicker`.
+  private static func daySheetReadings(of workspace: Workspace, lent: TodoIndex) async
+    -> [(warm: Double, cold: Double, options: Int)]
+  {
+    let today = Self.today
+    let count = Self.runs
+    return await Task.detached { await Self.timeTheDaySheetReading(of: workspace, lent: lent, today: today, runs: count) }
+      .value
+  }
+
+  /// Each run, cold (no index) then warm (`lent` reused), through the day screen's own `readSheet`, in milliseconds.
+  nonisolated private static func timeTheDaySheetReading(
+    of workspace: Workspace, lent: TodoIndex, today: LocalDate, runs: Int
+  ) async -> [(warm: Double, cold: Double, options: Int)] {
+    let clock = ContinuousClock()
+    let from = OffMainReader<DayViewController.DaySheetAsked, DayViewController.DaySheetReading>.ReadFrom(
+      workspace: workspace,
+      asked: DayViewController.DaySheetAsked(sheet: .blockerPicker(taskId: "todo-1"), opening: 1), today: today)
+    var results: [(warm: Double, cold: Double, options: Int)] = []
+    for _ in 0..<runs {
+      let coldStart = clock.now
+      _ = await DayViewController.readSheet(from, nil)
+      let cold = (clock.now - coldStart) / .milliseconds(1)
+      let warmStart = clock.now
+      let (_, read) = await DayViewController.readSheet(from, lent)
+      let warm = (clock.now - warmStart) / .milliseconds(1)
+      let options: Int
+      if case .blockerPicker(let value?) = read.reading { options = value.options.count } else { options = -1 }
+      results.append((warm, cold, options))
+    }
+    return results
+  }
+
   /// The wait between keystrokes gives the state its time on the main actor, where the model receives it: a main
   /// thread stalled by something else (on CI, the keyboard's predictions answered more than a minute late while the
   /// whole app logged nothing for 36 s) is no state arriving late. Here the main thread is stalled past the wait's
@@ -1100,12 +1290,15 @@ final class TypingFeelTests: XCTestCase {
 
   /// Types `keystrokes` characters at the end of line `target` (1-based) of a page of `count` lines, `runs` times, and
   /// returns the median of the runs' milliseconds per keystroke to the list laid out. With `linked`, the workspace
-  /// holds the linked fixture's links.
-  private func measureTyping(lines count: Int, into target: Int, linked: Bool = false) async throws -> Double {
+  /// holds the linked fixture's links; with `marked`, line `target` is a to-do row with a repeat and two blockers.
+  private func measureTyping(
+    lines count: Int, into target: Int, linked: Bool = false, marked: Bool = false
+  ) async throws -> Double {
     let variant = try XCTUnwrap(Self.variant, "DAYTHREAD_FEEL_DRAFT is placed, held or off")
-    let (model, engine, late) = try await model(page: count, linked: linked)
+    let (model, engine, late) = try await model(page: count, linked: linked, marked: marked)
     if linked {
-      XCTAssertEqual(model.workspace?.rest["links"]?.arrayValue?.count, 602, "the linked fixture's links are shown")
+      XCTAssertEqual(
+        model.workspace?.rest["links"]?.arrayValue?.count, marked ? 604 : 602, "the linked fixture's links are shown")
     }
     let published = Published(following: engine.states, page: Self.today)
     defer { published.stop() }
@@ -1149,6 +1342,16 @@ final class TypingFeelTests: XCTestCase {
     let words = Self.words(of: target)
     let line = try XCTUnwrap(
       list.visibleCells.lazy.compactMap { Self.textView(in: $0) }.first { $0.text == words }, "line \(target)")
+    if marked {
+      // The row the keystrokes are timed in draws the repeat mark and its line, at 10 lines as at 300.
+      let cell = try XCTUnwrap(
+        list.visibleCells.compactMap { $0 as? TodoBlockCell }.first { $0.line.rowID == "line-\(target)" },
+        "line \(target)'s cell")
+      let marks = (cell.contentConfiguration as? UIListContentConfiguration)?.secondaryAttributedText?.string
+      XCTAssertEqual(marks, "Due tomorrow · \u{FFFC}\nBlocked by 2", "the marked line draws the repeat mark and its line")
+      XCTAssertFalse(cell.repeatControl.isHidden, "the repeat mark's control is placed")
+      XCTAssertFalse(cell.blockedControl.isHidden, "the line's control is placed")
+    }
     XCTAssertTrue(line.becomeFirstResponder())
     window.layoutIfNeeded()
     try expectTheMoves(of: screen, editor: editor, in: list, "before the typing")
@@ -1242,7 +1445,7 @@ final class TypingFeelTests: XCTestCase {
 
     let median = Self.median(runs)
     print(
-      "TypingFeel: \(count) lines\(linked ? " with links" : ""), line \(target), draft \(variant.rawValue), events \(Self.eventsVariant?.rawValue ?? "?"), moves \(Self.movesVariant?.rawValue ?? "?"), \(suggestions ?? 0) suggestions on the page, \(screen.handedGuests.filter { $0.menu != nil }.count) of them with a menu, ms per keystroke to the",
+      "TypingFeel: \(count) lines\(linked ? " with links" : "")\(marked ? " marked" : ""), line \(target), draft \(variant.rawValue), events \(Self.eventsVariant?.rawValue ?? "?"), moves \(Self.movesVariant?.rawValue ?? "?"), \(suggestions ?? 0) suggestions on the page, \(screen.handedGuests.filter { $0.menu != nil }.count) of them with a menu, ms per keystroke to the",
       "list laid out: runs \(Self.shown(runs)),",
       "median \(Self.shown([median])); to the engine's state drawn (not budgeted): runs \(Self.shown(drawnRuns)),",
       "median \(Self.shown([Self.median(drawnRuns)]))")
@@ -1987,21 +2190,27 @@ final class TypingFeelTests: XCTestCase {
   /// and have no row today, and the past pages hold 200 chips, 2 of them dated today. With `draft`, today's page has
   /// a ready draft of `typingSuggestions` suggestions placed above the line typed into, and each of the
   /// `yearOfDrafts` days before it a stored draft of 20 decided items.
-  private static func typingWorkspace(page count: Int, draft: Bool, linked: Bool = false) throws -> Workspace {
+  ///
+  /// With `marked` (`native-phase-1e3c.md`, Task 8), the line typed into is a to-do row instead, `todo-<target>`, with
+  /// a weekly repeat and links from it to `todo-1` and `todo-4` (both open, on the same page): its marks draw the
+  /// repeat mark and `Blocked by 2`, the day row's two controls. With `linked`, 604 links in all.
+  private static func typingWorkspace(
+    page count: Int, draft: Bool, linked: Bool = false, marked: Bool = false
+  ) throws -> Workspace {
     var tasks: [JSONValue] = []
     let slot = Self.slotId(of: count)
+    let target = count / 2
     let lines = (1...count).map { index in
       if "line-\(index)" == slot {
         // The empty to-do the day's template leaves, as the editor makes it: no to-do of the workspace's behind it.
         return Self.todoRow(slot, "editor-task:\(slot)", on: Self.today, words: "")
       }
-      guard index % 3 == 1 else {
+      guard index % 3 == 1 || (marked && index == target) else {
         return #"{"id":"line-\#(index)","type":"paragraph","props":{},"content":[{"type":"text","text":"\#(Self.words(of: index))","styles":{}}],"children":[]}"#
       }
       tasks.append(Self.todo("todo-\(index)"))
       return Self.todoRow("line-\(index)", "todo-\(index)", on: Self.today, words: Self.words(of: index))
     }
-    let target = count / 2
     let moves = try XCTUnwrap(Self.movesVariant, "DAYTHREAD_FEEL_MOVES is none or four")
     let fixture: DraftFixture? =
       draft
@@ -2032,11 +2241,41 @@ final class TypingFeelTests: XCTestCase {
       : nil
     // `twenty`: ten events on past day pages and ten on document pages, on top of the 190 chips of other days.
     let events = try XCTUnwrap(Self.eventsVariant, "DAYTHREAD_FEEL_EVENTS is few or twenty")
-    let copy = try Self.workspace(
+    var copy = try Self.workspace(
       todayLines: lines, todayTasks: tasks, pastRows: 100, chips: 200, chipsToday: events == .twenty ? 10 : 2,
       drafts: fixture, todayTasksLast: true, chipsOnDocuments: events == .twenty ? 10 : 0, linked: linked)
+    if marked { copy = try Self.marking("todo-\(target)", blockedBy: ["todo-1", "todo-4"], in: copy) }
     Self.expectTheStrip(of: copy)
     if draft { Self.expectTheDraft(of: copy, suggestions: Self.typingSuggestions, slot: slot) }
+    return copy
+  }
+
+  /// `workspace` with a weekly repeat of `taskId` and links from it to each of `blockers`, after the links it holds.
+  private static func marking(_ taskId: String, blockedBy blockers: [String], in workspace: Workspace) throws
+    -> Workspace
+  {
+    var world = try XCTUnwrap(workspace.json().objectValue)
+    let repeatRecord: JSONValue = .object([
+      "id": .string("repeat-\(taskId)"), "taskId": .string(taskId), "every": .string("week"),
+      "interval": .number("1"), "from": .string("schedule"), "slot": .string(today.value),
+      "start": .string(today.value), "createdAt": .string("2026-11-20T09:00:00.000Z"),
+    ])
+    world["todoRepeats"] = .array((world["todoRepeats"]?.arrayValue ?? []) + [repeatRecord])
+    world["links"] = .array((world["links"]?.arrayValue ?? []) + blockers.map { link((blocked: taskId, blocker: $0)) })
+    return try XCTUnwrap(Workspace(.object(world)))
+  }
+
+  /// `workspace` with `words` typed at the end of line `target` of today's page (its text found by `words(of:)`).
+  private static func withWordsTyped(_ words: String, into target: Int, of workspace: Workspace) throws -> Workspace {
+    var copy = workspace
+    let place = try XCTUnwrap(copy.pages.firstIndex { $0.id == "day:\(today.value)" }, "today's page")
+    var raw = copy.pages[place].raw
+    let document = try XCTUnwrap(raw["document"]?.stringValue)
+    let line = #""text":"\#(Self.words(of: target))""#
+    XCTAssertEqual(document.components(separatedBy: line).count, 2, "line \(target)'s words are on the page once")
+    raw["document"] = .string(
+      document.replacingOccurrences(of: line, with: #""text":"\#(Self.words(of: target))\#(words)""#))
+    copy.pages[place] = try XCTUnwrap(Page(.object(raw)))
     return copy
   }
 
@@ -2045,9 +2284,11 @@ final class TypingFeelTests: XCTestCase {
   ///
   /// With the `held` variant the copy has no draft for today: the draft page comes back in the `LateDraft`, to be
   /// brought by `bring()` once the first keystroke is in.
-  private func model(page count: Int, linked: Bool = false) async throws -> (AppModel, SyncEngine, LateDraft) {
+  private func model(
+    page count: Int, linked: Bool = false, marked: Bool = false
+  ) async throws -> (AppModel, SyncEngine, LateDraft) {
     let variant = try XCTUnwrap(Self.variant, "DAYTHREAD_FEEL_DRAFT is placed, held or off")
-    var copy = try Self.typingWorkspace(page: count, draft: variant != .off, linked: linked)
+    var copy = try Self.typingWorkspace(page: count, draft: variant != .off, linked: linked, marked: marked)
     let late = LateDraft()
     if variant == .held {
       let id = "draft:day:\(Self.today.value)"
@@ -2063,7 +2304,6 @@ final class TypingFeelTests: XCTestCase {
       .account(Account(owner: "one", email: "one@example.com", signIn: true)),
       .workspace(.unchanged(revision: copy.revision, owner: "one")),
     ])
-    self.server = server
     let tokens = MemoryTokenStore()
     try tokens.write(one)
     let engine = SyncEngine(transport: server, tokens: tokens, store: store, sleep: SyncEngine.sleep, now: { noon })
@@ -2076,6 +2316,9 @@ final class TypingFeelTests: XCTestCase {
     ) { model.state.phase == .ready && model.workspace != nil }
     await engine.settled()
     await server.hold()
+    // Kept for the tear-down only once it holds: a throw before this leaves the tear-down nothing to wait for, so the
+    // test fails at once with its message (the tear-down waits for a held save, which only a holding server gets).
+    self.server = server
     return (model, engine, late)
   }
 

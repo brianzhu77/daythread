@@ -210,6 +210,18 @@ row before it touches it. The picker's rows are cells holding the to-do's words 
 selected trait; a tap that follows the sheet's opening can be lost, so a test waits for the trait before it goes on.
 Its screenshots are in `tests/evidence/native-phase-1e3b/`.
 
+The day page's row (slice 1e.3c) is tested on the same server, its seed unchanged, by `UITests/DayRowSheetsUITests.swift`:
+the repeat mark and the circle's menu opening the repeat editor over the day page, the swipe's `More` opening the
+blocker picker, their notices and `Undo`, the `Blocked by` line opening a line on the same day and, from the menu of two,
+on tomorrow's page, a line on `Errands` as words, and a tap on a date tag still placing the caret. The helpers both
+classes use (reaching a row, the sheets' controls, putting the seed back) are in `UITests/RepeatsSeed.swift`, and a
+restore that fails stops both classes (one seed, one mark). UI automation builds a list cell's elements from its views,
+not from the cell's `accessibilityElements`: on a day row the marks are one static text, the repeat mark's control an
+unnamed element and the line's an unnamed button, so a test touches the repeat glyph at the marks label's leading edge,
+finds the line by its unnamed button in the row's cell, and asserts which row it touched by what opens. VoiceOver's
+elements themselves (order, labels, traits, frames) are read by the editor's on-request `RowVoiceOverTests`
+(`TEST_RUNNER_DAY_ROW_VOICEOVER_ORDER=1`). Its screenshots are in `tests/evidence/native-phase-1e3c/`.
+
 **Not between midnight and 01:00.** In that hour the simulator and macOS read the workspace's zone,
 America/Vancouver, as UTC−7 (`MST`, permanent) while the seeding server's Node reads it as UTC−8 (`PST`), so a seed's
 today is a day behind the app's and the seeded UI tests fail at their first step. Run them after 01:00 local until

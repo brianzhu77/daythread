@@ -17,6 +17,20 @@ import Testing
       pageDate: try pageDate.map(Self.day), today: try Self.day(today))
   }
 
+  @Test func the_third_group_is_blocked_by_then_repeat() {
+    let both = RowMenu.thirdGroup(blockedByLabel: "Blocked by 2\u{2026}", repeatLabel: "Repeat \u{00B7} Every week\u{2026}")
+    #expect(both.title == nil)
+    #expect(
+      both.items == [
+        RowMenu.Item(title: "Blocked by 2\u{2026}", action: .pickBlockers, destructive: false),
+        RowMenu.Item(title: "Repeat \u{00B7} Every week\u{2026}", action: .editRepeat, destructive: false),
+      ])
+    let alone = RowMenu.thirdGroup(blockedByLabel: "Blocked by\u{2026}", repeatLabel: nil)
+    #expect(alone.title == nil)
+    #expect(
+      alone.items == [RowMenu.Item(title: "Blocked by\u{2026}", action: .pickBlockers, destructive: false)])
+  }
+
   @Test func menus_are_the_webs() throws {
     let cases = try Fixtures.cases("rows/menus.json")
     #expect(cases.count == 18)

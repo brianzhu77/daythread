@@ -2,6 +2,14 @@
   import DaythreadCore
   import DaythreadSync
 
+  /// The state a workspace drawn is of, by two cheap values: `SyncState.published` (every state) and the model's
+  /// replayed records (every prediction). Equal values mean the same `model.workspace`, so the main actor compares
+  /// these, never a workspace.
+  struct ReadAt: Equatable, Sendable {
+    let published: Int
+    let replayed: [Int]
+  }
+
   /// A screen's lists of the workspace drawn (`model.workspace`, stored drafts drawn over it), worked out off the main
   /// actor while the screen is on screen (§16.9): lifted from the Tasks screen, so every screen that reads one keeps
   /// the same reviewed rules. One reading at a time, a newer ask waiting for it; nothing applied over a newer ask, nor
@@ -30,13 +38,8 @@
   ///   applied when it returns, unless an account change came meanwhile.
   @MainActor
   final class OffMainReader<Asked: Equatable & Sendable, Lists: Sendable> {
-    /// The state a workspace drawn is of, by two cheap values: `SyncState.published` (every state) and the model's
-    /// replayed records (every prediction). Equal values mean the same `model.workspace`, so the main actor compares
-    /// these, never a workspace.
-    struct ReadAt: Equatable, Sendable {
-      let published: Int
-      let replayed: [Int]
-    }
+    /// One type for every reader's (outside the generic class), so `RowSheets` takes the readings of any.
+    typealias ReadAt = DaythreadUI.ReadAt
 
     /// What a reading reads. Compared only off the main actor (`work`): equal to what the lists shown were read from,
     /// the reading is not made and nothing is applied.
@@ -87,6 +90,9 @@
     private let applied: @MainActor (_ lists: Lists, _ owner: String?, _ readAt: ReadAt) -> Void
     private let needsUpdate: @MainActor () -> Void
     private let moved: @MainActor (_ readAt: ReadAt) -> Void
+    /// An index of the screen's own to start from, asked when the reader holds none: the workspace it is of, and the
+    /// account it was built under (`init`).
+    private let lend: (@MainActor () -> (workspace: Workspace, index: TodoIndex, owner: String?)?)?
 
     /// From `appeared()` until `disappeared()`: only then does a reading start.
     private(set) var inWindow = false
@@ -105,21 +111,31 @@
     private(set) var shown: Shown?
     /// The account whose lists were last applied (and `shown` is of); nil before the first and after an account change.
     private(set) var appliedOwner: String?
-    /// Counts `accountChanged()`: a reading started under an earlier count is dropped whole when it returns.
+    /// Counts `accountChanged()` and `forget()`: a reading started under an earlier count is dropped whole when it
+    /// returns.
     private var resets = 0
 
+    /// `lend`: asked at the start of a reading only while the reader holds no index of its own (its first, and the
+    /// first after `forget()` or `accountChanged()`); the index it hands is the reading's `previous` when it was built
+    /// under the account the reading is of (code units), and is otherwise not taken. A screen lends the newest index it
+    /// built itself, so a first reading parses no draft that screen already parsed (D62).
     init(
       model: AppModel, read: @escaping Read,
       applied: @escaping @MainActor (_ lists: Lists, _ owner: String?, _ readAt: ReadAt) -> Void,
       needsUpdate: @escaping @MainActor () -> Void,
-      moved: @escaping @MainActor (_ readAt: ReadAt) -> Void = { _ in }
+      moved: @escaping @MainActor (_ readAt: ReadAt) -> Void = { _ in },
+      lend: (@MainActor () -> (workspace: Workspace, index: TodoIndex, owner: String?)?)? = nil
     ) {
       self.model = model
       self.read = read
       self.applied = applied
       self.needsUpdate = needsUpdate
       self.moved = moved
+      self.lend = lend
     }
+
+    /// Whether it keeps an index: the last built, or the shown lists' (tests; a closed sheet's reader holds none).
+    var holdsAnIndex: Bool { lastIndex != nil || shown != nil }
 
     /// The state `model.workspace` is of now.
     var readAtNow: ReadAt { ReadAt(published: model.state.published, replayed: model.replayedRecords) }
@@ -149,6 +165,13 @@
 
     /// The reader's part of an account change: nothing of the last account's is lent, shown or taken as asked.
     func accountChanged() {
+      forget()
+    }
+
+    /// Drops the index and the lists shown, and resets the asks: what it read is let go (a closed day sheet's reader
+    /// holds no year's index), and the next ask is read whatever it asks. A reading out now is dropped whole when it
+    /// returns, so it keeps no index either.
+    func forget() {
       resets += 1
       lastIndex = nil
       shown = nil
@@ -174,7 +197,7 @@
       let from = ReadFrom(workspace: workspace, asked: key.asked, today: key.today)
       // Read in the same turn as the workspace: the state it is of.
       let readAt = readAtNow
-      let previous = lastIndex.flatMap { $0.owner == key.owner ? $0.index : nil }
+      let previous = lastIndex.flatMap { $0.owner == key.owner ? $0.index : nil } ?? lent(to: key.owner)
       let shownFrom = shown?.from
       let read = read
       let resets = resets
@@ -182,6 +205,18 @@
         let reading = await Self.work(from, previous: previous, shown: shownFrom, read: read)
         self?.returned(reading, of: from, at: readAt, owner: key.owner, resets: resets)
       }
+    }
+
+    /// The lent index, when the reader holds none of its own and it was built under `owner`.
+    private func lent(to owner: String?) -> TodoIndex? {
+      guard lastIndex == nil, let lent = lend?() else { return nil }
+      let sameOwner =
+        switch (lent.owner, owner) {
+        case (nil, nil): true
+        case (let lender?, let reader?): lender.hasSameCodeUnits(as: reader)
+        default: false
+        }
+      return sameOwner ? lent.index : nil
     }
 
     /// A reading back: started before an account change, it is dropped whole (nothing applied, its index not kept);

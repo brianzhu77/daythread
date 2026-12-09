@@ -121,29 +121,44 @@
       needsUpdate: { [weak self] in self?.setNeedsUpdateProperties() },
       moved: { [weak self] readAt in self?.moved(to: readAt) })
 
-    /// The sheet whose reading is asked; a change asks a reading, and forgets the reading of the sheet before it at
-    /// once.
+    /// The repeat editor and the blocker picker over this screen (§18.6): presented, read and sent by `RowSheets`,
+    /// whose actions this screen begins and ends (`sheetSite`).
+    private(set) lazy var sheets = RowSheets(model: model, site: sheetSite())
+    /// The list shown when a sheet's send began: its notice is of that list (`Acted.view`).
+    private var sheetSendView: TaskLists.View = .today
+
+    /// The sheet whose reading is asked (`RowSheets.sheet`); a change asks a reading, and forgets the reading of the
+    /// sheet before it at once.
     var sheet: TasksSheet? {
-      didSet {
-        guard sheet != oldValue else { return }
-        if sheetReading?.sheet != sheet { sheetReading = nil }
-        setNeedsUpdateProperties()
-      }
+      get { sheets.sheet }
+      set { sheets.sheet = newValue }
     }
-    /// The last reading handed of the sheet open now, with that sheet and the state it is of (applied, or moved on by
-    /// a reading found unchanged); nil with no sheet, and until the open sheet's first reading is applied.
-    private(set) var sheetReading: (sheet: TasksSheet, reading: TasksSheetReading, readAt: ReadAt)?
-    /// The repeat editor up (or going), and its navigation controller while presented; set by the extension in
-    /// `TasksViewController+Repeat.swift`, so not `private(set)`.
-    var repeatEditor: RepeatEditorModel?
-    weak var repeatNavigation: UINavigationController?
-    /// The blocker picker up, and its navigation controller while presented; set by the extension in
-    /// `TasksViewController+Blockers.swift`.
-    var blockerPicker: BlockerPickerModel?
-    weak var blockerNavigation: UINavigationController?
-    /// The sheets presented so far, either: part of what is asked (`TasksAsked.opening`). Bumped by the presentation
-    /// helper in `TasksViewController+Repeat.swift`, so not `private(set)`.
-    var sheetsPresented = 0
+    /// The last reading handed of the sheet open now, with that sheet and the state it is of; nil with no sheet, and
+    /// until the open sheet's first reading is applied (`RowSheets.sheetReading`).
+    var sheetReading: (sheet: TasksSheet, reading: TasksSheetReading, readAt: ReadAt)? { sheets.sheetReading }
+    /// The repeat editor up (or going), and its navigation controller while presented.
+    var repeatEditor: RepeatEditorModel? {
+      get { sheets.repeatEditor }
+      set { sheets.repeatEditor = newValue }
+    }
+    var repeatNavigation: UINavigationController? {
+      get { sheets.repeatNavigation }
+      set { sheets.repeatNavigation = newValue }
+    }
+    /// The blocker picker up, and its navigation controller while presented.
+    var blockerPicker: BlockerPickerModel? {
+      get { sheets.blockerPicker }
+      set { sheets.blockerPicker = newValue }
+    }
+    var blockerNavigation: UINavigationController? {
+      get { sheets.blockerNavigation }
+      set { sheets.blockerNavigation = newValue }
+    }
+    /// The sheets presented so far, either: part of what is asked (`TasksAsked.opening`).
+    var sheetsPresented: Int {
+      get { sheets.sheetsPresented }
+      set { sheets.sheetsPresented = newValue }
+    }
 
     /// From `viewIsAppearing` until `viewDidDisappear`: only then does a reading start.
     var inWindow: Bool { reader.inWindow }
@@ -286,24 +301,51 @@
     /// or closed returns with the last one's, whose value (nil included) is not the open sheet's. `owner`: the account
     /// the reading was made under.
     private func sheetApplied(_ read: TasksReading.Sheet?, of owner: String?, at readAt: ReadAt) {
-      guard let read, let sheet, read.asked == sheet else { return }
-      sheetReading = (sheet, read.reading, readAt)
-      switch sheet {
-      case .repeatEditor: repeatEditorRead(read.reading, at: readAt)
-      case .blockerPicker: blockerPickerRead(read.reading, of: owner, at: readAt)
-      }
+      guard let read else { return }
+      sheets.read(read.reading, for: read.asked, owner: owner, at: readAt)
     }
 
     /// A reading found the workspace unchanged: what was asked, the sheet included, is what the shown reading was of,
-    /// so the open sheet's reading stands, now of `readAt`, when the shown reading was asked for that sheet.
+    /// so the open sheet's reading stands, now of `readAt`, when the shown reading was asked for that sheet (inside
+    /// `moved`, `shown` is already of this state).
     private func moved(to readAt: ReadAt) {
-      guard let sheetReading, sheetReading.sheet == sheet, reader.shown?.from.asked.sheet == sheet else { return }
-      self.sheetReading = (sheetReading.sheet, sheetReading.reading, readAt)
-      switch sheetReading.sheet {
-      case .repeatEditor: repeatEditorRead(nil, at: readAt)
-      // The shown reading's owner: inside `moved`, `shown` is already of this state.
-      case .blockerPicker: blockerPickerRead(nil, of: appliedOwner, at: readAt)
-      }
+      sheets.moved(to: readAt, shownAskedFor: reader.shown?.from.asked.sheet)
+    }
+
+    // MARK: The sheets' site
+
+    /// What `RowSheets` asks of this screen: each send begun and ended as a Tasks action (the gate, `acting`, the
+    /// notice and its `Undo` of the list shown when it began), naming the to-do's own page.
+    private func sheetSite() -> RowSheets.Site {
+      RowSheets.Site(
+        host: { [weak self] in self },
+        inWindow: { [weak self] in self?.inWindow ?? false },
+        pageId: { [weak self] taskId in self?.model.workspace?.task(taskId)?.sourcePageId },
+        began: { [weak self] taskId in
+          guard let self, model.beginAction(for: self) else { return false }
+          // The command about to go takes the server's slot: an Undo of the action before would be refused.
+          screenNotice.notice.withdrawUndo()
+          noticeOf = nil
+          acting = taskId
+          sheetSendView = selectedView
+          return true
+        },
+        ended: { [weak self] in
+          guard let self else { return }
+          model.endAction(for: self)
+          acting = nil
+        },
+        answered: { [weak self] changed, sent in
+          // Under another account, or off screen, nothing of it is said (`send`'s rule).
+          guard let self, model.state.owner?.hasSameCodeUnits(as: sent.owner) == true, inWindow else { return }
+          if let offer = screenNotice.say(changed.acted) {
+            noticeOf = Acted(
+              taskId: sent.taskId, view: sheetSendView, pageId: sent.pageId, owner: sent.owner,
+              operationId: offer.operationId)
+          }
+        },
+        sayNotDone: { [weak self] in self?.sayNotDone() },
+        sheetChanged: { [weak self] in self?.setNeedsUpdateProperties() })
     }
 
     // MARK: The segments
@@ -399,17 +441,14 @@
     /// Another account, or none: `Today` from the top, nothing of the last account's held, kept or said. It may run
     /// while the screen is off its window, its view not even loaded (the tab bar's reset).
     private func accountChanged() {
-      // The sheets first: nothing of the last account's is sent from them (their sends check their owner too).
-      dismissBlockerPicker()
-      dismissRepeatEditor()
+      // The sheets first: nothing of the last account's is sent from them (their sends check their owner too), and no
+      // sheet of it is asked or handed on.
+      sheets.dismissAll()
       accountResets += 1
       for timer in holdTimers.values { timer.wait.cancel() }
       holdTimers = [:]
       held = [:]
       keptBlocked = [:]
-      // No sheet of the last account's is asked or handed on.
-      sheet = nil
-      sheetReading = nil
       // The reader's part: the lent index, `shown`, the last ask and `appliedOwner`.
       reader.accountChanged()
       selectedView = .today
