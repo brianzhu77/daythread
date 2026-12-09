@@ -1,0 +1,86 @@
+[
+  {
+    "name": "a-line",
+    "document": "[{\"id\":\"a\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Long walk\",\"styles\":{}}],\"children\":[]}]",
+    "id": "a",
+    "label": "Long walk",
+    "notice": "Moved 'Long walk'"
+  },
+  {
+    "name": "a-heading-and-one-line",
+    "document": "[{\"id\":\"a\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"n1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"n1\",\"styles\":{}}],\"children\":[]}]",
+    "id": "a",
+    "label": "Notes · 1 line",
+    "notice": "Moved 'Notes'"
+  },
+  {
+    "name": "a-heading-and-two-lines",
+    "document": "[{\"id\":\"a\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Notes\",\"styles\":{}}],\"children\":[]},{\"id\":\"n1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"n1\",\"styles\":{}}],\"children\":[]},{\"id\":\"n2\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"n2\",\"styles\":{}}],\"children\":[]}]",
+    "id": "a",
+    "label": "Notes · 2 lines",
+    "notice": "Moved 'Notes'"
+  },
+  {
+    "name": "forty-exactly",
+    "document": "[{\"id\":\"a\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"abcdefghijabcdefghijabcdefghijabcdefghij\",\"styles\":{}}],\"children\":[]}]",
+    "id": "a",
+    "label": "abcdefghijabcdefghijabcdefghijabcdefghij",
+    "notice": "Moved 'abcdefghijabcdefghijabcdefghijabcdefghij'"
+  },
+  {
+    "name": "forty-one",
+    "document": "[{\"id\":\"a\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"abcdefghijabcdefghijabcdefghijabcdefghijk\",\"styles\":{}}],\"children\":[]}]",
+    "id": "a",
+    "label": "abcdefghijabcdefghijabcdefghijabcdefghi…",
+    "notice": "Moved 'abcdefghijabcdefghijabcdefghijabcdefghijk'"
+  },
+  {
+    "name": "a-space-at-the-cut",
+    "document": "[{\"id\":\"a\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"abcdefghijabcdefghijabcdefghijabcdefgh ijklmnop\",\"styles\":{}}],\"children\":[]}]",
+    "id": "a",
+    "label": "abcdefghijabcdefghijabcdefghijabcdefgh…",
+    "notice": "Moved 'abcdefghijabcdefghijabcdefghijabcdefgh ijklmnop'"
+  },
+  {
+    "name": "an-astral-character-at-the-cut",
+    "document": "[{\"id\":\"a\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"abcdefghijabcdefghijabcdefghijabcdefgh😀ijklmnopqr\",\"styles\":{}}],\"children\":[]}]",
+    "id": "a",
+    "label": "abcdefghijabcdefghijabcdefghijabcdefgh😀…",
+    "notice": "Moved 'abcdefghijabcdefghijabcdefghijabcdefgh😀ijklmnopqr'"
+  },
+  {
+    "name": "an-empty-line",
+    "document": "[{\"id\":\"a\",\"type\":\"paragraph\",\"props\":{},\"content\":[],\"children\":[]}]",
+    "id": "a",
+    "label": "Empty line",
+    "notice": "Moved 'block'"
+  },
+  {
+    "name": "spaces-only",
+    "document": "[{\"id\":\"a\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"   \",\"styles\":{}}],\"children\":[]}]",
+    "id": "a",
+    "label": "Empty line",
+    "notice": "Moved '   '"
+  },
+  {
+    "name": "an-image",
+    "document": "[{\"id\":\"a\",\"type\":\"image\",\"props\":{\"url\":\"https://example.com/a.png\",\"name\":\"a.png\",\"caption\":\"A caption\"},\"children\":[]}]",
+    "id": "a",
+    "label": "Image",
+    "notice": "Moved 'block'"
+  },
+  {
+    "name": "a-synced-block",
+    "document": "[{\"id\":\"a\",\"type\":\"syncedBlock\",\"props\":{\"syncId\":\"sync-1\",\"rev\":0,\"key\":\"\",\"roles\":\"\"},\"children\":[{\"id\":\"in\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"in\",\"styles\":{}}],\"children\":[]}]}]",
+    "id": "a",
+    "label": "Synced block",
+    "notice": "Moved 'block'"
+  },
+  {
+    "name": "a-chip",
+    "document": "[{\"id\":\"a\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"Meet \",\"styles\":{}},{\"type\":\"dateMention\",\"props\":{\"eventId\":\"ev-a\",\"date\":\"2026-10-22\",\"time\":\"\"}}],\"children\":[]}]",
+    "id": "a",
+    "label": "Meet @Oct 22, 2026",
+    "notice": "Moved 'Meet @Oct 22, 2026'"
+  }
+]

@@ -8,7 +8,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { harness, dayId, todo, bullet, para, heading, chip, pageRef, card, text, under as underHeading, today as webToday, yesterday as webYesterday, tomorrow as webTomorrow, twoDaysAgo as webTwoDaysAgo } from '../tests/v2-helpers.ts'
-import { flatNodes, inlineText, pageContentKey, pageNodes, rowRole, rowTaskId, type EditorNode } from '../src/domain/editor-document.ts'
+import { flatNodes, inlineText, pageContentKey, pageNodes, rowRole, rowTaskId, sectionRange, type EditorNode } from '../src/domain/editor-document.ts'
+import { heldLabel, movedNotice as lineMovedNotice, moveInTree } from '../src/domain/line-move.ts'
 import { applyChanges, changesBetween } from '../src/domain/workspace-changes.ts'
 import { forBrowser } from '../src/server/browser-workspace.ts'
 import { strippedWorkspace } from '../src/domain/synced.ts'
@@ -3589,6 +3590,104 @@ const idOf = (h: World, title: string) => h.task(title).id
   }
 }
 
+// ---- moving lines: lines/move.json, lines/sections.json, lines/words.json -----------------------------------------------------
+// What a long press holds (`sectionRange`), how the chip and the notice word it, and where a drop lands it (`moveInTree`).
+// Placed after `expect` (a const above would be read before it is set).
+{
+  const ln = (id: string, ...children: EditorNode[]): EditorNode => under(para(id, text(id)), ...children)
+  const hd = (id: string, level?: unknown): EditorNode => block(id, 'heading', level === undefined ? {} : { level }, [text(id)])
+  const shape = (list: readonly EditorNode[]): string => list.map(n => (n.children?.length ? `${n.id}(${shape(n.children)})` : n.id)).join(' ')
+  const idsOf = (list: readonly EditorNode[]) => list.map(n => n.id)
+
+  // lines/move.json
+  {
+    const cases: unknown[] = []
+    const moveCase = (name: string, doc: EditorNode[], moving: string[], target: { id: string; place: 'before' | 'after' }, want: string | null, app?: null) => {
+      const after = moveInTree(doc, moving, target)
+      expect(`lines/move: ${name}`, after ? shape(after) : null, want)
+      cases.push({ name, document: JSON.stringify(doc), moving, target, after: after ? JSON.stringify(after) : null, ...(app === undefined ? {} : { app }) })
+    }
+    const base = [ln('a'), ln('b', ln('b1'), ln('b2')), ln('c'), ln('d')]
+    moveCase('a-line-before-a-line', base, ['d'], { id: 'a', place: 'before' }, 'd a b(b1 b2) c')
+    moveCase('a-line-after-a-line', base, ['a'], { id: 'c', place: 'after' }, 'b(b1 b2) c a d')
+    moveCase('a-line-with-its-children', base, ['b'], { id: 'd', place: 'after' }, 'a c d b(b1 b2)')
+    const sections = [ln('p'), heading('h1', 'h1'), ln('x'), ln('y'), heading('h2', 'h2'), ln('z')]
+    moveCase('a-heading-s-section', sections, idsOf(sectionRange(sections, 'h1')), { id: 'p', place: 'before' }, 'h1 x y p h2 z')
+    const nested = [ln('a', ln('a1'), ln('a2')), heading('h', 'h'), ln('x')]
+    moveCase('a-heading-landing-nested', nested, idsOf(sectionRange(nested, 'h')), { id: 'a2', place: 'before' }, 'a(a1 h x a2)')
+    moveCase('before-a-first-child', base, ['d'], { id: 'b1', place: 'before' }, 'a b(d b1 b2) c')
+    moveCase('a-nested-line-out', base, ['b2'], { id: 'c', place: 'after' }, 'a b(b1) c b2 d')
+    moveCase('target-inside-what-is-held', base, ['b'], { id: 'b1', place: 'before' }, null)
+    moveCase('target-is-held', base, ['b'], { id: 'b', place: 'after' }, null)
+    moveCase('nothing-of-it-on-the-page', base, ['x'], { id: 'a', place: 'before' }, null)
+    moveCase('nothing-moving', base, [], { id: 'a', place: 'before' }, null)
+    moveCase('a-move-that-changes-nothing', base, ['a'], { id: 'b', place: 'before' }, 'a b(b1 b2) c d')
+    expect('lines/move: a move that changes nothing', cases.at(-1) && (cases.at(-1) as { after: string }).after, JSON.stringify(base))
+    const withTask = [heading('h1', 'h1'), block('t', 'task', { taskId: 'task-1', role: 'plan', plannedOn: day }, [text('Water the fern')]), heading('h2', 'h2'), ln('z')]
+    moveCase('a-to-do-keeps-its-props', withTask, ['t'], { id: 'z', place: 'before' }, 'h1 h2 t z')
+    expect('lines/move: a to-do keeps its props', moveInTree(withTask, ['t'], { id: 'z', place: 'before' })!.find(n => n.id === 't')!.props, { taskId: 'task-1', role: 'plan', plannedOn: day })
+    const synced = [ln('a'), block('s', 'syncedBlock', { syncId: 'sync-1', rev: 0, key: '', roles: '' }, undefined, [ln('s1'), ln('s2')])]
+    moveCase('out-of-a-synced-block', synced, ['s1'], { id: 'a', place: 'before' }, 's1 a s(s2)')
+    moveCase('two-held-in-document-order', base, ['c', 'a'], { id: 'd', place: 'after' }, 'b(b1 b2) d a c')
+    // The web puts the held line at each place that has the target's id; the app refuses a page whose ids repeat.
+    moveCase('a-repeated-target-id', [ln('a'), ln('t'), ln('c'), ln('t')], ['a'], { id: 't', place: 'before' }, 'a t c a t', null)
+    expect('lines/move: the cases', cases.length, 16)
+    put('lines/move.json', cases)
+  }
+
+  // lines/sections.json
+  {
+    const cases: unknown[] = []
+    const sectionCase = (name: string, doc: EditorNode[], id: string, want: string[]) => {
+      const held = idsOf(sectionRange(doc, id))
+      expect(`lines/sections: ${name}`, held, want)
+      cases.push({ name, document: JSON.stringify(doc), id, held })
+    }
+    const page = [ln('p'), heading('A', 'A'), ln('a1'), block('B', 'heading', { level: 3 }, [text('B')]), ln('b1'), block('C', 'heading', { level: 3 }, [text('C')]), ln('c1'), heading('E', 'E'), ln('e1'), block('G', 'heading', { level: 1 }, [text('G')]), ln('g1'), heading('Z', 'Z')]
+    sectionCase('a-paragraph', page, 'p', ['p'])
+    sectionCase('a-heading-to-the-next-of-its-level', page, 'B', ['B', 'b1'])
+    sectionCase('a-heading-over-deeper-headings', page, 'A', ['A', 'a1', 'B', 'b1', 'C', 'c1'])
+    sectionCase('a-deeper-heading-stops-at-a-higher', page, 'C', ['C', 'c1'])
+    sectionCase('a-heading-to-the-end', page, 'G', ['G', 'g1', 'Z'])
+    sectionCase('a-heading-with-no-level', [ln('q'), hd('N'), ln('n1'), heading('M', 'M'), ln('m1'), hd('O', 1), ln('o1')], 'N', ['N', 'n1', 'M', 'm1'])
+    sectionCase('a-level-that-is-not-a-number', [hd('X', 'x'), ln('x1'), hd('Y', 1), ln('y1')], 'X', ['X', 'x1', 'Y', 'y1'])
+    sectionCase('a-heading-at-the-end', page, 'Z', ['Z'])
+    const inner = [heading('T', 'T'), ln('n', ln('n1'), heading('nh', 'nh'), ln('n2'))]
+    sectionCase('a-nested-line', inner, 'n1', ['n1'])
+    sectionCase('a-nested-heading', inner, 'nh', ['nh'])
+    sectionCase('inside-a-synced-block', [ln('p'), block('s', 'syncedBlock', { syncId: 'sync-1', rev: 0, key: '', roles: '' }, undefined, [ln('in')])], 'in', ['in'])
+    sectionCase('missing', page, 'nope', [])
+    expect('lines/sections: the cases', cases.length, 12)
+    put('lines/sections.json', cases)
+  }
+
+  // lines/words.json
+  {
+    const cases: unknown[] = []
+    const wordsCase = (name: string, doc: EditorNode[], id: string, label: string, notice: string) => {
+      const held = sectionRange(doc, id)
+      expect(`lines/words: ${name}`, [heldLabel(held), lineMovedNotice(held[0]!)], [label, notice])
+      cases.push({ name, document: JSON.stringify(doc), id, label: heldLabel(held), notice: lineMovedNotice(held[0]!) })
+    }
+    const one = (t: string) => [para('a', text(t))]
+    const ten = 'abcdefghij'
+    wordsCase('a-line', one('Long walk'), 'a', 'Long walk', "Moved 'Long walk'")
+    wordsCase('a-heading-and-one-line', [heading('a', 'Notes'), ln('n1')], 'a', 'Notes · 1 line', "Moved 'Notes'")
+    wordsCase('a-heading-and-two-lines', [heading('a', 'Notes'), ln('n1'), ln('n2')], 'a', 'Notes · 2 lines', "Moved 'Notes'")
+    wordsCase('forty-exactly', one(ten.repeat(4)), 'a', ten.repeat(4), `Moved '${ten.repeat(4)}'`)
+    wordsCase('forty-one', one(`${ten.repeat(4)}k`), 'a', `${ten.repeat(3)}abcdefghi…`, `Moved '${ten.repeat(4)}k'`)
+    wordsCase('a-space-at-the-cut', one(`${ten.repeat(3)}abcdefgh ijklmnop`), 'a', `${ten.repeat(3)}abcdefgh…`, `Moved '${ten.repeat(3)}abcdefgh ijklmnop'`)
+    wordsCase('an-astral-character-at-the-cut', one(`${ten.repeat(3)}abcdefgh\u{1F600}ijklmnopqr`), 'a', `${ten.repeat(3)}abcdefgh\u{1F600}…`, `Moved '${ten.repeat(3)}abcdefgh\u{1F600}ijklmnopqr'`)
+    wordsCase('an-empty-line', [para('a')], 'a', 'Empty line', "Moved 'block'")
+    wordsCase('spaces-only', one('   '), 'a', 'Empty line', "Moved '   '")
+    wordsCase('an-image', [block('a', 'image', { url: 'https://example.com/a.png', name: 'a.png', caption: 'A caption' })], 'a', 'Image', "Moved 'block'")
+    wordsCase('a-synced-block', [block('a', 'syncedBlock', { syncId: 'sync-1', rev: 0, key: '', roles: '' }, undefined, [ln('in')])], 'a', 'Synced block', "Moved 'block'")
+    wordsCase('a-chip', [para('a', text('Meet '), chip('ev-a', day))], 'a', 'Meet @Oct 22, 2026', "Moved 'Meet @Oct 22, 2026'")
+    expect('lines/words: the cases', cases.length, 12)
+    put('lines/words.json', cases)
+  }
+}
+
 // ---- README ------------------------------------------------------------------------------------------------------------
 files.set('README.md', `# Core cases
 
@@ -3615,6 +3714,9 @@ The to-do row. The script runs in a fixed time zone and never reads the clock; e
 - \`rows/another-day.json\`: \`{ today, options }\`, \`anotherDayOptions\` for a week of days.
 - \`rows/marks.json\`: \`{ name, workspace, pageId, blockId, today, planned, marks }\`, what \`rowMarks\` says of one row (its role and plan day are the block's props); \`planned\` is the \`plannedOn\` of every to-do of the workspace.
 - \`rows/third-group.json\`: \`{ name, workspace, pageId, blockId, taskId, today, menu, group }\`, the third group of one day row's menu (\`rowThirdGroup\`): \`menu\` is whether \`rowMenu\` offers the row anything, \`group\` is \`null\` for a done or cancelled to-do, else \`{ items: [{ label, intent }] }\`: \`Blocked by…\` (with the count of its linked blockers that are still to-dos) as \`blockers\`, then \`Repeat…\` (its label when it repeats or has words) as \`repeat\`, none for a to-do with no words that does not repeat.
+- \`lines/move.json\`: \`{ name, document, moving, target: { id, place }, after, app? }\`, \`moveInTree\` on a page's stored string: \`after\` is the stored string it gives, or \`null\` when nothing would move. \`app\` is present only where the app's answer differs from the web's (\`a-repeated-target-id\`: the web puts the moved line at every place that has the target's id, the app answers \`null\`).
+- \`lines/sections.json\`: \`{ name, document, id, held }\`, \`sectionRange\`: the ids a long press on \`id\` holds, in order (\`[]\` for none).
+- \`lines/words.json\`: \`{ name, document, id, label, notice }\`, the words of a hold on \`id\` (\`sectionRange\`'s lines): \`label\` is \`heldLabel\` (the drag chip) and \`notice\` is \`movedNotice\` of the first line held.
 - \`carried/cases.json\`: \`{ name, workspace, taskId, today, since, label }\`, \`carriedSince\` and its \`Since\` words (\`null\` for none).
 - \`repeats/words.json\`: \`{ rule, words, markName, menuLabel }\`, a repeat rule in words, as the mark's name, and as the menu item's label (\`repeatMenuLabel\`).
 - \`blockers/cases.json\`: \`{ name, workspace, blocked, words }\`, each blocked to-do's blockers in link order and the words drawn.

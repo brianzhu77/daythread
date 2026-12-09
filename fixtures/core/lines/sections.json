@@ -1,0 +1,111 @@
+[
+  {
+    "name": "a-paragraph",
+    "document": "[{\"id\":\"p\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"p\",\"styles\":{}}],\"children\":[]},{\"id\":\"A\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"A\",\"styles\":{}}],\"children\":[]},{\"id\":\"a1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"a1\",\"styles\":{}}],\"children\":[]},{\"id\":\"B\",\"type\":\"heading\",\"props\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"B\",\"styles\":{}}],\"children\":[]},{\"id\":\"b1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"b1\",\"styles\":{}}],\"children\":[]},{\"id\":\"C\",\"type\":\"heading\",\"props\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"C\",\"styles\":{}}],\"children\":[]},{\"id\":\"c1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"c1\",\"styles\":{}}],\"children\":[]},{\"id\":\"E\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"E\",\"styles\":{}}],\"children\":[]},{\"id\":\"e1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"e1\",\"styles\":{}}],\"children\":[]},{\"id\":\"G\",\"type\":\"heading\",\"props\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"G\",\"styles\":{}}],\"children\":[]},{\"id\":\"g1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"g1\",\"styles\":{}}],\"children\":[]},{\"id\":\"Z\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Z\",\"styles\":{}}],\"children\":[]}]",
+    "id": "p",
+    "held": [
+      "p"
+    ]
+  },
+  {
+    "name": "a-heading-to-the-next-of-its-level",
+    "document": "[{\"id\":\"p\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"p\",\"styles\":{}}],\"children\":[]},{\"id\":\"A\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"A\",\"styles\":{}}],\"children\":[]},{\"id\":\"a1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"a1\",\"styles\":{}}],\"children\":[]},{\"id\":\"B\",\"type\":\"heading\",\"props\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"B\",\"styles\":{}}],\"children\":[]},{\"id\":\"b1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"b1\",\"styles\":{}}],\"children\":[]},{\"id\":\"C\",\"type\":\"heading\",\"props\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"C\",\"styles\":{}}],\"children\":[]},{\"id\":\"c1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"c1\",\"styles\":{}}],\"children\":[]},{\"id\":\"E\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"E\",\"styles\":{}}],\"children\":[]},{\"id\":\"e1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"e1\",\"styles\":{}}],\"children\":[]},{\"id\":\"G\",\"type\":\"heading\",\"props\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"G\",\"styles\":{}}],\"children\":[]},{\"id\":\"g1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"g1\",\"styles\":{}}],\"children\":[]},{\"id\":\"Z\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Z\",\"styles\":{}}],\"children\":[]}]",
+    "id": "B",
+    "held": [
+      "B",
+      "b1"
+    ]
+  },
+  {
+    "name": "a-heading-over-deeper-headings",
+    "document": "[{\"id\":\"p\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"p\",\"styles\":{}}],\"children\":[]},{\"id\":\"A\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"A\",\"styles\":{}}],\"children\":[]},{\"id\":\"a1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"a1\",\"styles\":{}}],\"children\":[]},{\"id\":\"B\",\"type\":\"heading\",\"props\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"B\",\"styles\":{}}],\"children\":[]},{\"id\":\"b1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"b1\",\"styles\":{}}],\"children\":[]},{\"id\":\"C\",\"type\":\"heading\",\"props\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"C\",\"styles\":{}}],\"children\":[]},{\"id\":\"c1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"c1\",\"styles\":{}}],\"children\":[]},{\"id\":\"E\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"E\",\"styles\":{}}],\"children\":[]},{\"id\":\"e1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"e1\",\"styles\":{}}],\"children\":[]},{\"id\":\"G\",\"type\":\"heading\",\"props\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"G\",\"styles\":{}}],\"children\":[]},{\"id\":\"g1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"g1\",\"styles\":{}}],\"children\":[]},{\"id\":\"Z\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Z\",\"styles\":{}}],\"children\":[]}]",
+    "id": "A",
+    "held": [
+      "A",
+      "a1",
+      "B",
+      "b1",
+      "C",
+      "c1"
+    ]
+  },
+  {
+    "name": "a-deeper-heading-stops-at-a-higher",
+    "document": "[{\"id\":\"p\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"p\",\"styles\":{}}],\"children\":[]},{\"id\":\"A\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"A\",\"styles\":{}}],\"children\":[]},{\"id\":\"a1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"a1\",\"styles\":{}}],\"children\":[]},{\"id\":\"B\",\"type\":\"heading\",\"props\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"B\",\"styles\":{}}],\"children\":[]},{\"id\":\"b1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"b1\",\"styles\":{}}],\"children\":[]},{\"id\":\"C\",\"type\":\"heading\",\"props\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"C\",\"styles\":{}}],\"children\":[]},{\"id\":\"c1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"c1\",\"styles\":{}}],\"children\":[]},{\"id\":\"E\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"E\",\"styles\":{}}],\"children\":[]},{\"id\":\"e1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"e1\",\"styles\":{}}],\"children\":[]},{\"id\":\"G\",\"type\":\"heading\",\"props\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"G\",\"styles\":{}}],\"children\":[]},{\"id\":\"g1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"g1\",\"styles\":{}}],\"children\":[]},{\"id\":\"Z\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Z\",\"styles\":{}}],\"children\":[]}]",
+    "id": "C",
+    "held": [
+      "C",
+      "c1"
+    ]
+  },
+  {
+    "name": "a-heading-to-the-end",
+    "document": "[{\"id\":\"p\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"p\",\"styles\":{}}],\"children\":[]},{\"id\":\"A\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"A\",\"styles\":{}}],\"children\":[]},{\"id\":\"a1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"a1\",\"styles\":{}}],\"children\":[]},{\"id\":\"B\",\"type\":\"heading\",\"props\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"B\",\"styles\":{}}],\"children\":[]},{\"id\":\"b1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"b1\",\"styles\":{}}],\"children\":[]},{\"id\":\"C\",\"type\":\"heading\",\"props\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"C\",\"styles\":{}}],\"children\":[]},{\"id\":\"c1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"c1\",\"styles\":{}}],\"children\":[]},{\"id\":\"E\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"E\",\"styles\":{}}],\"children\":[]},{\"id\":\"e1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"e1\",\"styles\":{}}],\"children\":[]},{\"id\":\"G\",\"type\":\"heading\",\"props\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"G\",\"styles\":{}}],\"children\":[]},{\"id\":\"g1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"g1\",\"styles\":{}}],\"children\":[]},{\"id\":\"Z\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Z\",\"styles\":{}}],\"children\":[]}]",
+    "id": "G",
+    "held": [
+      "G",
+      "g1",
+      "Z"
+    ]
+  },
+  {
+    "name": "a-heading-with-no-level",
+    "document": "[{\"id\":\"q\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"q\",\"styles\":{}}],\"children\":[]},{\"id\":\"N\",\"type\":\"heading\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"N\",\"styles\":{}}],\"children\":[]},{\"id\":\"n1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"n1\",\"styles\":{}}],\"children\":[]},{\"id\":\"M\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"M\",\"styles\":{}}],\"children\":[]},{\"id\":\"m1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"m1\",\"styles\":{}}],\"children\":[]},{\"id\":\"O\",\"type\":\"heading\",\"props\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"O\",\"styles\":{}}],\"children\":[]},{\"id\":\"o1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"o1\",\"styles\":{}}],\"children\":[]}]",
+    "id": "N",
+    "held": [
+      "N",
+      "n1",
+      "M",
+      "m1"
+    ]
+  },
+  {
+    "name": "a-level-that-is-not-a-number",
+    "document": "[{\"id\":\"X\",\"type\":\"heading\",\"props\":{\"level\":\"x\"},\"content\":[{\"type\":\"text\",\"text\":\"X\",\"styles\":{}}],\"children\":[]},{\"id\":\"x1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"x1\",\"styles\":{}}],\"children\":[]},{\"id\":\"Y\",\"type\":\"heading\",\"props\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"Y\",\"styles\":{}}],\"children\":[]},{\"id\":\"y1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"y1\",\"styles\":{}}],\"children\":[]}]",
+    "id": "X",
+    "held": [
+      "X",
+      "x1",
+      "Y",
+      "y1"
+    ]
+  },
+  {
+    "name": "a-heading-at-the-end",
+    "document": "[{\"id\":\"p\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"p\",\"styles\":{}}],\"children\":[]},{\"id\":\"A\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"A\",\"styles\":{}}],\"children\":[]},{\"id\":\"a1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"a1\",\"styles\":{}}],\"children\":[]},{\"id\":\"B\",\"type\":\"heading\",\"props\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"B\",\"styles\":{}}],\"children\":[]},{\"id\":\"b1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"b1\",\"styles\":{}}],\"children\":[]},{\"id\":\"C\",\"type\":\"heading\",\"props\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"C\",\"styles\":{}}],\"children\":[]},{\"id\":\"c1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"c1\",\"styles\":{}}],\"children\":[]},{\"id\":\"E\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"E\",\"styles\":{}}],\"children\":[]},{\"id\":\"e1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"e1\",\"styles\":{}}],\"children\":[]},{\"id\":\"G\",\"type\":\"heading\",\"props\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"G\",\"styles\":{}}],\"children\":[]},{\"id\":\"g1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"g1\",\"styles\":{}}],\"children\":[]},{\"id\":\"Z\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Z\",\"styles\":{}}],\"children\":[]}]",
+    "id": "Z",
+    "held": [
+      "Z"
+    ]
+  },
+  {
+    "name": "a-nested-line",
+    "document": "[{\"id\":\"T\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"T\",\"styles\":{}}],\"children\":[]},{\"id\":\"n\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"n\",\"styles\":{}}],\"children\":[{\"id\":\"n1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"n1\",\"styles\":{}}],\"children\":[]},{\"id\":\"nh\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"nh\",\"styles\":{}}],\"children\":[]},{\"id\":\"n2\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"n2\",\"styles\":{}}],\"children\":[]}]}]",
+    "id": "n1",
+    "held": [
+      "n1"
+    ]
+  },
+  {
+    "name": "a-nested-heading",
+    "document": "[{\"id\":\"T\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"T\",\"styles\":{}}],\"children\":[]},{\"id\":\"n\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"n\",\"styles\":{}}],\"children\":[{\"id\":\"n1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"n1\",\"styles\":{}}],\"children\":[]},{\"id\":\"nh\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"nh\",\"styles\":{}}],\"children\":[]},{\"id\":\"n2\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"n2\",\"styles\":{}}],\"children\":[]}]}]",
+    "id": "nh",
+    "held": [
+      "nh"
+    ]
+  },
+  {
+    "name": "inside-a-synced-block",
+    "document": "[{\"id\":\"p\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"p\",\"styles\":{}}],\"children\":[]},{\"id\":\"s\",\"type\":\"syncedBlock\",\"props\":{\"syncId\":\"sync-1\",\"rev\":0,\"key\":\"\",\"roles\":\"\"},\"children\":[{\"id\":\"in\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"in\",\"styles\":{}}],\"children\":[]}]}]",
+    "id": "in",
+    "held": [
+      "in"
+    ]
+  },
+  {
+    "name": "missing",
+    "document": "[{\"id\":\"p\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"p\",\"styles\":{}}],\"children\":[]},{\"id\":\"A\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"A\",\"styles\":{}}],\"children\":[]},{\"id\":\"a1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"a1\",\"styles\":{}}],\"children\":[]},{\"id\":\"B\",\"type\":\"heading\",\"props\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"B\",\"styles\":{}}],\"children\":[]},{\"id\":\"b1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"b1\",\"styles\":{}}],\"children\":[]},{\"id\":\"C\",\"type\":\"heading\",\"props\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"C\",\"styles\":{}}],\"children\":[]},{\"id\":\"c1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"c1\",\"styles\":{}}],\"children\":[]},{\"id\":\"E\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"E\",\"styles\":{}}],\"children\":[]},{\"id\":\"e1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"e1\",\"styles\":{}}],\"children\":[]},{\"id\":\"G\",\"type\":\"heading\",\"props\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"G\",\"styles\":{}}],\"children\":[]},{\"id\":\"g1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"g1\",\"styles\":{}}],\"children\":[]},{\"id\":\"Z\",\"type\":\"heading\",\"props\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Z\",\"styles\":{}}],\"children\":[]}]",
+    "id": "nope",
+    "held": []
+  }
+]
