@@ -73,7 +73,8 @@ deploys), then Tasks 2 to 12 on a branch cut from main once Task 1 is merged.
 - The server stays the authority. **No change under `src/` after Task 1**, and Task 1 changes no behaviour of the web.
 - **A move is not an action** (§15.6's one action at a time): it takes no Undo slot, begins nothing on `AppModel`, and
   is refused while an action is out (`actionsHeld`). Its `Undo` is local (`move-<uuid>`, `usesSlot: false`).
-- **Nothing on a keystroke's path changes.** The grip adds one stored `Bool` read in a cell's `updateConfiguration`; the
+- **Nothing on a keystroke's path changes.** The grip changes no content configuration and no constraint: it is shown
+  and placed in the cell's `layoutSubviews` only when the caret enters or leaves the line; the
   drag adds nothing that runs while no drag is held. **Nothing per row runs while no drag is held**; while one is held,
   the rows' frames are read once per cache and the landing is a search by halves (M7).
 - **In the editor every lookup of a row's cell goes through `shownCell(at:)` (or `cell(for:)`).**
@@ -257,11 +258,14 @@ Two new on screen, both the web's; one spoken. The middle dot is U+00B7, the ell
    block's own id (`BlockRow.swift:24`, `BlockRows.swift:128`), and the web both lifts one (`holdOf`'s `Image` and
    `Synced block` labels, `page-editor.tsx:2104`) and lands beside one (`dropAt`'s `landingOf`, `line-drag.ts:37`).
    **A placeholder row lifts and is a landing (before or after, never inside: its children are not listed)**, as the web.
-2. **§19.4 "the words' trailing edge moves in … a constraint's constant changed at focus."** The row is sized by the
-   list content view's measuring label and the text view is pinned to the content's layout margins guide
-   (`BlockCell.swift:209-215`): a constant on the text view alone would wrap the words differently from the label that
-   sizes the row. **The room is made in the content configuration's trailing margin**, as the plan button's
-   (`TodoBlockCell.makeRoomForPlanButton`), so both wrap alike (Task 9).
+2. **§19.4's "room for the grip" is overruled (the controller's ruling; §18.1's anti-goal holds, the web is the
+   model).** The web's grip (`touchHandle`, `page-editor.tsx:3086-3101`; `styles.css:1053`, `position: fixed; right:
+   12px`, 32 by 44, centred on the caret's first line; `:1001`, its backing transparent while a line holds the caret) is
+   placed over the page and takes nothing from the words. On a 390-wide phone the editor's right padding
+   (`styles.css:1087`, 20 px) does not hold all of it, so its leading part lies over the text column's last points: it
+   is NOT wholly outside the text column. **The native grip likewise takes NO room: no row grows or rewraps when the
+   caret enters it.** It stands at the row's trailing edge, in the row's own trailing margin as far as that reaches, and
+   is drawn over the words where it does not, with no backing (Task 9).
 3. **Spike item 2, ruled by the controller:** in the caret's line a long press gives the text view's edit menu on iOS
    26.5, not a selection. The rule is "no lift in the caret's line, the text view behaving as with the list's drag off".
 4. **§19.4's VoiceOver "Moving <words>, N lines"** is invented words. The lift announces the web's own drag chip,
@@ -324,8 +328,10 @@ Two new on screen, both the web's; one spoken. The middle dot is U+00B7, the ell
    a grip on iPad's regular width he does not need.
 8. **A tap on the grip does nothing** (the web's tap selects the block, a block selection the app does not have).
    *Alternative*: none in phase 1. *Cost if wrong*: a dead-feeling control on a tap.
-9. **The words make room for the grip on the caret's line**, so that row may grow by a line as the caret enters it
-   (§19.4's own rule, measured in Task 12's looks). See the flag on §18.1's anti-goal below.
+9. **The grip takes no room from the words** (the controller's ruling, Correction 2): while the caret is in a line
+   that fills its width, the line's last characters may lie under the grip (drawn with no backing, the symbol over the
+   words). *Alternative*: §19.4's room, which rewraps the caret's line and may grow it. *Cost if wrong*: a few
+   characters at the end of a full line partly hidden while he types there.
 10. **No haptic of the app's own.** The system's at the lift, if the iPhone gives one (unknown on the simulator); a
     light impact at `dragSessionWillBegin` (`UIImpactFeedbackGenerator(style: .light)`, the day screen's tick) is the
     one-line fallback after his device check (Task 13). *Cost if wrong*: a silent lift until he says so.
@@ -352,10 +358,8 @@ Two new on screen, both the web's; one spoken. The middle dot is U+00B7, the ell
 
 **Flags: where §19, the spike and the code cannot all be satisfied.**
 
-- **§18.1's anti-goal "no row grows for a control" (1e.3c's Global Constraints) against §19.4's room for the grip**,
-  which rewraps the caret's line once when the caret enters it and may grow it by a line. This plan follows §19.4 (the
-  later, specific ruling) and shows the case in Task 12's looks. A grip that takes no room would lie over the line's last
-  words, which the web's grip does (absolutely placed at `right: 12px`); that is the alternative.
+- **§18.1's anti-goal "no row grows for a control" against §19.4's room for the grip**: ruled by the controller for
+  §18.1 and the web (Correction 2, Question 9); the grip takes no room.
 - **D93's silent refusal is not observed by the spike**: what the system draws when `performDrop` does not call
   `coordinator.drop` is measured in Task 12 (Correction 12). If it is not an animation home, the builder stops and
   reports; the fallback is to drop the item at its own row's index (nothing saved), which looks like a cancel.
@@ -707,7 +711,10 @@ seed's read-back assertions, seen to fail once against a seed changed by hand (a
 **Files:**
 - Modify: `native/scripts/ui-test.sh` (the header's list of servers, `lines_port=3750`, the port check, `start lines
   $lines_port DAYTHREAD_AUTH=off`, `wait_for $lines_port 200`, the seed block after the repeats', its today checked
-  against 3741's as the repeats' is, `--serve`'s words, and `TEST_RUNNER_DAYTHREAD_LINES_SERVER_URL`)
+  against 3741's as the repeats' is, `--serve`'s words, and `TEST_RUNNER_DAYTHREAD_LINES_SERVER_URL`). **Port 3750 is
+  added to every place `ui-test.sh` enumerates 3741 to 3749** (the header's list, the `*_port` variables, the
+  port-in-use loop, `start` and `wait_for`, `--serve`'s words, the test runner's environment), **and to the
+  verification's "ports listening" check**: after a run, `lsof -nP -iTCP:3741-3750 -sTCP:LISTEN` prints nothing.
 - Create: `native/UITests/LinesSeed.swift` (`LinesSeed.changedBy`, protocol `LinesSeedTests: XCTestCase` with
   `linesServer()`, `seedDocument()`, `restoreTheSeedWhenDone(_ seed: String)`, `bringOnScreen(_:in:)` by frame,
   `drag(_:to:at:in:)`)
@@ -906,14 +913,14 @@ func landing(atY y: CGFloat) -> Landing?
 - [ ] **Step 2:** The code. `LandingCacheTests`, all editor tests, `swift test`. **Commit** `feat(native): the frames
   of a hold, cached and dropped on any redraw`.
 
-### Task 9: Editor: the grip, the words' room, and its real-touch test
+### Task 9: Editor: the grip, placed as the web's, and its real-touch test
 
 **Files:**
 - Create: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/Cells/LineGrip.swift`
-- Modify: `Cells/BlockCell.swift` (`LineBlockCell.grip`, `gripShown`, its place in `layoutSubviews`, `gripRoom`),
-  `Cells/TextBlockCell.swift` and `Cells/TodoBlockCell.swift` (`updateConfiguration` adds `gripRoom` to the content's
-  trailing margin; the to-do's grip leading of the plan button), `DocumentViewController.swift` (`LineInput`'s begin
-  and end of editing set `gripShown`; `heldForLift`'s grip rule)
+- Modify: `Cells/BlockCell.swift` (`LineBlockCell.grip`, `gripShown`, its place in `layoutSubviews`),
+  `Cells/TodoBlockCell.swift` (the grip leading of the plan button, in its `layoutSubviews`; its content configuration
+  unchanged), `DocumentViewController.swift` (`LineInput`'s begin and end of editing set `gripShown`; `heldForLift`'s
+  grip rule). `TextBlockCell.swift` and every `updateConfiguration` are NOT changed.
 - Create (tests): `Tests/DaythreadEditorTests/LineGripTests.swift`; in `native/UITests/LinesUITests.swift`
   `testTheGripMovesTheCaretsLine`
 
@@ -921,45 +928,55 @@ func landing(atY y: CGFloat) -> Landing?
 
 ```swift
 /// The caret's line's handle (the web's `editor-touch-handle`): 28 by 44, the system's `line.3.horizontal` in
-/// `.secondaryLabel`, an accessibility element labelled `Drag current section or block` with the button trait. No
-/// target, no action: a tap does nothing (Question 8). A `UIControl`, so `LineBlockCell.hitTest` leaves it its touch.
+/// `.secondaryLabel`, no backing (clear, as the web's while a line holds the caret), an accessibility element labelled
+/// `Drag current section or block` with the button trait. No target, no action: a tap does nothing (Question 8). A
+/// `UIControl`, so `LineBlockCell.hitTest` leaves it its touch.
 final class LineGrip: UIControl { static let size = CGSize(width: 28, height: 44) }
 
 // LineBlockCell
 let grip: LineGrip
-/// Shown while the row's line holds the caret and lines drag; set from `LineInput`, read in `updateConfiguration`.
-var gripShown: Bool { didSet }   // setNeedsUpdateConfiguration and setNeedsLayout when it changes
-/// The room the words leave on the trailing side: `LineGrip.size.width` while shown, else 0.
-var gripRoom: CGFloat { get }
+/// Shown while the row's line holds the caret and lines drag; set from `LineInput`. Its change only hides or shows
+/// the grip and calls `setNeedsLayout`: never `setNeedsUpdateConfiguration`, no constraint, no margin.
+var gripShown: Bool { didSet }
 ```
 
-**Rules:** the grip's centre is on the caret's first line (`line.frame.minY + firstLineMidline(traits:)`), its
-trailing edge at the content's trailing layout margin (leading margin in right to left); on a to-do row whose plan
-button shows beside the words, its trailing edge at the plan button's leading edge, and the room is both widths; where
-the plan button stands under the words (accessibility sizes), at the margin. Hidden when `gripShown` is false. A press
-on it lifts the caret's line (Task 6's rule).
+**Rules:** the grip takes no room from the words (Correction 2). Its centre is on the caret's first line
+(`line.frame.minY + firstLineMidline(traits:)`), as the web's `firstLineCenter`. Its trailing edge is the row's
+trailing edge inside the safe area (`bounds.maxX - safeAreaInsets.right`; the leading edge, mirrored, in right to
+left), so it lies in the row's trailing layout margin as far as that reaches and over the words' last points beyond
+it. On a to-do row whose plan button shows beside the words, its trailing edge is the plan button's leading edge (the
+plan button keeps its own room; the grip adds none); where the plan button stands under the words (accessibility
+sizes), at the row's trailing edge. It is above the text view in z-order (brought to front after the line). Hidden
+when `gripShown` is false. A press on it lifts the caret's line (Task 6's rule).
 
 **Tests:**
 - `only_the_caret_s_line_shows_the_grip`: caret in `b`: `b`'s grip shown, every other row's hidden; caret leaves: none.
 - `the_grip_is_the_web_s_handle`: 28 by 44; its image view's symbol `line.3.horizontal`; tint `.secondaryLabel`;
   `accessibilityLabel == "Drag current section or block"`; traits contain `.button`; `allTargets.isEmpty`.
-- `the_words_make_room_for_the_grip`: a line whose words just fill the row: focused, the text view's frame `maxX <=
-  grip.frame.minX`, and the text view's laid-out height equals the row's measured height (the label and the text view
-  wrap alike: `line.contentSize.height <= line.bounds.height + 0.5`).
-- `with_the_plan_button_the_grip_stands_leading_of_it`: a reference row with `planForToday`: `grip.maxX <=
-  planButton.minX`, the words' `maxX <= grip.minX`.
-- `at_the_largest_size_the_grip_is_at_the_margin`: the same row at AX5 (the plan button under the words): the grip's
-  trailing edge at the margin, on the first line.
+- `the_caret_s_row_keeps_its_height_and_its_wrap_when_the_grip_shows` (`@Test(arguments: [.large,
+  .accessibilityExtraExtraExtraLarge])`): a line whose words fill the row to its last few points, and one that wraps
+  to two lines. Before and after the caret enters it: the cell's frame height, the text view's frame, the text view's
+  line count (its text layout manager's line fragments) and the character index each line starts at are equal; the
+  grip is shown after. Laid out once more, still equal (no layout loop).
+- `the_grip_sits_at_the_row_s_trailing_edge`: its `maxX == bounds.maxX - safeAreaInsets.right` (at a safe area of 0
+  and of 44), its `midY` the line's first-line midline, over the text view in z-order.
+- `with_the_plan_button_the_grip_stands_leading_of_it`: a reference row with `planForToday`: `grip.maxX ==
+  planButton.minX`, and the words' frame equal to the frame before the caret entered.
+- `at_the_largest_size_the_grip_is_at_the_trailing_edge`: the same row at AX5 (the plan button under the words): the
+  grip's trailing edge at the row's, on the first line; the row's height unchanged by the caret.
 - `in_a_right_to_left_layout_the_grip_is_on_the_left`.
 - `a_press_on_the_grip_holds_the_caret_s_line`: caret in `b`; `heldForLift(row b, grip centre) == ["b"]`.
 - `on_the_mac_no_grip_shows`: `dragsLines = false`; caret in `b`: hidden.
 
 **UI test** `testTheGripMovesTheCaretsLine`: before: `app.buttons["Drag current section or block"]` does not exist
-(NOT yet); tap the end of `Long walk`; the grip exists; from the grip's centre `press(forDuration: 0.6, thenDragTo:
+(NOT yet); tap the end of `Long walk`; the grip exists, and `Long walk`'s text view frame is the one read before the
+tap (the row neither grew nor moved); from the grip's centre `press(forDuration: 0.6, thenDragTo:
 <Slept well at 0.25>, withVelocity: 400, thenHoldForDuration: 0.5)`; the server holds `Long walk` right before `Slept
 well`; no keyboard. Shown to bite with the grip hidden (not committed).
 
 - [ ] **Step 1:** The tests (red). **Commit** `test(native): the caret's line moves from its grip (red)`.
+  **Look** (real screen, default and AX5, light): a full-width line with the caret at its end, the grip over its last
+  points; described plainly, kept for Task 12.
 - [ ] **Step 2:** The code. `LineGripTests`, all editor tests, `swift test`, the Catalyst build,
   `ui-test.sh -only-testing:DaythreadUITests/LinesUITests`. **Commit** `feat(native): the grip on the caret's line`.
 
@@ -1061,8 +1078,9 @@ committed), recorded.
 **Looks** (real screen, iPhone 17, default and AX5, light and dark; screenshots taken during a hold by `xcrun simctl io
 booted screenshot` from the builder's shell while an on-request test, `TEST_RUNNER_DAYTHREAD_LINES_LOOKS=1`, holds 4 s;
 described plainly): `Notes` lifted (its lines dimmed); the drop line at depth 0 (between `Slept well` and `Long walk`)
-and at depth 2 (below `Cherry tomatoes`); the grip on `Long walk`, and on a line that grows a line when the caret
-enters (Question 9); the notice `Moved 'Notes'`. Put back: `content_size large`, `appearance light`, inside the lock.
+and at depth 2 (below `Cherry tomatoes`); the grip on `Long walk`; a full-width line with the caret in it and the
+grip shown (Question 9: its last characters under the grip, the row's height as without the caret; a line typed to
+the row's width on the seeded page, put back by the class's restore); the notice `Moved 'Notes'`. Put back: `content_size large`, `appearance light`, inside the lock.
 
 **Measured once, recorded:** D93's refused drop (Correction 12), with an uncommitted hook that empties the page's held
 line during a hold: what the system draws.
@@ -1072,6 +1090,8 @@ line during a hold: what the system draws.
 - [ ] **Step 1:** The four tests, each shown to bite; the class.
 - [ ] **Step 2:** The looks and D93's measurement.
 - [ ] **Step 3:** The whole run. **Commit** `docs(native): slice 1f.1 seen on the simulator`.
+- No seeded UI run of this task (the class, the looks' holds, the whole run) starts between local 00:00 and 01:00, or
+  runs into it: a run that cannot end by 00:00 waits for 01:00.
 
 ### Task 13: On his data
 
@@ -1081,11 +1101,16 @@ Rulings a person would notice, each his to overrule:
 - **D73**: after a drop the keyboard stays down and no caret is placed.
 - **D71**: a 2-pt line shows the landing; rows do not slide apart; the lifted preview covers the line partly.
 - **D76**: no line drag on the Mac.
-- Question 9: the caret's line may grow a line for the grip.
+- Question 9: the grip takes no room; a full line's last characters may lie under it while the caret is there.
 
-Hand checks the spike left, on his iPhone: the haptic at the lift (if none: Question 10's one line); a press on a
-selected range in a line (the text view's own drag, or the list's?); a hand's drift during the 500 ms, a thumb near the
-edge, a quick press on the grip; the drop line under the lifted preview. On an iPad: its own text drag on a selection,
+Hand checks the spike left, each on one line:
+- The haptic at the lift, on his iPhone (if none: Question 10's one line).
+- iPad's own text drag on a selection (not run on the simulator; grip-only dragging is the fallback).
+- A press on an existing selection in another line: the text view's own drag, or the list's lift?
+- A hand's drift during the 500 ms, a thumb near the edge, a quick press on the grip.
+- The drop line under the lifted preview (Correction 7).
+
+Also on an iPad:
 a press on an unfocused line, and a trackpad's click and drag on a line (Question 15). §19.12's: drag `Notes` with its
 lines to the top of a long day page and back with `Undo`; drag a to-do between sections and see it stay the same to-do
 on Tasks. VoiceOver: the rotor's drag on a line, and the lift's words.
