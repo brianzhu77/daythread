@@ -30,7 +30,7 @@ import { databaseSource, withTodos } from '../domain/todos-source'
 import { DatabasePicker } from './database-linked'
 import { holdKeyboard } from './keyboard'
 import { dragChip, dropAt, useLineHold, type LineDrop } from './line-drag'
-import { moveInTree } from '../domain/line-move'
+import { heldLabel, movedNotice, moveInTree } from '../domain/line-move'
 import { buttonBlockType, blockPlace, editorSeed, flatNodes, inlineText, pageContentKey, pageNodes, rowTaskId, sectionRange, withBlockBack, type BlockPlace, type EditorNode } from '../domain/editor-document'
 import { mergeDraft } from '../domain/draft-merge'
 import { ButtonLine, ButtonPage } from './button-block'
@@ -2100,8 +2100,7 @@ export function PageEditor({ page, workspace }: { page: Page; workspace: Workspa
     if (pressed && editor.isFocused() && editor.getTextCursorPosition().block.id === id) return null
     const held = sectionRange(nodes(), id)
     if (!held.length) return null
-    const first = held[0]!, words = inlineText(first.content).trim() || (first.type === 'image' ? 'Image' : first.type === 'syncedBlock' ? 'Synced block' : 'Empty line')
-    return { ids: held.map(n => n.id), label: `${[...words].length > 40 ? `${[...words].slice(0, 39).join('').trimEnd()}…` : words}${held.length > 1 ? ` · ${held.length - 1} ${held.length === 2 ? 'line' : 'lines'}` : ''}` }
+    return { ids: held.map(n => n.id), label: heldLabel(held) }
   }
   const beginHold = (ids: string[]) => {
     const all = flatNodes(nodes())
@@ -2129,7 +2128,7 @@ export function PageEditor({ page, workspace }: { page: Page; workspace: Workspa
       if (next && JSON.stringify(next) !== JSON.stringify(before)) {
         editor.prosemirrorView.dispatch(closeHistory(editor.prosemirrorState.tr))
         editor.replaceBlocks(editor.document, next as never)
-        setNotice({ text: `Moved '${inlineText(moving[0]!.content) || 'block'}'`, fingerprint: JSON.stringify(editor.document) })
+        setNotice({ text: movedNotice(moving[0]!), fingerprint: JSON.stringify(editor.document) })
       }
     }
     // The keyboard stays down after a drag (Jazz, Bumblebee): one change to the page, not two, and a tap chooses where to write.

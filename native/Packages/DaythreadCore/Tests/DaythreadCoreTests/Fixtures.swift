@@ -170,6 +170,12 @@ extension Fixtures {
   /// The shared cases of a day row's third group (`rows/third-group.json`).
   static func thirdGroupCases() throws -> [JSONObject] { try cases("rows/third-group.json") }
 
+  /// The shared cases of moving a line (`lines/move.json`), of what a press holds (`lines/sections.json`) and of the
+  /// words of a hold (`lines/words.json`).
+  static func moveCases() throws -> [JSONObject] { try cases("lines/move.json") }
+  static func sectionCases() throws -> [JSONObject] { try cases("lines/sections.json") }
+  static func lineWordsCases() throws -> [JSONObject] { try cases("lines/words.json") }
+
   /// A shared case file that is one object (`events/rows.json`: its `cases` and its `times`).
   static func object(_ path: String) throws -> JSONObject {
     try #require(try json(path).objectValue)
