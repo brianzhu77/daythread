@@ -105,6 +105,29 @@
         }
       }
 
+      /// A page that (wrongly) holds `x` twice: `move` refuses a drop beside either, so neither row is a landing, and
+      /// the drop line never promises one.
+      @Test func a_line_whose_id_the_page_repeats_is_no_landing() throws {
+        let screen = try Screen.editing([
+          block("a", "bulletListItem", text: "First"), block("x", "bulletListItem", text: "Repeated once"),
+          block("x", "bulletListItem", text: "Repeated twice"), block("c", "bulletListItem", text: "Last"),
+        ])
+        let listedLines = screen.controller.orderedItems.compactMap { item -> String? in
+          guard case .line(let id) = item else { return nil }
+          return id
+        }
+        #expect(listedLines == ["a", "x", "x#2", "c"], "the editor names the repeat x#2")
+        let read = screen.controller.landingRows(holding: ["a"])
+        #expect(read.rows.map(\.id) == ["a", "c"])
+        for id in ["x", "x#2"] {
+          let repeatedFrame = try frameOf(.line(id), in: screen)
+          for y in [upperHalf(of: repeatedFrame), lowerHalf(of: repeatedFrame)] {
+            let target = read.landing(atY: y)?.target.id
+            #expect(target != "x" && target != "x#2", "over \(id) at \(y): \(String(describing: target))")
+          }
+        }
+      }
+
       @Test func a_guest_row_is_no_landing() throws {
         let screen = try showing()
         screen.controller.setGuestRows([
