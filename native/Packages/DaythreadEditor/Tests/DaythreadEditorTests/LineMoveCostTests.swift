@@ -23,26 +23,30 @@
       /// of one call under 1 ms.
       @Test func the_landing_over_300_rows_costs_under_a_millisecond() {
         let depths = [0, 1, 2, 1]
-        let synthetic = LandingRows(
-          (0..<300).map { index in
-            LandingRow(
-              id: "r\(index)", depth: depths[index % depths.count], minY: Double(index) * 44,
-              maxY: Double(index + 1) * 44, isHeld: index == 7)
-          })
-        let height = 300.0 * 44
+        var built: [LandingRow] = []
+        for index in 0..<300 {
+          let top = Double(index) * 44
+          built.append(
+            LandingRow(id: "r\(index)", depth: depths[index % 4], minY: top, maxY: top + 44, isHeld: index == 7))
+        }
+        let synthetic = LandingRows(built)
         let clock = ContinuousClock()
         var landed = 0
-        let runs = (0..<100).map { step in
-          let y = Double(step) * height / 100 + 22
-          return clock.measure {
+        var runs: [Double] = []
+        for step in 0..<100 {
+          // 100 heights spread evenly over the 300 rows (every third row), each in its row's lower half, where the
+          // landing also reads the next row.
+          let y = Double(step) * 132 + 30
+          let took = clock.measure {
             if synthetic.landing(atY: y) != nil { landed += 1 }
-          } / .milliseconds(1)
+          }
+          runs.append(took / .milliseconds(1))
         }
         let median = runs.sorted()[runs.count / 2]
         print(
           "M7: the landing over 300 rows, 100 heights: runs \(milliseconds(runs)), median"
             + " \(String(format: "%.4f", median)) ms (bar 1 ms); \(landed) landed")
-        #expect(landed > 90, "the heights land, but over what is held")
+        #expect(landed == 100, "no height is over the held row r7")
         #expect(median < 1, "ms, one landing over 300 rows")
       }
 
@@ -53,10 +57,12 @@
         _ = screen.list
         let clock = ContinuousClock()
         var counted: [Int] = []
-        let runs = (0..<10).map { _ in
-          clock.measure {
+        var runs: [Double] = []
+        for _ in 0..<10 {
+          let took = clock.measure {
             counted.append(screen.controller.landingRows(holding: []).count)
-          } / .milliseconds(1)
+          }
+          runs.append(took / .milliseconds(1))
         }
         let median = runs.sorted()[runs.count / 2]
         print(
