@@ -6,11 +6,11 @@ import Testing
 @Suite struct RowThirdGroupCaseTests {
   static let names = [
     "open", "repeats", "no-words", "no-words-repeats", "two-linked-one-done", "done", "cancelled", "set-aside",
-    "past-day-open", "one-blocker-repeats",
+    "past-day-open", "one-blocker-repeats", "only-whitespace", "only-a-no-break-space", "two-linked-one-deleted",
   ]
 
-  @Test func the_third_group_has_ten_shared_cases() throws {
-    #expect(try Fixtures.thirdGroupCases().count == 10)
+  @Test func the_third_group_has_thirteen_shared_cases() throws {
+    #expect(try Fixtures.thirdGroupCases().count == 13)
     #expect(try Fixtures.thirdGroupCases().compactMap { $0["name"]?.stringValue } == Self.names)
   }
 

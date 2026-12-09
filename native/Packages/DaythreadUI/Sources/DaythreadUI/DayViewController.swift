@@ -1208,8 +1208,9 @@
 
     /// `Repeat…` or `Blocked by…` (D63): what he composes committed and the keyboard put away at once, before any wait
     /// (D64: the sheet then has the screen, and the caret is not put back when it goes); then, once his words are
-    /// handed over, the sheet presented for the row's to-do when the row still offers the action, the server's
-    /// workspace holds the to-do and the page shown and the account are those of the tap; else nothing, in silence.
+    /// handed over (a state of the app's own draws them), the sheet presented for the row's to-do when the row still
+    /// offers the action, the drawn workspace (`model.workspace`) holds the to-do and the page shown and the account
+    /// are those of the tap; else nothing, in silence.
     /// Meanwhile `sheetComing` holds every other row request.
     private func openSheet(_ action: RowAction, for request: RowRequest) {
       guard !sheetComing, !model.actionIsOut, let open = openPage, let owner = open.owner,
@@ -1222,8 +1223,8 @@
       Task { [weak self, model] in
         let handedOver = await model.handOverHisWords(owner: owner)
         guard let self else { return }
-        // A to-do typed a moment ago is the server's by now, or the sheet does not open (it would send for a to-do the
-        // server does not have).
+        // A to-do typed a moment ago is in a state of the app's own by now (its save goes to the server ahead of the
+        // sheet's first change, which names the page), or the sheet does not open.
         let stillHis =
           handedOver && openPage?.id.utf8.elementsEqual(open.id.utf8) == true
           && openPage?.owner?.utf8.elementsEqual(owner.utf8) == true

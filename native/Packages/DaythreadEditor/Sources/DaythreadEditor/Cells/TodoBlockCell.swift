@@ -58,11 +58,17 @@
       }
       repeatControl.addAction(UIAction { [weak self] _ in self?.repeatTapped() }, for: .primaryActionTriggered)
       blockedControl.addAction(UIAction { [weak self] _ in self?.lineTapped() }, for: .primaryActionTriggered)
-      // A press ended inside leaves no owner for a later activation with no touch-down (the keyboard's). Added after
-      // the taps: a release sends both events at once, to the actions in the order added, so the tap reads it first.
-      for control in [repeatControl, blockedControl] as [UIControl] {
-        control.addAction(UIAction { [weak self] _ in self?.pressOwner = nil }, for: .touchUpInside)
-      }
+      // A press ended inside leaves no owner for a later activation with no touch-down (the keyboard's). A tap's primary
+      // action clears it in `repeatTapped` and `lineTapped`, so the button forms need nothing here, and nothing here
+      // depends on the order a control calls its actions in. The line's menu form opens its menu on touch-down and
+      // sends `lineTapped` nothing it acts on, so its release clears the owner. (Measured: a button's `.touchUpInside`
+      // runs its primary action's handlers too, after its own; a clear here for the button form ran first and let a
+      // press begun on another row open the line of the row the cell shows.)
+      blockedControl.addAction(
+        UIAction { [weak self] _ in
+          guard let self, blockedControl.showsMenuAsPrimaryAction else { return }
+          pressOwner = nil
+        }, for: .touchUpInside)
       repeatControl.onHighlight = { [weak self] held in self?.press(.repeatMark, held) }
       blockedControl.onHighlight = { [weak self] held in self?.press(.blockedBy, held) }
     }
@@ -631,8 +637,10 @@
     ) {
       let owner = ActionsOwner(rowID: rowID, taskId: taskId)
       if owner != actionsOwner {
-        // A press left over from the row the cell showed before ends here, and its look with it. Its owner is kept:
-        // the cancel clears it (`.touchCancel`), and a tap ending it would then be taken as the new row's.
+        // A press left over from the row the cell showed before ends its look here. Its owner is put back after the
+        // cancel (whose `.touchCancel` clears it), or a tap ending that press would be taken as the new row's. So the
+        // owner may stay the old row's until the next touch-down or tap: the bound is one keyboard activation dropped
+        // in silence (reported against a row the cell no longer shows), never an action for the wrong row.
         let leftOver = pressOwner
         repeatControl.cancelTracking(with: nil)
         blockedControl.cancelTracking(with: nil)

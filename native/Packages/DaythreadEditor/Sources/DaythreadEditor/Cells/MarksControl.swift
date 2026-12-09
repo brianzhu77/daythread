@@ -14,6 +14,13 @@
     override init(frame: CGRect) {
       super.init(frame: frame)
       MarksControl.makeQuiet(self)
+      // UIKit sends a plain control no primary action for a touch (a button gets one): a touch that ends inside sends
+      // it, once, so a tap reaches what VoiceOver's and the keyboard's activations reach. None for a touch that ends
+      // outside or is cancelled. Its owner adds nothing else for `.touchUpInside` and clears its press's owner in the
+      // primary action's own handler, so nothing depends on the order a control calls one event's actions in (seen to
+      // be the order added, but not documented).
+      addAction(
+        UIAction { [weak self] _ in self?.sendActions(for: .primaryActionTriggered) }, for: .touchUpInside)
     }
 
     @available(*, unavailable)

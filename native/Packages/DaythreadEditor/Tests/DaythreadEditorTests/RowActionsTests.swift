@@ -736,6 +736,13 @@
 
       // MARK: the repeat mark's control, through the list
 
+      /// A tap as near as a hosted test gets to a touch: `.touchDown` then `.touchUpInside`, the events UIKit sends a
+      /// plain control for a touch that ends inside it (`RowMarksTests`' `touch`).
+      private func touch(_ control: UIControl) {
+        control.sendActions(for: .touchDown)
+        control.sendActions(for: .touchUpInside)
+      }
+
       /// Today's page with `Water the plants`, repeating weekly, `Call the bank` and a paragraph.
       private func repeatingRow() throws -> Screen {
         var weekly = JSONObject()
@@ -763,7 +770,7 @@
         let shown = try cell(screen, 0)
         #expect(!shown.repeatControl.isHidden)
 
-        shown.repeatControl.sendActions(for: .primaryActionTriggered)
+        touch(shown.repeatControl)
         screen.window.layoutIfNeeded()
         let request = try #require(requests.first, "nothing reported")
         #expect(requests.count == 1)
@@ -786,13 +793,26 @@
         let shown = try cell(screen, 0)
         #expect(!shown.repeatControl.isHidden)
 
-        shown.repeatControl.sendActions(for: .primaryActionTriggered)
+        touch(shown.repeatControl)
         #expect(requests.isEmpty, "while another row's action is out")
 
         screen.controller.actingRow = nil
         screen.window.layoutIfNeeded()
-        try cell(screen, 0).repeatControl.sendActions(for: .primaryActionTriggered)
+        touch(try cell(screen, 0).repeatControl)
         #expect(requests.map(\.kind) == [.action(.editRepeat)], "once it is answered")
+      }
+
+      /// The keyboard's (and VoiceOver's) activation of the control: its primary action, sent on purpose, with no touch.
+      @Test func the_keyboards_activation_of_the_repeat_control_reports_edit_repeat() throws {
+        let screen = try repeatingRow()
+        var requests: [RowRequest] = []
+        screen.controller.onRowAction = { requests.append($0) }
+        let shown = try cell(screen, 0)
+        #expect(!shown.repeatControl.isHidden)
+
+        shown.repeatControl.sendActions(for: .primaryActionTriggered)
+        #expect(requests.map(\.kind) == [.action(.editRepeat)])
+        #expect(requests.first?.rowID == "plan")
       }
     }
   }

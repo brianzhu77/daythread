@@ -188,7 +188,9 @@ actor SheetReadGate {
     let shown = try #require(try day.cell("Water the plants") as? TodoBlockCell)
     #expect(!shown.repeatControl.isHidden, "the row draws its repeat mark as a control")
 
-    shown.repeatControl.sendActions(for: .primaryActionTriggered)
+    // A tap as near as a hosted test gets to a touch: the events UIKit sends a plain control, never its primary action.
+    shown.repeatControl.sendActions(for: .touchDown)
+    shown.repeatControl.sendActions(for: .touchUpInside)
     #expect(day.screen.sheetComing, "his words are handed over first")
     let navigation = try await presented(day)
     #expect(navigation.viewControllers.first is RepeatEditorController)
