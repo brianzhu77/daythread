@@ -1262,6 +1262,30 @@ median is over every call, the first included.
 
 ### Task 6
 
+- **`heldForLift` refuses when the row has no shown cell** (`shownCell(at:)` nil): a press always has one, and the
+  control and caret rules need it. The control rule walks from the cell's own `hitTest` at the point up to the cell and
+  refuses on any `UIControl` (the circle, a mark, a guest's button); there is no grip yet, so the caret's line never
+  lifts until Task 9 makes the grip the one control that does.
+- **What is dimmed is every row that moves with the held blocks, their nested rows included**, but the lifted row: a
+  nested line's children go with it (`moveInTree` moves the block whole), so they are drawn held too. Read from the
+  listed rows' depths once per lift; ids by code units. A cell dimmed is kept in a list and set back to 1 at `endHold`
+  (a cell the list keeps off screen among them); `willDisplay` dims a held row's cell and undims a reused cell that was
+  dimmed, and does nothing while no drag is out. The lifted row's cell is never touched (the system dims it).
+- **`dropSessionDidUpdate` reads the rows' frames on every update** (`landingRows(holding:)`, then the search by
+  halves) until Task 8 caches them; `landingRowsRead` counts each read.
+- **`beginHold` commits the composition before it ends editing** (the coordinator's ruling on Task 4's review):
+  `a_drop_after_a_lift_while_composing_moves_the_line` pins that the drop after such a lift moves the line over the
+  page holding the committed words. The announcement is skipped when `heldLabel` answers `""` (no such block).
+- **The seed's helpers (`LinesSeed.swift`) keep a row "on screen" only above the keyboard when one is up**, and the
+  search's own drags start and end inside that span: the first red run pressed `Long walk` where the keyboard lay over
+  it and typed a `y` into `Slept well` (the server read `Slept welly`). `drag(_:to:at:in:)`'s press (1.0 s), velocity
+  (400) and hold (0.5 s) were kept: they lifted and landed on the first green run.
+- **Shown to bite (not committed, `git diff` clean afterwards):** `itemsForBeginning` answering `[]` failed
+  `testHoldingALineMovesIt` (the server's page unmoved after 10 s); the circle's `menu` set to nil failed
+  `testHoldingTheCircleStillOpensTheMenu` (`Repeat…` never shown).
+- **A view's `alpha` reads back as its layer's `Float` opacity**: `the_other_held_rows_are_dimmed_and_undimmed`
+  compares 0.35 within 0.001 (an exact `==` failed while the dimming was in place).
+
 ### Task 7
 
 ### Task 8

@@ -213,8 +213,11 @@
         let screen = try editing(twoSections())
         screen.controller.beginHold(["h", "x", "y"], lifting: try indexPath("h", in: screen))
         #expect(screen.controller.heldIDs == ["h", "x", "y"])
-        #expect(try alpha(of: "x", in: screen) == 0.35)
-        #expect(try alpha(of: "y", in: screen) == 0.35)
+        for name in ["x", "y"] {
+          // A view keeps its alpha as its layer's opacity, a `Float`.
+          let dimmedAlpha = try alpha(of: name, in: screen)
+          #expect(abs(dimmedAlpha - 0.35) < 0.001, "\(name) dimmed: \(dimmedAlpha)")
+        }
         #expect(try alpha(of: "h", in: screen) == 1)
         #expect(try alpha(of: "notes", in: screen) == 1)
         #expect(try alpha(of: "z", in: screen) == 1)
