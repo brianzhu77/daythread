@@ -15,4 +15,11 @@ enum JavaScriptSpace {
     while let last = scalars.last, contains(last) { scalars.removeLast() }
     return String(scalars)
   }
+
+  /// `text.trimEnd()`.
+  static func trimmedEnd(_ text: String) -> String {
+    var scalars = Substring(text).unicodeScalars
+    while let last = scalars.last, contains(last) { scalars.removeLast() }
+    return String(scalars)
+  }
 }
