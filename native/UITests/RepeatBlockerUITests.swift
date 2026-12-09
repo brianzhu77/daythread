@@ -563,7 +563,11 @@ final class RepeatBlockerUITests: XCTestCase, RepeatsSeedTests {
       waitUntil {
         stopWords.exists && stopMark.exists && stopMark.frame.minY >= stopWords.frame.maxY - 1
       }, "a mark with no tag under the words: \(stopWords.frame), \(stopMark.frame)")
-    mark(of: "Water the fern", in: largest).tap()
+    // At this size the row may not be among the cells the list holds after the swipes (it was not on a Wednesday,
+    // whose `Was due Sunday` tag is shorter): brought on screen before the tap.
+    let fernMark = mark(of: "Water the fern", in: largest)
+    try reach(fernMark, in: largest)
+    fernMark.tap()
     let sunday = largest.switches["Sunday"]
     let saturday = largest.switches["Saturday"]
     XCTAssertTrue(waitUntilHittable(sunday))
