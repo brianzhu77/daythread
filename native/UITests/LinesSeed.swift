@@ -11,6 +11,10 @@ enum LinesSeed {
 
   /// The page the tests move lines on, and its mark of a change.
   static let markPage = "lines-seed-changed"
+
+  /// How many drags of the list `bringOnScreen` makes at most, both ways together: the 17 rows of the seed at the largest
+  /// text size are a dozen screens, so down to the end and up to the top again fits with room.
+  static let dragsToSearch = 80
 }
 
 /// A test class on the lines server: today's page as the seed wrote it (read once, in `setUp`, and put back when the
@@ -82,31 +86,88 @@ extension LinesSeedTests {
 
   // MARK: Reaching and dragging lines
 
-  /// Drags the list a little at a time until the element's FRAME lies between the navigation bar and the tab bar: a
-  /// line's text view lies under a control that covers it, so `isHittable` is no test and `reach` cannot be used. The
-  /// list keeps no row it has not scrolled to, so an element that is not there yet is looked for further down first.
+  /// Brings the element on screen by its FRAME (a line's text view lies under a control that covers it, so `isHittable`
+  /// is no test and `reach` cannot be used), and fails with what it saw when it cannot. See `tryToBringOnScreen`.
   @MainActor
   func bringOnScreen(
     _ element: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
   ) {
+    XCTAssertTrue(
+      tryToBringOnScreen(element, in: app), "\(element) is not on screen: \(whereIs(element))", file: file,
+      line: line)
+  }
+
+  /// Drags the list a little at a time until the element's frame lies between the navigation bar and the tab bar; false
+  /// when it never does. The list holds only the rows it shows, so an element that is not in the tree is looked for both
+  /// ways: down first, and when the page's end is met (the page does not move any more) up, to its top; it is not there
+  /// when both ends were met. An element in the tree but off screen is moved toward by where its frame is.
+  @MainActor
+  func tryToBringOnScreen(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
     let list = app.collectionViews.firstMatch
-    XCTAssertTrue(list.waitForExistence(timeout: 10), "the list", file: file, line: line)
-    for _ in 0..<12 {
-      if framed(element, in: app) || waitForFrame(element, in: app) { return }
-      let down = element.exists && element.frame.minY < app.navigationBars.firstMatch.frame.maxY
+    guard list.waitForExistence(timeout: 10) else { return false }
+    var searchingDown = true
+    var endsMet = 0
+    var seen = shownLines(in: app)
+    for _ in 0..<LinesSeed.dragsToSearch {
+      if framed(element, in: app) { return true }
+      if element.exists, waitForFrame(element, in: app) { return true }
+      let revealAbove =
+        element.exists ? element.frame.minY < app.navigationBars.firstMatch.frame.maxY : !searchingDown
       let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
       start.press(
-        forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: down ? 220 : -220)), withVelocity: .slow,
-        thenHoldForDuration: 0.1)
+        forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: revealAbove ? 300 : -300)),
+        withVelocity: .slow, thenHoldForDuration: 0.1)
+      guard !element.exists else { continue }
+      let now = shownLines(in: app)
+      if now == seen {
+        endsMet += 1
+        if endsMet == 2 { return false }
+        searchingDown.toggle()
+      }
+      seen = now
     }
-    XCTAssertTrue(
-      framed(element, in: app), "\(element) on screen: \(element.exists ? "\(element.frame)" : "none")",
-      file: file, line: line)
+    return framed(element, in: app)
+  }
+
+  /// A person's drag of one line onto another: both rows on screen at once by their frames, then a press of one second in
+  /// the middle of the line `words` (the list's long press that lifts it), dragged at 400 points a second to the line
+  /// `target` at its middle horizontally and `fraction` of its height down (0 its top edge, 1 its bottom), and held for
+  /// half a second there before the finger lifts. Bringing the second row on screen can push the first off (the list
+  /// holds only the rows it shows): the farther one is brought second the other way round too, and when the two cannot
+  /// share the screen the drag is not made and the test fails saying so.
+  @MainActor
+  func drag(
+    _ words: String, to target: String, at fraction: CGFloat, in app: XCUIApplication,
+    file: StaticString = #filePath, line: UInt = #line
+  ) {
+    let held = app.line(words), landing = app.line(target)
+    var shared = false
+    for order in [[held, landing], [landing, held]] {
+      for element in order {
+        guard tryToBringOnScreen(element, in: app) else {
+          XCTFail("\(element) is not on screen: \(whereIs(element))", file: file, line: line)
+          return
+        }
+      }
+      if framed(held, in: app) && framed(landing, in: app) {
+        shared = true
+        break
+      }
+    }
+    guard shared else {
+      XCTFail(
+        "the lines \"\(words)\" and \"\(target)\" cannot be on screen together: \(whereIs(held)); \(whereIs(landing))",
+        file: file, line: line)
+      return
+    }
+    let from = held.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    let to = landing.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: fraction))
+    from.press(forDuration: 1.0, thenDragTo: to, withVelocity: 400, thenHoldForDuration: 0.5)
   }
 
   /// Whether the element's frame is wholly under the navigation bar and above the tab bar.
   @MainActor
-  private func framed(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+  func framed(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
     guard element.exists else { return false }
     let top = app.navigationBars.firstMatch.frame.maxY
     let tabs = app.tabBars.firstMatch
@@ -114,28 +175,22 @@ extension LinesSeedTests {
     return element.frame.minY >= top - 1 && element.frame.maxY <= bottom + 1
   }
 
-  /// A short wait for the frame: a predicate's wait of a second can end before it is evaluated again, so it is read at
-  /// once first, by the caller.
+  /// Where the element is, for a failure's message.
+  @MainActor
+  private func whereIs(_ element: XCUIElement) -> String {
+    element.exists ? "frame \(element.frame)" : "not in the list"
+  }
+
+  /// The lines the list shows now, each with where it stands: two readings are equal only when the page did not move.
+  @MainActor
+  private func shownLines(in app: XCUIApplication) -> [String] {
+    app.lines.map { "\($0.value as? String ?? "") \(Int($0.frame.minY))" }
+  }
+
+  /// A short wait for the frame, for an element in the tree that the list is still scrolling to.
   @MainActor
   private func waitForFrame(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
     let check = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.framed(element, in: app) }, object: nil)
     return XCTWaiter.wait(for: [check], timeout: 2) == .completed
-  }
-
-  /// A person's drag of one line onto another: both rows brought on screen by their frames, then a press of one second
-  /// in the middle of the line `words` (the list's long press that lifts it), dragged at 400 points a second to the line
-  /// `target` at its middle horizontally and `fraction` of its height down (0 its top edge, 1 its bottom), and held for
-  /// half a second there before the finger lifts.
-  @MainActor
-  func drag(
-    _ words: String, to target: String, at fraction: CGFloat, in app: XCUIApplication,
-    file: StaticString = #filePath, line: UInt = #line
-  ) {
-    let held = app.line(words), landing = app.line(target)
-    bringOnScreen(held, in: app, file: file, line: line)
-    bringOnScreen(landing, in: app, file: file, line: line)
-    let from = held.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-    let to = landing.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: fraction))
-    from.press(forDuration: 1.0, thenDragTo: to, withVelocity: 400, thenHoldForDuration: 0.5)
   }
 }

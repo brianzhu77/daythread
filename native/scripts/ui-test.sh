@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs the app's tests (unit and UI) on the one simulator this machine gives to this work, against eight throwaway
-# servers started from this checkout, and two proxies in front of two of them, on ten ports:
+# servers started from this checkout, and two proxies in front of two of them, on ten ports (3741 to 3750):
 #   3741  sign-in off, seeded with today's page and its to-dos: "Water the plants", which tests only read, and one for
 #         each test that ticks ("Tick me", "Tick me offline", "Tick me twice"); for the to-do row, rows with each
 #         kind of mark and one to-do for each test that acts on a row ("Move me", "Set me aside", …)
@@ -996,6 +996,15 @@ const saved = async () => (await read()).workspace.pages.find(page => page.id ==
   const held = outline(JSON.parse(page.document))
   if (JSON.stringify(held) !== JSON.stringify(wanted)) {
     throw new Error(`the lines page is not the seed's:\n${held.join('\n')}`)
+  }
+  // The two chips (their words above come from the same fields): each its own event, today, at its time.
+  const chips = JSON.parse(page.document).flatMap(block => (block.content ?? []).filter(item => item.type === 'dateMention'))
+    .map(item => ({ eventId: item.props?.eventId, date: item.props?.date, time: item.props?.time }))
+  const wantedChips = [
+    { eventId: 'lines-standup', date: today, time: '09:30' }, { eventId: 'lines-dentist', date: today, time: '15:00' },
+  ]
+  if (JSON.stringify(chips) !== JSON.stringify(wantedChips)) {
+    throw new Error(`the lines page's chips are not the seed's: ${JSON.stringify(chips)}`)
   }
   const types = JSON.parse(page.document).map(block => block.type).join(' ')
   if (types !== 'heading task task heading bulletListItem heading bulletListItem bulletListItem heading bulletListItem '
