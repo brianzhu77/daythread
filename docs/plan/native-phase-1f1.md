@@ -1209,6 +1209,20 @@ median is over every call, the first included.
 
 ### Task 4
 
+- `moveHeld` is drawn as a change from outside is (`replace(document:in:)`: `editedPage` set, `redraw`, no caret) and
+  reported as a key the page takes is (`pageTakes`: `report()` after the draw). It never calls `restructure`,
+  `place(caretIn:)` or `becomeFirstResponder`; a line that holds the keyboard at a drop keeps it (`draw`'s own rules),
+  one that does not is not given it.
+- After a move and after an Undo of one, every line the list holds a cell for has its text view's undo emptied (as
+  `restructure` empties the line's and the focused line's), so a shake or Command-Z cannot put old words back over
+  the moved rows. It runs on a drop only, never on a keystroke.
+- The index path answered is the first held line's row; when a guest is in that line's place (an empty line the caret
+  left), the guest's row; else the list's first item. So an accepted drop always answers a path.
+- `restoreMove` also answers false while he composes: his marked words are not in the page yet, and their commit would
+  be read over a page put back under them. While a resign's draw is pending it sets the page and reports, and leaves
+  the drawing to that draw (as `replace`), rather than refusing.
+- `rowsByID` became `private(set)` (internal read) so `a_moved_to_do_keeps_its_row` reads the row's kind.
+
 ### Task 5
 
 ### Task 6
