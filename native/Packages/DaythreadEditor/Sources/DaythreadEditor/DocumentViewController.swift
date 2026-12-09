@@ -1314,7 +1314,7 @@
 
   extension DocumentViewController {
     /// The listed line rows (guests skipped; separators and placeholders included) with their frames from the list's
-    /// layout, `held` marked; counts `landingRowsRead`.
+    /// layout, `held` marked; counts `landingRowsRead`. A row whose id the page holds more than once is left out.
     ///
     /// Read as the layout has them now, without laying the list out (a read must stay cheap while a line is held); a
     /// row far off reads where its estimate puts it until the list measures it.
@@ -1323,10 +1323,18 @@
       let list = collectionView
       // Ids are compared by code units, as the page compares them.
       let heldIDs = Set(held.map { Array($0.utf8) })
+      // A row is a landing only when the page holds its id once: `move` refuses an id the page repeats, and the
+      // editor's own name for a repeat (`x#2`) is no id of the page's. A page only shown holds none.
+      var idCounts: [[UInt8]: Int] = [:]
+      var blocks = editedPage?.blocks ?? []
+      while let block = blocks.popLast() {
+        idCounts[Array(block.id.utf8), default: 0] += 1
+        blocks.append(contentsOf: block.children)
+      }
       var rows: [LandingRow] = []
       rows.reserveCapacity(orderedItems.count)
       for (index, item) in orderedItems.enumerated() {
-        guard case .line(let id) = item, let row = rowsByID[id],
+        guard case .line(let id) = item, let row = rowsByID[id], idCounts[Array(id.utf8)] == 1,
           let frame = list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
         else { continue }
         rows.append(

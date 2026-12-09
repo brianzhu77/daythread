@@ -48,6 +48,51 @@ struct LandingTests {
     #expect(Self.page(holding: held).landing(atY: y) == expected)
   }
 
+  /// Small pages, each line `(id, depth, height)` stacked from 0, for the ends of a page.
+  private static let pages: [String: [(id: String, depth: Int, height: Double)]] = [
+    // `b1` nested under `b`, last.
+    "b1 last": [("a", 0, 44), ("b", 0, 44), ("b1", 1, 44)],
+    // `b1x` nested two deep, last.
+    "b1x last": [("a", 0, 44), ("b", 0, 44), ("b1", 1, 44), ("b1x", 2, 44)],
+    "single": [("only", 0, 44)],
+    // `z` has no height, between `a` and `b`.
+    "zero height": [("a", 0, 44), ("z", 0, 0), ("b", 0, 44)],
+  ]
+
+  private static func page(_ name: String, holding held: String?) -> LandingRows {
+    var top = 0.0
+    var rows: [LandingRow] = []
+    for line in pages[name] ?? [] {
+      rows.append(
+        LandingRow(id: line.id, depth: line.depth, minY: top, maxY: top + line.height, isHeld: line.id == held))
+      top += line.height
+    }
+    return LandingRows(rows)
+  }
+
+  /// Below the end the web falls back to the last top-level block (`line-drag.ts:27-30`) and finds no nested line at
+  /// the finger's height (`:32-36`), so the finger is below that block's own line.
+  @Test(arguments: [
+    // Below the last top-level block, whose first nested line is not held: before that line.
+    ("b1 last", 200.0, nil, lands("b1", .before, 88, 1)),
+    // Its first nested line held: after the block's whole subtree, at its depth.
+    ("b1 last", 200, "b1", lands("b", .after, 132, 0)),
+    // The block itself held: nowhere.
+    ("b1 last", 200, "b", nil),
+    ("b1x last", 500, nil, lands("b1", .before, 88, 1)),
+    ("b1x last", 500, "b1", lands("b", .after, 176, 0)),
+    ("b1x last", 500, "b1x", lands("b1", .before, 88, 1)),
+    ("single", 10, nil, lands("only", .before, 0, 0)),
+    ("single", 30, nil, lands("only", .after, 44, 0)),
+    ("single", 500, nil, lands("only", .after, 44, 0)),
+    // A row of no height is never the first whose bottom is below the finger.
+    ("zero height", 44, nil, lands("b", .before, 44, 0)),
+    ("zero height", 40, nil, lands("a", .after, 44, 0)),
+  ] as [(String, Double, String?, Landing?)])
+  func at_the_ends_of_a_page(page name: String, y: Double, held: String?, expected: Landing?) {
+    #expect(Self.page(name, holding: held).landing(atY: y) == expected)
+  }
+
   @Test func no_rows_no_landing() {
     #expect(LandingRows([]).landing(atY: 10) == nil)
     #expect(LandingRows([]).count == 0)

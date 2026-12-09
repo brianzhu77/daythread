@@ -54,14 +54,20 @@ struct LandingRows: Sendable {
   /// `dropAt` over the rows (`line-drag.ts:21-45`).
   func landing(atY y: Double) -> Landing? {
     guard !rows.isEmpty else { return nil }
-    // The first row whose bottom is below the finger, by halves; past the end, the last.
+    // The first row whose bottom is below the finger, by halves. Past the end the web takes the last top-level block
+    // (`line-drag.ts:27-30`) and finds no line nested in it at the finger's height (`:32-36`): the last row's
+    // top-level ancestor, the finger below its own line.
     var low = 0
     var high = rows.count
     while low < high {
       let middle = (low + high) / 2
       if rows[middle].maxY > y { high = middle } else { low = middle + 1 }
     }
-    let index = min(low, rows.count - 1)
+    var index = low
+    if index == rows.count {
+      index = rows.count - 1
+      while let parent = parents[index] { index = parent }
+    }
     var ancestor: Int? = index
     while let at = ancestor {
       if rows[at].isHeld { return nil }
