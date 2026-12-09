@@ -1160,6 +1160,19 @@ on Tasks. VoiceOver: the rotor's drag on a line, and the lift's words.
 
 ### Task 2
 
+- `held(by:)` counts ids over the whole tree (every depth, every block kind, a synced block's inside too) by code
+  units (`CodeUnitKey`) and answers nil unless the id is held exactly once; so the web's "missing" (`[]`) and the
+  repeated-id refusal are both nil. A nested id answers `[id]`.
+- `move` refuses a repeated held or target id before anything is stripped (Correction 8). A held id the page lacks, next
+  to one it holds, is ignored as the web does (it strips what it finds).
+- `setMovedBlocks(_:)` compares the new blocks with the old (`Block` equality, `raw` included) and marks the page
+  changed only when they differ, and clears `lastShortcut`; the copy `move` returns is a value copy, so `self` is
+  untouched and `singleDeleteIds`, `pageDate` and `makeID` come along.
+- `heldLabel` / `movedNotice` find the first block of the first held id at any depth; with no such block `heldLabel`
+  answers `""` and `movedNotice` answers `Moved 'block'` (the web would throw). Both read words with
+  `InlineText.plain(_, pageDate: nil)`. The cut counts Unicode scalars; `JavaScriptSpace.trimmedEnd` is the new
+  `trimEnd()`, beside `trimmed`.
+
 ### Task 3
 
 ### Task 4

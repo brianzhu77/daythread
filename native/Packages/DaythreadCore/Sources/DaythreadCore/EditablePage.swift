@@ -43,6 +43,15 @@ public struct EditablePage: Sendable {
 
   public var document: String { changed ? Document.write(blocks) : stored }
 
+  /// Puts in the blocks a move made. The page is marked changed only when they differ, so a move that changes nothing
+  /// keeps the stored string. (`blocks`' setter and `changed` are private to this file.)
+  mutating func setMovedBlocks(_ moved: [Block]) {
+    lastShortcut = nil
+    guard moved != blocks else { return }
+    blocks = moved
+    changed = true
+  }
+
   /// Typing and deleting inside one line. Returns where the caret is afterwards. When the block is not in
   /// `textBlocks` (or the page is not readable) the page is unchanged and the returned caret means nothing.
   public mutating func replaceText(in block: String, range: Range<Int>, with text: String) -> Caret {
