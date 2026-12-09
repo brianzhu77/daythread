@@ -1160,6 +1160,7 @@ iPhone 17 / iOS 26.5 simulator, alone inside the lock (`ContinuousClock`; measur
 | 1 | 9.9 | each row's midline (`+ 22`), a variant not kept | 0.0003 ms (bar 1 ms) | 0.2772 ms | 0.3182 ms (bar 5 ms) | 0.8021 ms |
 | 2 | 12.2 | lower halves (`+ 30`), as committed | 0.0003 ms | 0.0218 ms | 0.3218 ms | 1.5490 ms |
 | 3 | 12.0 | lower halves (`+ 30`), as committed | 0.0003 ms | 0.0088 ms | 0.3133 ms | 0.8038 ms |
+| 4 (fix round 1: the read also counts the page's ids) | 5.8 | lower halves (`+ 30`) | 0.0003 ms | 0.0056 ms | 0.5035 ms | 1.4355 ms |
 
 Both bars hold with room on every run: the landing is about 3,000 times under its bar, the read about 15 times under
 its bar (the spike's 0.306 ms read agrees). The first call or read of each run is the slowest (a cold start); each
@@ -1197,8 +1198,21 @@ median is over every call, the first included.
   `utf16.elementsEqual`). It reads `orderedItems` (the snapshot's items, one section) with each index as its index path,
   and does not lay the list out first: a row far off reads its estimated frame until the list measures it. A row whose
   layout attributes are missing is skipped.
-- A row the editor names `x#2` (a repeated id) is a landing row like any other; a drop on it targets an id the page does
-  not hold, so `EditablePage.move` answers nil and the drop is refused (Task 4's D93 path). The row is not left out here.
+- **Rule 2 corrected (review, fix round 1):** below the last row (no row's `maxY > y`) the row is NOT the last row
+  but the last row's top-level ancestor, as the web's `dropAt` falls back to the last top-level block
+  (`line-drag.ts:27-30`, `.bn-editor > .bn-block-group > .bn-block-outer`) and descends only into a nested line whose
+  box holds the finger's height (`:32-36`; none below the end). Rules 3 to 7 then apply to that row unchanged: below the
+  end of `a`, `b`, `b1` (nested) the landing is `before b1` at depth 1; with `b1` held, `after b` at `b1`'s bottom,
+  depth 0 (before the fix: `after b1`, and nil).
+- **A row whose id the page holds more than once is no landing (the controller's ruling):** `landingRows(holding:)`
+  counts the edited page's ids once per read (every block at every depth, by code units) and leaves out every row
+  whose id is not held exactly once, the editor's `x#2` included; so the drop line never promises a landing `move`
+  refuses. Rows nested under a left-out row stay, their parent then read as the nearest shallower row before them; a
+  page with a repeated id (only an old import makes one) may draw an `after` line off by that row there. A page only
+  shown yields no rows.
+- **For Task 8:** the list self-sizes, so a row not yet measured reports its estimated frame. This task reads the
+  layout live on each call; whatever caches these frames must drop the cache when the content size changes or the list
+  has scrolled since the read.
 - The pages of the on-screen tests: bullets `a` to `e`, then a bullet `p` with bullets `p1`, `p2`, then a synced block
   `s` with a paragraph `s1` (not listed); every held set but the held test's is `["a"]`, so the landings tested are
   ones a drag could make.
