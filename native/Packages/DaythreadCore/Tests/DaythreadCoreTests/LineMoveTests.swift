@@ -51,6 +51,77 @@ import Testing
     #expect(page.held(by: "a") == nil)
   }
 
+  @Test func a_target_id_repeated_at_depth_moves_nothing() {
+    let document = Lines.document(
+      Lines.line("a", "A"), Lines.line("d", "D"), Lines.line("x", "X", children: [Lines.line("d", "Nested D")]))
+    let page = Lines.editable(document)
+
+    #expect(page.move(["a"], to: MoveTarget(id: "d", place: .before)) == nil)
+    #expect(page.document.hasSameCodeUnits(as: document))
+  }
+
+  @Test func a_held_id_repeated_at_depth_moves_nothing() {
+    let document = Lines.document(
+      Lines.line("a", "A"), Lines.line("d", "D"), Lines.line("x", "X", children: [Lines.line("d", "Nested D")]))
+    let page = Lines.editable(document)
+
+    #expect(page.move(["d"], to: MoveTarget(id: "a", place: .before)) == nil)
+    #expect(page.held(by: "d") == nil)
+    #expect(page.document.hasSameCodeUnits(as: document))
+  }
+
+  @Test func a_target_id_compares_by_code_units() {
+    let composed = "\u{00E9}"
+    let decomposed = "e\u{0301}"
+    let page = Lines.editable(Lines.document(Lines.line(composed, "Accent"), Lines.line("b", "B")))
+
+    #expect(page.move(["b"], to: MoveTarget(id: decomposed, place: .before)) == nil)
+    #expect(page.move(["b"], to: MoveTarget(id: composed, place: .before)) != nil)
+  }
+
+  @Test func a_moved_block_is_written_as_it_was_read() throws {
+    let props = #"{"taskId":"t1","role":"plan","plannedOn":"2026-12-09","extra":{"k":[1,2.50,"z"]}}"#
+    let document = Lines.document(
+      Lines.line("a", "A"),
+      Lines.block("t", "task", props: props, words: [Lines.run("Water")], children: [Lines.line("c", "Child")]),
+      Lines.block("img", "image", props: #"{"url":"u","caption":""}"#))
+    let before = Document.blocks(document)
+
+    let moved = try #require(Lines.editable(document).move(["t", "img"], to: MoveTarget(id: "a", place: .before)))
+
+    let written = { (block: Block) in JSON.write(block.value) }
+    #expect(moved.blocks.map(\.id) == ["t", "img", "a"])
+    #expect(written(moved.blocks[0]) == written(before[1]))
+    #expect(written(moved.blocks[1]) == written(before[2]))
+    #expect(written(moved.blocks[2]) == written(before[0]))
+    #expect(moved.document == "[" + [before[1], before[2], before[0]].map(written).joined(separator: ",") + "]")
+  }
+
+  // `moveInTree` strips a held node whole (`line-move.ts:15`, it does not look inside what it took), so a descendant
+  // named beside its held ancestor goes with it once; a held node nested under a kept one is found by the recursion at
+  // line 16, and `held` collects in document order (the walk of lines 14-16), not in the order `moving` names them.
+  @Test func an_ancestor_held_with_its_descendant_moves_once() throws {
+    let page = Lines.editable(
+      Lines.document(
+        Lines.line("a", "A"), Lines.line("b", "B", children: [Lines.line("b1", "B1"), Lines.line("b2", "B2")]),
+        Lines.line("c", "C")))
+
+    let moved = try #require(page.move(["b1", "b"], to: MoveTarget(id: "c", place: .after)))
+
+    #expect(Lines.outline(moved) == ["a paragraph 'A'", "c paragraph 'C'", "b paragraph 'B'", "  b1 paragraph 'B1'", "  b2 paragraph 'B2'"])
+  }
+
+  @Test func held_ids_at_two_depths_land_in_document_order() throws {
+    let page = Lines.editable(
+      Lines.document(
+        Lines.line("a", "A"), Lines.line("b", "B", children: [Lines.line("b1", "B1"), Lines.line("b2", "B2")]),
+        Lines.line("c", "C")))
+
+    let moved = try #require(page.move(["b2", "a"], to: MoveTarget(id: "c", place: .before)))
+
+    #expect(Lines.outline(moved) == ["b paragraph 'B'", "  b1 paragraph 'B1'", "a paragraph 'A'", "b2 paragraph 'B2'", "c paragraph 'C'"])
+  }
+
   @Test func ids_compare_by_code_units() {
     let composed = "\u{00E9}"
     let decomposed = "e\u{0301}"
