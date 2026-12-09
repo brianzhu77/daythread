@@ -1166,6 +1166,27 @@ on Tasks. VoiceOver: the rotor's drag on a line, and the lift's words.
 
 ### Task 5
 
+- **The seed's layout does not read the weekday or the date.** No repeat, no tag, no deadline and no weekday word in any
+  row. The one date-dependent text is each chip's own words (`@Dec 9 9:30am`), whose month and day change only a few
+  characters of a row that is one line long; the events rows below `Events` are drawn from the two chips, always two,
+  timed 9:30 and 15:00, the same order on every day.
+- **The page is built from the stored one**: the template's own headings and its empty `Events` bullet and the two
+  to-dos' rows as `add-task` wrote them are taken from today's stored document (so their ids are the server's), and the
+  other lines are new blocks with the literal ids of the brief. The read-back compares the outline (words and indentation,
+  chips as `inlineText` reads them against the page's date; the expected chip words are made from today's month and day)
+  and the top-level block types.
+- **`seedDocument()` reads the page named by `DAYTHREAD_TODAY`** (3741's today, checked against 3750's by the script), not
+  the device's clock.
+- **`requireSave`** repeats `save`'s request rather than change `save`, which every existing class uses (it asserts and
+  records; `requireSave` throws, with its own operation id prefix). The duplicated body is a smell the plan accepts for a
+  restore that must never share a path with the helper whose failures it cannot see.
+- **The restore compares by UTF-8 bytes** (`utf8.elementsEqual`), not `String ==` (canonical equivalence), as the plan's
+  "byte for byte". The app is ended in a synchronous teardown block added after the restore's, so it runs first.
+- **`bringOnScreen` looks for an element that does not exist yet by dragging the list upwards** (further down the page),
+  and for one above the bar by dragging down; it reads the element's frame against the navigation bar and the tab bar,
+  never `isHittable` (a line lies under its circle or grip).
+- **`stopIfTheSeedChanged()`** is added to the protocol (not named in the brief) so a class's `setUp` is one call.
+
 ### Task 6
 
 ### Task 7

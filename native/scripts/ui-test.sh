@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs the app's tests (unit and UI) on the one simulator this machine gives to this work, against seven throwaway
-# servers started from this checkout, and two proxies in front of two of them, on nine ports:
+# Runs the app's tests (unit and UI) on the one simulator this machine gives to this work, against eight throwaway
+# servers started from this checkout, and two proxies in front of two of them, on ten ports:
 #   3741  sign-in off, seeded with today's page and its to-dos: "Water the plants", which tests only read, and one for
 #         each test that ticks ("Tick me", "Tick me offline", "Tick me twice"); for the to-do row, rows with each
 #         kind of mark and one to-do for each test that acts on a row ("Move me", "Set me aside", …)
@@ -32,6 +32,8 @@
 #         tag beside the mark; one weekly on two weekdays; one with an end date); forty more on `Errands`; and for the
 #         blocker picker and the `Blocked by` line (slice 1e.3b) six more on today's page, one on tomorrow's and one on
 #         `Errands`, with four links between them
+#   3750  sign-in off, seeded for moving lines (slice 1f.1): today's page with two to-dos under TODO, two lines under
+#         Good Stuffs, notes nested to depth 2 under Notes, and two event rows (chips on today, in Notes) under Events
 # 3741 holds a hand-written empty draft for today, so its tests meet no draft line.
 # Each server keeps its SQLite file in a directory under the system temp directory; all are stopped and their
 # directories removed on exit, however the run ends, and so are the stores the UI tests made in the app's container.
@@ -41,7 +43,7 @@
 # DAYTHREAD_SIMULATOR_OS. Its UDID is looked up only to find the app's container when cleaning up.
 #
 #   native/scripts/ui-test.sh [extra xcodebuild arguments, e.g. -only-testing:DaythreadUITests]
-#   native/scripts/ui-test.sh --serve   # the same seven servers and two proxies, seeded, until Ctrl-C; no tests (for looking by hand)
+#   native/scripts/ui-test.sh --serve   # the same eight servers and two proxies, seeded, until Ctrl-C; no tests (for looking by hand)
 set -eu
 
 native=$(cd "$(dirname "$0")/.." && pwd)
@@ -58,6 +60,7 @@ counted_morning_port=3746
 tasks_port=3747
 calendar_port=3748
 repeats_port=3749
+lines_port=3750
 
 # The UDID of the named simulator on that iOS, from simctl; empty when there is none.
 simulator_udid() {
@@ -71,7 +74,7 @@ simulator_udid() {
 }
 
 for port in $today_port $sign_in_port $morning_port $draft_port $slow_draft_port $counted_morning_port $tasks_port \
-  $calendar_port $repeats_port; do
+  $calendar_port $repeats_port $lines_port; do
   if lsof -nP -iTCP:$port -sTCP:LISTEN >/dev/null 2>&1; then
     echo "ui-test: port $port is in use; stop what is listening there first" >&2
     exit 1
@@ -146,6 +149,7 @@ start draft $draft_port DAYTHREAD_AUTH=off
 start tasks $tasks_port DAYTHREAD_AUTH=off
 start calendar $calendar_port DAYTHREAD_AUTH=off
 start repeats $repeats_port DAYTHREAD_AUTH=off
+start lines $lines_port DAYTHREAD_AUTH=off
 # proxy <name> <listen port> <target port> <held path> <milliseconds>: a proxy in front of one of these servers, on
 # 127.0.0.1 only (native/scripts/ui-proxy.mjs: what it holds, counts and answers about itself is told there).
 proxy() {
@@ -170,6 +174,7 @@ wait_for $counted_morning_port 200
 wait_for $tasks_port 200
 wait_for $calendar_port 200
 wait_for $repeats_port 200
+wait_for $lines_port 200
 
 # Today's page in the workspace's own zone, and its to-dos; prints the day, a tab, and the title the app shows for it.
 seeded=$(node --no-warnings --input-type=module - "http://127.0.0.1:$today_port" <<'EOF'
@@ -889,11 +894,131 @@ if [ "$repeats_today" != "$today" ]; then
 fi
 echo "ui-test: seeded the repeats on $repeats_port"
 
+# Moving lines (slice 1f.1) on its own server, through the server's own commands and one save, from the repository root
+# (it imports `pageContentKey`, `inlineText` and `textDate`): the UI tests move lines on today's page and put it back, so
+# no other seed's rows are read positionally by them. Two to-dos under TODO, two lines under Good Stuffs, notes nested to
+# depth 2 under Notes, and two chips on today under Notes (guests: their rows are under Events). No repeat, no tag and no
+# weekday word in any row, so the page lays out the same on every day. An empty draft is written by hand, as 3741's.
+(cd "$repo" && node --no-warnings --input-type=module - "http://127.0.0.1:$lines_port" "$work/lines-today" <<'LINES'
+const { pageContentKey, inlineText, textDate } = await import('./src/domain/editor-document.ts')
+const base = process.argv[2]
+const read = async () => {
+  const reply = await fetch(`${base}/api/v1/workspace`)
+  if (!reply.ok) throw new Error(`workspace: ${reply.status}`)
+  return reply.json()
+}
+const post = async (route, operationId, action) => {
+  const { workspace, owner } = await read()
+  const body = { operationId, expectedRevision: workspace.revision, action, expectedOwner: owner }
+  if (route === 'commands') body.basis = { baseRevision: workspace.revision, ownRevisions: [], readsBeyond: false }
+  const reply = await fetch(`${base}/api/v1/${route}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  })
+  const outcome = await reply.json()
+  if (!reply.ok || (outcome.status !== undefined && outcome.status !== 'applied')) {
+    throw new Error(`${action.type}: ${reply.status} ${JSON.stringify(outcome)}`)
+  }
+}
+const send = (operationId, action) => post('commands', operationId, action)
+const { workspace } = await read()
+const today = new Intl.DateTimeFormat('en-CA', {
+  timeZone: workspace.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date())
+const todayPage = `day:${today}`
+await send('lines-today', { type: 'ensure-day', date: today })
+for (const [index, title] of ['Pack the bags', 'Hold my circle'].entries()) {
+  await send(`lines-add-${index}`, { type: 'add-task', pageId: todayPage, title, plannedOn: today })
+}
+// Written by hand, ready and empty, so the app asks for none and draws no draft line above the page.
+await send('lines-empty-draft', {
+  type: 'set-draft', pageId: todayPage, status: 'ready', items: [], moreOpen: [], allowedTaskIds: [], recipe: 5,
+})
+
+const text = words => ({ type: 'text', text: words, styles: {} })
+const chip = (eventId, time) => ({ type: 'dateMention', props: { eventId, date: today, time } })
+const line = (id, content, children = []) => ({ id, type: 'bulletListItem', props: {}, content, children })
+const saved = async () => (await read()).workspace.pages.find(page => page.id === todayPage)
+
+// One save: the template's headings and its empty `Events` bullet, the two to-dos' rows as `add-task` wrote them, and
+// the lines of the lines' world, in the order the read-back below holds.
+{
+  const page = await saved()
+  const blocks = JSON.parse(page.document)
+  const template = title => {
+    const found = blocks.find(block => block.type === 'heading' && block.content?.[0]?.text === title)
+    if (!found) throw new Error(`today's template has no ${title} heading`)
+    return found
+  }
+  const row = title => {
+    const found = blocks.find(block => block.type === 'task' && inlineText(block.content) === title)
+    if (!found) throw new Error(`today's page has no row of ${title}`)
+    return found
+  }
+  const events = blocks.indexOf(template('Events'))
+  const emptyEvents = blocks[events + 1]
+  if (emptyEvents?.type !== 'bulletListItem' || inlineText(emptyEvents.content) !== '') {
+    throw new Error("today's template has no empty line under Events")
+  }
+  const document = [
+    template('TODO'), row('Pack the bags'), row('Hold my circle'),
+    template('Events'), emptyEvents,
+    template('Good Stuffs'),
+    line('lines-slept', [text('Slept well')]),
+    line('lines-walk', [text('Long walk')]),
+    template('Notes'),
+    line('lines-garden', [text('Garden')], [
+      line('lines-tomatoes', [text('Tomatoes')], [line('lines-cherry', [text('Cherry tomatoes')])]),
+      line('lines-basil', [text('Basil')]),
+    ]),
+    line('lines-kitchen', [text('Kitchen')], [line('lines-tap', [text('Fix the tap')])]),
+    line('lines-standup', [text('Standup '), chip('lines-standup', '09:30')]),
+    line('lines-dentist', [text('Dentist '), chip('lines-dentist', '15:00')]),
+  ]
+  await post('saves', 'lines-page', {
+    type: 'save-editor', pageId: todayPage, expectedContent: pageContentKey(page), document: JSON.stringify(document),
+  })
+}
+
+// Read back as any client reads it: the page's outline (words and depth, a chip as its text), exactly this. A chip's
+// text names the day (`@Dec 9 9:30am`), so the expected words are made from today's own month and day.
+{
+  const page = await saved()
+  const [, month, day] = today.split('-').map(Number)
+  const monthName = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][month - 1]
+  const outline = (blocks, depth = 0) => blocks.flatMap(block => [
+    `${'  '.repeat(depth)}${inlineText(block.content, textDate(page))}`, ...outline(block.children ?? [], depth + 1),
+  ])
+  const wanted = [
+    'TODO', 'Pack the bags', 'Hold my circle', 'Events', '', 'Good Stuffs', 'Slept well', 'Long walk', 'Notes',
+    'Garden', '  Tomatoes', '    Cherry tomatoes', '  Basil', 'Kitchen', '  Fix the tap',
+    `Standup @${monthName} ${day} 9:30am`, `Dentist @${monthName} ${day} 3pm`,
+  ]
+  const held = outline(JSON.parse(page.document))
+  if (JSON.stringify(held) !== JSON.stringify(wanted)) {
+    throw new Error(`the lines page is not the seed's:\n${held.join('\n')}`)
+  }
+  const types = JSON.parse(page.document).map(block => block.type).join(' ')
+  if (types !== 'heading task task heading bulletListItem heading bulletListItem bulletListItem heading bulletListItem '
+    + 'bulletListItem bulletListItem bulletListItem') {
+    throw new Error(`the lines page's top-level types are not the seed's: ${types}`)
+  }
+}
+const { writeFileSync } = await import('node:fs')
+writeFileSync(process.argv[3], today)
+LINES
+)
+lines_today=$(cat "$work/lines-today")
+if [ "$lines_today" != "$today" ]; then
+  echo "ui-test: the lines were seeded on $lines_today, the other servers on $today; run again" >&2
+  exit 1
+fi
+echo "ui-test: seeded the lines on $lines_port"
+
 if [ "${1:-}" = --serve ]; then
   echo "ui-test: serving on $today_port (sign-in off), $sign_in_port (sign-in on), $morning_port (the morning)," \
     "$draft_port (the day draft), $slow_draft_port (the day draft, commands 3 seconds late)," \
     "$counted_morning_port (the morning, its asks counted), $tasks_port (the Tasks screen), $calendar_port" \
-    "(the Calendar) and $repeats_port (the repeat editor); Ctrl-C stops them"
+    "(the Calendar), $repeats_port (the repeat editor) and $lines_port (moving lines); Ctrl-C stops them"
   wait
   exit 0
 fi
@@ -908,5 +1033,6 @@ TEST_RUNNER_DAYTHREAD_COUNTED_MORNING_SERVER_URL="http://127.0.0.1:$counted_morn
 TEST_RUNNER_DAYTHREAD_TASKS_SERVER_URL="http://127.0.0.1:$tasks_port" \
 TEST_RUNNER_DAYTHREAD_CALENDAR_SERVER_URL="http://127.0.0.1:$calendar_port" \
 TEST_RUNNER_DAYTHREAD_REPEATS_SERVER_URL="http://127.0.0.1:$repeats_port" \
+TEST_RUNNER_DAYTHREAD_LINES_SERVER_URL="http://127.0.0.1:$lines_port" \
   xcodebuild test -project "$native/Daythread.xcodeproj" -scheme Daythread \
   -destination "$destination" -derivedDataPath "$native/DerivedData" "$@"
