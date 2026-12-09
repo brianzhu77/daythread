@@ -1236,6 +1236,17 @@ median is over every call, the first included.
   be read over a page put back under them. While a resign's draw is pending it sets the page and reports, and leaves
   the drawing to that draw (as `replace`), rather than refusing.
 - `rowsByID` became `private(set)` (internal read) so `a_moved_to_do_keeps_its_row` reads the row's kind.
+- **Fix round 1 (review).** `moveHeld` is also refused in silence (D93's path) while he composes: with marked text
+  and a change from outside held, `commitHeld` merges from the page before the move, which would draw the unmoved
+  page and save it after the move was told. Pinned by `a_move_while_he_composes_is_refused`.
+- **The controller's ruling on `restoreMove` while he composes: it stays refused.** Task 10's day screen calls
+  `commitComposition()` before `restoreMove`, so the byte check then refuses only when the commit changed the page.
+  Pinned by `undo_while_he_composes_is_refused`. **For Task 10:** the save's echo handed back through
+  `replace(document:in:)` must be byte-identical to the document sent, or the `Undo` is refused though nothing
+  changed; Task 10 must pin this with a test.
+- `a_moved_to_do_keeps_its_row` reads a day page with a today: the moved row keeps its status, its marks (`Due
+  tomorrow`), its `Blocked by Buy paint` line, every fact of its row, its circle's symbol and its saved plan props
+  (`role`, `planDate`).
 
 ### Task 5
 

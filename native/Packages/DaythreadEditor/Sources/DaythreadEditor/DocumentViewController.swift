@@ -1351,8 +1351,10 @@
     /// Not `restructure`: that ends in `place(caretIn:)`, whose first responder call would bring the keyboard back
     /// (D73). Drawn as a change from outside is (`replace`), reported as a key the page takes is (`pageTakes`).
     func moveHeld(_ held: [String], to target: MoveTarget) -> IndexPath? {
-      // A resign's pending draw would draw its older workspace over the move (Question 14).
-      guard let page = editedPage, page.isReadable, redrawAfterResign == nil, let workspace, let pageID = shownPageID,
+      // A resign's pending draw would draw its older workspace over the move (Question 14). While he composes, a change
+      // held meanwhile is merged from the page before the move when the composition ends, which would undo it on screen.
+      guard let page = editedPage, page.isReadable, redrawAfterResign == nil, !isComposing, let workspace,
+        let pageID = shownPageID,
         let moved = page.move(held, to: target)
       else { return nil }
       // Dropped where it was: the stored string is kept, so nothing is saved or said (Question 3).
