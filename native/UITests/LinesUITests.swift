@@ -2,24 +2,30 @@ import Synchronization
 import XCTest
 
 /// Photographs the screen on a thread of its own while the test's press blocks, and keeps whether any shot held the line.
+///
+/// It shoots from the call to `finish()`, not in a fixed window: the press is reached only after the helper's own
+/// queries (a second or ten, as long as the element tree is slow to answer), and a window timed from the call missed the
+/// hold on a slower tree. The line is drawn only while a line is held, and a shot before the press holds none.
 private final class HoldPhotographs: Sendable {
   let found = Mutex(false)
+  private let stopped = Mutex(false)
   private let finished = DispatchSemaphore(value: 0)
 
-  /// Every 0.7 s from 3 s to 8 s after the call.
   func start(edge: CGFloat, width: CGFloat) {
     Thread.detachNewThread { [self] in
-      Thread.sleep(forTimeInterval: 3)
-      for _ in 0..<7 {
+      while !stopped.withLock({ $0 }) {
         let shot = XCUIScreen.main.screenshot().image
         if LinesUITests.hasTintedLine(in: shot, at: edge, width: width) { found.withLock { $0 = true } }
-        Thread.sleep(forTimeInterval: 0.7)
+        Thread.sleep(forTimeInterval: 0.3)
       }
       finished.signal()
     }
   }
 
-  func finish() { finished.wait() }
+  func finish() {
+    stopped.withLock { $0 = true }
+    finished.wait()
+  }
 }
 
 /// Moving lines by the list's own drag (`native-phase-1.md` §19, slice 1f.1) by real touches, on the lines server
@@ -198,7 +204,7 @@ final class LinesUITests: XCTestCase, LinesSeedTests {
     let width = app.frame.width
     XCTAssertFalse(Self.hasTintedLine(in: XCUIScreen.main.screenshot().image, at: edge, width: width), "no line yet")
 
-    // The press lasts 1 s, the drag about 1 s, then the finger holds still for 7 s: shots from 3 s on.
+    // The press lasts 1 s, the drag about 1 s, then the finger holds still for 7 s: shots all the while.
     let photographs = HoldPhotographs()
     photographs.start(edge: edge, width: width)
     drag("Long walk", to: "Slept well", at: 0.25, holdingFor: 7, in: app)
