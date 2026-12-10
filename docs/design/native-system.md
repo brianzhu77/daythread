@@ -253,7 +253,8 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   (leading of the reference row's `Plan for today` while that button stands beside the words; the leading edge, right
   to left), centred on the caret's first line, and takes no room: no row grows or rewraps for it, so on a line that
   fills its row it lies over the last letters and the caret, as the web's handle does on a phone. A press on it lifts
-  the caret's line (the system's lift); a tap does nothing, and a second tap at the very end of that line lands on it.
+  the caret's line (the system's lift); a tap does nothing, and a second tap at the very end of that line lands on it
+  and does nothing: the caret does not move.
   It is not in the lifted preview and no grip stays on the row while held. VoiceOver reads `Drag current section or
   block, button` after the line; it has no action. It does not grow with the text size.
 - **The drop line** (slice 1f.1, D71; the web's `.editor-drop-line`): while a lifted line is held over a place it can

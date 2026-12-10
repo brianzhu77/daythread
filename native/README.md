@@ -241,7 +241,8 @@ addresses and the seeded day to the UI tests (`TEST_RUNNER_DAYTHREAD_SERVER_URL`
 `TEST_RUNNER_DAYTHREAD_TODAY`),
 runs `xcodebuild test`, and on exit stops the servers, removes their directories and removes the stores the tests made in
 the app's container. Run any other way, the UI tests skip. The app hosting the unit tests is pointed at `127.0.0.1:9`,
-where nothing listens. A full run takes a few minutes; `-only-testing:` runs one class or one test.
+where nothing listens. A full run takes about 71 minutes (bound it by a watchdog of 90 minutes); it should be split
+before it grows further, the next slice's plan deciding how. `-only-testing:` runs one class or one test.
 
 The UI tests read the server the way any client does (`GET /api/v1/workspace` on 3741, where sign-in is off). Offline
 is a launch with `-DaythreadServerURL http://127.0.0.1:9` and the same `-DaythreadStoreName` as the launch before it.
