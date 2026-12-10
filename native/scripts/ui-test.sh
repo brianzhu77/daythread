@@ -57,9 +57,9 @@ repo=$(dirname "$native")
 # The whole run is the app's unit tests (a run with no --part) or one of two parts of the UI test classes, so that no
 # run outlasts its watchdog (fifty minutes for one part). Every XCTestCase subclass under native/UITests must be in
 # exactly one list; the check below runs first in every mode, so a new class cannot be left out of the whole run.
-# Balanced from the per-class times of one whole run (seconds; a: 1693, b: 1304, with ChipsUITests still to come in b).
+# Balanced from the per-class times of one whole run (seconds; a: 1693, b: 1304, before ChipsUITests joined b).
 part_a="DraftUITests RepeatBlockerUITests TasksUITests WritingUITests DayUITests TickUITests SignInUITests"
-part_b="CalendarUITests MorningUITests LinesUITests LinesSeedUITests RowUITests DayRowSheetsUITests"
+part_b="CalendarUITests MorningUITests LinesUITests LinesSeedUITests RowUITests DayRowSheetsUITests ChipsUITests"
 
 # Before `class`: any attributes (`@MainActor`, `@available(iOS 17, *)`) and access or final words, in any order.
 class_prefix='^[[:space:]]*((@[A-Za-z0-9_]+(\([^)]*\))?|public|internal|open|final|private|fileprivate)[[:space:]]+)*class[[:space:]]+'
@@ -1082,8 +1082,9 @@ echo "ui-test: seeded the lines on $lines_port"
 
 # Date chips (slice 1f.3a) on its own server, through the server's own commands and one save, from the repository root
 # (it imports `pageContentKey`, `inlineText` and `textDate`): the tests tap a pill and read where it opens, and write
-# nothing. Each chip is its own event; all but `Standup`'s start their line, so a pill is 24 points in from the line's
-# edge at the default size. Days after today are counted from the server's own today. An empty draft is written by
+# nothing. Each chip is its own event; three start their line (`Call the plumber`, `Call Sam`, `Review the notes`), so
+# their pill is 24 points in from the line's left edge at the default size; `Standup`, the `Trip` heading and the long
+# line have words before theirs. Days after today are counted from the server's own today. An empty draft is written by
 # hand, as 3741's.
 (cd "$repo" && node --no-warnings --input-type=module - "http://127.0.0.1:$chips_port" "$work/chips-today" <<'CHIPS'
 const { pageContentKey, inlineText, textDate } = await import('./src/domain/editor-document.ts')

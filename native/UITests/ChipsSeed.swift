@@ -14,8 +14,9 @@ extension ChipsSeedTests {
     get throws { "day:\(Words.iso(try Wrapper.today()))" }
   }
 
-  /// Where a pill is on the line `line`: 24 points in from its leading edge, at the middle of its frame. The tapped
-  /// lines are one line long at the default size and start with their pill.
+  /// Where a pill is on the line `line`: 24 points in from its left edge (an offset of a coordinate is physical, so
+  /// left-to-right layouts only), at the middle of its frame. Right only for a line one line long at the default size
+  /// that starts with its pill: `chips-plumber`, `chips-call` and `chips-review`.
   @MainActor
   func pillPoint(of line: XCUIElement) -> XCUICoordinate {
     let frame = line.frame
