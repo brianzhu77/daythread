@@ -4,7 +4,7 @@ public enum DateLabels {
   /// page date, not `today`'s); then ` · 3 PM` / ` · 9:30 AM` when `time` (`HH:mm`) is given. Nil or empty: no time.
   public static func chipLabel(date: LocalDate, time: String?, today: LocalDate, pageDate: LocalDate?) -> String {
     let day = dayWords(date, today: today, pageDate: pageDate)
-    guard let time, !time.isEmpty, let (clock, isMorning) = DateMention.twelveHour(time) else { return day }
+    guard let time, DateMention.validTime(time), let (clock, isMorning) = DateMention.twelveHour(time) else { return day }
     return "\(day) · \(clock) \(isMorning ? "AM" : "PM")"
   }
 

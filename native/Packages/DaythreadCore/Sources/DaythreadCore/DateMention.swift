@@ -53,7 +53,7 @@ public struct DateMention {
   }
 
   /// `HH:mm`, 00:00 to 23:59, ASCII digits only.
-  private static func validTime(_ text: String) -> Bool {
+  static func validTime(_ text: String) -> Bool {
     let bytes = Array(text.utf8)
     guard bytes.count == 5, bytes[2] == UInt8(ascii: ":") else { return false }
     func digit(_ i: Int) -> Int? {
