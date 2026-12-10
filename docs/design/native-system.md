@@ -283,8 +283,12 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   A tap on the pill opens its day, as a blocker's line opens one: what he composes is committed and the keyboard put
   away first, and the caret is not moved into the pill's line. A tap on a chip of the day shown does nothing, nor does
   one while a row's action is out or a sheet is up or coming. A long press on the pill offers no image's menu (no Copy
-  Image, no Save to Camera Roll): it puts the caret in the pill's line, as a press on its words does, and opens
-  nothing. VoiceOver opens the day from a custom action on the line, one per day its chips name,
+  Image, no Save to Camera Roll) and lifts no pill of its own: the line's text gives a drag that begins on a chip
+  nothing to carry (a page reference's token, words and a selection, chips and all, drag as the system drags them). In a
+  line without the caret the press lifts the row, as one on its words does: dragged, the row moves and the page is
+  saved; let go where it was, the caret goes to the line's start. In the line holding the caret the press is the
+  text's: dragged, it moves the caret to the line's start; held still and let go, it opens the day, as a tap does.
+  VoiceOver opens the day from a custom action on the line, one per day its chips name,
   in their order, after the row's own actions, named by the day (`Thu, Nov 20`, the year when not the page's), not the
   pill's label: a to-do's own `Tomorrow` action moves it. On the Mac the pill is drawn as on the iPhone, the pointer
   is the text's I-beam (no hover effect), and a click on it goes through the same action as the tap; no key opens a

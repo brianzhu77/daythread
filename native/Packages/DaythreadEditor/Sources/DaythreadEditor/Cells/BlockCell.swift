@@ -135,12 +135,12 @@
     final func wordsWereTyped(_ words: AttributedString) {
       self.words = words
       let read = InlineAttributedText.reading(words)
-      if read.faces.count == faces.count, read.faces != faces {
+      let facesChanged = read.faces != faces
+      if facesChanged, read.faces.count == faces.count {
         setNeedsUpdateConfiguration()
       } else {
         shown?.words = words
       }
-      let facesChanged = read.faces != faces
       faces = read.faces
       if facesChanged { showChipDays() }
       line.words = read.spoken

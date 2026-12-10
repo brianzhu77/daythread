@@ -58,6 +58,7 @@
       // never read "---". Autocorrection, spelling, smart quotes and dictation stay the system's.
       smartDashesType = .no
       isAccessibilityElement = true
+      textDragDelegate = self
     }
 
     @available(*, unavailable)
@@ -386,6 +387,34 @@
     @objc private func pressShiftTab() {
       guard markedTextRange == nil else { return }
       _ = lineDelegate?.lineTextView(self, didPress: .shiftTab)
+    }
+  }
+
+  extension LineTextView: UITextDragDelegate {
+    /// A date chip's pill lifts nothing of its own: a pill that travels alone and flies back does nothing he wants, and
+    /// a drop of it would bypass what pasting cleans (Task 7, fix 1). Measured: the long press is then the row's.
+    func textDraggableView(_ textDraggableView: UIView & UITextDraggable, itemsForDrag dragRequest: UITextDragRequest)
+      -> [UIDragItem]
+    {
+      let start = offset(from: beginningOfDocument, to: dragRequest.dragRange.start)
+      let end = offset(from: beginningOfDocument, to: dragRequest.dragRange.end)
+      return dragItems(
+        at: NSRange(location: start, length: end - start), suggested: dragRequest.suggestedItems,
+        selected: dragRequest.isSelected)
+    }
+
+    /// The items a drag that begins on `range` carries: none when it is not his selection and holds a date chip; what
+    /// the system suggests otherwise (a page reference's token, words, and his selection, chips and all).
+    func dragItems(at range: NSRange, suggested: [UIDragItem], selected: Bool) -> [UIDragItem] {
+      guard !selected, range.length > 0, NSMaxRange(range) <= textStorage.length else { return suggested }
+      var holdsAChip = false
+      textStorage.enumerateAttribute(InlineTextStorage.chipDate, in: range) { value, _, stop in
+        if value != nil {
+          holdsAChip = true
+          stop.pointee = true
+        }
+      }
+      return holdsAChip ? [] : suggested
     }
   }
 #endif

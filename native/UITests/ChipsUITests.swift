@@ -49,7 +49,7 @@ final class ChipsUITests: XCTestCase, ChipsSeedTests, LinesSeedTests {
     XCTAssertEqual(app.keyboards.count, 0, "the keyboard is put away")
   }
 
-  /// A long press on `Call Sam`'s pill, the caret in another line (as measured, fix 1), lifts its row: dropped below
+  /// A long press on `Call Sam`'s pill, the caret in no line (fix 1), lifts its row: dropped below
   /// `Review the notes` it stands there; moved back the same way, it stands first again.
   @MainActor
   func testPressingAPillMovesItsLine() throws {
@@ -62,13 +62,12 @@ final class ChipsUITests: XCTestCase, ChipsSeedTests, LinesSeedTests {
     bringOnScreen(call, in: app)
     XCTAssertTrue(callStandsFirst(call, review), "Call Sam stands before Review the notes, as seeded")
 
-    review.tapAtTheEnd()
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the caret in Review the notes")
+    // No caret, so no keyboard: a keyboard going down as the row lifts moves the list under a drag already aimed.
+    XCTAssertEqual(app.keyboards.count, 0, "no keyboard")
     movePill(of: call, onto: review, at: 0.9, in: app)
     XCTAssertTrue(soon { !self.callStandsFirst(call, review) }, "Call Sam stands after Review the notes")
 
-    review.tapAtTheEnd()
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the caret in Review the notes again")
+    XCTAssertEqual(app.keyboards.count, 0, "no keyboard after the drop")
     movePill(of: call, onto: review, at: 0.1, in: app)
     XCTAssertTrue(soon { self.callStandsFirst(call, review) }, "Call Sam stands first again")
   }
