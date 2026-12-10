@@ -146,9 +146,9 @@ final class LinesUITests: XCTestCase, LinesSeedTests {
     app.terminate()
   }
 
-  /// A word selected in `Slept well` (the caret's line), pressed and dragged onto an events row. On this simulator the
-  /// press does not start the text view's own text drag: the text view shows its loupe and moves the selection, and
-  /// its edit menu shows. Whatever the text view does, the list moves no line: the page on the server is the seed's.
+  /// A word selected in `Slept well` (the caret's line), pressed and dragged onto an events row. The text view lifts
+  /// the selected words in its own text drag (measured: its preview leaves the line); the list is never asked to take
+  /// it, and nothing takes it. The words stay in their line, and the page on the server is the seed's.
   @MainActor
   func testAPressOnSelectedWordsMovesNoLine() async throws {
     let server = try linesServer()

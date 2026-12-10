@@ -303,8 +303,15 @@
     private(set) var landingRowsRead = 0
 
     /// Whether lines drag: false on the Mac (D76). Sets the list's `dragInteractionEnabled`. Tests set it.
-    var dragsLines: Bool = !ProcessInfo.processInfo.isMacCatalystApp {
+    var dragsLines: Bool = dragsLinesByDefault(
+      isMacCatalystApp: ProcessInfo.processInfo.isMacCatalystApp, isiOSAppOnMac: ProcessInfo.processInfo.isiOSAppOnMac)
+    {
       didSet { collectionView.dragInteractionEnabled = dragsLines }
+    }
+
+    /// Lines drag except on the Mac, as a Mac Catalyst app or as the iPhone app running there (D76).
+    nonisolated static func dragsLinesByDefault(isMacCatalystApp: Bool, isiOSAppOnMac: Bool) -> Bool {
+      !isMacCatalystApp && !isiOSAppOnMac
     }
     /// What is held while a drag is out; empty otherwise.
     private(set) var heldIDs: [String] = []
@@ -1458,15 +1465,23 @@
       return nil
     }
 
-    /// The lift: what he composes is committed into the page and reported, editing ends (the keyboard goes), `held`
-    /// is what is held, the rows that move with it but the lifted one are dimmed, and the held words are spoken.
-    func beginHold(_ held: [String], lifting indexPath: IndexPath) {
-      // Before editing ends, so the drop is made over a page that holds his words: `moveHeld` refuses while he
-      // composes.
-      commitComposition()
-      collectionView.endEditing(true)
+    /// The press that may lift the row at `indexPath` (the list asked for its drag items): the row's item, read first,
+    /// then what he composes committed into the page and reported, and editing ended (the keyboard goes). Nothing is
+    /// held yet: a press let go without moving begins no drag (`beginHold` waits for the drag to begin).
+    func prepareLift(at indexPath: IndexPath) -> ListItem? {
+      // Read before the commit: a change held while he composed is drawn by it, which can move the rows.
+      let lifted = dataSource.itemIdentifier(for: indexPath)
+      endEditingForLift()
+      return lifted
+    }
+
+    /// The drag began: `held` is what is held, the rows that move with it but `lifted` (the system dims that one) are
+    /// dimmed, and the held words are spoken. What he composes is committed and editing ended first, should the press
+    /// not have done it.
+    func beginHold(_ held: [String], lifting lifted: ListItem?) {
+      endEditingForLift()
       heldIDs = held
-      liftedItem = dataSource.itemIdentifier(for: indexPath)
+      liftedItem = lifted
       var moving = rowsMoving(with: held)
       if case .line(let id)? = liftedItem { moving.remove(Array(id.utf8)) }
       dimmedIDs = moving
@@ -1474,6 +1489,12 @@
         if let cell = shownCell(at: shown) { dimIfHeld(cell, at: shown) }
       }
       if let label = editedPage?.heldLabel(held), !label.isEmpty { announce(label) }
+    }
+
+    /// Before editing ends, so the drop is made over a page that holds his words: `moveHeld` refuses while he composes.
+    private func endEditingForLift() {
+      commitComposition()
+      collectionView.endEditing(true)
     }
 
     /// The drag ended, dropped or not: nothing held, nothing dimmed.
@@ -1512,16 +1533,19 @@
       return moving
     }
 
-    /// While a drag is out, the cell of the row at `indexPath` dimmed when it moves with what is held, undimmed when
-    /// it does not (a cell reused); the lifted row's left to the system. Nothing while none is out.
+    /// While a drag is out, the cell of the row at `indexPath` dimmed when it moves with what is held, and a cell this
+    /// list dimmed undimmed when it shows another row (a cell reused, for the lifted row too); the lifted row's look is
+    /// otherwise the system's. Nothing while none is out.
     fileprivate func dimIfHeld(_ cell: UICollectionViewCell, at indexPath: IndexPath) {
-      guard !heldIDs.isEmpty, let item = dataSource.itemIdentifier(for: indexPath), item != liftedItem else { return }
-      let dimmed = if case .line(let id) = item { dimmedIDs.contains(Array(id.utf8)) } else { false }
+      guard !heldIDs.isEmpty, let item = dataSource.itemIdentifier(for: indexPath) else { return }
+      let dimmed =
+        if item != liftedItem, case .line(let id) = item { dimmedIDs.contains(Array(id.utf8)) } else { false }
       if dimmed {
         cell.alpha = Self.heldRowAlpha
         if !dimmedCells.contains(where: { $0 === cell }) { dimmedCells.append(cell) }
-      } else if dimmedCells.contains(where: { $0 === cell }) {
+      } else if let index = dimmedCells.firstIndex(where: { $0 === cell }) {
         cell.alpha = 1
+        dimmedCells.remove(at: index)
       }
     }
   }
