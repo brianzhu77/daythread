@@ -1307,7 +1307,13 @@ median is over every call, the first included.
   two flags since no test runs on a Mac).
 - **The text view's own text drag** of selected words in the caret's line lifts a preview, but the list's `canHandle`
   is never asked and nothing takes the drop: the words stay, the page on the server is unchanged
-  (`testAPressOnSelectedWordsMovesNoLine`).
+  (`testAPressOnSelectedWordsMovesNoLine`). Driven by XCUITest, the preview stays where it lifted and the drag is
+  cancelled; with `canHandle` answering true for any local session the list was still never asked (a 0.6 s press to an
+  events row, a 1.5 s press at 120 pt/s to the list's left margin). No real-touch sequence found makes the list see a
+  text drag, so that test is a guard; `only_the_lists_own_lift_is_a_drop` pins `canHandle`.
+- **That test reads the selection from the line's picture**, the highlight's pale blue (about 210, 234, 252), not
+  from the edit menu: a double tap whose first tap makes the line first responder selected the word but showed no
+  menu in 2 of 3 runs alone. The caret is put in the line first, and the test waits on the highlight.
 
 ### Task 7
 
