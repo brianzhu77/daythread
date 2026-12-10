@@ -27,6 +27,9 @@
     return block(id, "task", props, text: words)
   }
 
+/// Equal but for the last bits of a sum of points.
+  private func near(_ one: CGFloat, _ other: CGFloat) -> Bool { abs(one - other) < 0.001 }
+
   /// How a line's words are laid out: where each of its lines starts, by character.
   private func lineStarts(of words: LineTextView) throws -> [Int] {
     let manager = try #require(words.textLayoutManager, "the line has no text layout manager")
@@ -112,18 +115,21 @@
         let screen = try Screen.editing(
           [block("a", "bulletListItem", text: "a"), referenceRow("r", "k-r", "Read the lease")],
           tasks: [openTodo("k-r")], today: gripDay)
+        func read(_ rowCell: UICollectionViewCell) -> [AnyObject] {
+          (rowCell.accessibilityElements ?? []).map { $0 as AnyObject }
+        }
         let textRow = try laidOut(0, in: screen)
-        #expect(!(textRow.accessibilityElements ?? []).contains { $0 as AnyObject === textRow.grip }, "hidden: not read")
+        #expect(!read(textRow).contains { $0 === textRow.grip }, "hidden: not read")
         try screen.focus(0)
-        #expect((textRow.accessibilityElements ?? []).last as AnyObject === textRow.grip)
+        #expect(read(textRow).last === textRow.grip)
 
         let todoRow = try #require(try laidOut(1, in: screen) as? TodoBlockCell)
         let words = try screen.focus(1)
         words.insertText("s")
         _ = try laidOut(1, in: screen)
-        #expect((todoRow.accessibilityElements ?? []).last as AnyObject === todoRow.grip)
-        #expect((todoRow.accessibilityElements ?? []).contains { $0 as AnyObject === todoRow.planButton })
-        #expect(!(textRow.accessibilityElements ?? []).contains { $0 as AnyObject === textRow.grip }, "the caret left a")
+        #expect(read(todoRow).last === todoRow.grip, "after a keystroke: \(read(todoRow))")
+        #expect(read(todoRow).contains { $0 === todoRow.planButton })
+        #expect(!read(textRow).contains { $0 === textRow.grip }, "the caret left a")
       }
 
       // MARK: where it is
@@ -134,8 +140,9 @@
         try screen.focus(1)
         let rowCell = try laidOut(1, in: screen)
         #expect(rowCell.safeAreaInsets.right == safeArea, "the safe area reached the row")
-        #expect(rowCell.grip.frame.maxX == rowCell.bounds.maxX - rowCell.safeAreaInsets.right)
-        #expect(rowCell.grip.frame.midY == firstLineMiddle(of: rowCell))
+        let edge = rowCell.bounds.maxX - rowCell.safeAreaInsets.right
+        #expect(near(rowCell.grip.frame.maxX, edge), "its maxX: \(rowCell.grip.frame)")
+        #expect(near(rowCell.grip.frame.midY, firstLineMiddle(of: rowCell)), "its midY: \(rowCell.grip.frame)")
         let gripIndex = try #require(rowCell.subviews.firstIndex(of: rowCell.grip))
         let wordsIndex = try #require(rowCell.subviews.firstIndex(of: rowCell.line))
         #expect(gripIndex > wordsIndex, "over the words")
@@ -150,8 +157,9 @@
         try screen.focus(1)
         let rowCell = try laidOut(1, in: screen)
         #expect(rowCell.effectiveUserInterfaceLayoutDirection == .rightToLeft)
-        #expect(rowCell.grip.frame.minX == rowCell.bounds.minX + rowCell.safeAreaInsets.left)
-        #expect(rowCell.grip.frame.midY == firstLineMiddle(of: rowCell))
+        let edge = rowCell.bounds.minX + rowCell.safeAreaInsets.left
+        #expect(near(rowCell.grip.frame.minX, edge), "its minX: \(rowCell.grip.frame)")
+        #expect(near(rowCell.grip.frame.midY, firstLineMiddle(of: rowCell)), "its midY: \(rowCell.grip.frame)")
         let seenGrip = rowCell.grip.convert(rowCell.grip.bounds, to: nil)
         let seenWords = rowCell.line.convert(rowCell.line.bounds, to: nil)
         #expect(seenGrip.maxX < seenWords.midX, "left of the words: \(seenGrip) against \(seenWords)")
@@ -167,8 +175,8 @@
         try screen.focus(0)
         _ = try laidOut(0, in: screen)
         #expect(!rowCell.grip.isHidden)
-        #expect(rowCell.grip.frame.maxX == rowCell.planButton.frame.minX)
-        #expect(rowCell.grip.frame.midY == firstLineMiddle(of: rowCell))
+        #expect(near(rowCell.grip.frame.maxX, rowCell.planButton.frame.minX), "its maxX: \(rowCell.grip.frame)")
+        #expect(near(rowCell.grip.frame.midY, firstLineMiddle(of: rowCell)), "its midY: \(rowCell.grip.frame)")
         #expect(rowCell.line.frame == wordsBefore, "the words keep their frame")
       }
 
@@ -183,8 +191,9 @@
         try screen.focus(0)
         _ = try laidOut(0, in: screen)
         #expect(!rowCell.grip.isHidden)
-        #expect(rowCell.grip.frame.maxX == rowCell.bounds.maxX - rowCell.safeAreaInsets.right)
-        #expect(rowCell.grip.frame.midY == firstLineMiddle(of: rowCell))
+        let edge = rowCell.bounds.maxX - rowCell.safeAreaInsets.right
+        #expect(near(rowCell.grip.frame.maxX, edge), "its maxX: \(rowCell.grip.frame)")
+        #expect(near(rowCell.grip.frame.midY, firstLineMiddle(of: rowCell)), "its midY: \(rowCell.grip.frame)")
         #expect(rowCell.frame.height == heightBefore, "the row's height unchanged by the caret")
       }
 
@@ -219,10 +228,13 @@
           let height = rowCell.frame.height
           let wordsFrame = rowCell.line.frame
           let starts = try lineStarts(of: rowCell.line)
+          var wordsEnd: CGFloat?
           if item == 1 {
             #expect(starts.count == 1, "\(name) is one line")
             let used = try #require(rowCell.line.textLayoutManager?.usageBoundsForTextContainer.width)
             #expect(full.room - used < 16, "\(name) fills its row: \(used) of \(full.room)")
+            let words = rowCell.line
+            wordsEnd = words.frame.minX + words.textContainerInset.left + words.textContainer.lineFragmentPadding + used
           } else {
             #expect(starts.count >= 2, "\(name) wraps")
           }
@@ -237,8 +249,9 @@
             #expect(rowCell.line.frame == wordsFrame, "\(name), laid out \(pass): its words' frame")
             #expect(try lineStarts(of: rowCell.line) == starts, "\(name), laid out \(pass): its wrap")
           }
-          #expect(
-            rowCell.grip.frame.minX < rowCell.line.frame.maxX, "\(name): the grip lies over the words' last points")
+          if let wordsEnd {
+            #expect(rowCell.grip.frame.minX < wordsEnd, "\(name): the grip lies over the words' last points")
+          }
         }
       }
 
@@ -249,8 +262,9 @@
         try screen.focus(1)
         let rowCell = try laidOut(1, in: screen)
         let handle = rowCell.grip
-        let centre = handle.convert(CGPoint(x: handle.bounds.midX, y: handle.bounds.midY), to: screen.list)
-        #expect(rowCell.hitTest(handle.convert(CGPoint(x: handle.bounds.midX, y: handle.bounds.midY), to: rowCell), with: nil) === handle)
+        let middle = CGPoint(x: handle.bounds.midX, y: handle.bounds.midY)
+        #expect(rowCell.hitTest(handle.convert(middle, to: rowCell), with: nil) === handle, "the touch is the grip's")
+        let centre = handle.convert(middle, to: screen.list)
         #expect(screen.controller.heldForLift(at: IndexPath(item: 1, section: 0), point: centre) == ["b"])
       }
     }

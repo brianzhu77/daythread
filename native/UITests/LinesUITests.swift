@@ -91,7 +91,8 @@ final class LinesUITests: XCTestCase, LinesSeedTests {
   func testTheGripMovesTheCaretsLine() async throws {
     let server = try linesServer()
     let page = try Self.linesPage
-    XCTAssertFalse(Self.walkBeforeSleep(try await server.lines(of: page)), "not moved yet")
+    let before = try await server.lines(of: page)
+    XCTAssertFalse(Self.walkBeforeSleep(before), "not moved yet")
 
     let app = try openToday()
     let handle = app.buttons["Drag current section or block"]
