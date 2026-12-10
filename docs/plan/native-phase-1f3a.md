@@ -987,6 +987,59 @@ Hand checks, each one line:
 
 ### Task 8, M5, M6, M1 turn about
 
+- **M5** (`PillCostTests`, alone in the lock, head `b7bd4f4c`): a cold pill of `Tomorrow · 3 PM`, the median of 100:
+  AX5 0.7366 ms and 0.7297 ms in two runs (bar 1 ms), the default size 0.1571 ms and 0.1565 ms (load average about 23
+  and 21: owner's apps, no other build). The measured image is the pill (its width within 1 point). **Shown to bite:**
+  with the bar turned to 0.001 ms (not committed) the test failed, `Expectation failed: largest.median < 0.001` (AX5
+  0.7393 ms that run); put back, the diff empty.
+- **M6** (`typing_in_a_row_of_ten_chips_draws_no_image`, head): three keystrokes in a row of ten chips draw **0**
+  images (passed, `TokenImages.drawn` unchanged). **Main (`5341c457`) measured with the same test patched in** (not
+  committed anywhere): a counter at main's two image renders on a keystroke's path (`InlineTextStorage.token`'s
+  renderer and `measure`'s blank, what `TokenImages.drawn` counts on the head), the head's test copied with its chip
+  helper: **60 images for three keystrokes, 20 a keystroke** (`[20, 20, 20]`: ten tokens in `setTypingAttributes`'
+  probe and ten blanks in `measure`), Correction 4's two images per chip per keystroke. The brief's "twenty for three
+  keystrokes" was twenty for one.
+- **M1, turn about** (head `b7bd4f4c` against main `5341c457`, a detached worktree with its own derived data; each
+  built once, `build-for-testing`, then `test-without-building` with `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`; the three
+  tests in one run per side; each sitting one taking of the lock, no other `xcodebuild` at any run's start; the order
+  head first in sittings 1 and 3, main first in 2 and 4, alternating within, so a pair is runs 1-2, 3-4, 5-6; ten
+  minutes or more between sittings). Every run passed; none restarted; no watchdog. Medians in ms per keystroke to the
+  list laid out, load average (1 minute) at the run's start:
+
+  | sitting | run | side | load | 300 (bar 10.56) | 10 (bar 4.0065) | chip line (no bar) |
+  |---|---|---|---|---|---|---|
+  | 1 | 1 | head | 10.19 | 8.393 | 3.749 | 8.621 |
+  | 1 | 2 | main | 6.52 | 8.423 | 3.812 | 8.898 |
+  | 1 | 3 | main | 7.48 | 8.141 | 3.565 | 8.719 |
+  | 1 | 4 | head | 5.46 | 8.146 | 3.577 | 8.356 |
+  | 1 | 5 | head | 5.43 | 8.037 | 3.687 | 8.439 |
+  | 1 | 6 | main | 5.37 | 8.470 | 3.577 | 8.723 |
+  | 2 | 1 | main | 4.25 | 8.062 | 3.419 | 8.124 |
+  | 2 | 2 | head | 5.32 | 8.039 | 3.567 | 8.114 |
+  | 2 | 3 | head | 7.56 | 8.011 | 3.495 | 8.088 |
+  | 2 | 4 | main | 5.16 | 8.184 | 3.489 | 9.184 |
+  | 2 | 5 | main | 9.70 | 8.176 | 3.534 | 8.386 |
+  | 2 | 6 | head | 5.96 | 8.292 | 3.563 | 8.461 |
+  | 3 | 1 | head | 4.02 | 7.922 | 3.559 | 8.422 |
+  | 3 | 2 | main | 5.49 | 7.970 | 3.475 | 8.282 |
+  | 3 | 3 | main | 4.46 | 8.004 | 3.470 | 8.210 |
+  | 3 | 4 | head | 5.06 | 8.055 | 3.504 | 8.147 |
+  | 3 | 5 | head | 4.16 | 8.006 | 3.492 | 8.123 |
+  | 3 | 6 | main | 4.21 | 7.954 | 3.542 | 8.309 |
+  | 4 | 1 | main | 4.43 | 7.830 | 3.370 | 8.082 |
+  | 4 | 2 | head | 6.39 | 7.962 | 3.427 | 8.591 |
+  | 4 | 3 | head | 5.58 | 8.352 | 3.586 | 8.326 |
+  | 4 | 4 | main | 5.63 | 8.018 | 3.657 | 8.255 |
+  | 4 | 5 | main | 4.58 | 8.081 | 3.465 | 8.336 |
+  | 4 | 6 | head | 4.53 | 8.077 | 3.489 | 8.202 |
+
+  Head minus main, twelve pairs in four sittings (the first nine, three sittings, in brackets):
+  - **300 lines:** mean -0.002 ms, standard error 0.053, signs 6 + / 6 - (nine: -0.054, SE 0.055, 4 + / 5 -).
+  - **10 lines:** mean +0.027 ms, standard error 0.019, signs 9 + / 3 - (nine: +0.034, SE 0.023, 7 + / 2 -).
+  - **The chip line:** mean -0.135 ms, standard error 0.111, signs 4 + / 8 - (nine: -0.229, SE 0.123, 2 + / 7 -).
+
+  **No miss:** no test's mean is over 0.1 ms. Every median is under its bar (the highest head medians 8.393 and
+  3.749 ms, both in sitting 1's first run, load 10).
 ## Decisions made while building
 
 ### Task 1
@@ -1163,6 +1216,20 @@ Hand checks, each one line:
 
 ### Task 8
 
+- **`PillCostTests.swift` needed no change**: M5 ran as Task 5 left it; its bite was a change put back.
+- **The chip line's mean is below zero but within noise** (-0.135 ms against twice its standard error, 0.221). What it
+  saves, measured by count: the typed line holds ONE chip (`typingWorkspace(…, chipped: true)`, read from the test), so
+  main draws 2 images a keystroke there (M6's 20 a keystroke is for ten chips), each a small one. What the head adds
+  (read from the code, Tasks 4, 5 and 7's entries, not timed apart): `make`'s faces in `typed` and
+  `setTypingAttributes`, one walk of the line's runs in `wordsWereTyped` for the spoken words and the faces, and one
+  compare of the faces. The two come out about even on one chip; no time was taken per part.
+- **The 10-line mean is above zero in 9 of 12 pairs** (+0.027 ms, 1.4 standard errors): under the rule's 0.1 ms, so
+  not a miss; if it is real it is the walk and the faces' compare added to a line with no chip (a check of its runs),
+  read from the code, not measured apart.
+- **Turn about by `test-without-building`**: each side built once (`build-for-testing`), so no run carried a build;
+  the three tests ran in one process per side, in xcodebuild's own order (the chip line first).
+- **A fourth sitting** was run so that each side went first in two sittings; the nine-pair figures of the first three
+  are given beside the twelve.
 ### Task 9
 
 ### Task 10
