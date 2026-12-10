@@ -269,11 +269,13 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   lines) are drawn at 0.35 opacity until the drag ends, the lifted row itself dimmed by the system.
 - **The chip** (slice 1f.3a, D80; the web's `.page-ref.date-ref`): a date chip in a line is one character of the text
   view, drawn as a pill: a rounded rectangle of radius 4 in the tertiary system fill, 4 points of padding each side and
-  none above or below, so the pill is exactly as tall as the words' line (a line holding one is as tall as one
-  without, and the caret beside it is the line's height); the `calendar` symbol at the words' font, small scale, in
-  the secondary label colour, then 3 points, then the chip's label (`Today`, `Tomorrow`, `Thu, Nov 20`, the year off
-  the page's, then ` · 3 PM`) in the run's own font, colour and strike, so a finished to-do's chip dims and strikes with
-  its words and a heading's is the heading's size. The symbol stands on the leading side (the right, right to left).
+  none above or below, so the pill is as tall as the words' line, to the pixel below (a line holding one among words
+  is as tall as one without, and the caret beside it is the line's height; at the accessibility sizes a line holding
+  only a pill, wrapped onto it, is a point taller than a wrapped line of words, which takes the font's negative
+  leading); the `calendar` symbol at the words' font, small scale, in the secondary label colour, then 3 points, then
+  the chip's label (`Today`, `Tomorrow`, `Thu, Nov 20`, the year off the page's, then ` · 3 PM`) in the run's own font,
+  colour and strike, so a finished to-do's chip dims with its words and its label is struck once (the symbol and the
+  fill are not, as the web strikes only the chip's words), and a heading's is the heading's size. The symbol stands on the leading side (the right, right to left).
   The label is read against the app's today, so it changes when the day turns. A pill never wraps: it moves to the next
   line whole, and one wider than the line is cut to the line's width with `…`, the symbol kept. Copy and cut keep the
   stored words (`@Nov 20 3pm`); VoiceOver reads the line with each chip as its label (`Call Tomorrow · 3 PM`). Its

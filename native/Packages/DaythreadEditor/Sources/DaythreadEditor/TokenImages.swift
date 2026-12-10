@@ -76,13 +76,19 @@
         systemName: "calendar", withConfiguration: UIImage.SymbolConfiguration(font: look.font, scale: .small))
       let symbolSize = symbol?.size ?? .zero
       let natural = pillPadding + symbolSize.width + symbolGap + ceil(labelWords.size().width) + pillPadding
-      let size = CGSize(
-        width: max(min(ceil(natural), floor(maxWidth)), 1), height: look.font.ascender - look.font.descender)
+      // As tall as the words' line, to the pixel below: a renderer rounds an image's size up to its pixels, and a pill
+      // taller than the line by that fraction made a line holding only the pill taller than a line of words (measured
+      // at the largest size: 63.33 points against 62).
+      let pixelScale = displayScale(of: traits)
+      let lineHeight = floor((look.font.ascender - look.font.descender) * pixelScale) / pixelScale
+      let size = CGSize(width: max(min(ceil(natural), floor(maxWidth)), 1), height: lineHeight)
       let key = makeKey(.pill, label, look, size: size, traits: traits)
       if let image = kept[key] { return image }
       let rightToLeft = traits.layoutDirection == .rightToLeft
       let fill = UIColor.tertiarySystemFill.resolvedColor(with: traits)
       let ink = UIColor.secondaryLabel.resolvedColor(with: traits)
+      // The line's baseline in the image: its bottom is at the font's descender (`InlineTextStorage.pill`).
+      let baseline = size.height + look.font.descender
       let image = render(size, traits: traits) {
         fill.setFill()
         UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: pillRadius).fill()
@@ -90,14 +96,15 @@
         if let symbol {
           // On the words' baseline, as the web's icon sits in its line; centred when the symbol says no baseline.
           let symbolY =
-            symbol.baselineOffsetFromBottom.map { look.font.ascender - (symbolSize.height - $0) }
+            symbol.baselineOffsetFromBottom.map { baseline - (symbolSize.height - $0) }
             ?? (size.height - symbolSize.height) / 2
           symbol.withTintColor(ink, renderingMode: .alwaysOriginal).draw(
             in: CGRect(origin: CGPoint(x: symbolX, y: symbolY), size: symbolSize))
         }
         let wordsWidth = max(size.width - 2 * pillPadding - symbolSize.width - symbolGap, 0)
         let wordsX = rightToLeft ? pillPadding : pillPadding + symbolSize.width + symbolGap
-        drawCut(labelWords, in: CGRect(x: wordsX, y: 0, width: wordsWidth, height: size.height))
+        let wordsY = baseline - look.font.ascender
+        drawCut(labelWords, in: CGRect(x: wordsX, y: wordsY, width: wordsWidth, height: size.height - wordsY))
       }
       keep(image, for: key)
       return image

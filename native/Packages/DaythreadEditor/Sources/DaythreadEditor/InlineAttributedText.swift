@@ -141,38 +141,30 @@ public enum InlineAttributedText {
   }
 
   /// What VoiceOver reads (Correction 5): the characters, each run with a face read as its label. With no face in the
-  /// words, `String(words.characters)`. One walk of the runs: it is on a keystroke's path. A chip is one run as `make`
-  /// gives it; were its run ever split, its label is still read once (runs of one token, side by side).
-  static func spoken(_ words: AttributedString) -> String {
-    var out = ""
-    var lastChip: Int?
-    for run in words.runs {
-      if let face = run.attributes[InlineDateChip.self] {
-        let token = run.attributes[InlineToken.self]
-        if token == nil || token != lastChip { out += face.label }
-        lastChip = token
-      } else {
-        lastChip = nil
-        out += String(words[run.range].characters)
-      }
-    }
-    return out
-  }
+  /// words, `String(words.characters)`.
+  static func spoken(_ words: AttributedString) -> String { reading(words).spoken }
 
-  /// The faces of the chips in `words`, in order, each chip once (as `spoken` reads them).
-  static func faces(_ words: AttributedString) -> [ChipFace] {
-    var out: [ChipFace] = []
+  /// The spoken words (`spoken`) and the faces of the chips, in order, from one walk of the runs: it is on a
+  /// keystroke's path. A chip is one run as `make` gives it; were its run ever split, it is still read once (runs of one
+  /// token side by side).
+  static func reading(_ words: AttributedString) -> (spoken: String, faces: [ChipFace]) {
+    var spoken = ""
+    var faces: [ChipFace] = []
     var lastChip: Int?
     for run in words.runs {
       guard let face = run.attributes[InlineDateChip.self] else {
         lastChip = nil
+        spoken += String(words[run.range].characters)
         continue
       }
       let token = run.attributes[InlineToken.self]
-      if token == nil || token != lastChip { out.append(face) }
+      if token == nil || token != lastChip {
+        spoken += face.label
+        faces.append(face)
+      }
       lastChip = token
     }
-    return out
+    return (spoken, faces)
   }
 
   private static func title(of object: JSONObject, in workspace: Workspace) -> String {
@@ -236,6 +228,9 @@ public enum InlineAttributedText {
               } else {
                 InlineTextStorage.token(drawing: words, maxWidth: maxTokenWidth, traits: drawing)
               }
+            // The image strikes its own words; the text view would strike the whole attachment again, symbol and
+            // fill included (Ruling 3: a finished to-do's pill strikes its label only, once).
+            attributes[.strikethroughStyle] = 0
           }
           if let face { attributes[InlineTextStorage.chipDate] = face.date.value }
           attributes[InlineTextStorage.tokenWords] = words.string

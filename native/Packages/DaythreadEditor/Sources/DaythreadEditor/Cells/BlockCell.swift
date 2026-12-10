@@ -114,8 +114,7 @@
       line.isSelectable = editable
       // A page that is only shown is drawn as before: its words take no touch, and the row gets it.
       line.isUserInteractionEnabled = editable
-      line.words = InlineAttributedText.spoken(words)
-      faces = InlineAttributedText.faces(words)
+      (line.words, faces) = InlineAttributedText.reading(words)
       wordsDidChange()
       setNeedsUpdateConfiguration()
     }
@@ -134,14 +133,14 @@
     /// typed or deleted changes the count, which the text view already shows.
     final func wordsWereTyped(_ words: AttributedString) {
       self.words = words
-      let typedFaces = InlineAttributedText.faces(words)
-      if typedFaces.count == faces.count, typedFaces != faces {
+      let read = InlineAttributedText.reading(words)
+      if read.faces.count == faces.count, read.faces != faces {
         setNeedsUpdateConfiguration()
       } else {
         shown?.words = words
       }
-      faces = typedFaces
-      line.words = InlineAttributedText.spoken(words)
+      faces = read.faces
+      line.words = read.spoken
       line.syncedText = line.text
       wordsDidChange()
     }
@@ -150,8 +149,7 @@
     final func redrawWords(_ words: AttributedString) {
       self.words = words
       shown = nil
-      line.words = InlineAttributedText.spoken(words)
-      faces = InlineAttributedText.faces(words)
+      (line.words, faces) = InlineAttributedText.reading(words)
       wordsDidChange()
       updateConfiguration(using: configurationState)
     }
@@ -247,8 +245,13 @@
         let widest = tokenWidth > 0 ? tokenWidth : .greatestFiniteMagnitude
         let drawn = display(words, traits: traits, maxTokenWidth: widest)
         line.show(drawn)
-        // Until the screen sets them from the run at the caret, typing looks like the line's last words.
+        // Until the screen sets them from the run at the caret, typing looks like the line's last words. A pill's
+        // character is not struck (its image strikes its label): typing after one reads the words undrawn.
         var typing = drawn.length > 0 ? drawn.attributes(at: drawn.length - 1, effectiveRange: nil) : [:]
+        if typing[.attachment] != nil {
+          let undrawn = display(words, traits: traits, drawsTokens: false)
+          typing = undrawn.attributes(at: undrawn.length - 1, effectiveRange: nil)
+        }
         typing[.attachment] = nil
         typing[InlineTextStorage.tokenWords] = nil
         typing[InlineTextStorage.chipDate] = nil
