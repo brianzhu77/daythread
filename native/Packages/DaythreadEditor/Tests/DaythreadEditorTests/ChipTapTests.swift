@@ -120,6 +120,32 @@
         #expect(callLine.accessibilityCustomActions?.isEmpty != false, "none left")
       }
 
+      /// A drag that begins on a pill lifts nothing of the text view's own (fix 1): the line's drag delegate answers no
+      /// items for a chip's character; a page reference's token, plain words and his selection (chips and all) keep the
+      /// system's suggestion.
+      @Test func a_pill_starts_no_drag_of_its_own() throws {
+        let reference: JSONValue = .object([
+          "type": .string("pageRef"), "props": .object(["pageId": .string("p-elsewhere")]),
+        ])
+        let screen = try Screen.editing(
+          [callRow, Block(id: "b", type: "paragraph", content: .array([reference, run(" and words")]))], today: today)
+        let callLine = try screen.line(0)
+        let referenceLine = try screen.line(1)
+        let offered = [UIDragItem(itemProvider: NSItemProvider(object: "lifted" as NSString))]
+        func carried(_ line: LineTextView, _ range: NSRange, selected: Bool = false) -> [ObjectIdentifier] {
+          line.dragItems(at: range, suggested: offered, selected: selected).map(ObjectIdentifier.init)
+        }
+        let suggestion = offered.map(ObjectIdentifier.init)
+
+        #expect(callLine.textDragDelegate === callLine, "the line answers its own drags")
+        #expect(carried(callLine, NSRange(location: 0, length: 1)).isEmpty, "the pill lifts nothing")
+        #expect(carried(referenceLine, NSRange(location: 0, length: 1)) == suggestion, "a token lifts as before")
+        #expect(carried(callLine, NSRange(location: 2, length: 4)) == suggestion, "words lift as before")
+        #expect(
+          carried(callLine, NSRange(location: 0, length: 6), selected: true) == suggestion,
+          "his selection is his to drag, its chip with it")
+      }
+
       @Test func on_a_page_only_shown_voiceover_s_action_still_asks() throws {
         let controller = DocumentViewController()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
