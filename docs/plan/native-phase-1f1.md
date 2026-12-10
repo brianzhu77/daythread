@@ -1463,6 +1463,47 @@ are read live (Decisions, Task 8).
 
 ### Task 9
 
+- **The grip is made when first asked for**, hidden, and added to the cell then (`LineBlockCell.grip` is a lazy
+  `private(set) var`, not the brief's `let`): a row the caret never enters holds no grip. Built first as a `let` made in
+  `init`, it put one more image view under every row, and `aNestedRowIsIndentedTwentyPointsPerDepth` (which reads a
+  bullet's marker as the cell's first image view) read the grip's symbol instead and failed three times.
+- **Where the grip stands is one overridable answer, `gripTrailingEdge()`**, read in `LineBlockCell.layoutSubviews`
+  after the list cell's own layout (so the plan button's frame is current): the row's trailing edge inside the safe area
+  (the leading edge in right to left); `TodoBlockCell` answers the plan button's leading edge while the button stands
+  beside the words (`planBeside` active), its own edge otherwise. So the to-do row's change is that override, not a line
+  in its `layoutSubviews`; its `updateConfiguration` is unchanged. The grip is placed only while `gripShown`.
+- **VoiceOver reaches the grip after the row's elements while it shows**, through an override of the cell's
+  `accessibilityElements` getter in `LineBlockCell` (the text row sets `[line]` in `configure`, the to-do row its list in
+  `updateConfiguration`; neither is changed). Without it UI automation found no `Drag current section or block` button.
+  The to-do row's compare of its elements (the read list, the grip added, against its own) always differs while the
+  grip shows, so it sets its list on each keystroke; `LineBlockCell`'s setter does not store a list whose elements
+  are the ones already stored (fix round 1; a test counts the stores). What VoiceOver can do with the grip: it is read as `Drag current section or block, button` after the
+  line; a double tap does nothing (no action, Question 8); no VoiceOver drag is built in this slice.
+- **The grip is placed only when what places it changed** (fix round 1): `layoutSubviews` keeps the last placement's
+  inputs (the row's bounds, the words' frame, the safe area, the text size, the direction and `gripTrailingEdge()`)
+  and places it again only when one differs, or when it is shown again. Before, each keystroke placed it, as a test
+  counted (once per keystroke on a text row, a chip row and a to-do row), reading the first line's midline (a walk of
+  the laid-out text when the words hold a chip). The words and the grip are raised in z-order only when out of
+  order. *Not caught:* a keystroke that changes the first line's midline without changing the words' frame (none
+  known: a taller chip on the first line grows the frame).
+- **The symbol is drawn at its default size whatever the text size** (the control is a fixed 28 by 44, as the web's
+  32 by 44); its glyph is an image view filling the control, centred. The symbol is checked by the image's description
+  (`symbol(system: line.3.horizontal)`): two `UIImage(systemName:)` of the same name are not `==`.
+- **The grip is shown whatever an action out holds** (`actionsHeld`): `heldForLift` refuses then anyway, so a press on it
+  lifts nothing; hiding it would add a path from the actions' state to the cells. *Cost if wrong:* a grip that does
+  nothing while an action is out.
+- **A tap at a line's very end (`tapAtTheEnd`, 98 % of its width) in the line that already holds the caret now lands on
+  the grip** and does nothing, by design (Correction 2); a first tap is unaffected (no grip yet).
+- **`testTheGripMovesTheCaretsLine` first drags the list so `Long walk` stands in the upper part of the screen** before
+  the tap: brought on screen at the bottom (y 537 of 874), the keyboard came over it and the list scrolled the caret's
+  line into view (to y 760), which is the keyboard's doing, not the grip's. Its frame is then the one read before the
+  tap. **Shown to bite (not committed, the files put back):** with the grip never shown it failed at `the grip on the
+  caret's line`; with `heldForLift`'s grip rule answering nil it failed at the server's page (not moved after 10 s).
+- **Seen on the real screen (default and AX5, light, iPhone 17; iPad not shown):** the symbol stands at the row's
+  right edge level with the first line, no backing; over a full line it lies over the last letter and the caret; on a
+  reference row it stands just left of `Plan for today`; at AX5 it is the same small symbol at the edge, on the first
+  line (the control does not grow with the text, as the web's).
+
 ### Task 10
 
 ### Task 11

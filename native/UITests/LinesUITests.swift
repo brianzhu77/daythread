@@ -90,6 +90,64 @@ final class LinesUITests: XCTestCase, LinesSeedTests {
     app.terminate()
   }
 
+  /// The grip (Correction 2): no grip while no line holds the caret; the caret at the end of `Long walk` shows it, and
+  /// the line's words keep their frame (the row neither grew nor moved); a press on the grip dragged to the top quarter
+  /// of `Slept well` moves `Long walk` right before it on the server, the keyboard down.
+  @MainActor
+  func testTheGripMovesTheCaretsLine() async throws {
+    let server = try linesServer()
+    let page = try Self.linesPage
+    let before = try await server.lines(of: page)
+    XCTAssertFalse(Self.walkBeforeSleep(before), "not moved yet")
+
+    let app = try openToday()
+    let handle = app.buttons["Drag current section or block"]
+    XCTAssertFalse(handle.exists, "no grip yet: no line holds the caret")
+    let slept = app.line("Slept well")
+    let walk = app.line("Long walk")
+    bringOnScreen(walk, in: app)
+    bringOnScreen(slept, in: app)
+    XCTAssertTrue(framed(walk, in: app) && framed(slept, in: app), "both rows on screen before the tap")
+    // High on the screen, where the keyboard will not reach it: the list would scroll the caret's line into view and
+    // move it for the keyboard, not for the grip.
+    let top = app.navigationBars.firstMatch.frame.maxY
+    let rise = walk.frame.minY - top - 120
+    if rise > 0 {
+      let list = app.collectionViews.firstMatch
+      let start = list.coordinate(withNormalizedOffset: .zero)
+        .withOffset(CGVector(dx: list.frame.width / 2, dy: walk.frame.minY - list.frame.minY))
+      start.press(
+        forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -rise)), withVelocity: .slow,
+        thenHoldForDuration: 0.3)
+    }
+    var settled = walk.frame
+    XCTAssertTrue(
+      eventually(5) {
+        defer { settled = walk.frame }
+        return walk.frame == settled && walk.frame.minY < app.windows.firstMatch.frame.height * 0.45
+      }, "Long walk high on the screen: \(walk.frame)")
+    XCTAssertTrue(framed(slept, in: app), "Slept well on screen")
+    let wordsBefore = walk.frame
+
+    walk.tapAtTheEnd()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard up")
+    XCTAssertTrue(eventually(5) { app.focusedLine.value as? String == "Long walk" }, "the caret in Long walk")
+    XCTAssertTrue(handle.waitForExistence(timeout: 5), "the grip on the caret's line")
+    XCTAssertEqual(walk.frame, wordsBefore, "Long walk's words where they were before the tap")
+    XCTAssertTrue(framed(slept, in: app), "Slept well above the keyboard")
+
+    handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      .press(
+        forDuration: 0.6, thenDragTo: slept.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)),
+        withVelocity: 400, thenHoldForDuration: 0.5)
+
+    try await server.waitForLines(of: page, timeout: 10, "Long walk right before Slept well") {
+      Self.walkBeforeSleep($0)
+    }
+    XCTAssertTrue(eventually(5) { app.keyboards.count == 0 }, "the keyboard down after the drop")
+    app.terminate()
+  }
+
   /// The drop line (D71) while a line is held over a landing: a long press on `Long walk` dragged to the top quarter of
   /// `Slept well` and held there shows a line in the tint along the top edge of `Slept well`; after the drop it is gone.
   /// The press blocks the test until the finger lifts, so the screen is photographed from a thread of its own meanwhile

@@ -65,6 +65,28 @@
     private var wordConstraints: [NSLayoutConstraint] = []
     private weak var wordGuide: UILayoutGuide?
 
+    /// The handle the caret's line lifts from (Correction 2): over the row at its trailing edge, centred on the words'
+    /// first line, taking no room from them (it lies over a full line's last points, as the web's does). Made, hidden,
+    /// when first asked for: a row the caret never enters holds no grip (nor another image view among its subviews).
+    private(set) lazy var grip: LineGrip = {
+      let made = LineGrip()
+      made.isHidden = true
+      addSubview(made)
+      return made
+    }()
+
+    /// Shown while the row's line holds the caret and lines drag; set from `LineInput`. Its change only hides or shows
+    /// the grip and asks for a layout, where the grip is placed: never `setNeedsUpdateConfiguration`, no constraint, no
+    /// margin, so the words neither move nor rewrap.
+    var gripShown = false {
+      didSet {
+        guard gripShown != oldValue else { return }
+        grip.isHidden = !gripShown
+        gripPlacedFor = nil
+        setNeedsLayout()
+      }
+    }
+
     override init(frame: CGRect) {
       super.init(frame: frame)
       line.translatesAutoresizingMaskIntoConstraints = false
@@ -131,6 +153,7 @@
 
     override func prepareForReuse() {
       releaseLine()
+      gripShown = false
       super.prepareForReuse()
     }
 
@@ -235,11 +258,77 @@
 
     override func layoutSubviews() {
       super.layoutSubviews()
-      // The list cell keeps its content view on top; the words must be above it to get the touch.
-      bringSubviewToFront(line)
+      // The list cell keeps its content view on top; the words must be above it to get the touch, and the grip above
+      // the words. Raised only when out of order, so a keystroke does not reorder the row.
+      let top: [UIView] = gripShown ? [line, grip] : [line]
+      if !subviews.suffix(top.count).elementsEqual(top, by: ===) { top.forEach(bringSubviewToFront) }
+      if gripShown { placeGripIfMoved() }
       lineHeight = fittedLineHeight()
       // A chip is drawn no wider than the line, which is known once the line is laid out.
       if let shown, shown.tokenWidth != tokenWidth { setNeedsUpdateConfiguration() }
+    }
+
+    /// Where the grip's trailing edge lies, in the cell: the row's trailing edge inside the safe area (the leading
+    /// edge, mirrored, in right to left), as the web's sits at the page's edge. A row with a control of its own there
+    /// answers where that control starts.
+    func gripTrailingEdge() -> CGFloat {
+      effectiveUserInterfaceLayoutDirection == .rightToLeft
+        ? bounds.minX + safeAreaInsets.left : bounds.maxX - safeAreaInsets.right
+    }
+
+    /// What the grip was last placed for: the row's size, the words' frame, the safe area, the text size, the
+    /// direction and the trailing edge (a to-do's plan button moves it). A keystroke that changes none of them places
+    /// it no more, so the first line's midline (a walk of the laid-out text when the words hold a chip) is not read.
+    private struct GripPlace: Equatable {
+      let bounds: CGRect
+      let words: CGRect
+      let safeArea: UIEdgeInsets
+      let category: UIContentSizeCategory
+      let direction: UIUserInterfaceLayoutDirection
+      let edge: CGFloat
+    }
+    private var gripPlacedFor: GripPlace?
+    /// How many times the grip was placed, for the tests.
+    private(set) var gripPlacements = 0
+    /// How many times a new accessibility list was stored, for the tests.
+    private(set) var accessibilityListsStored = 0
+
+    private func placeGripIfMoved() {
+      let place = GripPlace(
+        bounds: bounds, words: line.frame, safeArea: safeAreaInsets,
+        category: traitCollection.preferredContentSizeCategory, direction: effectiveUserInterfaceLayoutDirection,
+        edge: gripTrailingEdge())
+      guard place != gripPlacedFor else { return }
+      gripPlacedFor = place
+      placeGrip()
+    }
+
+    /// At the trailing edge, its centre on the words' first line, as the web's `firstLineCenter`; above the words
+    /// in z-order (see `layoutSubviews`).
+    private func placeGrip() {
+      gripPlacements += 1
+      let size = LineGrip.size
+      let edge = gripTrailingEdge()
+      let x = effectiveUserInterfaceLayoutDirection == .rightToLeft ? edge : edge - size.width
+      let midline = line.frame.minY + firstLineMidline(traits: traitCollection)
+      grip.frame = CGRect(x: x, y: midline - size.height / 2, width: size.width, height: size.height)
+    }
+
+    /// VoiceOver reaches the grip after the row's own elements while it shows. The kinds of row set their elements
+    /// themselves (the words, a to-do's circle and parts), so the grip is added here as they are read.
+    override var accessibilityElements: [Any]? {
+      get {
+        guard gripShown, let elements = super.accessibilityElements else { return super.accessibilityElements }
+        return elements + [grip]
+      }
+      // A kind of row that compares the list it reads (the grip added) with its own stores it again each time; the
+      // same elements are not stored again.
+      set {
+        let stored = (super.accessibilityElements ?? []).map { $0 as AnyObject }
+        if let newValue, newValue.map({ $0 as AnyObject }).elementsEqual(stored, by: ===) { return }
+        accessibilityListsStored += 1
+        super.accessibilityElements = newValue
+      }
     }
 
     /// The widest a chip in these words may be: the line's width, once it has one; 0 when they hold no chip.
