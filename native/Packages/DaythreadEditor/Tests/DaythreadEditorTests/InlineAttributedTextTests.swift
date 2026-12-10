@@ -91,7 +91,11 @@ private func pageRef(_ pageId: String) -> JSONValue {
     var chip = mention(date: "2026-10-22").objectValue ?? JSONObject()
     chip["styles"] = .object(["bold": .bool(true)])
     let styled = try make([run("a", ["bold": .bool(true)]), .object(chip), run("b")])
-    #expect(pieces(styled) == [Piece(text: "a@Oct 22", intent: .stronglyEmphasized), Piece(text: "b")])
+    // The chip is a run of its own: it is a token (Correction 1 of 1f.3a).
+    #expect(pieces(styled) == [
+      Piece(text: "a", intent: .stronglyEmphasized), Piece(text: "@Oct 22", intent: .stronglyEmphasized),
+      Piece(text: "b"),
+    ])
   }
 
   @Test func aPageRefReadsAsThePagesTitleOrUntitled() throws {
@@ -111,7 +115,8 @@ private func pageRef(_ pageId: String) -> JSONValue {
     let styled = try make([.object(ref), linked], workspace: try EditorFixtures.workspace())
     #expect(pieces(styled) == [
       Piece(text: "Reading list", intent: .stronglyEmphasized, underlined: true),
-      Piece(text: "@Oct 22Reading list", link: "https://example.com"),
+      // The chip is a run of its own: it is a token (Correction 1 of 1f.3a).
+      Piece(text: "@Oct 22", link: "https://example.com"), Piece(text: "Reading list", link: "https://example.com"),
     ])
   }
 

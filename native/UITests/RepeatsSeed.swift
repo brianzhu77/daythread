@@ -68,14 +68,17 @@ extension RepeatsSeedTests {
       file: file, line: line)
   }
 
-  /// Whether the element takes a touch and is wholly under the navigation bar and above the tab bar.
+  /// Whether the element takes a touch and is wholly under the navigation bar and above the tab bar. The frame is
+  /// compared first and `isHittable` asked only of an element between the bars: for a row half under the tab bar
+  /// XCUITest sometimes cannot determine hittability and fails the test instead of answering false.
   @MainActor
   func onScreen(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
-    guard element.exists, element.isHittable else { return false }
+    guard element.exists else { return false }
     let top = app.navigationBars.firstMatch.frame.maxY
     let tabs = app.tabBars.firstMatch
     let bottom = tabs.exists ? tabs.frame.minY : app.windows.firstMatch.frame.maxY
-    return element.frame.minY >= top - 1 && element.frame.maxY <= bottom + 1
+    guard element.frame.minY >= top - 1 && element.frame.maxY <= bottom + 1 else { return false }
+    return element.isHittable
   }
 
   /// A day page's line after a jump: on screen, and with `atAThird` its words' top within 30 points of a third of the

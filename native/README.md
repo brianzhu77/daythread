@@ -45,6 +45,9 @@ To run your own server on another port, start it the way `scripts/ui-test.sh` do
 
 ```sh
 native/scripts/ui-test.sh                                                       # unit and UI tests
+native/scripts/ui-test.sh --part a                                              # the UI tests' first part (watchdog 50 minutes)
+native/scripts/ui-test.sh --part b                                              # the UI tests' second part (watchdog 50 minutes)
+native/scripts/ui-test.sh --list-parts                                          # the two lists of classes, after the check
 native/scripts/ui-test.sh -only-testing:DaythreadUITests                        # extra arguments go to xcodebuild
 native/scripts/ui-test.sh -only-testing:DaythreadUITests/TickUITests/test_a_tap_ticks_and_a_second_tap_unticks
 native/scripts/ui-test.sh -only-testing:DaythreadUITests/DraftUITests           # the day draft's UI tests only
@@ -54,12 +57,14 @@ native/scripts/ui-test.sh -only-testing:DaythreadUITests/LinesSeedUITests      #
 native/scripts/ui-test.sh --serve                                               # the seeded servers only, until Ctrl-C
 ```
 
-The wrapper starts eight throwaway servers from this checkout, each on SQLite in a directory under the system temp
+The wrapper starts nine throwaway servers from this checkout, each on SQLite in a directory under the system temp
 directory: 3741 with sign-in off, seeded with today's page and its to-dos, 3742 with sign-in on, 3743 with sign-in
 off, seeded for the strip above the page, 3744 with sign-in off, seeded for the day draft, 3747 with sign-in off,
 seeded for the Tasks tab, 3748 with sign-in off, seeded for the Calendar, 3749 with sign-in off, seeded for the
 repeat editor (the five below), and 3750 with sign-in off, seeded for moving lines (today's page with headings, notes
-nested to depth 2 and two chips, so two events rows; read back by the script, and `LinesSeedUITests` reads it on screen); and two
+nested to depth 2 and two chips, so two events rows; read back by the script, and `LinesSeedUITests` reads it on screen), and 3751 with sign-in off, seeded for date chips (today's page with a chip in a
+to-do's row and in notes: tomorrow with a time, yesterday with none, today's, a year and more on, one in a line that
+wraps; read back by the script, and only read by the tests that tap a pill); and two
 proxies, 3745 in front of 3744 and 3746 in front of 3743. No server can reach a model: the wrapper removes every variable
 the server's model reads (`OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_BASE_URL`) from each server's
 environment, whatever the calling shell exports, so an ask for a day draft is answered without one. Today's page on 3741 holds an empty ready draft written by hand, so the app asks for none and draws no draft
@@ -241,8 +246,15 @@ addresses and the seeded day to the UI tests (`TEST_RUNNER_DAYTHREAD_SERVER_URL`
 `TEST_RUNNER_DAYTHREAD_TODAY`),
 runs `xcodebuild test`, and on exit stops the servers, removes their directories and removes the stores the tests made in
 the app's container. Run any other way, the UI tests skip. The app hosting the unit tests is pointed at `127.0.0.1:9`,
-where nothing listens. A full run takes about 71 minutes (bound it by a watchdog of 90 minutes); it should be split
-before it grows further, the next slice's plan deciding how. `-only-testing:` runs one class or one test.
+where nothing listens. A run with no `--part` takes about 71 minutes (bound it by a watchdog of 90 minutes). The UI
+classes are split in two named parts, `--part a` and `--part b`, each starting every server and seed and running only its
+classes (the lists are `part_a` and `part_b` at the top of the script; each part takes about 30 minutes, bound it by a
+watchdog of 50 minutes: measured in slice 1f.3a, `a` 29.0 minutes and `b` 30.1, with the build and the seeds). "The
+whole run" is three runs, each with its own watchdog: the app's unit tests (`-only-testing:DaythreadTests`, 30
+minutes; measured 12.8), `--part a` and `--part b`. Before anything starts (`--serve` and a run with
+no part included) the script checks that every `XCTestCase` subclass under `native/UITests` is in exactly one part and
+exits 1, naming the class, when one is in neither or both, so a new class cannot be left out of the whole run.
+`-only-testing:` runs one class or one test.
 
 The UI tests read the server the way any client does (`GET /api/v1/workspace` on 3741, where sign-in is off). Offline
 is a launch with `-DaythreadServerURL http://127.0.0.1:9` and the same `-DaythreadStoreName` as the launch before it.
@@ -352,9 +364,9 @@ about 113 ms, as in `docs/plan/native-phase-1e3a.md` ("Cost, measured").
 
 Leave it off in CI and on other machines: their times differ, and a budget from this Mac would only be noise there.
 
-`--serve` seeds the same eight servers (and the proxies) and keeps them until Ctrl-C, for looking at the app by hand: launch it with
+`--serve` seeds the same nine servers (and the proxies) and keeps them until Ctrl-C, for looking at the app by hand: launch it with
 `xcrun simctl launch <simulator> app.daythread.Daythread -DaythreadServerURL http://127.0.0.1:3741
--DaythreadStoreName test-<anything>` (3743 for the strip above the page, 3744 for the day draft, 3747 for the Tasks tab, 3748 for the Calendar, 3749 for the repeat editor and the blocker picker, 3750 for moving lines; a `test-` store is removed when the wrapper
+-DaythreadStoreName test-<anything>` (3743 for the strip above the page, 3744 for the day draft, 3747 for the Tasks tab, 3748 for the Calendar, 3749 for the repeat editor and the blocker picker, 3750 for moving lines, 3751 for date chips; a `test-` store is removed when the wrapper
 stops). Screenshots:
 `xcrun simctl io <simulator> screenshot <file>.png`.
 

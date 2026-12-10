@@ -1,13 +1,13 @@
 /// A `@date` chip in a line, as `readMention` in `src/domain/date-chip.ts` reads it.
-struct DateMention {
+public struct DateMention {
   /// Never empty: one event however many lines hold the chip.
-  let eventId: String
-  let date: LocalDate
+  public let eventId: String
+  public let date: LocalDate
   /// `HH:mm`, or nil when the chip has none or its time is not one.
-  let time: String?
+  public let time: String?
 
   /// The chip in one inline item, or nil: anything malformed (no id, an impossible date) is not a chip.
-  init?(_ item: JSONValue) {
+  public init?(_ item: JSONValue) {
     guard
       let object = item.objectValue, object["type"]?.stringValue == "dateMention",
       let eventId = object["props"]?.objectValue?["eventId"]?.stringValue, !eventId.isEmpty,
@@ -25,7 +25,7 @@ struct DateMention {
 
   /// The chip as stored text: `@Nov 20`, `@Nov 20 3pm`, and the year when it is not the year of the page
   /// holding the line (`@Jan 5, 2027`). A page with no date always gets the year.
-  func text(pageDate: LocalDate?) -> String {
+  public func text(pageDate: LocalDate?) -> String {
     let parts = date.value.split(separator: "-").compactMap { Int($0) }
     guard parts.count == 3 else { return "" }
     let (year, month, day) = (parts[0], parts[1], parts[2])
@@ -53,7 +53,7 @@ struct DateMention {
   }
 
   /// `HH:mm`, 00:00 to 23:59, ASCII digits only.
-  private static func validTime(_ text: String) -> Bool {
+  static func validTime(_ text: String) -> Bool {
     let bytes = Array(text.utf8)
     guard bytes.count == 5, bytes[2] == UInt8(ascii: ":") else { return false }
     func digit(_ i: Int) -> Int? {

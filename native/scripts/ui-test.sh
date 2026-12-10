@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs the app's tests (unit and UI) on the one simulator this machine gives to this work, against eight throwaway
-# servers started from this checkout, and two proxies in front of two of them, on ten ports (3741 to 3750):
+# Runs the app's tests (unit and UI) on the one simulator this machine gives to this work, against nine throwaway
+# servers started from this checkout, and two proxies in front of two of them, on eleven ports (3741 to 3751):
 #   3741  sign-in off, seeded with today's page and its to-dos: "Water the plants", which tests only read, and one for
 #         each test that ticks ("Tick me", "Tick me offline", "Tick me twice"); for the to-do row, rows with each
 #         kind of mark and one to-do for each test that acts on a row ("Move me", "Set me aside", …)
@@ -34,6 +34,9 @@
 #         `Errands`, with four links between them
 #   3750  sign-in off, seeded for moving lines (slice 1f.1): today's page with two to-dos under TODO, two lines under
 #         Good Stuffs, notes nested to depth 2 under Notes, and two event rows (chips on today, in Notes) under Events
+#   3751  sign-in off, seeded for date chips (slice 1f.3a): today's page with a chip in a to-do's row and in notes
+#         (tomorrow with a time, yesterday with none, today's, a year and more on in a heading, one in a line that
+#         wraps); the tests that tap a pill only read it
 # 3741 holds a hand-written empty draft for today, so its tests meet no draft line.
 # Each server keeps its SQLite file in a directory under the system temp directory; all are stopped and their
 # directories removed on exit, however the run ends, and so are the stores the UI tests made in the app's container.
@@ -43,11 +46,65 @@
 # DAYTHREAD_SIMULATOR_OS. Its UDID is looked up only to find the app's container when cleaning up.
 #
 #   native/scripts/ui-test.sh [extra xcodebuild arguments, e.g. -only-testing:DaythreadUITests]
-#   native/scripts/ui-test.sh --serve   # the same eight servers and two proxies, seeded, until Ctrl-C; no tests (for looking by hand)
+#   native/scripts/ui-test.sh --part a|b [extra xcodebuild arguments]   # only that part's UI test classes (below)
+#   native/scripts/ui-test.sh --list-parts   # prints "a: <classes>" and "b: <classes>" after the check; starts nothing
+#   native/scripts/ui-test.sh --serve   # the same nine servers and two proxies, seeded, until Ctrl-C; no tests (for looking by hand)
 set -eu
 
 native=$(cd "$(dirname "$0")/.." && pwd)
 repo=$(dirname "$native")
+
+# The whole run is the app's unit tests (a run with no --part) or one of two parts of the UI test classes, so that no
+# run outlasts its watchdog (fifty minutes for one part). Every XCTestCase subclass under native/UITests must be in
+# exactly one list; the check below runs first in every mode, so a new class cannot be left out of the whole run.
+# Balanced from the per-class times of one whole run (seconds; a: 1693, b: 1304, before ChipsUITests joined b).
+part_a="DraftUITests RepeatBlockerUITests TasksUITests WritingUITests DayUITests TickUITests SignInUITests"
+part_b="CalendarUITests MorningUITests LinesUITests LinesSeedUITests RowUITests DayRowSheetsUITests ChipsUITests"
+
+# What the check sees: top-level native/UITests/*.swift files, and a class declared on one line as a direct XCTestCase
+# subclass. A class in a subfolder, declared across two lines or under a custom base class is in no part (only a run
+# with no --part would run it).
+# Before `class`: any attributes (`@MainActor`, `@available(iOS 17, *)`) and access or final words, in any order.
+class_prefix='^[[:space:]]*((@[A-Za-z0-9_]+(\([^)]*\))?|public|internal|open|final|private|fileprivate)[[:space:]]+)*class[[:space:]]+'
+class_pattern="${class_prefix}[A-Za-z0-9_]+[[:space:]]*:[[:space:]]*XCTestCase([[:space:],{]|\$)"
+found_classes=$(grep -hE "$class_pattern" "$native"/UITests/*.swift \
+  | sed -E "s/${class_prefix}([A-Za-z0-9_]+).*/\\4/" | sort -u)
+for class in $found_classes; do
+  in_a=0 in_b=0
+  for listed in $part_a; do [ "$listed" = "$class" ] && in_a=1; done
+  for listed in $part_b; do [ "$listed" = "$class" ] && in_b=1; done
+  if [ $((in_a + in_b)) -eq 0 ]; then
+    echo "ui-test: $class is in neither part_a nor part_b; add it to one" >&2
+    exit 1
+  elif [ $((in_a + in_b)) -eq 2 ]; then
+    echo "ui-test: $class is in both part_a and part_b; keep it in one" >&2
+    exit 1
+  fi
+done
+for listed in $part_a $part_b; do
+  case " $(echo $found_classes) " in
+    *" $listed "*) ;;
+    *) echo "ui-test: $listed is listed in a part but is no XCTestCase class under native/UITests" >&2; exit 1 ;;
+  esac
+done
+
+only_testing=""
+case "${1:-}" in
+  --list-parts)
+    echo "a: $part_a"
+    echo "b: $part_b"
+    exit 0
+    ;;
+  --part)
+    case "${2:-}" in
+      a) classes=$part_a ;;
+      b) classes=$part_b ;;
+      *) echo "ui-test: --part takes a or b" >&2; exit 1 ;;
+    esac
+    for class in $classes; do only_testing="$only_testing -only-testing:DaythreadUITests/$class"; done
+    shift 2
+    ;;
+esac
 simulator_name=${DAYTHREAD_SIMULATOR_NAME:-iPhone 17}
 simulator_os=${DAYTHREAD_SIMULATOR_OS:-26.5}
 destination="platform=iOS Simulator,name=$simulator_name,OS=$simulator_os"
@@ -61,6 +118,7 @@ tasks_port=3747
 calendar_port=3748
 repeats_port=3749
 lines_port=3750
+chips_port=3751
 
 # The UDID of the named simulator on that iOS, from simctl; empty when there is none.
 simulator_udid() {
@@ -74,7 +132,7 @@ simulator_udid() {
 }
 
 for port in $today_port $sign_in_port $morning_port $draft_port $slow_draft_port $counted_morning_port $tasks_port \
-  $calendar_port $repeats_port $lines_port; do
+  $calendar_port $repeats_port $lines_port $chips_port; do
   if lsof -nP -iTCP:$port -sTCP:LISTEN >/dev/null 2>&1; then
     echo "ui-test: port $port is in use; stop what is listening there first" >&2
     exit 1
@@ -150,6 +208,7 @@ start tasks $tasks_port DAYTHREAD_AUTH=off
 start calendar $calendar_port DAYTHREAD_AUTH=off
 start repeats $repeats_port DAYTHREAD_AUTH=off
 start lines $lines_port DAYTHREAD_AUTH=off
+start chips $chips_port DAYTHREAD_AUTH=off
 # proxy <name> <listen port> <target port> <held path> <milliseconds>: a proxy in front of one of these servers, on
 # 127.0.0.1 only (native/scripts/ui-proxy.mjs: what it holds, counts and answers about itself is told there).
 proxy() {
@@ -175,6 +234,7 @@ wait_for $tasks_port 200
 wait_for $calendar_port 200
 wait_for $repeats_port 200
 wait_for $lines_port 200
+wait_for $chips_port 200
 
 # Today's page in the workspace's own zone, and its to-dos; prints the day, a tab, and the title the app shows for it.
 seeded=$(node --no-warnings --input-type=module - "http://127.0.0.1:$today_port" <<'EOF'
@@ -1023,11 +1083,143 @@ if [ "$lines_today" != "$today" ]; then
 fi
 echo "ui-test: seeded the lines on $lines_port"
 
+# Date chips (slice 1f.3a) on its own server, through the server's own commands and one save, from the repository root
+# (it imports `pageContentKey`, `inlineText` and `textDate`): the tests tap a pill and read where it opens, and write
+# nothing. Each chip is its own event; three start their line (`Call the plumber`, `Call Sam`, `Review the notes`), so
+# their pill is 24 points in from the line's left edge at the default size; `Standup`, the `Trip` heading and the long
+# line have words before theirs. Days after today are counted from the server's own today. An empty draft is written by
+# hand, as 3741's.
+(cd "$repo" && node --no-warnings --input-type=module - "http://127.0.0.1:$chips_port" "$work/chips-today" <<'CHIPS'
+const { pageContentKey, inlineText, textDate } = await import('./src/domain/editor-document.ts')
+const base = process.argv[2]
+const read = async () => {
+  const reply = await fetch(`${base}/api/v1/workspace`)
+  if (!reply.ok) throw new Error(`workspace: ${reply.status}`)
+  return reply.json()
+}
+const post = async (route, operationId, action) => {
+  const { workspace, owner } = await read()
+  const body = { operationId, expectedRevision: workspace.revision, action, expectedOwner: owner }
+  if (route === 'commands') body.basis = { baseRevision: workspace.revision, ownRevisions: [], readsBeyond: false }
+  const reply = await fetch(`${base}/api/v1/${route}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  })
+  const outcome = await reply.json()
+  if (!reply.ok || (outcome.status !== undefined && outcome.status !== 'applied')) {
+    throw new Error(`${action.type}: ${reply.status} ${JSON.stringify(outcome)}`)
+  }
+}
+const send = (operationId, action) => post('commands', operationId, action)
+const { workspace } = await read()
+const today = new Intl.DateTimeFormat('en-CA', {
+  timeZone: workspace.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date())
+const addDays = (day, days) => {
+  const date = new Date(`${day}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+const todayPage = `day:${today}`
+await send('chips-today', { type: 'ensure-day', date: today })
+await send('chips-add-plumber', { type: 'add-task', pageId: todayPage, title: 'Call the plumber', plannedOn: today })
+// Written by hand, ready and empty, so the app asks for none and draws no draft line above the page.
+await send('chips-empty-draft', {
+  type: 'set-draft', pageId: todayPage, status: 'ready', items: [], moreOpen: [], allowedTaskIds: [], recipe: 5,
+})
+
+const text = words => ({ type: 'text', text: words, styles: {} })
+const chip = (eventId, days, time) => ({
+  type: 'dateMention', props: { eventId, date: addDays(today, days), ...(time ? { time } : {}) },
+})
+const line = (id, type, content, props = {}) => ({ id, type, props, content, children: [] })
+const saved = async () => (await read()).workspace.pages.find(page => page.id === todayPage)
+
+// One save: the template's headings and its empty `Events` bullet, the to-do's row as `add-task` wrote it (given its
+// chip), and the lines of the chips' world, in the order the read-back below holds.
+{
+  const page = await saved()
+  const blocks = JSON.parse(page.document)
+  const template = title => {
+    const found = blocks.find(block => block.type === 'heading' && block.content?.[0]?.text === title)
+    if (!found) throw new Error(`today's template has no ${title} heading`)
+    return found
+  }
+  const row = blocks.find(block => block.type === 'task' && inlineText(block.content) === 'Call the plumber')
+  if (!row) throw new Error("today's page has no row of Call the plumber")
+  const emptyEvents = blocks[blocks.indexOf(template('Events')) + 1]
+  if (emptyEvents?.type !== 'bulletListItem' || inlineText(emptyEvents.content) !== '') {
+    throw new Error("today's template has no empty line under Events")
+  }
+  const bullet = (id, content) => line(id, 'bulletListItem', content)
+  const document = [
+    template('TODO'),
+    { ...row, id: 'chips-plumber', content: [chip('chips-plumber', 1, '15:00'), text(' Call the plumber')] },
+    template('Events'), emptyEvents,
+    template('Good Stuffs'),
+    template('Notes'),
+    bullet('chips-call', [chip('chips-call', 1, '15:00'), text(' Call Sam')]),
+    bullet('chips-review', [chip('chips-review', -1), text(' Review the notes')]),
+    bullet('chips-standup', [text('Standup '), chip('chips-standup', 0, '09:30')]),
+    line('chips-trip', 'heading', [text('Trip '), chip('chips-trip', 400)], { level: 2 }),
+    bullet('chips-long', [
+      text('Pack the tent, the stove and the lantern before '), chip('chips-long', 1, '09:30'), text(' and leave early'),
+    ]),
+  ]
+  await post('saves', 'chips-page', {
+    type: 'save-editor', pageId: todayPage, expectedContent: pageContentKey(page), document: JSON.stringify(document),
+  })
+}
+
+// Read back as any client reads it: the page's outline (each top-level block's type, its words as the page's date reads
+// them, and its chips as `{ eventId, date, time }`), exactly this. A chip's words name its day, so the expected words
+// are made from the days' own month and day (and the year, when it is not the page's).
+{
+  const page = await saved()
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const words = (days, time) => {
+    const [year, month, day] = addDays(today, days).split('-').map(Number)
+    return `@${months[month - 1]} ${day}${year === Number(today.slice(0, 4)) ? '' : `, ${year}`}${time ? ` ${time}` : ''}`
+  }
+  const chipsOf = block => (block.content ?? []).filter(item => item.type === 'dateMention')
+    .map(item => ({ eventId: item.props?.eventId, date: item.props?.date, time: item.props?.time ?? null }))
+  const outline = JSON.parse(page.document).map(block =>
+    `${block.type}: ${inlineText(block.content, textDate(page))} ${JSON.stringify(chipsOf(block))}`)
+  const made = (eventId, days, time) => ({ eventId, date: addDays(today, days), time: time ?? null })
+  const expected = (type, wordsOf, ...chips) => `${type}: ${wordsOf} ${JSON.stringify(chips)}`
+  const wanted = [
+    expected('heading', 'TODO'),
+    expected('task', `${words(1, '3pm')} Call the plumber`, made('chips-plumber', 1, '15:00')),
+    expected('heading', 'Events'), expected('bulletListItem', ''),
+    expected('heading', 'Good Stuffs'), expected('heading', 'Notes'),
+    expected('bulletListItem', `${words(1, '3pm')} Call Sam`, made('chips-call', 1, '15:00')),
+    expected('bulletListItem', `${words(-1)} Review the notes`, made('chips-review', -1)),
+    expected('bulletListItem', `Standup ${words(0, '9:30am')}`, made('chips-standup', 0, '09:30')),
+    expected('heading', `Trip ${words(400)}`, made('chips-trip', 400)),
+    expected('bulletListItem',
+      `Pack the tent, the stove and the lantern before ${words(1, '9:30am')} and leave early`,
+      made('chips-long', 1, '09:30')),
+  ]
+  if (JSON.stringify(outline) !== JSON.stringify(wanted)) {
+    throw new Error(`the chips page is not the seed's:\n${outline.join('\n')}\nwanted:\n${wanted.join('\n')}`)
+  }
+}
+const { writeFileSync } = await import('node:fs')
+writeFileSync(process.argv[3], today)
+CHIPS
+)
+chips_today=$(cat "$work/chips-today")
+if [ "$chips_today" != "$today" ]; then
+  echo "ui-test: the chips were seeded on $chips_today, the other servers on $today; run again" >&2
+  exit 1
+fi
+echo "ui-test: seeded the chips on $chips_port"
+
 if [ "${1:-}" = --serve ]; then
   echo "ui-test: serving on $today_port (sign-in off), $sign_in_port (sign-in on), $morning_port (the morning)," \
     "$draft_port (the day draft), $slow_draft_port (the day draft, commands 3 seconds late)," \
     "$counted_morning_port (the morning, its asks counted), $tasks_port (the Tasks screen), $calendar_port" \
-    "(the Calendar), $repeats_port (the repeat editor) and $lines_port (moving lines); Ctrl-C stops them"
+    "(the Calendar), $repeats_port (the repeat editor), $lines_port (moving lines) and $chips_port (date chips);" \
+    "Ctrl-C stops them"
   wait
   exit 0
 fi
@@ -1043,5 +1235,6 @@ TEST_RUNNER_DAYTHREAD_TASKS_SERVER_URL="http://127.0.0.1:$tasks_port" \
 TEST_RUNNER_DAYTHREAD_CALENDAR_SERVER_URL="http://127.0.0.1:$calendar_port" \
 TEST_RUNNER_DAYTHREAD_REPEATS_SERVER_URL="http://127.0.0.1:$repeats_port" \
 TEST_RUNNER_DAYTHREAD_LINES_SERVER_URL="http://127.0.0.1:$lines_port" \
+TEST_RUNNER_DAYTHREAD_CHIPS_SERVER_URL="http://127.0.0.1:$chips_port" \
   xcodebuild test -project "$native/Daythread.xcodeproj" -scheme Daythread \
-  -destination "$destination" -derivedDataPath "$native/DerivedData" "$@"
+  -destination "$destination" -derivedDataPath "$native/DerivedData" $only_testing "$@"

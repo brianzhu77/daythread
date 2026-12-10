@@ -399,6 +399,7 @@
       document.onTick = { [weak self] taskId in self?.tick(taskId) }
       document.onRowAction = { [weak self] request in self?.rowRequested(request) }
       document.onLineRequested = { [weak self] rowID, line in self?.lineRequested(rowID: rowID, line: line) }
+      document.onDateTapped = { [weak self] day in self?.dateTapped(day) }
       document.onGuestAction = { [weak self] guestID, actionID in self?.guestTapped(guestID, actionID) }
       notice.onUndo = { [weak self] operationId in self?.undo(operationId) }
       notice.onChoose = { [weak self] operationId, item in self?.chose(item, onNoticeOf: operationId) }
@@ -876,6 +877,16 @@
       else { return }
       guard day == date || !model.actionIsOut else { return }
       openLine(line.blockId, on: day)
+    }
+
+    /// A chip's day asked for from the page: another day opened as a blocker's line opens one (`openLine`), his
+    /// composition committed and the keyboard put away first. Nothing for the day shown (Ruling 1), while an action is out,
+    /// a sheet is coming or anything is presented (Ruling 5).
+    func dateTapped(_ day: LocalDate) {
+      guard !sheetComing, presentedViewController == nil, day != date, !model.actionIsOut else { return }
+      document.commitComposition()
+      view.endEditing(true)
+      open(day == model.today ? nil : day)
     }
 
     /// A blocker's line, from a Tasks row (§17.7) or a day row's line (§18.3). What he composes is committed and the

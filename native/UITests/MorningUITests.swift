@@ -424,7 +424,7 @@ final class MorningUITests: XCTestCase {
     let keyboard = app.keyboards.firstMatch
     XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "the keyboard up")
     let kids = cell(Self.eventsRows(today)[1], in: app)
-    try drag(until: { kids.exists && kids.isHittable && self.onScreen(kids, in: app, margin: 10) }, up: false, in: app)
+    try drag(until: { kids.exists && self.onScreen(kids, in: app, margin: 10) && kids.isHittable }, up: false, in: app)
     XCTAssertTrue(keyboard.exists, "the keyboard still up")
     keepScreenshot("the keyboard up in Notes, Pick up the kids above it", of: app)
 

@@ -23,6 +23,8 @@
     func lineTextViewHasRowMenu(_ line: LineTextView) -> Bool
     /// ⌘/: the row's actions, at the caret.
     func lineTextViewShowRowMenu(_ line: LineTextView)
+    /// VoiceOver's action for a day the line's chips name.
+    func lineTextView(_ line: LineTextView, asksForDay date: LocalDate)
   }
 
   /// A row's words: a text view on TextKit 2 that does not scroll and adds no inset of its own, so the row's margins
@@ -30,7 +32,8 @@
   final class LineTextView: UITextView {
     /// The row whose words these are. Set on every configure, so a reused cell never speaks for an old row.
     var rowID: String?
-    /// The words as read aloud: the line's text, with each token's words where its attachment is.
+    /// The words as read aloud (`InlineAttributedText.spoken`): the line's text, with each token's words where its
+    /// attachment is, a date chip's label when it has a face.
     var words = ""
     /// The line's text as the page last had it when the two were the same: when the line was drawn, and after each
     /// read. A change on screen is read against it, and only into a page line that still holds it.
@@ -55,6 +58,7 @@
       // never read "---". Autocorrection, spelling, smart quotes and dictation stay the system's.
       smartDashesType = .no
       isAccessibilityElement = true
+      textDragDelegate = self
     }
 
     @available(*, unavailable)
@@ -63,6 +67,37 @@
     override var accessibilityValue: String? {
       get { words }
       set {}
+    }
+
+    /// The days the line's chips name, in order, each once, the page's own day left out
+    /// (`InlineAttributedText.chipDays`); set by the cell when they change (never on a keystroke that changes none).
+    /// Its VoiceOver actions are made from it.
+    var chipDays: [ChipFace] = [] {
+      didSet { makeChipActions() }
+    }
+
+    /// How many times the chip actions were made (tests read it).
+    private(set) var chipActionsMade = 0
+    private var chipActions: [UIAccessibilityCustomAction] = []
+    /// What was set from outside: a to-do's row actions.
+    private var rowActions: [UIAccessibilityCustomAction]?
+
+    /// One action per day, named for it (Ruling 2), after the row's own; it asks for the day and answers true.
+    private func makeChipActions() {
+      chipActionsMade += 1
+      chipActions = chipDays.map { face in
+        UIAccessibilityCustomAction(name: face.dayName) { [weak self] _ in
+          guard let self else { return false }
+          lineDelegate?.lineTextView(self, asksForDay: face.date)
+          return true
+        }
+      }
+    }
+
+    /// What was set (a to-do's row actions), followed by one action per day the line's chips name.
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+      get { chipActions.isEmpty ? rowActions : (rowActions ?? []) + chipActions }
+      set { rowActions = newValue }
     }
 
     /// The text view's own traits, which say whether it is edited, with a heading's added.
@@ -353,6 +388,40 @@
     @objc private func pressShiftTab() {
       guard markedTextRange == nil else { return }
       _ = lineDelegate?.lineTextView(self, didPress: .shiftTab)
+    }
+  }
+
+  extension LineTextView: UITextDragDelegate {
+    /// A date chip's pill lifts nothing of its own: a pill that travels alone and flies back does nothing he wants, and
+    /// a drop of it would bypass what pasting cleans (Task 7, fix 1). Measured: the long press is then the row's.
+    func textDraggableView(_ textDraggableView: UIView & UITextDraggable, itemsForDrag dragRequest: UITextDragRequest)
+      -> [UIDragItem]
+    {
+      let start = offset(from: beginningOfDocument, to: dragRequest.dragRange.start)
+      let end = offset(from: beginningOfDocument, to: dragRequest.dragRange.end)
+      return dragItems(
+        at: NSRange(location: start, length: end - start), suggested: dragRequest.suggestedItems,
+        selected: dragRequest.isSelected)
+    }
+
+    /// The items a drag that begins on `range` carries: his selection holding a token carries its stored words as plain
+    /// text, what copy carries (the system's items carry the attachment, whose character a drop cleans away, so the
+    /// chip's words would be lost); a drag that is not his selection and holds a date chip carries nothing; anything
+    /// else what the system suggests (a page reference's token, words, a selection of words).
+    func dragItems(at range: NSRange, suggested: [UIDragItem], selected: Bool) -> [UIDragItem] {
+      guard range.length > 0, NSMaxRange(range) <= textStorage.length else { return suggested }
+      if selected {
+        guard holdsToken(in: range) else { return suggested }
+        return [UIDragItem(itemProvider: NSItemProvider(object: pasteboardWords(in: range) as NSString))]
+      }
+      var holdsAChip = false
+      textStorage.enumerateAttribute(InlineTextStorage.chipDate, in: range) { value, _, stop in
+        if value != nil {
+          holdsAChip = true
+          stop.pointee = true
+        }
+      }
+      return holdsAChip ? [] : suggested
     }
   }
 #endif

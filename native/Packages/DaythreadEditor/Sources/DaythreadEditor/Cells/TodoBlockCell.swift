@@ -696,7 +696,8 @@
     }
 
     override func wordsDidChange() {
-      circle.accessibilityLabel = "Complete " + String(words.characters)
+      // The spoken words (`InlineAttributedText.spoken`), already walked for the line: each chip as its label.
+      circle.accessibilityLabel = "Complete " + line.words
     }
 
     override func updateConfiguration(using state: UICellConfigurationState) {

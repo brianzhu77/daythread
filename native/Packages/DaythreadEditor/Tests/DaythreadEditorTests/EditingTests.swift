@@ -850,25 +850,31 @@
 
       // MARK: chips
 
-      /// A page that is only shown draws its words as 1a did: a chip is words among words, not an attachment.
-      @Test func a_chip_on_a_shown_page_is_drawn_as_1a_drew_it() throws {
-        let content: JSONValue = .array([run("Meet "), chipJSON, run(" ok")])
-        let screen = try editing([])
-        let workspace = try makeWorkspace()
-        screen.controller.show(page: try makePage([Block(id: "a", type: "paragraph", content: content)]), in: workspace)
-        let line = try screen.line(0)
-        let cell = try screen.cell(0)
-        let expected = InlineAttributedText.display(
-          InlineAttributedText.make(content, pageDate: nil, in: workspace), textStyle: .body,
-          compatibleWith: cell.traitCollection)
-        #expect(line.text == expected.string)
-        #expect(line.text == "Meet " + chipWords + " ok")
+      /// A page that is only shown marks a chip as the edited path does (Correction 1): one attachment, read by
+      /// VoiceOver as its label against the list's today.
+      @Test func a_chip_on_a_shown_page_is_one_attachment() throws {
+        let tomorrowAtThree: JSONValue = .object([
+          "type": .string("dateMention"),
+          "props": .object(["eventId": .string("e"), "date": .string("2026-11-27"), "time": .string("15:00")]),
+        ])
+        let content: JSONValue = .array([run("Meet "), tomorrowAtThree, run(" ok")])
+        let screen = try Screen.editing([], today: "2026-11-26")
+        let page = try makePage(
+          [Block(id: "a", type: "paragraph", content: content)], id: "day:2026-11-26", date: "2026-11-26",
+          type: "daily")
+        screen.controller.show(page: page, in: try makeWorkspace(pages: [page]))
+        let shownLine = try screen.line(0)
+        #expect(shownLine.text == "Meet \u{FFFC} ok")
         var attachments = 0
-        line.attributedText.enumerateAttribute(.attachment, in: NSRange(location: 0, length: line.attributedText.length)) {
-          value, _, _ in if value != nil { attachments += 1 }
-        }
-        #expect(attachments == 0)
-        let font = line.attributedText.attribute(.font, at: 0, effectiveRange: nil) as? UIFont
+        shownLine.attributedText.enumerateAttribute(
+          .attachment, in: NSRange(location: 0, length: shownLine.attributedText.length)
+        ) { value, _, _ in if value != nil { attachments += 1 } }
+        #expect(attachments == 1)
+        #expect(shownLine.accessibilityValue == "Meet Tomorrow · 3 PM ok")
+        let expected = InlineAttributedText.display(
+          InlineAttributedText.make(content, pageDate: LocalDate("2026-11-26"), in: try makeWorkspace()),
+          textStyle: .body, compatibleWith: try screen.cell(0).traitCollection)
+        let font = shownLine.attributedText.attribute(.font, at: 0, effectiveRange: nil) as? UIFont
         #expect(font == expected.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
       }
 

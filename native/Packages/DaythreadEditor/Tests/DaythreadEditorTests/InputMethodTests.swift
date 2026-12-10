@@ -776,5 +776,6 @@
     }
     func lineTextViewHasRowMenu(_ line: LineTextView) -> Bool { screen.lineTextViewHasRowMenu(line) }
     func lineTextViewShowRowMenu(_ line: LineTextView) { screen.lineTextViewShowRowMenu(line) }
+    func lineTextView(_ line: LineTextView, asksForDay date: LocalDate) { screen.lineTextView(line, asksForDay: date) }
   }
 #endif

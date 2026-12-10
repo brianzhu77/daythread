@@ -267,6 +267,33 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   autoscroll, goes when there is no landing (over the held rows themselves) and when the finger lifts; it takes no
   touch and VoiceOver does not read it. The rows that move with the lifted one (a heading's section, a line's nested
   lines) are drawn at 0.35 opacity until the drag ends, the lifted row itself dimmed by the system.
+- **The chip** (slice 1f.3a, D80; the web's `.page-ref.date-ref`): a date chip in a line is one character of the text
+  view, drawn as a pill: a rounded rectangle of radius 4 in the tertiary system fill, 4 points of padding each side and
+  none above or below, so the pill is as tall as the words' line, to the pixel below (a line holding one among words
+  is as tall as one without, and the caret beside it is the line's height; at the accessibility sizes a line holding
+  only a pill, wrapped onto it, is a point taller than a wrapped line of words, which takes the font's negative
+  leading); the `calendar` symbol at the words' font, small scale, in the secondary label colour, then 3 points, then
+  the chip's label (`Today`, `Tomorrow`, `Thu, Nov 20`, the year off the page's, then ` · 3 PM`) in the run's own font,
+  colour and strike, so a finished to-do's chip dims with its words and its label is struck once (the symbol and the
+  fill are not, as the web strikes only the chip's words), and a heading's is the heading's size. The symbol stands on the leading side (the right, right to left).
+  The label is read against the app's today, so it changes when the day turns. A pill never wraps: it moves to the next
+  line whole, and one wider than the line is cut to the line's width with `…`, the symbol kept. Copy and cut keep the
+  stored words (`@Nov 20 3pm`); VoiceOver reads the line with each chip as its label (`Call Tomorrow · 3 PM`). Its
+  pictures are kept, so drawing the same pill again, and typing in its line, draw none.
+  A tap on the pill opens its day, as a blocker's line opens one: what he composes is committed and the keyboard put
+  away first, and the caret is not moved into the pill's line. A tap on a chip of the day shown does nothing, nor does
+  one while a row's action is out or a sheet is up or coming. A long press on the pill offers no image's menu (no Copy
+  Image, no Save to Camera Roll) and lifts no pill of its own: the line's text gives a drag that begins on a chip
+  nothing to carry (a page reference's token and words drag as the system drags them). His selection holding a chip or
+  a page reference drags what copy carries, its stored words (`@Nov 20 3pm`), never the pill's picture. In a
+  line without the caret the press lifts the row, as one on its words does: dragged, the row moves and the page is
+  saved; let go where it was, the caret goes to the line's start. In the line holding the caret the press is the
+  text's: dragged, it moves the caret to the line's start; held still and let go, it opens the day, as a tap does.
+  VoiceOver opens the day from a custom action on the line, one per day its chips name (none for the day the page
+  shows, whose chip opens nothing), in their order, after the row's own actions, named by the day (`Thu, Nov 20`, the year when not the page's), not the
+  pill's label: a to-do's own `Tomorrow` action moves it. On the Mac the pill is drawn as on the iPhone, the pointer
+  is the text's I-beam (no hover effect), and a click on it goes through the same action as the tap; no key opens a
+  chip.
 - **Separator:** one hairline in the system's separator colour.
 - **Placeholder:** a `rectangle.dashed` symbol and the block's name in secondary colour.
 - **Guest row** (slice 1d.2a; today's draft's suggestions): a list cell that is no line of the page. The system's
@@ -581,7 +608,7 @@ system's own.
 Phase 1 must settle:
 
 - Row spacing on a page.
-- How date chips and page references are drawn (today they are plain text).
+- How page references are drawn.
 - Which of the web's five places has no tab on the phone. A phone's tab bar holds five items, the search tab
   included, and a sixth puts Tags and Search behind the system's More tab (seen on the simulator, 2026-11-26). Until
   Brian chooses, Tags has no tab (`docs/design/native-phase-1.md` section 6).
