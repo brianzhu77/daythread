@@ -84,6 +84,43 @@ final class LinesUITests: XCTestCase, LinesSeedTests {
     app.terminate()
   }
 
+  /// D73: a drop says `Moved 'Long walk'` with `Undo`; `Undo`, tapped at once, puts the seed's order back on the server
+  /// (`Slept well` before `Long walk`) and the notice goes.
+  @MainActor
+  func testUndoPutsTheMoveBack() async throws {
+    let server = try linesServer()
+    let page = try Self.linesPage
+    let before = try await server.lines(of: page)
+    XCTAssertFalse(Self.walkBeforeSleep(before), "not moved yet")
+    let heldBefore = try await server.workspace().workspace
+    let revision = try XCTUnwrap(heldBefore["revision"] as? Int)
+
+    let app = try openToday()
+    let said = "Moved 'Long walk'"
+    XCTAssertFalse(app.staticTexts[said].exists, "nothing said yet")
+    drag("Long walk", to: "Slept well", at: 0.25, in: app)
+    // The notice lives 8 seconds: Undo is tapped as soon as it is there, with nothing between.
+    XCTAssertTrue(app.showsNotice(said, timeout: 10), "the notice")
+    app.buttons["Undo"].tap()
+
+    try await server.waitForLines(of: page, timeout: 10, "the seed's order: Slept well before Long walk") { lines in
+      guard let slept = lines.firstIndex(where: { $0.words == "Slept well" }),
+        let walk = lines.firstIndex(where: { $0.words == "Long walk" })
+      else { return false }
+      return slept < walk
+    }
+    XCTAssertTrue(app.staticTexts[said].waitForNonExistence(timeout: 10), "the notice gone")
+    // Nothing of the move left on its way: the server took a save, and holds the seed's page byte for byte.
+    let seed = seed
+    try await server.requireSoon("a save taken, and the seed's page held") {
+      let stored = try await server.workspace().workspace
+      let now = stored["revision"] as? Int ?? revision
+      guard now > revision else { return false }
+      return try await server.document(of: page).utf8.elementsEqual(seed.utf8)
+    }
+    app.terminate()
+  }
+
   /// The grip (Correction 2): no grip while no line holds the caret; the caret at the end of `Long walk` shows it, and
   /// the line's words keep their frame (the row neither grew nor moved); a press on the grip dragged to the top quarter
   /// of `Slept well` moves `Long walk` right before it on the server, the keyboard down.
