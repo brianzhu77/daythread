@@ -44,7 +44,9 @@ deploys), then Tasks 2 to 12 on a branch cut from main once Task 1 is merged.
 whole `ui-test.sh` run on the full tree (`c41ef166`) passed in 4,247 s (70.8 minutes, the watchdog 75): the app's unit
 tests 902 Swift Testing tests in 64 suites (one known issue, by design) and 39 XCTest tests (6 skipped, on request),
 the UI tests 133 (8 skipped, on request), no failure. D93's refused drop measured and ruled (Decisions, Task 12).
-Task 13 (his checks) is next.
+The whole-branch review's fix wave is built (Decisions, "The fix wave"): its suites, `LinesUITests` alone, the cost
+bars and the Mac Catalyst build passed; the whole `ui-test.sh` run on it is the controller's. Task 13 (his checks) is
+next.
 
 ## Global Constraints
 
@@ -89,8 +91,9 @@ Task 13 (his checks) is next.
   directory
   `/private/tmp/claude-501/-Users-dogrod-Developer-daythread--claude-worktrees-zealous-jones-f129d4/2613d5df-9c23-4c3a-8789-11b015fa9fe2/scratchpad/ctl/sim.lock`,
   and is bounded by a watchdog (this Mac has no `timeout` command): ten minutes for a suite, thirty for one
-  `ui-test.sh` class alone, **seventy-five for the whole `ui-test.sh` run (about 60 minutes now, more with this slice's
-  class)**: a failed async XCTest can hang holding the lock. A typing measurement counts only from a run during which
+  `ui-test.sh` class alone, **ninety for the whole `ui-test.sh` run (about 71 minutes with this slice's class; it should
+  be split before it grows further, the next slice's plan deciding how)**: a failed async XCTest can hang holding the
+  lock. A typing measurement counts only from a run during which
   no other build ran.** The lock's command is, in full:
   `SIM_LOCK=/private/tmp/claude-501/-Users-dogrod-Developer-daythread--claude-worktrees-zealous-jones-f129d4/2613d5df-9c23-4c3a-8789-11b015fa9fe2/scratchpad/ctl/sim.lock;
   mkdir -p "$(dirname "$SIM_LOCK")"; until mkdir "$SIM_LOCK" 2>/dev/null; do sleep 10; done`, then the `xcodebuild`,
@@ -228,7 +231,8 @@ simulator's lock (Global Constraints), after the free-disk check:
   -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath "$ROOT/native/DerivedData/catalyst"
   CODE_SIGNING_ALLOWED=NO`.
 - **UI tests:** `"$ROOT/native/scripts/ui-test.sh" -only-testing:DaythreadUITests/<Class>[/<test>]` (watchdog 30
-  minutes); this slice's class `LinesUITests`; the whole run `"$ROOT/native/scripts/ui-test.sh"` (watchdog 75 minutes).
+  minutes); this slice's class `LinesUITests`; the whole run `"$ROOT/native/scripts/ui-test.sh"` (about 71 minutes,
+  watchdog 90 minutes).
   **The seed alone:** `"$ROOT/native/scripts/ui-test.sh" --serve` until it prints `ui-test: seeded the lines on 3750`,
   then Ctrl-C (no simulator, no lock).
 - **The typing budget:** `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1` with the app unit test command and
@@ -1096,7 +1100,8 @@ the row's width on the seeded page, put back by the class's restore); the notice
 **Measured once, recorded:** D93's refused drop (Correction 12), with an uncommitted hook that empties the page's held
 line during a hold: what the system draws.
 
-**The record:** the whole `ui-test.sh` run (watchdog 75), its time, every class's counts; `Status` updated.
+**The record:** the whole `ui-test.sh` run (watchdog 75; 90 after the fix wave), its time, every class's counts;
+`Status` updated.
 
 - [ ] **Step 1:** The four tests, each shown to bite; the class.
 - [ ] **Step 2:** The looks and D93's measurement.
@@ -1141,8 +1146,8 @@ on Tasks. VoiceOver: the rotor's drag on a line, and the lift's words.
   one class run (10 minutes).
 - **Task 11** on the merge of 7 to 10: one taking of the lock with nothing else running (about 60 minutes with main
   turn about).
-- **Task 12** after 11: the class, the looks (about 40 minutes) and the whole run (about 65 minutes, watchdog 75);
-  never across 00:00 to 01:00.
+- **Task 12** after 11: the class, the looks (about 40 minutes) and the whole run (about 71 minutes as measured,
+  watchdog 90 after the fix wave); never across 00:00 to 01:00.
 - **Task 13** is his, after the pull request merges.
 - **Beside slice 1f.3a** (§19.13): 1f.3a touches `LineTextView`, `LineInput`'s text-item delegate call, the cells'
   `Shown` and `InlineAttributedText`. Task 9 (the cells, `LineInput`'s begin and end of editing) is the one place they
@@ -1260,6 +1265,16 @@ paragraph): one run each side, at the end of sitting 1 (load 8.4 at main's start
 |---|---|---|
 | `test_typing_into_a_marked_150th_line_of_300` (a to-do row with its repeat mark and `Blocked by 2`, linked) | 8.759 | 8.634 |
 | `test_typing_into_a_150th_line_of_300_holding_a_chip` (new: a date chip before the words) | 9.010 | 8.694 |
+
+**How the turn about is judged from now on (the fix wave).** One sitting's spread of three main medians understates
+this machine's noise (main's spread in a sitting was 0.011 to 0.292 ms; its own five runs inside one test vary by 0.3
+to 1.2 ms). The next slices judge M1 by the paired differences, head minus main, each pair run back to back, over at
+least nine pairs across at least three sittings, reported as the mean difference and its standard error with the count
+of signs, every median still printed beside its bar. This slice under that rule: on 300 lines a mean of +0.051 ms
+(standard error 0.095; 4 up, 5 down), on 10 lines -0.012 ms (5 up, 4 down); every median under its bar (the highest
+8.774 of 10.56 and 3.711 of 4.0065); the to-do row 8.634 against main's 8.759, the line holding a chip 8.694 against
+9.010. Ruled by the controller not a miss of the slice; cost if wrong: at most about 0.3 ms a keystroke on a 300-line
+page, still 1.8 ms under the bar. The tables above are the raw numbers, unchanged. Recorded in the spec too (§19.9).
 
 ## Decisions made while building
 
@@ -1708,3 +1723,62 @@ paragraph): one run each side, at the end of sitting 1 (load 8.4 at main's start
   with `Undo` under them at the largest size.
 
 ### Task 13
+
+### The fix wave
+
+The whole-branch review's items, as the fix wave's brief ruled them (Important 1 to 5, Minor 6 to 8, open items 6, 7,
+8, 11, 13, 15). Behaviour tests first: `c9290da0` (red), then a commit per fix.
+
+- **F1, what is held is read after the lift's commit.** `prepareLift(at:)` now answers the row's item and its held ids
+  read from the page after the composition's commit (`editedPage.held(by:)`), or nil, and no drag begins, when the
+  commit's redraw listed another row at the pressed index path (ids by code units). The eligibility checks stay in
+  `heldForLift`, before editing ends. Tests drive the list's own delegate through a stand-in drag session
+  (`PressSession`, as `DropLineTests`' stand-in): he composes in a line whose words the server changed meanwhile, so
+  the merge puts his words in a new line below the server's (the merge's own rule, no stand-in merge).
+  `a_lift_carries_the_section_as_the_commit_left_it` (the new line is in `Good`'s section: four ids carried, three
+  before) and `a_lift_whose_row_the_commit_moved_begins_no_drag` (his new line listed at the pressed index: no item).
+- **F2, one lift at a time.** `itemsForBeginning` answers none while a lifted session is out; `dragSessionWillBegin`
+  never replaces the hold; `dragSessionDidEnd` ends it only for `session === liftedSession`. A still press still holds
+  nothing (no session begins, `liftedSession` stays nil). The delegate itself is driven (a stand-in `UIDragSession`
+  compiles on CI already, `DropLineTests`), so no pure function was needed:
+  `a_second_press_while_a_lift_is_out_lifts_nothing`, `another_session_s_end_leaves_the_hold`.
+- **F3, no drop while an action is out.** `moveHeld`'s guard begins with `!actionsHeld`.
+  `a_drop_while_an_action_is_out_moves_nothing` (a row's action, and the host's pause): nothing moves, the stored string
+  is kept, no report, no `onMoved`, the hold ends clean.
+- **F4, the day screen's Undo.** *Departure, measured:* the review's premise that the owner or page mismatch in
+  `undoMove` leaves a dead `Undo` is false. `NoticeView.undo(_:of:)` withdraws the `Undo` before it calls `onUndo`, so
+  every tap of it leaves no button, whatever the screen then does.
+  `an_undo_under_another_account_puts_nothing_back_and_withdraws_itself` (the engine's copy becomes account `two`'s,
+  its today the very page the move made) passed at the red commit; no `withdrawUndo()` was added (nothing to fix).
+  It is kept as a pin of the owner check: with that check taken out (a change not committed), it failed at
+  `day.words == ["Read", "Walk", "Swim"]` (the page was put back under the other account).
+  **`moveOf` cleared unconditionally in `wrote` and in `noticeOf`'s `didSet` (any assignment).** Checked first: no
+  report of his reaches `wrote` between a move and an `Undo` that should work. The move's own report comes before
+  `moved`; a sync, a save's echo and a tick report nothing (`replace` does not report); any report while the move's
+  offer stands already withdrew it. So clearing it there cannot break an `Undo` that would have worked; the existing
+  `LineMoveScreenTests` passed unchanged. `noticeOf` is set (to nil or to another action) by every path that takes
+  the notice from the move, and `moved` sets it before it keeps the move. `keepsAMove` (read-only, tests read it):
+  `a_move_s_undo_withdrawn_keeps_no_pages` and `another_day_keeps_no_pages_of_a_move`, red at `d20f6f67` (no such
+  property, then, with only the property added, failing at `!keepsAMove`), green at `28d406af`. Not covered: a notice
+  that simply times out leaves `moveOf` until the next notice, the next change he writes, or the next move.
+  `a_tick_keeps_a_move_s_undo` passed as built (the ruling pinned: the tick leaves the offer and the page's bytes,
+  and `Undo` puts the move back).
+- **F5.** `the_lift_moves_no_offset` waits until whatever a listener deferred to the run loop has run (a flag raised by
+  its own listener from a run loop block and a timer of no delay), then compares the offset; no fixed sleep. A flag
+  raised through `DispatchQueue.main.async` never came during `Screen.wait` (measured: the test runs inside a main
+  queue block, which a nested run of the run loop does not drain). Shown to bite: an uncommitted listener in the
+  editor that sets the offset to 0 from a run loop block on the keyboard's hiding failed it at
+  `list.contentOffset == before`.
+- **F6, F7.** The CI comment (57 to 69 minutes); the spec's §19.4, §19.9, §19.12 and its summary of gaps, each with
+  an "As built (1f.1)" note naming what overrules it, no original sentence rewritten; `native-system.md`'s grip; the
+  turn about's rule (this plan's "Cost, measured", Task 11, and §19.9); the whole run's figures here and in
+  `native/README.md` (about 71 minutes, watchdog 90, to be split).
+- **The keystroke path is untouched by F1 to F4**: the lift's and the drop's code run only at a press or a drop, and
+  `wrote`'s change is one assignment. The typing turn about was not run again.
+- **Runs (2026-12-10, on `28d406af` and the F5 commit, each alone inside the lock):** `swift test` Core 582 tests in
+  73 suites, Editor 35 in 5; the editor's hosted tests 464 in 30 suites; the app's unit tests 906 Swift Testing tests
+  in 64 suites (one known issue, by design) and 39 XCTest tests (6 skipped, on request); `LinesUITests` through
+  `ui-test.sh` 18 tests (5 skipped, the looks on request), no failure; the Mac Catalyst build succeeded. The cost bars
+  (load 8.8): M7 landing 0.0003 ms, frames read 0.5077 ms, M8 24.0167 ms, the lift of `l200` 12.0440 ms and of
+  `h10`'s section 12.1978 ms (bar 16), all under their bars. They time `heldForLift` and `beginHold`, not
+  `prepareLift`, whose commit and second `held(by:)` the fix wave adds at a press (once, off the keystroke path).

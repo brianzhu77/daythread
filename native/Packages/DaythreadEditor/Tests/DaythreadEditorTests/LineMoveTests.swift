@@ -145,6 +145,32 @@
         #expect(controller.orderedItems == [.line("a"), .line("b"), .line("c")])
       }
 
+      /// Review of 1f.1, Important 3: a move is refused while an action is out, at the drop as at the lift. An action
+      /// that went out while the line was held (a row's, or the host's pause) leaves the page as it is.
+      @Test(arguments: ["a row's action", "the host's pause"])
+      func a_drop_while_an_action_is_out_moves_nothing(_ action: String) throws {
+        let told = try telling(threeBullets())
+        let controller = told.screen.controller
+        let stored = try #require(controller.document)
+        controller.beginHold(["c"], lifting: .line("c"))
+        if action == "a row's action" {
+          controller.actingRow = "a"
+        } else {
+          controller.pausesRowActions = true
+        }
+        let rowA = try #require(told.screen.list.layoutAttributesForItem(at: IndexPath(item: 0, section: 0))).frame
+
+        #expect(controller.dropHeld(atY: rowA.minY + 5) == nil, "refused")
+
+        #expect(try told.screen.words() == ["a", "b", "c"])
+        #expect(try #require(controller.document).hasSameCodeUnits(as: stored))
+        #expect(told.reports.isEmpty)
+        #expect(told.moves.isEmpty)
+        controller.endHold()
+        #expect(controller.heldIDs.isEmpty, "the hold ends clean")
+        #expect(controller.dropLine.isHidden)
+      }
+
       /// The to-do row `t` as drawn now: its to-do, status and facts.
       private func todoOf(_ told: Told) throws -> (taskId: String, status: TodoTask.Status?, facts: RowFacts?) {
         let drawnRow = try #require(told.screen.controller.rowsByID["t"])

@@ -5119,6 +5119,7 @@ for a nested heading or any other line, the line itself (its nested lines go wit
 (the web's `isEditable = false`); the held rows other than the lifted one are dimmed to 0.35. `dropSessionDidUpdate`
 computes the landing (D71) and moves one 2-pt drop line in the system tint, inset to the landing's depth on the
 leading side (the trailing side in a right-to-left layout; `styles.css:954` is the web's).
+*As built (1f.1): a separator and a placeholder row lift as any line does (plan 1f.1, Correction 1).*
 
 The drop does not go through `restructure` (`DocumentViewController.swift:1393`): that needs the line a key was
 pressed in and ends in `place(caretIn:)`, whose `becomeFirstResponder` (`:1715`) would bring the keyboard back. A new
@@ -5132,13 +5133,17 @@ edit), places no caret, and then calls `onMoved?(label, before, after)` (D73). I
 held in the page: it does not start a drag, and the landing reads only line rows, so a drop between a line and its
 guests lands after the line and the guests are placed again by the host's next hand-over (D92). A guest goes with its
 line only by its `Place` naming the line. Separators drag like lines (a divider is a block); a placeholder row does
-not (it is no block).
+not (it is no block). *As built (1f.1): a placeholder row is a block, lifts, and is a landing before or after it
+(plan 1f.1, Correction 1).*
 
 **Redraws during a drag.** At the lift the line resigns; `lineDidEndEditing` may schedule `hideLinesTheCaretLeft`
 (`:1444`) for the next turn, which redraws the list under the held item; the rows' frames are cached after that redraw,
 not at the lift. A sync's `replace(document:in:)` mid-drag redraws too: the cache is dropped and read again at the next
 `dropSessionDidUpdate`. If what is held is no longer in the page at the drop (a held row deleted elsewhere), `move`
 answers nil, the drop is refused (the system's cancel animation home), nothing is saved and no notice shows (D93).
+*As built (1f.1): no frames are cached; the rows' frames are read live at every update and at the drop, under 1 ms on
+300 rows (plan 1f.1, Decisions, Task 8). As measured: the refused drop does not fly home, the preview shrinks and fades
+where the finger let go (plan 1f.1, Correction 12; the note under D93).*
 
 **Differences, and why.**
 
@@ -5155,7 +5160,9 @@ answers nil, the drop is refused (the system's cancel animation home), nothing i
   trailing margin) moves in by the grip's width on the caret's line only, a constraint's constant changed at focus,
   which rewraps that line once when the caret enters it (measured under M1). On a reference row the plan button
   (`TodoBlockCell.swift:560-584`, shown when `RowFacts.planForToday`, at the same margin, `:612`) keeps its place; when
-  both show, the grip goes leading of it and the words make room for both.
+  both show, the grip goes leading of it and the words make room for both. *As built (1f.1): the grip takes no room;
+  no constraint changes and no row grows or rewraps when the caret enters it, and where the row's trailing margin
+  does not hold it, it lies over the words' last points, as the web's (plan 1f.1, Correction 2).*
 - *Autoscroll is the system's*, not 48 px and 8 px a frame (spike item 6).
 - *Haptic*: the system's at the lift if the iPhone gives one; otherwise `UIImpactFeedbackGenerator(style: .light)` at
   the lift, as the day screen's tick (`DayViewController.swift:198`). To measure on a device (spike item 7).
@@ -5163,7 +5170,10 @@ answers nil, the drop is refused (the system's cancel animation home), nothing i
 - *A to-do's circle keeps its long press* for the row's actions (D70).
 
 **VoiceOver.** The list's drag is reachable from the rotor's drag items (the system's, given by the drag delegate);
-the lift announces "Moving <words>, N lines"; the drop announces the notice. **Dynamic Type.** The drop line's inset
+the lift announces "Moving <words>, N lines"; the drop announces the notice. *As built (1f.1): the lift announces the
+web's drag chip, `heldLabel` (plan 1f.1, Correction 4). No VoiceOver drag is built or verified: VoiceOver reads the
+grip as a button with no action, and has no way to move a line in 1f.1 (§19.12).*
+**Dynamic Type.** The drop line's inset
 follows the row's indentation at the size.
 
 ### 19.5 The list at the caret (1f.2)
@@ -5536,6 +5546,16 @@ apart as M10. With a list open each keystroke also runs the filter and one diffa
 The frame time while autoscrolling is not measured hosted: Debug frame times on the simulator do not predict a device.
 Brian's hand check judges it (§19.12).
 
+*As measured (1f.1), and how M1's turn about is judged from now on:* one sitting's spread of three medians understates
+this machine's noise (main's own runs inside one test vary by up to 1.2 ms while its spread in a sitting was 0.011 to
+0.292 ms). The turn about is judged by the paired differences, head minus main, each pair run back to back, over at
+least nine pairs across at least three sittings, reported as the mean difference and its standard error with the count
+of signs; every median is still printed beside section 18's bars. Under that rule 1f.1 measured, on 300 lines, a mean
+of +0.051 ms (standard error 0.095; 4 up, 5 down) and on 10 lines -0.012 ms (5 up, 4 down); every median under its bar
+(the highest 8.774 of 10.56 and 3.711 of 4.0065); the to-do row 8.634 against main's 8.759, the line holding a chip
+8.694 against 9.010. The controller ruled it no miss of the slice; cost if wrong: at most about 0.3 ms a keystroke on
+a 300-line page, still 1.8 ms under the bar (plan 1f.1, "Cost, measured", Task 11).
+
 ### 19.10 Shared cases
 
 Under `fixtures/core/`, exported by `scripts/export-core-fixtures.ts` from the web's own functions, each with its
@@ -5592,6 +5612,9 @@ after 6 px with no hold (§19.4); the 4-by-2 style panel (§19.7); the `@` list'
 pending style at an empty caret (D89); dragging lines on the Mac (D76); F13a's `、` (not built on the web either,
 Correction 6); pills on Tasks and Calendar rows (D95); one undo step from a chip back to `@query` (D97); `+` in a to-do
 row (D98); code's key on the Mac (D99).
+
+VoiceOver and Switch Control have no way to move a line; a follow-up is the custom actions `Move up` / `Move down`
+among a line's siblings, over the same move (`moveHeld` and `onMoved`). Not built in 1f.1.
 
 **Hand checks for Brian, on his data.** On his iPhone: drag `Notes` with its lines to the top of a long day page without
 letting go, and back with Undo; drag a to-do between sections and see it stay the same to-do on Tasks; type `@明天 3pm`
@@ -5737,7 +5760,9 @@ with no list open is named and measured (M10); the regular-width list closes on 
 `Place`; kept as the host's to place, because the page does not hold guests (D92). Redraws during a drag: frames cached
 after the lift's redraw, dropped on any redraw; a held row gone refuses the drop in silence (D93). The drag item's
 provider: empty, local only. The grip: a control the words make room for, leading of the plan button. Separators drag;
-placeholders do not. The compact list: at most the room above the keyboard to the caret's line, at least 1.5 rows.
+placeholders do not. *As built (1f.1): no frames are cached, they are read live (plan 1f.1, Decisions, Task 8); the
+grip takes no room (Correction 2); placeholders drag (Correction 1).*
+The compact list: at most the room above the keyboard to the caret's line, at least 1.5 rows.
 Which layout where: the list by size class, the bar by device; iPad's floating keyboard places the list by the caret
 alone. The bar while the holder has the keyboard: acts on no line, and no tap arrives in the hold. Right to left: the
 drop line's inset and the pill's symbol on the leading side. Pasted text: a flag set by `replaceSoon` and `flatten`
