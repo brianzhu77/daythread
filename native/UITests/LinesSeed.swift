@@ -113,9 +113,14 @@ extension LinesSeedTests {
       if element.exists, waitForFrame(element, in: app) { return true }
       let revealAbove =
         element.exists ? element.frame.minY < app.navigationBars.firstMatch.frame.maxY : !searchingDown
-      let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+      // Within what the list shows above the keyboard, if one is up: a drag that starts or ends on it is the
+      // keyboard's (a key typed, or the keyboard dragged down).
+      let shown = shownSpan(in: app)
+      let start = list.coordinate(withNormalizedOffset: .zero)
+        .withOffset(CGVector(dx: list.frame.width / 2, dy: (shown.top + shown.bottom) / 2 - list.frame.minY))
+      let reach = min(300, (shown.bottom - shown.top) * 0.4)
       start.press(
-        forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: revealAbove ? 300 : -300)),
+        forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: revealAbove ? reach : -reach)),
         withVelocity: .slow, thenHoldForDuration: 0.1)
       guard !element.exists else { continue }
       let now = shownLines(in: app)
@@ -165,14 +170,24 @@ extension LinesSeedTests {
     from.press(forDuration: 1.0, thenDragTo: to, withVelocity: 400, thenHoldForDuration: 0.5)
   }
 
-  /// Whether the element's frame is wholly under the navigation bar and above the tab bar.
+  /// Whether the element's frame is wholly under the navigation bar and above the tab bar, and above the keyboard while
+  /// one is up (a press on a row under it is a key's).
   @MainActor
   func framed(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
     guard element.exists else { return false }
+    let shown = shownSpan(in: app)
+    return element.frame.minY >= shown.top - 1 && element.frame.maxY <= shown.bottom + 1
+  }
+
+  /// The part of the screen the list shows rows in: under the navigation bar, above the tab bar and the keyboard.
+  @MainActor
+  private func shownSpan(in app: XCUIApplication) -> (top: CGFloat, bottom: CGFloat) {
     let top = app.navigationBars.firstMatch.frame.maxY
     let tabs = app.tabBars.firstMatch
-    let bottom = tabs.exists ? tabs.frame.minY : app.windows.firstMatch.frame.maxY
-    return element.frame.minY >= top - 1 && element.frame.maxY <= bottom + 1
+    var bottom = tabs.exists ? tabs.frame.minY : app.windows.firstMatch.frame.maxY
+    let keyboard = app.keyboards.firstMatch
+    if keyboard.exists { bottom = min(bottom, keyboard.frame.minY) }
+    return (top, bottom)
   }
 
   /// Where the element is, for a failure's message.
