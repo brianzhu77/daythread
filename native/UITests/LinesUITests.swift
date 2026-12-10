@@ -225,9 +225,18 @@ final class LinesUITests: XCTestCase, LinesSeedTests {
     app.terminate()
   }
 
-  /// A word selected in `Slept well` (the caret's line), pressed and dragged onto an events row. The text view lifts
-  /// the selected words in its own text drag (measured: its preview leaves the line); the list is never asked to take
-  /// it, and nothing takes it. The words stay in their line, and the page on the server is the seed's.
+  /// A word selected in `Slept well` (the caret's line), pressed and dragged onto an events row: the words stay in
+  /// their line, and the page on the server is the seed's.
+  ///
+  /// The selection is read from the line's picture (the highlight's pale blue), not from the edit menu: a double tap
+  /// whose first tap makes the line first responder selects the word but shows the menu only some of the time, so the
+  /// caret is put in the line first, and the test waits for the highlight.
+  ///
+  /// This is a guard, not a test of `canHandle`: the text view's own text drag lifts (its preview leaves the line) but,
+  /// driven by XCUITest's synthesized touch, its preview stays where it lifted and the drag is cancelled; the list's
+  /// drop delegate is never asked, even with `canHandle` answering true for any local session (measured, a 0.6 s press
+  /// to the events row and a 1.5 s press at 120 pt/s to the list's left margin). No sequence found makes the list see a
+  /// text drag; `only_the_lists_own_lift_is_a_drop` pins `canHandle`, and with nothing held a drop moves nothing.
   @MainActor
   func testAPressOnSelectedWordsMovesNoLine() async throws {
     let server = try linesServer()
@@ -237,25 +246,27 @@ final class LinesUITests: XCTestCase, LinesSeedTests {
     let guest = app.cells.matching(NSPredicate(format: "label == %@", "3:00 PM, Dentist, in Notes")).firstMatch
     bringOnScreen(guest, in: app)
     bringOnScreen(slept, in: app)
-    slept.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).doubleTap()
+    // The caret first, so the double tap's first tap is not the one that makes the line first responder.
+    slept.tapAtTheEnd()
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard up")
-    XCTAssertTrue(eventually(5) { self.editMenuShows(in: app) }, "words selected: the edit menu")
+    XCTAssertTrue(eventually(5) { app.focusedLine.value as? String == "Slept well" }, "the caret in Slept well")
+    XCTAssertEqual(selectionHighlight(in: slept), 0, "no words selected yet")
     XCTAssertTrue(framed(guest, in: app) && framed(slept, in: app), "the events row and Slept well on screen")
+
+    slept.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).doubleTap()
+    XCTAssertTrue(
+      eventually(5) { self.selectionHighlight(in: slept) > 500 },
+      "a word selected (highlight \(selectionHighlight(in: slept)))")
 
     slept.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.5))
       .press(
         forDuration: 0.6, thenDragTo: guest.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
         withVelocity: 300, thenHoldForDuration: 1.0)
-    XCTAssertEqual(slept.value as? String, "Slept well", "its words as they were")
+    XCTAssertTrue(
+      eventually(5) { slept.value as? String == "Slept well" }, "its words as they were (\(slept.value ?? ""))")
     let stored = try await server.document(of: page)
     XCTAssertTrue(stored.utf8.elementsEqual(seed.utf8), "the server's page is the seed's")
     app.terminate()
-  }
-
-  /// Whether the text view's edit menu (`Copy` among its items) is shown.
-  @MainActor
-  private func editMenuShows(in app: XCUIApplication) -> Bool {
-    app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Copy")).firstMatch.exists
   }
 
   /// Whether `holds` comes true within `seconds`.
@@ -269,7 +280,27 @@ final class LinesUITests: XCTestCase, LinesSeedTests {
   /// full read near 0; dimmed to 0.35 on white they read about 165.
   @MainActor
   private func darkestInk(of element: XCUIElement) -> Int {
-    guard let image = element.screenshot().image.cgImage else { return 255 }
+    var darkest = 255
+    for (red, green, blue) in shownColors(of: element) {
+      darkest = min(darkest, (red * 299 + green * 587 + blue * 114) / 1000)
+    }
+    return darkest
+  }
+
+  /// How many points of the element's picture are the text view's selection highlight: a pale blue, about
+  /// (210, 234, 252) on this simulator. The caret and the selection's handles are a saturated blue (about
+  /// (0, 160, 250)) and do not count, so a caret alone reads 0 and a selected word reads thousands.
+  @MainActor
+  private func selectionHighlight(in element: XCUIElement) -> Int {
+    shownColors(of: element).count { red, green, blue in
+      (180...235).contains(red) && blue >= 240 && (15...60).contains(blue - red) && green >= red && green <= blue
+    }
+  }
+
+  /// The colors of the element's picture on the screen, point by point (red, green, blue, 0 to 255).
+  @MainActor
+  private func shownColors(of element: XCUIElement) -> [(Int, Int, Int)] {
+    guard let image = element.screenshot().image.cgImage else { return [] }
     let width = image.width
     let height = image.height
     var pixels = [UInt8](repeating: 255, count: width * height * 4)
@@ -282,15 +313,10 @@ final class LinesUITests: XCTestCase, LinesSeedTests {
       context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
       return true
     }
-    guard drawn else { return 255 }
-    var darkest = 255
-    for index in stride(from: 0, to: pixels.count, by: 4) {
-      let red = Int(pixels[index])
-      let green = Int(pixels[index + 1])
-      let blue = Int(pixels[index + 2])
-      darkest = min(darkest, (red * 299 + green * 587 + blue * 114) / 1000)
+    guard drawn else { return [] }
+    return stride(from: 0, to: pixels.count, by: 4).map {
+      (Int(pixels[$0]), Int(pixels[$0 + 1]), Int(pixels[$0 + 2]))
     }
-    return darkest
   }
 
   /// A long press on `Hold my circle`'s circle opens its menu, not a lift; a tap outside puts it away; the server's page

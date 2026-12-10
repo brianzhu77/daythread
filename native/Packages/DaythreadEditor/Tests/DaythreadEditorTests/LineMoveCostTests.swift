@@ -72,6 +72,40 @@
         #expect(screen.controller.landingRowsRead == 10)
         #expect(median < 5, "ms, one read of 300 rows' frames")
       }
+
+      /// One update's landing while a line of a 300-line page is held (Task 8; the rows read live, no cache): with the
+      /// list still, and after each 5-pt scroll (the autoscroll's case). 100 updates each; the medians printed, each
+      /// under the read's 5 ms bar.
+      @Test func a_held_landing_read_live_is_printed() throws {
+        let screen = try Screen.editing((0..<300).map { block("l\($0)", "paragraph", text: "Line \($0)") })
+        let list = screen.list
+        let controller = screen.controller
+        controller.beginHold(["l299"], lifting: .line("l299"))
+        let clock = ContinuousClock()
+        let top = list.contentOffset.y
+        let heights = (0..<100).map { top + 100 + CGFloat($0) * 6 }
+        func median(_ runs: [Double]) -> Double { runs.sorted()[runs.count / 2] }
+
+        var still: [Double] = []
+        for y in heights {
+          still.append(clock.measure { _ = controller.landing(atY: y) } / .milliseconds(1))
+        }
+
+        var scrolled: [Double] = []
+        for (step, y) in heights.enumerated() {
+          list.setContentOffset(CGPoint(x: 0, y: top + CGFloat(step + 1) * 5), animated: false)
+          list.layoutIfNeeded()
+          let finger = y + CGFloat(step + 1) * 5
+          scrolled.append(clock.measure { _ = controller.landing(atY: finger) } / .milliseconds(1))
+        }
+
+        print(
+          "Task 8: a held landing over 300 rows read live, 100 updates: list still median"
+            + " \(String(format: "%.4f", median(still))) ms (first \(String(format: "%.4f", still[0])) ms);"
+            + " after each scroll median \(String(format: "%.4f", median(scrolled))) ms")
+        #expect(median(still) < 5, "ms, a landing read live")
+        #expect(median(scrolled) < 5, "ms, a landing read live after a scroll")
+      }
     }
   }
 #endif

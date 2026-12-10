@@ -1166,6 +1166,21 @@ Both bars hold with room on every run: the landing is about 3,000 times under it
 its bar (the spike's 0.306 ms read agrees). The first call or read of each run is the slowest (a cold start); each
 median is over every call, the first included.
 
+### Task 8, the frames' cache (measured; not built)
+
+`TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`, `LineMoveCostTests`, Debug, the iPhone 17 / iOS 26.5 simulator, alone inside
+the lock (`ContinuousClock`; measured). A 300-line page with `l299` held, 100 updates for each case, the list laid out
+first, as `landing(atY:)` does.
+
+| Run | Load (1 min) | Cached, the list still: median (first) | Read again after each 5-pt scroll: median | Live, no cache: median | 300 rows' frames read (M7): median |
+|---|---|---|---|---|---|
+| 1 (the cache built, `063917f8`) | 12.5 | 0.0005 ms (1.0180 ms, 1 read for 100 updates) | 0.5297 ms (100 reads) | 0.5219 ms | 0.5060 ms (bar 5 ms) |
+| 2 (read live, `a_held_landing_read_live_is_printed`) | 5.0 | (none) | 0.5141 ms | 0.5085 ms, the list still (first 1.0121 ms) | 0.4916 ms |
+
+The cache saved about 0.52 ms per update while the list stood still and nothing while it scrolled (every autoscroll
+update was a miss), so the worst case was unchanged and stays about 10 times under the read's 5 ms bar. Ruled: the rows
+are read live (Decisions, Task 8).
+
 ### Task 11, M8, the lift, M1 turn about
 
 ## Decisions made while building
@@ -1307,7 +1322,13 @@ median is over every call, the first included.
   two flags since no test runs on a Mac).
 - **The text view's own text drag** of selected words in the caret's line lifts a preview, but the list's `canHandle`
   is never asked and nothing takes the drop: the words stay, the page on the server is unchanged
-  (`testAPressOnSelectedWordsMovesNoLine`).
+  (`testAPressOnSelectedWordsMovesNoLine`). Driven by XCUITest, the preview stays where it lifted and the drag is
+  cancelled; with `canHandle` answering true for any local session the list was still never asked (a 0.6 s press to an
+  events row, a 1.5 s press at 120 pt/s to the list's left margin). No real-touch sequence found makes the list see a
+  text drag, so that test is a guard; `only_the_lists_own_lift_is_a_drop` pins `canHandle`.
+- **That test reads the selection from the line's picture**, the highlight's pale blue (about 210, 234, 252), not
+  from the edit menu: a double tap whose first tap makes the line first responder selected the word but showed no
+  menu in 2 of 3 runs alone. The caret is put in the line first, and the test waits on the highlight.
 
 ### Task 7
 
@@ -1362,6 +1383,83 @@ median is over every call, the first included.
   the nearest real right-to-left layout, and was looked at in the first round.
 
 ### Task 8
+
+- **The controller's ruling: the rows of a hold are read LIVE on every update; section 19's frames' cache is not
+  built.** Built first (`063917f8`), the cache saved about 0.52 ms per update on a 300-line page only while the list
+  stood still (0.0005 ms against 0.52 ms), and nothing while it scrolled: to be exact it had to be keyed on the list's
+  bounds and content size, so every autoscroll update missed (0.53 ms), the worst case unchanged and about 10 times
+  under the read's 5 ms bar; every rule that dropped it was a place to be wrong. Removed by `refactor(native): the rows
+  of a hold are read live; no cache`. *Cost if wrong:* 0.5 ms per drop update on a 300-line page, measured; revisit only
+  if a drag is seen to stutter on a device.
+- **The evidence that a cache must be dropped on a scroll, kept as a test of the live read.** The brief's cache
+  (dropped at a snapshot, at the hold's end and on a new width), built uncommitted, failed
+  `a_scroll_that_measures_rows_lands_on_them`: on a 300-line page of rows of differing heights, after a lift and a
+  scroll far down with no snapshot (as the autoscroll does), a finger over `l150`'s upper half landed `before l154`,
+  the line at y 8399 (the rows there were estimated at the read and measured by the scroll). Read live, it lands
+  `before l150` with the line at its edge. Tests that counted reads became tests of the landing after each kind of
+  change (a redraw, the resign's draw, a wider list, a scroll).
+- **`landing(atY:)` lays the list out before it reads** (Task 3's read did not): the autoscroll moves the offset, and
+  an update can come before the layout pass that measures the rows it brought on, which are the rows at the edge,
+  under the finger. The pass is the one the list would run anyway that turn; with nothing pending it is a flag's check.
+- **The landing is nil when the page no longer holds every held id exactly once** (read with the rows, by code units):
+  a sync that took a held line away hides the drop line and answers `.cancel` rather than promise a drop `move` would
+  refuse; `dropHeld` goes through the same landing, so the drop is refused in silence (D93), nothing reported, no
+  `onMoved`, and `endHold` leaves nothing dimmed or drawn. A sync that changes other lines leaves the drag going, and
+  the landing and the drop follow the new rows.
+- **The drop line after a redraw while held is placed again at once from the new rows** (Task 7's review): the drop
+  session's update goes through `holdMoved(toY:)`, which keeps the finger's place on the list's frame (`y` less the
+  offset), and a snapshot applied while held places the line again at that place in the new rows, or hides it when
+  there is no landing there now. Chosen over hiding until the next update: a still finger gets no update while the list
+  does not scroll, so a hidden line would stay hidden over a drop that still lands. The machinery is one stored value.
+- **The held rows are dimmed again after each snapshot applied while held, from the new rows** (`rowsMoving`, the
+  lifted row left out): measured, an animated snapshot's layout puts every cell's alpha back to 1 (the brief's test
+  failed on it, alpha 1 for `x` and `y`). A line a sync nests under the held one moves with it and is dimmed too.
+- **Nothing runs while nothing is held:** `snapshotApplied` gains one check of `heldIDs` (no observer, no work per
+  row); the keystroke path, a cell's layout and ordinary scrolling are untouched.
+- ~~Not measured, a concern: whether a layout pass during the autoscroll also puts a dimmed cell's alpha back to 1.~~
+  Measured in fix round 1 (below): it does.
+
+**Fix round 1 (review).**
+
+- **The drop line is not brought back once the finger's height is no longer the drag's.** `holdLeft()` forgets the
+  finger's height and hides the line; it is called by `dropSessionDidExit`, `dropSessionDidEnd`, `dropHeld` (before the
+  move, so the move's own redraw, or a sync's before the session ends, draws no line over the drop's animation) and
+  `endHold`. `beginHold` starts with no height; `holdMoved(toY:)` records nothing, and hides the line, when nothing is
+  held. Pinned by `after_a_drop_the_line_stays_hidden_through_the_redraw`, `after_the_finger_left_a_redraw_brings_no_line`
+  and `a_new_hold_starts_with_no_line_until_its_first_update` (each failed before the fix, with `holdLeft` only hiding the line: the line shown again).
+- **A sync that takes part of what is held** (a held section loses one line) refuses the drop for all of it: the page no
+  longer holds every held id, so there is no landing, no line, no report, no `onMoved`, and after `endHold` nothing is
+  dimmed (`a_sync_that_removes_one_held_line_refuses_the_drop`).
+- **The layout pass inside `landing(atY:)` is pinned** by `the_landing_lays_the_list_out_before_it_reads`, which asks
+  the landing after a scroll with no layout pass: shown to bite with the `layoutIfNeeded` removed (not committed; the
+  landing read `before l150` at 8191 from the estimated rows, the measured rows give another), then put back.
+- **The dimming survives the list's own layout passes, applied at the cell.** Measured by a hosted test
+  (`a_dimmed_row_stays_dimmed_when_the_list_lays_it_out_again`: the window 400 wide, then the layout invalidated and
+  laid out, no `willDisplay`): the held rows `x` and `y` came back at alpha 1. So `BlockCell` keeps `heldAlpha` and
+  sets it again in `apply(_:)` after the list's attributes; `dimIfHeld` and `endHold` set `heldAlpha`, not `alpha`. The
+  cost while nothing is held is one check of an optional each time the list applies a row's attributes; no observer of
+  scrolling.
+- **`replace` in `the_dimming_survives_a_redraw` takes the animated path** (`draw` animates a redraw of the same page,
+  and no line holds the keyboard after the lift). The not-animated path, an action's reconfigure (`actingRow`), is
+  pinned by `the_dimming_survives_a_redraw_without_animation`.
+- **`LandingCacheTests` is renamed `HoldRedrawTests`.** `landingRowsRead` stays: the Global Constraints name it as the
+  count of work that proves a cost rule, Task 3's M7 tests bound it, and `each_landing_reads_the_rows_as_laid_out_now`
+  uses it to pin that no cache comes back.
+- **Where the task text above still speaks of a cache as built (left as written; what is true):**
+  - the Architecture's "the frames' cache and its redraw rules (Task 8)", the Global Constraints' "the rows' frames are
+    read once per cache", Question 12's "read once per cache" and Task 7's "the leading inset read per cache": there is
+    no cache; the rows' frames, and the drop line's leading inset, are read on every update;
+  - Review Focus 4's `a_redraw_during_a_hold_reads_the_rows_again` and `the_resign_s_draw_after_the_lift_reads_the_rows_again`
+    are `a_redraw_during_a_hold_lands_on_the_new_rows` and `after_the_resign_s_draw_the_line_it_took_out_is_no_landing`
+    in `HoldRedrawTests`;
+  - Task 8's own text (`landingCache`, "updates and the drop read through the cache", `landing(atY:)` "from the cached
+    rows (read once per cache)", `the_frames_are_read_once_while_nothing_is_redrawn`, `a_wider_list_reads_the_rows_again`,
+    the commit `the frames of a hold, cached and dropped on any redraw`): `landing(atY:)` reads the rows live after a
+    layout pass; the tests are `each_landing_reads_the_rows_as_laid_out_now` and
+    `a_wider_list_lands_on_its_rows_as_laid_out_now`; that commit was followed by `refactor(native): the rows of a hold
+    are read live; no cache`;
+  - Task 3's Decision "whatever caches these frames must drop the cache…" and Task 6's "reads the rows' frames on every
+    update … until Task 8 caches them": the rows are read on every update, and Task 8 caches nothing.
 
 ### Task 9
 
