@@ -301,9 +301,6 @@
     public private(set) var indexesBuilt = 0
     /// How many times the rows' frames were read into a `LandingRows` (tests read it: a count of work bounds the cost).
     private(set) var landingRowsRead = 0
-    /// The rows' frames read while a line is held, whether the page held what is held then, and the list's layout they
-    /// were read at; nil when nothing is held or the list was redrawn since (`landing(atY:)`).
-    private(set) var landingCache: (rows: LandingRows, holdsWhatIsHeld: Bool, layout: LandingLayout)?
     /// Where the finger was at the drop session's last update, from the top of the list's frame; nil before the first.
     private var fingerOnList: CGFloat?
 
@@ -1342,10 +1339,7 @@
       placeTint()
       if let kept = jumpKept, dataSource.indexPath(for: kept.item) == nil { endJumpKeep() }
       // Only while a line is held, so a redraw with none pays nothing.
-      if !heldIDs.isEmpty {
-        landingCache = nil
-        heldListRedrawn()
-      }
+      if !heldIDs.isEmpty { heldListRedrawn() }
     }
 
     /// A scroll animation ended (`scrollViewDidEndScrollingAnimation`): the jump's own leaves its keep; any other (the
@@ -1366,13 +1360,6 @@
   }
 
   // MARK: - Moving lines
-
-  /// The list's layout the rows' frames were read at: while the bounds (its offset and size) and the content size are
-  /// the same and no snapshot was applied, no row was measured again, so every frame read is still the layout's.
-  struct LandingLayout: Equatable {
-    let bounds: CGRect
-    let contentSize: CGSize
-  }
 
   extension DocumentViewController {
     /// The listed line rows (guests skipped; separators and placeholders included) with their frames from the list's
@@ -1413,24 +1400,19 @@
       return (LandingRows(rows), holdsWhatIsHeld)
     }
 
-    /// The landing at a finger's height `y` (the list's coordinates) while held, from the cached rows (read once per
-    /// cache); nil when nothing is held, or the page no longer holds what is (D93: the drop would be refused).
+    /// The landing at a finger's height `y` (the list's coordinates) while held, from the rows as laid out now; nil
+    /// when nothing is held, or the page no longer holds what is (D93: the drop would be refused).
     ///
-    /// The list self-sizes: a row it has not measured has an estimated frame, and a scroll measures the rows it brings
-    /// on screen with no snapshot (the autoscroll's), which moves every row below them. So the list is laid out first
-    /// (the work its next pass would do anyway), and the cache holds only while the list's bounds (its offset and
-    /// size) and content size are the ones it was read at; a snapshot and the hold's end drop it.
+    /// Read live on every call: a cache saved about 0.5 ms per update on 300 rows only while the list stood still, and
+    /// nothing during the autoscroll (the controller's ruling). The list self-sizes, and a scroll measures the rows it
+    /// brings on screen with no snapshot (the autoscroll's), so it is laid out first: the work its next pass would do
+    /// anyway, and the rows under a finger at the edge are measured, not estimated.
     func landing(atY y: CGFloat) -> Landing? {
       guard !heldIDs.isEmpty else { return nil }
-      let list = collectionView
-      list.layoutIfNeeded()
-      let layout = LandingLayout(bounds: list.bounds, contentSize: list.contentSize)
-      if landingCache?.layout != layout {
-        let read = readLandingRows(holding: heldIDs)
-        landingCache = (read.rows, read.holdsWhatIsHeld, layout)
-      }
-      guard let landingCache, landingCache.holdsWhatIsHeld else { return nil }
-      return landingCache.rows.landing(atY: Double(y))
+      collectionView.layoutIfNeeded()
+      let read = readLandingRows(holding: heldIDs)
+      guard read.holdsWhatIsHeld else { return nil }
+      return read.rows.landing(atY: Double(y))
     }
 
     /// A drop session's update at the finger's height `y` (the list's coordinates): the landing there, and the drop
@@ -1579,7 +1561,6 @@
     /// The drag ended, dropped or not: nothing held, nothing dimmed.
     func endHold() {
       showDropLine(nil)
-      landingCache = nil
       fingerOnList = nil
       heldIDs = []
       liftedItem = nil

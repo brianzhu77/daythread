@@ -94,8 +94,8 @@
       _ collectionView: UICollectionView, dropSessionDidUpdate session: UIDropSession,
       withDestinationIndexPath destinationIndexPath: IndexPath?
     ) -> UICollectionViewDropProposal {
-      // Only while a lift that really began is held; the landing is read from the cached rows (read again after any
-      // redraw or scroll), and the line follows every update, the autoscroll's too, gone when there is no landing.
+      // Only while a lift that really began is held; the landing is read from the rows as laid out now, and the line
+      // follows every update, the autoscroll's too, gone when there is no landing.
       let landing = screen?.holdMoved(toY: session.location(in: collectionView).y)
       guard landing != nil else { return UICollectionViewDropProposal(operation: .cancel) }
       // `.unspecified`: no gap opens between rows (D71), and the system still scrolls the list at its edges.
