@@ -282,7 +282,9 @@
         #expect(screen.controller.heldForLift(at: IndexPath(item: 1, section: 0), point: centre) == ["b"])
 
         // The lift ends editing: the grip goes with the caret, before the drag begins.
-        #expect(screen.controller.prepareLift(at: IndexPath(item: 1, section: 0)) == .line("b"))
+        let prepared = screen.controller.prepareLift(at: IndexPath(item: 1, section: 0))
+        #expect(prepared?.lifted == .line("b"))
+        #expect(prepared?.held == ["b"])
         #expect(!rowCell.gripShown)
         #expect(rowCell.grip.isHidden)
         #expect(!rowCell.line.isFirstResponder)

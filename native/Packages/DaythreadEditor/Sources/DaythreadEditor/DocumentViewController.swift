@@ -1542,14 +1542,21 @@
       return nil
     }
 
-    /// The press that may lift the row at `indexPath` (the list asked for its drag items): the row's item, read first,
-    /// then what he composes committed into the page and reported, and editing ended (the keyboard goes). Nothing is
-    /// held yet: a press let go without moving begins no drag (`beginHold` waits for the drag to begin).
-    func prepareLift(at indexPath: IndexPath) -> ListItem? {
-      // Read before the commit: a change held while he composed is drawn by it, which can move the rows.
-      let lifted = dataSource.itemIdentifier(for: indexPath)
+    /// The press that may lift the row at `indexPath` (the list asked for its drag items, `heldForLift` having said
+    /// yes): the row's item, read first, then what he composes committed into the page and reported, and editing ended
+    /// (the keyboard goes). Answers the row's item and what it holds, read again from the page as the commit left it;
+    /// nil when the commit's redraw listed another row at `indexPath` (the system would lift that row's cell) or the
+    /// page no longer holds the row's line once. Nothing is held yet: a press let go without moving begins no drag
+    /// (`beginHold` waits for the drag to begin).
+    func prepareLift(at indexPath: IndexPath) -> (lifted: ListItem, held: [String])? {
+      // Read before the commit: a change held while he composed is merged and drawn by it, which can move the rows
+      // and add lines to a heading's section.
+      guard case .line(let id)? = dataSource.itemIdentifier(for: indexPath) else { return nil }
       endEditingForLift()
-      return lifted
+      guard case .line(let listed)? = dataSource.itemIdentifier(for: indexPath), listed.utf16.elementsEqual(id.utf16),
+        let held = editedPage?.held(by: id)
+      else { return nil }
+      return (.line(id), held)
     }
 
     /// The drag began: `held` is what is held, the rows that move with it but `lifted` (the system dims that one) are

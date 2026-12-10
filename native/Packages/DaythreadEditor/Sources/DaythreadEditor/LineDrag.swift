@@ -44,12 +44,15 @@
     func collectionView(
       _ collectionView: UICollectionView, itemsForBeginning session: UIDragSession, at indexPath: IndexPath
     ) -> [UIDragItem] {
-      guard let screen, let held = screen.heldForLift(at: indexPath, point: session.location(in: collectionView))
+      // One line moves at a time: while a lift is out, a second press (another finger, or the iPad's second drag)
+      // lifts nothing. Whether the press may lift is decided before editing ends; what it holds, after the commit.
+      guard let screen, liftedSession == nil,
+        screen.heldForLift(at: indexPath, point: session.location(in: collectionView)) != nil,
+        let prepared = screen.prepareLift(at: indexPath)
       else { return [] }
-      let lifted = screen.prepareLift(at: indexPath)
       // The item carries no words: only this list takes it (`canHandle`, and the session kept to the app).
       let item = UIDragItem(itemProvider: NSItemProvider())
-      item.localObject = HeldLines(ids: held, lifted: lifted)
+      item.localObject = HeldLines(ids: prepared.held, lifted: prepared.lifted)
       return [item]
     }
 
@@ -67,13 +70,16 @@
     { true }
 
     func collectionView(_ collectionView: UICollectionView, dragSessionWillBegin session: UIDragSession) {
-      guard let holding = session.items.first?.localObject as? HeldLines else { return }
+      // A second session never takes the first's hold over (its drop is refused by `canHandle`).
+      guard liftedSession == nil, let holding = session.items.first?.localObject as? HeldLines else { return }
       liftedSession = session
       screen?.beginHold(holding.ids, lifting: holding.lifted)
     }
 
     func collectionView(_ collectionView: UICollectionView, dragSessionDidEnd session: UIDragSession) {
-      liftedSession = nil
+      // Only the lifted session's end ends the hold: another's would undim and refuse the one still held.
+      guard let liftedSession, session === liftedSession else { return }
+      self.liftedSession = nil
       screen?.endHold()
     }
 
