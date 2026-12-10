@@ -59,6 +59,28 @@
         #expect(try faces(screen, 0).map(\.label) == ["Today · 3 PM"])
       }
 
+      /// The pill follows the words: still `Tomorrow` while he composes, then drawn with `Today` once the composition
+      /// ends, though the redraw that follows finds the row's words already its own (Task 4's relabel through `typed`).
+      @Test func the_pill_of_the_row_being_composed_takes_its_new_label_when_it_ends() throws {
+        let screen = try Screen.editing([callRow(), block("b", "paragraph", text: "plain")], today: today)
+        let callLine = try screen.focus(0)
+        let font = try #require(callLine.attributedText.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+        let tomorrowWidth = expectedPillWidth("Tomorrow · 3 PM", font: font)
+        let todayWidth = expectedPillWidth("Today · 3 PM", font: font)
+        callLine.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0))
+        #expect(screen.controller.isComposing)
+
+        screen.controller.today = LocalDate("2026-11-27")
+        _ = screen.list
+        #expect(abs(drawnPillWidth(in: callLine) - tomorrowWidth) <= 1, "still Tomorrow while he composes")
+
+        callLine.unmarkText()
+        #expect(screen.wait { callLine.accessibilityValue?.contains("Today") == true })
+        let relabelled = screen.wait { abs(drawnPillWidth(in: callLine) - todayWidth) <= 1 }
+        #expect(relabelled, "the pill is \(drawnPillWidth(in: callLine)) wide, Today's \(todayWidth)")
+        #expect(callLine.text.hasSuffix("ni"))
+      }
+
       @Test func the_circle_reads_the_chip_as_its_label() throws {
         let todoRow = Block(
           id: "t", type: "task", props: ["taskId": .string("k-t")], content: .array([run("Call "), tomorrowAtThree]))

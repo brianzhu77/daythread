@@ -977,6 +977,14 @@ Hand checks, each one line:
 
 ### Task 5, M5 and M6
 
+- **M5** (`PillCostTests`, alone in the lock, load average about 4.5): a cold pill of `Tomorrow · 3 PM`, the median of
+  100: AX5 0.7238 ms and 0.7448 ms in two runs (bar 1 ms); the default size 0.1568 ms and 0.1601 ms. The measured image
+  is the pill (its width Ruling 3's within 1 point). After fix round 1 (the pill's height to the pixel below): AX5
+  0.7475 ms, default 0.1521 ms (load average about 5.7).
+- **M6** (`typing_in_a_row_of_ten_chips_draws_no_image`): three keystrokes in a row of ten chips draw 0 images. With
+  the probe drawing tokens and nothing kept (a mutation, not committed), the same three keystrokes drew 60 (10 pills and
+  10 blanks a keystroke, what main draws).
+
 ### Task 8, M5, M6, M1 turn about
 
 ## Decisions made while building
@@ -1035,6 +1043,55 @@ Hand checks, each one line:
   test.
 
 ### Task 5
+
+- **A kept image's key holds its drawn size in pixels, not `maxWidth`.** The size is `min(the pill's natural width,
+  maxWidth)` rounded up to the pixel, so a row configured once before its line has a width (no limit) and again after
+  (the line's width) draws its pill once when it fits. Everything else is the brief's key, plus the underline (a page
+  reference inside a link is drawn underlined). A blank's key is its size in pixels and the scale only.
+- **The pill's height is the font's `ascender - descender` to the pixel below** (the words' line, as the text view
+  lays it out without the font's leading), its bounds' `y` the descender, so the attachment never reaches above the
+  line's ascender. (Fix round 1: unrounded, the renderer's image was a fraction taller, its pixels rounded up, and the
+  attachment took the image's size.)
+- **Fix round 1: a line holding only a pill is a point taller than a wrapped line of words at AX5.** Measured at 390
+  points, AX5: `Call ` + pill wraps to `Call ` / pill, 156.33 points (156.67 before the pixel rounding); `Call someone
+  soon` wraps to two lines, 155.33. TextKit gives a line holding only the attachment the attachment's height (63.0;
+  63.33 before), while a later line of words takes the font's negative leading (-1.25: 62.0) and a first line does not
+  (63.25). No one pill height matches both, so the gap is held by
+  `a_row_its_pill_wraps_is_as_tall_as_two_lines_of_words` (at most 1 point) with the half-point claim as a known issue,
+  for the controller to rule.
+- **Fix round 1: a finished to-do's pill is struck once, in its label only (Ruling 3, the controller's reading).** The
+  attachment character carries no strike (`display` clears it once the attachment is drawn), so the text view draws no
+  line across the symbol and the fill; the image strikes its label. Typing after a chip that ends the line reads the
+  words undrawn in `applyWords`, so it stays struck; the probe (`drawsTokens: false`) already was.
+  `typing_after_a_finished_to_do_s_chip_is_struck` passed before the fix: the caret put at the end runs the probe.
+- **The symbol's direction is the cell's, not the traits'.** Measured on the simulator: with the list's
+  `semanticContentAttribute = .forceRightToLeft`, the list and the cell are right to left, but the text view laid over
+  the cell and every trait collection stay left to right. `LineBlockCell` draws with its traits' `layoutDirection` set
+  from its own `effectiveUserInterfaceLayoutDirection` (as the grip is placed), and `Shown` gains the direction and the
+  contrast, so a change of either draws the line again.
+- **The relabel after a composition (Task 4's obligation).** `LineBlockCell` keeps its words' faces; in
+  `wordsWereTyped`, when the new faces are as many but differ, it leaves `Shown` stale and asks for a configuration
+  update, so `applyWords` draws the pills again with the caret kept. A chip typed or deleted changes the count and draws
+  nothing (the text view already shows it). Pinned by
+  `ChipRelabelTests.the_pill_of_the_row_being_composed_takes_its_new_label_when_it_ends`, which failed with the compare
+  turned off (not committed).
+- **`InlineAttributedText.reading` gives the spoken words and the chips' faces from one walk of the runs** (fix round
+  1; `spoken` reads through it), and reads a chip once whatever its runs (runs of one `InlineToken` side by side), so a
+  later attribute that splits a chip's run cannot speak its label twice. A keystroke walks its line's runs once there.
+- **The M6 count bites through the cache, not the probe alone.** With the probe drawing tokens again
+  (`drawsTokens: true`) the typing test still passed: the probe's pills come from the cache. With the probe drawing and
+  the cache keeping nothing, three keystrokes in the row of ten chips drew 60 images (10 probe pills and 10 blanks a
+  keystroke, Correction 4's figure for main). Both mutations were put back, not committed.
+- **`a_pill_keeps_its_row_s_height_and_the_caret_s` runs at the largest size in a window 1100 points wide**, so both
+  rows are one line (at 390, `Call ` and the pill wrap to two lines while `Call word` is one, a difference of wrapping
+  that `a_pill_moves_to_the_next_line_whole` covers).
+- **`the_symbol_stands_on_the_leading_side` also asserts the band holds no ink of the words** (its darkest channel
+  above 90 in light, the trailing band's below 60), since "differs from the fill" alone is true of the label too.
+- **The look was a hosted render, not the real screen.** The editor package's tests run with no host app: nothing they
+  show reaches the simulator's screen (a `simctl io screenshot` during the run showed the home screen). The real
+  screen with a pill comes with Task 6's seed (Task 9's looks).
+- `EditingTests.a_chip_on_a_shown_page_is_one_attachment` checks the shown line's font against `display(...)` again
+  (Task 4's review).
 
 ### Task 6
 

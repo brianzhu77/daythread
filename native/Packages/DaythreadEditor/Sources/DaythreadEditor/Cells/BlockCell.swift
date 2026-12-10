@@ -48,6 +48,8 @@
     let line = LineTextView()
     /// The row's words as last configured or typed.
     private(set) var words = AttributedString()
+    /// The faces of the chips in `words`, to tell a relabel from a keystroke (`wordsWereTyped`).
+    private var faces: [ChipFace] = []
     private var look = LineLook(textStyle: .body)
 
     /// What the text view was last given, so a configure that changes nothing leaves the words, the caret and the
@@ -57,6 +59,9 @@
       var look: LineLook
       var contentSize: UIContentSizeCategory
       var appearance: UIUserInterfaceStyle
+      /// What else changes a pill's picture (`TokenImages`' key).
+      var contrast: UIAccessibilityContrast
+      var direction: UIUserInterfaceLayoutDirection
       /// The widest a chip may be drawn: the line's width when the words hold a chip, else 0.
       var tokenWidth: CGFloat
     }
@@ -109,7 +114,7 @@
       line.isSelectable = editable
       // A page that is only shown is drawn as before: its words take no touch, and the row gets it.
       line.isUserInteractionEnabled = editable
-      line.words = InlineAttributedText.spoken(words)
+      (line.words, faces) = InlineAttributedText.reading(words)
       wordsDidChange()
       setNeedsUpdateConfiguration()
     }
@@ -122,11 +127,20 @@
       setNeedsUpdateConfiguration()
     }
 
-    /// The words he typed are on screen already: they become the row's without being drawn again.
+    /// The words he typed are on screen already: they become the row's without being drawn again, unless their chips
+    /// read otherwise now (a composition that ended on a new day relabels them through here, and the redraw after it
+    /// finds these words already the row's): then the pills are drawn again (`applyWords`), the caret kept. A chip
+    /// typed or deleted changes the count, which the text view already shows.
     final func wordsWereTyped(_ words: AttributedString) {
       self.words = words
-      shown?.words = words
-      line.words = InlineAttributedText.spoken(words)
+      let read = InlineAttributedText.reading(words)
+      if read.faces.count == faces.count, read.faces != faces {
+        setNeedsUpdateConfiguration()
+      } else {
+        shown?.words = words
+      }
+      faces = read.faces
+      line.words = read.spoken
       line.syncedText = line.text
       wordsDidChange()
     }
@@ -135,7 +149,7 @@
     final func redrawWords(_ words: AttributedString) {
       self.words = words
       shown = nil
-      line.words = InlineAttributedText.spoken(words)
+      (line.words, faces) = InlineAttributedText.reading(words)
       wordsDidChange()
       updateConfiguration(using: configurationState)
     }
@@ -183,12 +197,14 @@
     /// The attributes typing at a place in the line takes: those `probe` (the words with a character typed there)
     /// is drawn with at `offset`.
     final func typingAttributes(for probe: AttributedString, at offset: Int) -> [NSAttributedString.Key: Any]? {
-      let drawn = display(probe, traits: traitCollection)
+      // No token is drawn: what is read here is the attributes of a character typed beside them (M6).
+      let drawn = display(probe, traits: traitCollection, drawsTokens: false)
       guard offset < drawn.length else { return nil }
       var attributes = drawn.attributes(at: offset, effectiveRange: nil)
       // A typed character is words, never part of a chip.
       attributes[.attachment] = nil
       attributes[InlineTextStorage.tokenWords] = nil
+      attributes[InlineTextStorage.chipDate] = nil
       return attributes
     }
 
@@ -223,19 +239,27 @@
     final func applyWords(to content: inout UIListContentConfiguration, traits: UITraitCollection) {
       let next = Shown(
         words: words, look: look, contentSize: traits.preferredContentSizeCategory,
-        appearance: traits.userInterfaceStyle, tokenWidth: tokenWidth)
+        appearance: traits.userInterfaceStyle, contrast: traits.accessibilityContrast,
+        direction: effectiveUserInterfaceLayoutDirection, tokenWidth: tokenWidth)
       if next != shown, line.markedTextRange == nil {
         let widest = tokenWidth > 0 ? tokenWidth : .greatestFiniteMagnitude
         let drawn = display(words, traits: traits, maxTokenWidth: widest)
         line.show(drawn)
-        // Until the screen sets them from the run at the caret, typing looks like the line's last words.
+        // Until the screen sets them from the run at the caret, typing looks like the line's last words. A pill's
+        // character is not struck (its image strikes its label): typing after one reads the words undrawn.
         var typing = drawn.length > 0 ? drawn.attributes(at: drawn.length - 1, effectiveRange: nil) : [:]
+        if typing[.attachment] != nil {
+          let undrawn = display(words, traits: traits, drawsTokens: false)
+          typing = undrawn.attributes(at: undrawn.length - 1, effectiveRange: nil)
+        }
         typing[.attachment] = nil
         typing[InlineTextStorage.tokenWords] = nil
+        typing[InlineTextStorage.chipDate] = nil
         line.typingAttributes = typing.isEmpty ? baseAttributes(traits: traits) : typing
         shown = next
       }
-      content.attributedText = InlineTextStorage.measure(line.attributedText, typing: baseAttributes(traits: traits))
+      content.attributedText = InlineTextStorage.measure(
+        line.attributedText, typing: baseAttributes(traits: traits), traits: traits)
       content.textProperties.adjustsFontForContentSizeCategory = false
     }
 
@@ -346,20 +370,29 @@
     }
 
     private func display(
-      _ words: AttributedString, traits: UITraitCollection, maxTokenWidth: CGFloat = .greatestFiniteMagnitude
+      _ words: AttributedString, traits: UITraitCollection, maxTokenWidth: CGFloat = .greatestFiniteMagnitude,
+      drawsTokens: Bool = true
     ) -> NSAttributedString {
+      var drawing = traits
+      if drawsTokens {
+        // A pill's symbol stands on the leading side of the row's direction, which a list forced right to left gives
+        // its cells but not their traits, nor the text view laid over the cell (measured on the simulator).
+        let direction: UITraitEnvironmentLayoutDirection =
+          effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
+        if traits.layoutDirection != direction { drawing = traits.modifyingTraits { $0.layoutDirection = direction } }
+      }
       var drawn = NSAttributedString()
       // A token's attachment is an image of its words, drawn in the colours of these traits.
-      traits.performAsCurrent {
+      drawing.performAsCurrent {
         drawn = InlineAttributedText.display(
           words, textStyle: look.textStyle, bold: look.bold, color: look.color, struckThrough: look.struckThrough,
-          maxTokenWidth: maxTokenWidth, compatibleWith: traits)
+          maxTokenWidth: maxTokenWidth, drawsTokens: drawsTokens, compatibleWith: drawing)
       }
       return drawn
     }
 
     private func baseAttributes(traits: UITraitCollection) -> [NSAttributedString.Key: Any] {
-      display(AttributedString("x"), traits: traits).attributes(at: 0, effectiveRange: nil)
+      display(AttributedString("x"), traits: traits, drawsTokens: false).attributes(at: 0, effectiveRange: nil)
     }
 
     private func fittedLineHeight() -> CGFloat {

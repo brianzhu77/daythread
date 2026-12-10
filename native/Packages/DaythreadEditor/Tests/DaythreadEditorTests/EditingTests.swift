@@ -871,6 +871,11 @@
         ) { value, _, _ in if value != nil { attachments += 1 } }
         #expect(attachments == 1)
         #expect(shownLine.accessibilityValue == "Meet Tomorrow · 3 PM ok")
+        let expected = InlineAttributedText.display(
+          InlineAttributedText.make(content, pageDate: LocalDate("2026-11-26"), in: try makeWorkspace()),
+          textStyle: .body, compatibleWith: try screen.cell(0).traitCollection)
+        let font = shownLine.attributedText.attribute(.font, at: 0, effectiveRange: nil) as? UIFont
+        #expect(font == expected.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
       }
 
       /// A chip whose words are longer than the line is drawn at most as wide as the line, its words cut at the end.
