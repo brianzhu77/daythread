@@ -91,6 +91,7 @@
 | Not moved · pick a later day | The notice when the server answered `snooze-draft` `Pick a later day`. 6 seconds, no button; the `Skipped` notice does not come back |
 | Not moved · changed elsewhere | The same for `Nothing to move`, `Changed elsewhere since; nothing moved`, `No draft for this day` or `Not a day page`; any other refusal, a failure or no connection says `Not done · your text is kept` |
 | Added | The notice after a row's `plus` under `N more open` (`native-phase-1.md` §13.8): the to-do planned for today. 8 seconds, as `Applied`, with `Undo` while the server's slot holds it; its Undo is the server's `undo` |
+| Moved 'Long walk' (Moved '<words>', Moved 'block') | The notice after a line (or a section) is dropped in a new place on the day page (slice 1f.1, D73): the first held line's words as the web writes them, not trimmed and not cut, in straight apostrophes; `Moved 'block'` when that line has no words. 8 seconds, with `Undo`, which is the screen's own (it takes no server slot and holds nothing back): it puts the page back as it was before the move, saved as any edit is, and the notice goes with no `Undone`. It is withdrawn, the words staying, by anything he changes on the page after it (a key, another drop), by a row's action, and by leaving the day. Tapped while a line composes, the composition is committed first; when the page is then no longer, byte for byte, the one the move made (his committed words, or a change from another device drawn meanwhile), nothing is put back and the notice says `Can't undo · edited since` |
 | Can't undo · edited since | The notice when the server refused the Undo of a draft's apply, of an `Added`, of a move from the draft (`Moved to …` after `Move to` or a suggestion's `Another day`), or the reopen of a skip, because something changed since: the web's words for the draft (a straight apostrophe). A row's or the strip's refused Undo keeps `Can't undo · changed since`. 6 seconds, no button |
 | (the rest of the row's actions), Cancel | `More` in a row's swipe opens the system's action sheet (`UIAlertController`, `.actionSheet`, default look): the Another day options, `Pick date…` and `Cancel task` (destructive) in the web's order, then the system's `Cancel`. A popover from the row, on a wide screen and, on iOS 26, on the phone too, where the system shows no `Cancel` item: a tap outside the popover puts it away |
 | (the system's calendar) | `Pick date…` opens the system's calendar (`UICalendarView`, as the day's title opens it): no day selected, today the first that can be picked, the days before it greyed by the system. A popover from the row on a wide screen, a sheet on the phone; picking a day closes it and moves the to-do there |
@@ -246,6 +247,26 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   web's `block-flash`; with Reduce Motion it shows for 1.5 seconds and goes, with no fade. It takes no touch, follows
   its row when the rows above it change, and goes with its row if the row leaves the list; a redraw of the row does
   not cut it short; a second tint replaces the first. VoiceOver is told the layout changed, pointed at the row.
+- **The grip** (slice 1f.1; the web's `editor-touch-handle`): a 28-by-44 control holding the system's
+  `line.3.horizontal` symbol at its default size in the secondary label colour, with no backing, shown only on the line
+  that holds the caret while lines drag (never on the Mac). It stands at the row's trailing edge inside the safe area
+  (leading of the reference row's `Plan for today` while that button stands beside the words; the leading edge, right
+  to left), centred on the caret's first line, and takes no room: no row grows or rewraps for it, so on a line that
+  fills its row it lies over the last letters and the caret, as the web's handle does on a phone. A press on it lifts
+  the caret's line (the system's lift); a tap does nothing, and a second tap at the very end of that line lands on it
+  and does nothing: the caret does not move.
+  It is not in the lifted preview and no grip stays on the row while held. VoiceOver reads `Drag current section or
+  block, button` after the line; it has no action. It does not grow with the text size.
+- **The drop line** (slice 1f.1, D71; the web's `.editor-drop-line`): while a lifted line is held over a place it can
+  land, a 2-point line in the tint (Thread Blue) across the list at that place: from where a row at the landing's
+  depth starts its marker (the rows' content margin plus 20 points a level, read from a shown row, so it follows the
+  text size and the safe area) to the list's trailing layout margin, on the screen's pixel grid, mirrored right to
+  left. It lies at the top of the row the line lands before, or under the last row nested in the one it lands after.
+  Rows do not slide apart. It is drawn over the rows but under the system's lifted preview, a full-width see-through
+  band, so where the finger holds it is seen through the preview, pale (in dark, a dim blue). It follows the
+  autoscroll, goes when there is no landing (over the held rows themselves) and when the finger lifts; it takes no
+  touch and VoiceOver does not read it. The rows that move with the lifted one (a heading's section, a line's nested
+  lines) are drawn at 0.35 opacity until the drag ends, the lifted row itself dimmed by the system.
 - **Separator:** one hairline in the system's separator colour.
 - **Placeholder:** a `rectangle.dashed` symbol and the block's name in secondary colour.
 - **Guest row** (slice 1d.2a; today's draft's suggestions): a list cell that is no line of the page. The system's

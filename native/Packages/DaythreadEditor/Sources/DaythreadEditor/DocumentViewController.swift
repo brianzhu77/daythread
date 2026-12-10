@@ -257,6 +257,10 @@
     /// time. Never for `edit` or `replace`.
     public var onChange: ((_ document: String, _ singleDeleteIds: [String]) -> Void)?
 
+    /// A drop's move was saved: the notice's words (`Moved '…'`), the page as stored before and after. Called after the
+    /// move's `report()`.
+    public var onMoved: ((_ label: String, _ before: String, _ after: String) -> Void)?
+
     /// Called on the main actor each time he types in a line: a character, a deletion, a paste, a dictation, marked text
     /// changing or committed (every `lineTextDidChange`), and a key the page takes (Return, Tab, Shift-Tab, a Backspace
     /// that joins lines: `line(_:didPress:)` when it is taken) or an arrow that leaves the line (`moveCaret`). Never for
@@ -295,6 +299,44 @@
     /// How many indexes this list has built itself: none while its host hands it the index of every workspace (tests
     /// read it).
     public private(set) var indexesBuilt = 0
+    /// How many times the rows' frames were read into a `LandingRows` (tests read it: a count of work bounds the cost).
+    private(set) var landingRowsRead = 0
+    /// Where the finger was at the drop session's last update, from the top of the list's frame; nil before the first.
+    private var fingerOnList: CGFloat?
+
+    /// Whether lines drag: false on the Mac (D76). Sets the list's `dragInteractionEnabled`. Tests set it.
+    var dragsLines: Bool = dragsLinesByDefault(
+      isMacCatalystApp: ProcessInfo.processInfo.isMacCatalystApp, isiOSAppOnMac: ProcessInfo.processInfo.isiOSAppOnMac)
+    {
+      didSet { collectionView.dragInteractionEnabled = dragsLines }
+    }
+
+    /// Lines drag except on the Mac, as a Mac Catalyst app or as the iPhone app running there (D76).
+    nonisolated static func dragsLinesByDefault(isMacCatalystApp: Bool, isiOSAppOnMac: Bool) -> Bool {
+      !isMacCatalystApp && !isiOSAppOnMac
+    }
+    /// What is held while a drag is out; empty otherwise.
+    private(set) var heldIDs: [String] = []
+    /// The row the drag lifted: the system dims it, so the list leaves it alone.
+    private var liftedItem: ListItem?
+    /// The rows that move with what is held but the lifted one (their nested rows included), by code units.
+    private var dimmedIDs: Set<[UInt8]> = []
+    /// The cells dimmed while a drag is out, to undim at its end (a cell the list keeps off screen among them).
+    private var dimmedCells: [BlockCell] = []
+    /// How the lift's words are spoken (tests replace it).
+    var announce: @MainActor (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }
+    lazy var lineDrag = LineDrag(self)
+    /// The 2-pt line that shows where a held line lands (D71): the tint, over every cell, in the list's content so it
+    /// scrolls with the rows. Hidden unless a landing shows (`showDropLine`).
+    private(set) lazy var dropLine: UIView = {
+      let line = UIView()
+      line.backgroundColor = collectionView.tintColor
+      line.layer.zPosition = 1000
+      line.isUserInteractionEnabled = false
+      line.isHidden = true
+      collectionView.addSubview(line)
+      return line
+    }()
 
     /// The app's today, for the rows' facts; a change redraws the rows whose facts change. Nil: no facts.
     public var today: LocalDate? {
@@ -303,7 +345,8 @@
         drawAgainForToday()
       }
     }
-    private var rowsByID: [String: BlockRow] = [:]
+    /// The rows as drawn last, by id (tests read them).
+    private(set) var rowsByID: [String: BlockRow] = [:]
     private var orderedIDs: [String] = []
     private var drawn: [String: AttributedString] = [:]
     /// The rows whose words can be typed into.
@@ -490,6 +533,10 @@
       tap.cancelsTouchesInView = false
       collectionView.addGestureRecognizer(tap)
       collectionView.delegate = listTouches
+      // The list's own drag and drop moves lines (D69); off by default on the iPhone.
+      collectionView.dragDelegate = lineDrag
+      collectionView.dropDelegate = lineDrag
+      collectionView.dragInteractionEnabled = dragsLines
       // A larger text size grows the rows above the line being typed and pushes it down, under the keyboard. The
       // rows are measured again in the layout after the cells take the new size, so the caret is looked for then.
       registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
@@ -1046,6 +1093,8 @@
       // His line, not a row jumped to, is what the list keeps from now on.
       screen?.endJumpKeep()
       screen?.lineSelectionDidChange(line)
+      // The caret's line shows its grip where lines drag (not the Mac, D76).
+      (line.superview as? LineBlockCell)?.gripShown = screen?.dragsLines ?? false
     }
 
     func textViewDidChangeSelection(_ textView: UITextView) {
@@ -1055,6 +1104,7 @@
 
     func textViewDidEndEditing(_ textView: UITextView) {
       guard let line = textView as? LineTextView else { return }
+      (line.superview as? LineBlockCell)?.gripShown = false
       screen?.lineDidEndEditing(line)
     }
 
@@ -1150,6 +1200,13 @@
     func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
       // A tap on the status bar took the page to its top: the same.
       screen?.endJumpKeep()
+    }
+
+    func collectionView(
+      _ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath
+    ) {
+      // A row the list draws again or brings on screen while a drag is out is dimmed as a held row is.
+      screen?.dimIfHeld(cell, at: indexPath)
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
@@ -1284,6 +1341,8 @@
     fileprivate func snapshotApplied() {
       placeTint()
       if let kept = jumpKept, dataSource.indexPath(for: kept.item) == nil { endJumpKeep() }
+      // Only while a line is held, so a redraw with none pays nothing.
+      if !heldIDs.isEmpty { heldListRedrawn() }
     }
 
     /// A scroll animation ended (`scrollViewDidEndScrollingAnimation`): the jump's own leaves its keep; any other (the
@@ -1300,6 +1359,335 @@
     fileprivate func endJump() {
       endJumpKeep()
       endTint()
+    }
+  }
+
+  // MARK: - Moving lines
+
+  extension DocumentViewController {
+    /// The listed line rows (guests skipped; separators and placeholders included) with their frames from the list's
+    /// layout, `held` marked; counts `landingRowsRead`. A row whose id the page holds more than once is left out.
+    ///
+    /// Read as the layout has them now, without laying the list out (a read must stay cheap while a line is held); a
+    /// row far off reads where its estimate puts it until the list measures it.
+    func landingRows(holding held: [String]) -> LandingRows {
+      readLandingRows(holding: held).rows
+    }
+
+    /// `landingRows(holding:)`, and whether the page holds every held id exactly once (so `move` can move them).
+    private func readLandingRows(holding held: [String]) -> (rows: LandingRows, holdsWhatIsHeld: Bool) {
+      landingRowsRead += 1
+      let list = collectionView
+      // Ids are compared by code units, as the page compares them.
+      let heldIDs = Set(held.map { Array($0.utf8) })
+      // A row is a landing only when the page holds its id once: `move` refuses an id the page repeats, and the
+      // editor's own name for a repeat (`x#2`) is no id of the page's. A page only shown holds none.
+      var idCounts: [[UInt8]: Int] = [:]
+      var blocks = editedPage?.blocks ?? []
+      while let block = blocks.popLast() {
+        idCounts[Array(block.id.utf8), default: 0] += 1
+        blocks.append(contentsOf: block.children)
+      }
+      var rows: [LandingRow] = []
+      rows.reserveCapacity(orderedItems.count)
+      for (index, item) in orderedItems.enumerated() {
+        guard case .line(let id) = item, let row = rowsByID[id], idCounts[Array(id.utf8)] == 1,
+          let frame = list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
+        else { continue }
+        rows.append(
+          LandingRow(
+            id: id, depth: row.depth, minY: Double(frame.minY), maxY: Double(frame.maxY),
+            isHeld: heldIDs.contains(Array(id.utf8))))
+      }
+      let holdsWhatIsHeld = !held.isEmpty && heldIDs.allSatisfy { idCounts[$0] == 1 }
+      return (LandingRows(rows), holdsWhatIsHeld)
+    }
+
+    /// The landing at a finger's height `y` (the list's coordinates) while held, from the rows as laid out now; nil
+    /// when nothing is held, or the page no longer holds what is (D93: the drop would be refused).
+    ///
+    /// Read live on every call: a cache saved about 0.5 ms per update on 300 rows only while the list stood still, and
+    /// nothing during the autoscroll (the controller's ruling). The list self-sizes, and a scroll measures the rows it
+    /// brings on screen with no snapshot (the autoscroll's), so it is laid out first: the work its next pass would do
+    /// anyway, and the rows under a finger at the edge are measured, not estimated.
+    func landing(atY y: CGFloat) -> Landing? {
+      guard !heldIDs.isEmpty else { return nil }
+      collectionView.layoutIfNeeded()
+      let read = readLandingRows(holding: heldIDs)
+      guard read.holdsWhatIsHeld else { return nil }
+      return read.rows.landing(atY: Double(y))
+    }
+
+    /// A drop session's update at the finger's height `y` (the list's coordinates): the landing there, and the drop
+    /// line put at it (hidden for none). The finger's place on the list's frame is kept, so a redraw while it is still
+    /// places the line again (`heldListRedrawn`).
+    func holdMoved(toY y: CGFloat) -> Landing? {
+      guard !heldIDs.isEmpty else {
+        holdLeft()
+        return nil
+      }
+      fingerOnList = y - collectionView.contentOffset.y
+      let landed = landing(atY: y)
+      showDropLine(landed)
+      return landed
+    }
+
+    /// The finger's height is no longer the drag's (it left the list, the session ended, the drop was taken): it is
+    /// forgotten and the line hidden, so no redraw brings the line back before the next update.
+    func holdLeft() {
+      fingerOnList = nil
+      showDropLine(nil)
+    }
+
+    /// A snapshot was applied while a line is held: the rows that move with it dimmed again from the new rows (the
+    /// list's layout sets each cell's alpha as it applies its attributes), and the drop line placed again where the
+    /// finger is, or hidden when there is no landing there now.
+    fileprivate func heldListRedrawn() {
+      let list = collectionView
+      list.layoutIfNeeded()
+      var moving = rowsMoving(with: heldIDs)
+      if case .line(let id)? = liftedItem { moving.remove(Array(id.utf8)) }
+      dimmedIDs = moving
+      for shown in list.indexPathsForVisibleItems {
+        if let cell = shownCell(at: shown) { dimIfHeld(cell, at: shown) }
+      }
+      if let fingerOnList { showDropLine(landing(atY: fingerOnList + list.contentOffset.y)) }
+    }
+
+    /// The drop: the page moved, drawn, reported; no caret, the keyboard as it is. Answers the moved first row's index
+    /// path for `coordinator.drop(_:toItemAt:)`, or nil when the drop is refused (D93: nothing saved, nothing said).
+    ///
+    /// Not `restructure`: that ends in `place(caretIn:)`, whose first responder call would bring the keyboard back
+    /// (D73). Drawn as a change from outside is (`replace`), reported as a key the page takes is (`pageTakes`).
+    func moveHeld(_ held: [String], to target: MoveTarget) -> IndexPath? {
+      // A resign's pending draw would draw its older workspace over the move (Question 14). While he composes, a change
+      // held meanwhile is merged from the page before the move when the composition ends, which would undo it on screen.
+      // A move is refused while an action is out, at the drop as at the lift: one may have gone out while it was held.
+      guard !actionsHeld, let page = editedPage, page.isReadable, redrawAfterResign == nil, !isComposing, let workspace,
+        let pageID = shownPageID,
+        let moved = page.move(held, to: target)
+      else { return nil }
+      // Dropped where it was: the stored string is kept, so nothing is saved or said (Question 3).
+      let before = page.document
+      let after = moved.document
+      guard !after.hasSameCodeUnits(as: before) else { return rowIndexPath(ofFirst: held) }
+      let label = page.movedNotice(held)
+      editedPage = moved
+      redraw(pageID: pageID, pageDate: pageDate, in: workspace)
+      forgetLinesUndo()
+      report()
+      onMoved?(label, before, after)
+      return rowIndexPath(ofFirst: held)
+    }
+
+    /// The notice's Undo: when the page is, byte for byte, `after`, it becomes `before` again (with the rows removed one
+    /// at a time kept), is drawn and reported; no caret. False, and nothing changes, otherwise.
+    ///
+    /// Also false while he composes: his marked words are not in the page yet, and a page put back under them would
+    /// be read over by their commit.
+    public func restoreMove(to before: String, ifStill after: String) -> Bool {
+      guard let page = editedPage, !isComposing, let workspace, let pageID = shownPageID,
+        page.document.hasSameCodeUnits(as: after)
+      else { return false }
+      editedPage = replacing(page, with: before)
+      // A resign's pending draw draws the page as it is then, as for `replace`.
+      if redrawAfterResign == nil { redraw(pageID: pageID, pageDate: pageDate, in: workspace) }
+      forgetLinesUndo()
+      report()
+      return true
+    }
+
+    /// Where the first held line's row is listed now; when a guest is in its place, the guest's; else the first row.
+    private func rowIndexPath(ofFirst held: [String]) -> IndexPath {
+      guard let first = held.first else { return IndexPath(item: 0, section: 0) }
+      if let row = indexPath(ofLine: first) { return row }
+      let inItsPlace = guests.first { $0.place == .replacing(lineID: first) }
+      return inItsPlace.flatMap { dataSource.indexPath(for: .guest($0.id)) } ?? IndexPath(item: 0, section: 0)
+    }
+
+    /// The text views' own undo no longer matches the rows after a move, so a shake or Command-Z cannot put a line's
+    /// old words back over the moved page (as `restructure` empties it).
+    private func forgetLinesUndo() {
+      for line in lines { line.undoManager?.removeAllActions() }
+    }
+
+    // MARK: the lift
+
+    /// The alpha of a held row other than the lifted one (Question 13); the lifted row is the system's to dim.
+    static let heldRowAlpha: CGFloat = 0.35
+
+    /// What a press at `point` (the list's coordinates) on the row at `indexPath` holds, or nil (no drag starts): none
+    /// on the Mac (D76), on a page only shown, while an action is out, on a guest (D92), on a control of the row (the
+    /// circle, a mark: their own press wins first anyway, this is the safeguard), in the caret's line (Correction 3),
+    /// or on a row whose id the page does not hold exactly once (`x#2`, a repeated id). Separators and placeholders
+    /// lift (Correction 1). The grip is the one control that lifts, and the one way the caret's line does (Task 9).
+    func heldForLift(at indexPath: IndexPath, point: CGPoint) -> [String]? {
+      guard dragsLines, let page = editedPage, page.isReadable, !actionsHeld,
+        case .line(let id)? = dataSource.itemIdentifier(for: indexPath), let cell = shownCell(at: indexPath)
+      else { return nil }
+      if let control = Self.control(at: cell.convert(point, from: collectionView), in: cell) {
+        return control is LineGrip ? page.held(by: id) : nil
+      }
+      if (cell as? LineBlockCell)?.line.isFirstResponder == true { return nil }
+      return page.held(by: id)
+    }
+
+    /// The control a touch at `point` (the cell's coordinates) goes to in `cell`, as the cell hit-tests it; nil when
+    /// none.
+    private static func control(at point: CGPoint, in cell: UICollectionViewCell) -> UIControl? {
+      var view = cell.hitTest(point, with: nil)
+      while let at = view, at !== cell {
+        if let control = at as? UIControl { return control }
+        view = at.superview
+      }
+      return nil
+    }
+
+    /// The press that may lift the row at `indexPath` (the list asked for its drag items, `heldForLift` having said
+    /// yes): the row's item, read first, then what he composes committed into the page and reported, and editing ended
+    /// (the keyboard goes). Answers the row's item and what it holds, read again from the page as the commit left it;
+    /// nil when the commit's redraw listed another row at `indexPath` (the system would lift that row's cell) or the
+    /// page no longer holds the row's line once. Nothing is held yet: a press let go without moving begins no drag
+    /// (`beginHold` waits for the drag to begin).
+    func prepareLift(at indexPath: IndexPath) -> (lifted: ListItem, held: [String])? {
+      // Read before the commit: a change held while he composed is merged and drawn by it, which can move the rows
+      // and add lines to a heading's section.
+      guard case .line(let id)? = dataSource.itemIdentifier(for: indexPath) else { return nil }
+      endEditingForLift()
+      guard case .line(let listed)? = dataSource.itemIdentifier(for: indexPath), listed.utf16.elementsEqual(id.utf16),
+        let held = editedPage?.held(by: id)
+      else { return nil }
+      return (.line(id), held)
+    }
+
+    /// The drag began: `held` is what is held, the rows that move with it but `lifted` (the system dims that one) are
+    /// dimmed, and the held words are spoken. What he composes is committed and editing ended first, should the press
+    /// not have done it.
+    func beginHold(_ held: [String], lifting lifted: ListItem?) {
+      endEditingForLift()
+      // No height is known until the session's first update.
+      fingerOnList = nil
+      heldIDs = held
+      liftedItem = lifted
+      var moving = rowsMoving(with: held)
+      if case .line(let id)? = liftedItem { moving.remove(Array(id.utf8)) }
+      dimmedIDs = moving
+      for shown in collectionView.indexPathsForVisibleItems {
+        if let cell = shownCell(at: shown) { dimIfHeld(cell, at: shown) }
+      }
+      if let label = editedPage?.heldLabel(held), !label.isEmpty { announce(label) }
+    }
+
+    /// Before editing ends, so the drop is made over a page that holds his words: `moveHeld` refuses while he composes.
+    private func endEditingForLift() {
+      commitComposition()
+      collectionView.endEditing(true)
+    }
+
+    /// The drag ended, dropped or not: nothing held, nothing dimmed.
+    func endHold() {
+      holdLeft()
+      heldIDs = []
+      liftedItem = nil
+      dimmedIDs = []
+      for cell in dimmedCells { cell.heldAlpha = nil }
+      dimmedCells = []
+    }
+
+    /// The drop at a finger's height `y` (the list's coordinates): the landing among the rows as laid out now
+    /// (`landing(atY:)`), then `moveHeld`. Nil when nothing is held, the page no longer holds it, there is no landing,
+    /// or the move is refused.
+    func dropHeld(atY y: CGFloat) -> IndexPath? {
+      // Gone before the page is drawn again, accepted or refused, and not brought back by the move's redraw: once the
+      // drop is taken the finger's height is no longer the drag's.
+      holdLeft()
+      guard let landing = landing(atY: y) else { return nil }
+      return moveHeld(heldIDs, to: landing.target)
+    }
+
+    /// Puts the drop line at `landing`, hidden for nil. It lies `lineY` (the list's content coordinates) across 2
+    /// points, from where a row at the landing's depth starts to the list's trailing layout margin. The start is read
+    /// from a shown row, so it follows the text size and the safe area.
+    ///
+    /// A right-to-left list draws what is put in it mirrored (measured on the simulator: a frame worked out in
+    /// physical points came out flipped, and `convert` between a row and the list answers in the same flipped space),
+    /// so the line is worked out in that space, where its start is on the left whatever the direction; the leading and
+    /// trailing margins are the ones of the side they are on.
+    func showDropLine(_ landing: Landing?) {
+      guard let landing else {
+        dropLine.isHidden = true
+        return
+      }
+      let list = collectionView
+      let rightToLeft = list.effectiveUserInterfaceLayoutDirection == .rightToLeft
+      let leading = rowContentLeadingEdge(atDepth: landing.depth, rightToLeft: rightToLeft)
+      let trailing = list.bounds.width - (rightToLeft ? list.layoutMargins.left : list.layoutMargins.right)
+      let thickness: CGFloat = 2
+      // On the screen's pixel grid: a row at a large text size has a fractional edge, and a 2-point line on half a pixel
+      // is drawn blurred.
+      let scale = max(list.traitCollection.displayScale, 1)
+      func onThePixel(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
+      let left = onThePixel(leading)
+      dropLine.frame = CGRect(
+        x: left, y: onThePixel(CGFloat(landing.lineY) - thickness / 2),
+        width: max(onThePixel(trailing) - left, 0), height: thickness)
+      dropLine.backgroundColor = list.tintColor
+      dropLine.isHidden = false
+    }
+
+    /// Where a row at `depth` starts its content, in the list's coordinates (Question 12): the content's leading
+    /// layout margin of a cell the list shows, less that cell's own indentation, plus `depth` indentations.
+    private func rowContentLeadingEdge(atDepth depth: Int, rightToLeft: Bool) -> CGFloat {
+      let list = collectionView
+      let shown = list.indexPathsForVisibleItems.lazy.compactMap { self.shownCell(at: $0) as? BlockCell }.first
+      let moved = CGFloat(depth) * Self.indentationWidth
+      guard let shown else {
+        // No row on screen to read: the list's own margin.
+        return (rightToLeft ? list.layoutMargins.right : list.layoutMargins.left) + moved
+      }
+      let content = shown.contentView
+      let edge =
+        rightToLeft
+        ? CGPoint(x: content.bounds.maxX - content.layoutMargins.right, y: 0)
+        : CGPoint(x: content.layoutMargins.left, y: 0)
+      return content.convert(edge, to: list).x + moved - shown.indentation
+    }
+
+    /// The rows of the held blocks and of every row nested under them, by code units.
+    private func rowsMoving(with held: [String]) -> Set<[UInt8]> {
+      let heldKeys = Set(held.map { Array($0.utf8) })
+      var moving: Set<[UInt8]> = []
+      var heldDepth: Int?
+      for id in orderedIDs {
+        let depth = rowsByID[id]?.depth ?? 0
+        if let at = heldDepth, depth > at {
+          moving.insert(Array(id.utf8))
+          continue
+        }
+        heldDepth = nil
+        if heldKeys.contains(Array(id.utf8)) {
+          moving.insert(Array(id.utf8))
+          heldDepth = depth
+        }
+      }
+      return moving
+    }
+
+    /// While a drag is out, the cell of the row at `indexPath` dimmed when it moves with what is held, and a cell this
+    /// list dimmed undimmed when it shows another row (a cell reused, for the lifted row too); the lifted row's look is
+    /// otherwise the system's. Nothing while none is out.
+    fileprivate func dimIfHeld(_ cell: UICollectionViewCell, at indexPath: IndexPath) {
+      guard !heldIDs.isEmpty, let cell = cell as? BlockCell, let item = dataSource.itemIdentifier(for: indexPath)
+      else { return }
+      let dimmed =
+        if item != liftedItem, case .line(let id) = item { dimmedIDs.contains(Array(id.utf8)) } else { false }
+      if dimmed {
+        cell.heldAlpha = Self.heldRowAlpha
+        if !dimmedCells.contains(where: { $0 === cell }) { dimmedCells.append(cell) }
+      } else if let index = dimmedCells.firstIndex(where: { $0 === cell }) {
+        cell.heldAlpha = nil
+        dimmedCells.remove(at: index)
+      }
     }
   }
 

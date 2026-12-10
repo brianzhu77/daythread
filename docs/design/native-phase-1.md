@@ -4944,3 +4944,836 @@ Ordered by how much a person would notice.
 | D61 | One host per sheet for the app | `RowSheets`, lifted out of Tasks, Tasks forwarding; an action per send, begun only by the site | Two copies |
 | D62 | The workspace on hand | A reader of the day screen's own while a sheet is open, lent the screen's newest index, forgetting on close | A main-actor read per state |
 | D63 | Drawn ahead, sent behind | The draft handed over before the sheet opens, editing ended first, a presenting guard meanwhile | A sheet for a predicted to-do |
+
+## 19. Slice 1f: chips, the lists, the formatting bar, moving lines
+
+Written 2026-12-09 against the web as it is (`src/components/page-editor.tsx`, `line-drag.ts`, `src/domain/line-move.ts`,
+`date-reading.ts`, `date-chip.ts`, `event-rows.tsx`, `suggestion-menu-placement.ts`, the phone rules of
+`src/styles.css`, BlockNote 0.56's suggestion menu) and the app at main after slice 1e.3c (`c069ac1d`). The overview's
+row (§1, `:29`) is "`@date` chips drawn and made, the `/` and `@` lists, the formatting bar, drag to move lines";
+`native-app.md` §7 (`:208-217`) is the intent: chips as inline attachments, the lists "above the keyboard on the phone
+and at the caret on the Mac", the bar as the keyboard's input accessory view, moving lines as the collection view's
+own drag and drop, the web's Lift Rule not brought across. What earlier slices left to 1f, each closed or named here:
+§10's non-goals (`:363-367`: chips, links, the lists, the bar, styles from the keyboard, moving lines, the phone's
+nesting buttons), 1d.1's and 1d.3's chips (`:923`, `:1358`), 1e.2's and 1e.3's non-goals (`:2732`, `:3522-3523`), and
+the parity table's rows (`native-parity.md:67`, `:68`, `:70`, `:96`, `:100`). What the outline did not know, read from
+the code:
+
+- **The web's phone has no bold or italic button.** The desktop's formatting toolbar (line type, Bold, Italic,
+  Underline, Strike, Link, `page-editor.tsx:2311-2323`) is drawn only when not `compact` (`:3020`; `compact` is
+  max-width 899 px, `:842`). The phone's bar (`:3102-3120`) is Aa, `+`, outdent, indent, undo, redo, Comment (only
+  with words selected), hide keyboard, and an unsaved dot. On a phone no text style can be set; on the desktop they come
+  from the toolbar and BlockNote's keys (Mod-B, Mod-I, Mod-U, Mod-Shift-S, Mod-E).
+- **Aa is line styles, not text styles**: eight, in order Body, Heading 1, Heading 2, Heading 3, Bullet, Numbered,
+  To-do, Quote (`:193-200`), a 4-by-2 panel (`styles.css:1044-1069`). `setStyle` (`:2428-2435`) refuses a role heading,
+  the style the line has, and a heading where `canHoldHeading` fails (`:2300-2307`: no parent, no children); To-do goes
+  in as `checkListItem` and the page's own pass turns it into a task. A to-do turned into anything else is B42's
+  "Removed from tasks" with Undo (`:1227-1234`), which the app does not have (no match for it under `native/`).
+- **The web's line drag is touch only.** `useLineHold` returns for any pointer that is not a touch
+  (`line-drag.ts:77`); the editor is mounted with `sideMenu={false}` (`page-editor.tsx:3018`). On the desktop no line
+  can be dragged at all; F2's six-dot handle (`editor-interaction.md:22`) is not built.
+- **What a hold picks up and what the drop does** (`page-editor.tsx:2097-2137`): a heading holds its section
+  (`sectionRange`, `editor-document.ts:134-143`), any other line itself with what is nested under it; a long press on
+  the line holding the caret is iOS's own (selection, loupe) and the grip beside that line drags it (`:3086-3101`,
+  after 6 px of movement; a tap on it selects the line). The editor is made not editable at the hold, so the keyboard
+  goes down, and "the keyboard stays down after a drag" (`:2133`). The drop is `moveInTree` (`line-move.ts:10-29`),
+  then the notice `Moved '<words>'` with Undo while the document is still the one it describes (`:2126-2131`; toasts
+  of 8 s, `:852-855`).
+- **`moveInTree` has no rule about headings or depth.** Moved blocks become siblings before or after the target with
+  their children; the only refusals are a target inside what is held and a move that changes nothing. A heading can
+  land nested. F5a's hint ("Heading with nowhere to go", `editor-interaction.md:26`) is not built.
+- **Where a drop lands is geometry over the DOM** (`line-drag.ts:21-45`): the deepest line at the finger's height; a
+  line inside a synced block or a database view lands beside that block; below a line that has children means before
+  its first child; otherwise before or after by the line's midline. The page autoscrolls within 48 px of an edge, up
+  to 8 px a frame (`page-editor.tsx:2116-2120`), not F6's 60 px and a screen a second (`editor-interaction.md:27`).
+- **`/` opens at any position**: BlockNote's `handleTextInput` opens a menu when the typed text is its trigger
+  (`SuggestionMenu.ts:348-385`), subject to `shouldOpen`, which the app sets to "not composing and not in a to-do row"
+  (`page-editor.tsx:3021`). `@` and `[[` have `shouldOpen` false and are opened only by `maybeOpenLinkList`
+  (`:1703-1720`): after `@`/`＠` at the line's start or after a character outside `[A-Za-z0-9._%+\-@＠]`, in a
+  linkable line (`:192`) or a to-do row, never while composing or pasting, never over a selection.
+- **The lists' rows on a phone carry no right label.** `styles.css:217-235` hides the badge at the phone's width and
+  makes rows 44 px tall, the list at most `min(380px, 50vh)`; b27 §1 asks for a quiet right label on the `@` list's
+  rows (Correction 3).
+- **The app draws a chip already, as a picture of its stored words.** `InlineAttributedText.display` turns a token into
+  one U+FFFC whose attachment is `InlineTextStorage.token(drawing:maxWidth:)` (`InlineAttributedText.swift:109-140`), a
+  `UIGraphicsImageRenderer` bitmap of `InlineText.plain`'s words (`@Nov 20 3pm`), cut at the line's width
+  (`InlineTextStorage.swift:47-63`). The token is one UTF-16 unit in Core (`InlineContent.swift:14`, `:45`), so caret
+  offsets already agree with the drawing. It is redrawn when the size category or the appearance changes (`BlockCell`'s
+  `Shown`, `BlockCell.swift:42-50`).
+- **Core cannot insert a token or set a style.** `InlineContent` has `replace(_:with:)` for text (`:58`) and a plain
+  run's raw form (`:112`); no insertion of a token and no style toggle. The display already reads `bold`, `italic`,
+  `strike`, `code` and `underline` (`InlineAttributedText.swift:89-97`); `LineTextView` sets
+  `allowsEditingTextAttributes = false` (`LineTextView.swift:53`), so the system's B/I/U items are not offered.
+- **Nothing native reads a date.** `DateMention` has `text(pageDate:)` (the web's `mentionText`) and `timeLabel`; there
+  is no `readDate`, `mayRead` (`date-reading.ts:97`, `:117`), `chipLabel`, `pickerLabel` or `relativeDay`
+  (`event-rows.tsx:120-136`).
+- **The keyboard holder already copies an accessory view.** `takeKeyboard(of:to:)` sets the holder's
+  `inputAccessoryView` from the line's (`DocumentViewController.swift:922-941`), but no line has one. Nothing under
+  `native/Packages` takes part in drag and drop (no `dragDelegate`, no `UIDragInteraction`).
+- **The undo the bar would offer is the line's.** A restructure clears every line's undo
+  (`DocumentViewController.swift:1415-1416`, `:1680`); §10.8 (`:640-641`) has no document-wide Undo. The web's undo and
+  redo are the editor's history.
+- **A to-do's circle and the web's to-do box disagree on the long press.** `line-drag.ts:82` lets a to-do's box pick
+  up the line; the app's circle opens the row's actions on a long press (`TodoBlockCell.swift:41-42`).
+
+### 19.1 Goals, non-goals, anti-goals
+
+**Goals.** What the web's phone layout lets Brian do while writing, on every page the app edits:
+
+1. Move a line, or a heading with its section, by holding it and dragging, with Undo.
+2. Pick a line's kind from a list after `/` or from `+`, and from Aa.
+3. Type `@` and a date in English or Chinese and get a chip; see chips drawn as chips on day and document pages; tap
+   one to open its day.
+4. Nest and lift a line, undo and redo, and put the keyboard away from buttons above the keyboard.
+5. Bold, italic, underline, strike and code from a hardware keyboard, the edit menu and the Mac's menu.
+6. Typing as fast as main.
+
+**Non-goals.** `[[`, `【【` and page links (phase 2, D68); the `/` items the app cannot make (Page, Link to page,
+Database, Button, Synced block, Smart note, Image, File, CSV); changing a chip's date by tapping it (b27 §5: the web
+has none); pasting chips as chips (`page-editor.tsx:601`'s new event ids); Comment (no comments in phase 1); the
+unsaved dot (the header's status line says it); turning a to-do into another kind (B42 is not built natively, D90);
+several lines picked into one drag; moving lines between pages; a document-wide Undo (§10.8).
+
+**Anti-goals.** A hand-built drag (gesture, preview, autoscroll): the collection view's own (`native-app.md:54`). A
+chip whose words the caret can enter. A list that takes the keyboard from the line. A bar or list that covers the line
+being typed.
+
+### 19.2 The split
+
+Five sub-slices, each shipping something Brian can use, after one throwaway spike. Ordered so the riskiest mechanism is
+settled first and each later slice reuses what the earlier built (revised after the builder check, §19.16).
+
+| | Ships | Tasks | Leaves to the next |
+|---|---|---|---|
+| Spike | Nothing: a branch thrown away, a verdict and numbers (§19.3) | 1 | Whether D69 to D71 stand, and the chip's tap path |
+| **1f.1 Moving lines** | A held line or section dragged to a new place, the drop line, the system's autoscroll, the `Moved` notice and Undo; iPhone and iPad | 10 | The grip is the only control added to a row; no bar, no lists |
+| **1f.3a Chips drawn** | Chips drawn as pills on day and document pages, edited or not; a tap opens the chip's day; copy and VoiceOver keep the stored words | 7 | Making a chip |
+| **1f.2 The list at the caret, and `/`** | The list host (phone: on the keyboard; iPad and the Mac: at the caret), keys and touch; Core's change of a line's kind; `/` with the kinds the app makes | 9 | `+` has no bar to sit in; `@` not yet |
+| **1f.3b `@` and making a chip** | `@` and a date make a chip, in English and Chinese | 7 | Styles and the bar |
+| **1f.4 The formatting bar and styles** | The phone's bar (Aa, `+`, outdent, indent, undo, redo, hide keyboard), iPad's shortcuts bar, the Mac's Format menu, ⌘B and the rest | 9 | Nothing of 1f |
+
+The order is the spike, 1f.1, then 1f.2, 1f.3b, 1f.4; 1f.3a needs nothing of 1f.1 or 1f.2 and can run beside 1f.1.
+1f.1 goes first because it is the one mechanism with no precedent in the app: a gesture that must coexist with an
+editable text view's own long press, a first responder, a redraw that places no caret and the circle's menu. 1f.2 is
+next because the list host is the second unknown (key routing while a text view keeps the keyboard and its marked text)
+and 1f.3b reuses it. 1f.3a carries Core labels and the drawing, with the tap settled by the spike. 1f.4 is mostly system
+controls fed by 1f.2's change of kind and the page's existing keys.
+
+### 19.3 The spike
+
+**The mechanism.** A `UICollectionView` drag (the list's `dragDelegate`, `dragInteractionEnabled = true` on the
+iPhone) starting from a row whose cell is covered by an editable `LineTextView` that takes every touch not on a control
+(`BlockCell.swift:240-244`), while another row holds the caret and the keyboard; the drop computed by the app (D71), not
+by the system's insertion gap.
+
+**What it measures**, on the simulator (Debug) and, by the builder if one is at hand, on an iPhone:
+
+1. Of 20 long presses on a line that does not hold the caret, how many start the list's drag, and how many a text
+   selection, a loupe or a text drag instead.
+2. Of 20 long presses in the words of the line that holds the caret, how many start a text selection and how many the
+   list's drag (expected: all selection).
+3. Of 20 presses on a grip (a `UIControl` at the trailing edge of the caret's line), how many start the list's drag.
+4. Of 20 long presses on a to-do's circle, how many open its menu and how many start a drag.
+5. Whether the keyboard goes down when `itemsForBeginning` ends editing, and whether the system's lift survives the
+   cell's text view resigning.
+6. The per-update cost of `dropSessionDidUpdate` computing D71's landing over 300 rows, and whether the system's
+   autoscroll runs while the proposal's intent is `.unspecified`.
+7. Whether the system gives a haptic at the lift on the iPhone (device only).
+8. Item 1 again with the keyboard down (no line holds the caret).
+9. Items 1 to 3 on the iPad simulator, where a text view's own text drag is on by default: how many presses start a
+   text drag instead of the list's.
+10. A sync redraw during a drag: `replace(document:in:)` called from the test while an item is held over the list;
+    whether the session survives, and whether the landing is read from the new rows (§19.4's redraws).
+11. A tap on a chip in an editable text view: whether `textView(_:primaryActionFor:defaultAction:)` is asked for the
+    attachment, and, separately, whether the fallback (a tap recogniser on the line asking `textLayoutManager` for the
+    character at the point) finds it while the caret stays where it was.
+
+**Pass rule.** 1: 20 of 20 drags; 2: 20 of 20 selections; 3: 20 of 20 drags; 4: 20 of 20 menus; 5: the keyboard down
+and the lift drawn; 6: median under 1 ms, and autoscroll seen as a number: with the item held 20 pt from the bottom
+edge for 1 s, the content offset moves by at least 200 pt; 8: 20 of 20 drags; 9: 20 of 20 list drags (a text drag
+fails it); 10: the session survives and the drop line moves to a row that exists. 7 is recorded, not judged. 11 picks
+the tap's path for 1f.3a: the first if it is asked 20 of 20 times, else the fallback if it finds 20 of 20; neither
+fails the spike for chips (19.6's taps on a chip are dropped to "a tap in the line puts the caret", recorded). XCUITest's
+20 of 20 shows that the mechanism repeats; a hand's own variation (a press that drifts, a thumb at the edge) is a hand
+check (§19.12), not shown by it. Any miss in 1 to 6 or 8 to 10 fails the spike. A fail on 1 or 2 means the text view's long press and the list's lift cannot be told apart by place; the
+fallback is the grip alone (drawn on the caret's line, as the web, long presses elsewhere left to the text view), at
+the cost of the web's "hold any line". A fail on 6's autoscroll means D71's line is given up for
+`.insertAtDestinationIndexPath` (the system's gap at the system's index) and an index-to-landing mapping.
+
+### 19.4 Moving lines (1f.1)
+
+**The web.** `line-drag.ts` (400 ms hold, 8 px slop, `navigator.vibrate(10)`, a chip of the words 28 px above the
+finger, held lines dimmed to 0.35, `:47`, `:100`), `page-editor.tsx:2097-2139` (what is held, the label cut to 40
+characters with ` · N lines`, the editor not editable while held, autoscroll, the drop, the notice), the grip
+(`:3086-3101`), `moveInTree`, `sectionRange`.
+
+**Native.** The list's own drag and drop. `collectionView(_:itemsForBeginning:at:)` returns one item when the press is
+on a row that does not hold the caret, or on the grip of the row that does; none in the words of the caret's line, on
+a control, on a guest row, a separator or a placeholder row, on a page he cannot edit, or while an action is out. The
+item's `localObject` is what is held: for a top-level heading, the ids of the sibling range that
+`DraftPlanning.section(startingAt:in:)` gives (`DraftPlanning.swift:55-59`, internal to Core, an index range over one
+level's blocks, a port of `sectionRange`), reached through a new public `EditablePage.held(by:)` that returns the ids;
+for a nested heading or any other line, the line itself (its nested lines go with it as its children). The item's
+`NSItemProvider` is empty: the drag carries no text and is refused by every other app and by the line text views
+(`dropInteraction`'s `canHandle` asks for the local context). At the lift a composition is committed and editing ended
+(the web's `isEditable = false`); the held rows other than the lifted one are dimmed to 0.35. `dropSessionDidUpdate`
+computes the landing (D71) and moves one 2-pt drop line in the system tint, inset to the landing's depth on the
+leading side (the trailing side in a right-to-left layout; `styles.css:954` is the web's).
+*As built (1f.1): a separator and a placeholder row lift as any line does (plan 1f.1, Correction 1).*
+
+The drop does not go through `restructure` (`DocumentViewController.swift:1393`): that needs the line a key was
+pressed in and ends in `place(caretIn:)`, whose `becomeFirstResponder` (`:1715`) would bring the keyboard back. A new
+path, `moveHeld(_:to:)`, sets `editedPage` to the page `EditablePage.move(_:to:)` (new, public, a port of
+`moveInTree`) answers, calls `redraw(pageID:pageDate:in:)`, calls `report()` (which saves by `save-editor` as any
+edit), places no caret, and then calls `onMoved?(label, before, after)` (D73). It hands the item to
+`coordinator.drop(_:toItemAt:)` at the moved row's new index. `itemsForAddingTo` returns none.
+
+**Rows that are not lines.** A guest (`GuestRow`, placed `after` a line or in the place of an empty one,
+`GuestRow.swift:42`, `:53`; listed by `ListItem.items`, `DocumentViewController.swift:754`) is drawn by the host, not
+held in the page: it does not start a drag, and the landing reads only line rows, so a drop between a line and its
+guests lands after the line and the guests are placed again by the host's next hand-over (D92). A guest goes with its
+line only by its `Place` naming the line. Separators drag like lines (a divider is a block); a placeholder row does
+not (it is no block). *As built (1f.1): a placeholder row is a block, lifts, and is a landing before or after it
+(plan 1f.1, Correction 1).*
+
+**Redraws during a drag.** At the lift the line resigns; `lineDidEndEditing` may schedule `hideLinesTheCaretLeft`
+(`:1444`) for the next turn, which redraws the list under the held item; the rows' frames are cached after that redraw,
+not at the lift. A sync's `replace(document:in:)` mid-drag redraws too: the cache is dropped and read again at the next
+`dropSessionDidUpdate`. If what is held is no longer in the page at the drop (a held row deleted elsewhere), `move`
+answers nil, the drop is refused (the system's cancel animation home), nothing is saved and no notice shows (D93).
+*As built (1f.1): no frames are cached; the rows' frames are read live at every update and at the drop, under 1 ms on
+300 rows (plan 1f.1, Decisions, Task 8). As measured: the refused drop does not fly home, the preview shrinks and fades
+where the finger let go (plan 1f.1, Correction 12; the note under D93).*
+
+**Differences, and why.**
+
+- *The lift's preview is the system's* (the cell, lifted), not the web's chip of words 28 px above the finger: the
+  anti-goal. A heading's section lifts its heading row with the other rows dimmed; ` · N lines` is in VoiceOver's
+  announcement, not under the finger (D72).
+- *The system's lift timing*, not 400 ms and 8 px: the collection view's drag exposes no delay. To measure in the
+  spike.
+- *The grip needs the same press as a line*, where the web's grip moves after 6 px with no hold. A grip that moves at
+  once needs its own `UIDragInteraction`; that is the fallback if spike item 3 shows the press too slow to be the grip's
+  point. Not determined; what would determine it: Brian's first try.
+- *The grip's place.* A 28-by-44 `UIControl` on the cell (so `hitTest`, `BlockCell.swift:240-244`, leaves it its touch),
+  at the trailing margin, centred on the caret's first line. The words' trailing edge (`pinWords`, `:215`, the content's
+  trailing margin) moves in by the grip's width on the caret's line only, a constraint's constant changed at focus,
+  which rewraps that line once when the caret enters it (measured under M1). On a reference row the plan button
+  (`TodoBlockCell.swift:560-584`, shown when `RowFacts.planForToday`, at the same margin, `:612`) keeps its place; when
+  both show, the grip goes leading of it and the words make room for both. *As built (1f.1): the grip takes no room;
+  no constraint changes and no row grows or rewraps when the caret enters it, and where the row's trailing margin
+  does not hold it, it lies over the words' last points, as the web's (plan 1f.1, Correction 2).*
+- *Autoscroll is the system's*, not 48 px and 8 px a frame (spike item 6).
+- *Haptic*: the system's at the lift if the iPhone gives one; otherwise `UIImpactFeedbackGenerator(style: .light)` at
+  the lift, as the day screen's tick (`DayViewController.swift:198`). To measure on a device (spike item 7).
+- *No drag on the Mac* (D76), as the web's desktop.
+- *A to-do's circle keeps its long press* for the row's actions (D70).
+
+**VoiceOver.** The list's drag is reachable from the rotor's drag items (the system's, given by the drag delegate);
+the lift announces "Moving <words>, N lines"; the drop announces the notice. *As built (1f.1): the lift announces the
+web's drag chip, `heldLabel` (plan 1f.1, Correction 4). No VoiceOver drag is built or verified: VoiceOver reads the
+grip as a button with no action, and has no way to move a line in 1f.1 (§19.12).*
+**Dynamic Type.** The drop line's inset
+follows the row's indentation at the size.
+
+### 19.5 The list at the caret (1f.2)
+
+**The web.** BlockNote's `SuggestionMenuController` per trigger (`page-editor.tsx:3021-3077`), placed by
+`suggestion-menu-placement.ts` (at the caret, below unless under 300 px of room, clear of the phone bar, at most 600
+tall), 280 px wide, phone rows 44 px tall, at most `min(380px, 50vh)` (`styles.css:217-235`). Arrow keys move, Enter
+picks unless composing, Escape closes and keeps the text; it hides when the selection is not empty, the block changes,
+or the caret goes before the trigger (`SuggestionMenu.ts:316-334`); it closes once more than 3 characters are typed past
+the last query that had items (`useCloseSuggestionMenuNoItems.ts`). Every item stays in the list and it scrolls past
+about 8 rows (F13; `page-editor.tsx:3022`, titles only).
+
+**Native.** One `CaretList` view owned by `DocumentViewController`, never first responder: a `UICollectionView` list of
+system list cells (title, an optional secondary text on the trailing side), fed by a pure Core function per trigger
+(`SlashList.items(query:onDayPage:)`, `DateList.items(query:anchor:composing:)`). The line keeps the keyboard and its
+marked text.
+
+*Its host.* `DocumentViewController.view` is the collection view (`loadView`, `:473`), so the list is a subview of the
+collection view laid out against its `frameLayoutGuide` (so it does not scroll with the rows) and its
+`keyboardLayoutGuide`, as `keyboardEdge` already is (`:478-487`); the document view controller owns and lays it out,
+and keeps it in front of the cells when the list adds subviews.
+
+*Keys.* Return comes by two ways and both are routed: the software and hardware Return reach
+`textView(_:shouldChangeTextIn:)` first (`line(_:shouldReplace:with:)`, `:1309-1314`), which calls
+`line(_:didPress: .returnKey)` when nothing is marked; `insertText` (`LineTextView.swift:163`) handles a Return only to
+commit marked text. So the pick is at the top of `line(_:didPress:)`: with a list open, `.returnKey` picks the
+highlighted row instead of `pageTakes`. ↑ and ↓ go to the list from `LineTextView`'s key commands (`:296-308`) only
+when nothing is marked; while text is marked they stay with the input method's candidates. Escape is a key command
+added while a list is open.
+
+*Triggers.* A trigger is looked for after a change the line reports as typed (`lineTextDidChange`, `:1323`) and
+never after a paste, a drop or a commit made from outside: `LineTextView.replaceSoon` (`:125`, paste) and `flatten`
+(`DocumentViewController.swift:1674`) set a flag,
+`changeIsPasted`, read and cleared by the trigger check (the web's `pastingNow`, `page-editor.tsx:550`). While text is
+marked no list opens (`/` and `@` committed by pinyin open once the composition commits, when the character before the
+caret is the trigger; the web's `composing` gate, `:3021`, `:1704`); a list already open stays and shows the web's
+"keep typing" row for `@`.
+
+- **Horizontally compact (the phone, and iPad in Slide Over or a narrow split).** The list sits on the keyboard: pinned
+  to `keyboardLayoutGuide`'s top (the bar is part of the keyboard's frame once 1f.4 adds it, so the list is above it),
+  across the readable width, rows of the system's height (44 pt at the default size), at most 4.5 rows. Its height is
+  also at most the room between the keyboard's top and the caret line's bottom plus one row's margin, and at least
+  1.5 rows: in landscape on the smallest phone (iPhone SE, about 120 pt above the keyboard and bar) that is 1.5 rows,
+  scrolling. `followKeyboard` (`:1865`) adds the list's height to the bottom inset so `revealCaret` (`:1879`) keeps
+  the caret's line above it; the list never covers that line.
+- **Horizontally regular (iPad, the Mac).** The list floats at the caret's rect, 280 pt wide, below the caret unless
+  under 300 pt of room (the web's rule), at most 8 rows, in the system's popover material and shadow; it follows the
+  caret's rect after each keystroke and after `revealCaret`'s own scroll (`:1333`, `:1879-1890`, which scrolls while he
+  types), and closes only on a scroll he makes (`scrollViewWillBeginDragging`). With iPad's floating keyboard the
+  keyboard guide does not cover the list, which is placed by the caret alone.
+- **Which form where.** The list follows the size class (a trait change while it is open moves it); the bar follows the
+  device (§19.7): an iPhone has the accessory bar, an iPad the shortcuts bar in every size class.
+
+**Differences, and why.** On the phone the list is a strip on the keyboard, not at the caret: the intent
+(`native-app.md:210-211`) and the thumb's reach, and the caret's line is never covered. It is not a presented
+`UIPopoverPresentationController`: a presentation becomes the target of key commands and dismisses on the next touch in
+the text, while the list must let him keep typing (D77). Not determined: whether a popover with `passthroughViews`
+would keep the line's hardware keys on iPad; what would determine it: one hosted test sending a key with a popover up.
+
+**VoiceOver.** On open the count is announced ("9 choices"); each row is an element with its title, its badge as the
+value; the line keeps the focus, the rows follow it in order; a double-tap on a row picks it. **Dynamic Type.** Rows
+grow with the size; at the accessibility sizes the phone shows 2.5 rows and iPad's list grows to 360 pt wide.
+
+**The `/` list.** In the web's order (`:3021-3073`), only what the app makes (D79): Task (`todo`, `task`, `任务`), then
+the suggested Bullet List and Heading 2, then Heading 1, Heading 3, Quote, Numbered List, Body (`p`, `paragraph`,
+`body`, `text`, `正文`), Separator (`divider`, `hr`, `line`, `horizontal rule`, `separator`, `---`, `分隔线`), with
+BlockNote's aliases for the rest (`core/src/i18n/locales/en.ts:3-99`, `:173-177`; the app's at `page-editor.tsx:183-190`).
+Titles only. Filter: a case-insensitive substring of the title or any alias (`getDefaultSlashMenuItems.ts:288-299`).
+Picking first removes the `/` and the query typed after it (BlockNote's `clearQuery`, `SuggestionMenu.ts:129-141`,
+called by `SuggestionMenuWrapper.tsx:40` before an item runs), then replaces the line when it is empty, else inserts
+after (`getDefaultSlashMenuItems.ts:58-96`); Task makes `NewBlock.make(.todo, …)` (`NewBlock.swift:6`, `:17`) with
+the page's role and plan date (`:63`); Separator follows the web's `insertSeparator`. Opens on `/` typed at any
+position, not while composing, not in a to-do row; from `+` on the bar (§19.7).
+
+*Core's change of kind, built in 1f.2.* The only code that changes a line's kind is inside the private
+`applyShortcut` (`EditablePage+Shortcuts.swift:15-38`: `NewBlock.make`, the colours and alignment kept, the content
+set). 1f.2 lifts it into a public `EditablePage.setKind(_:of:)`, used by the shortcut, `/` and Aa, returning nil when
+the change is refused: a to-do turned into anything else (D90), a role heading, the kind the line has, and a heading
+where `canHoldHeading` fails (the line has a parent or children), for `/` as for Aa (D94). Core has no
+`canHoldHeading` today (no match under `native/`; `indent` refuses only a heading's nesting,
+`EditablePage+Nesting.swift:13`): it is ported from the web's Aa (`page-editor.tsx:2300-2307`) into `setKind`. The
+typed `# ` keeps the web's input rule, which does not check. `/` Task on a non-empty line inserts a new to-do after it,
+which is not a change of kind.
+
+### 19.6 `@` and date chips (1f.3a drawn, 1f.3b made)
+
+**The web.** The inline spec `dateMention` (`page-editor.tsx:176-179`; props `eventId`, `date`, `time`; no content),
+stored as `{"type":"dateMention","props":{"eventId":"e1","date":"2026-11-20","time":"15:00"}}`, `time` `""` for none.
+The list, `dateItems` (`:1775-1789`): the anchor is the page's date, or today on a document; while composing, one
+"keep typing" row; an empty query gives the anchor and the next three days with `relativeDay` badges; a reading gives
+one row, `pickerLabel` with `rowTime` or `All day`; a prefix of a reading (`mayRead`) gives the hint "Keep typing a
+date" (subtext `Nov 20 · Fri · 3pm`), on which Return is an ordinary Return; anything else closes the list and leaves
+the text. It reopens after a composition when `@word` reads (`:1727-1747`). `chooseDate` (`:1807-1828`): the used part
+of the query becomes a chip with a fresh `crypto.randomUUID()` and `time ?? ''`; the unused rest stays as text after
+it; a space follows unless the next character is whitespace; one undo step. The chip drawn: `chipLabel`
+(`event-rows.tsx:129-136`: `Today`, `Tomorrow`, else `Thu, Nov 20`, the year when off the page's or today's year, then
+` · 3 PM`), a `page-ref date-ref` pill with a calendar icon (`:140-150`, `styles.css:916-918`), never wrapping
+(`:1783`); a tap opens `/day/$date`.
+
+**Native, Core.** `DateReading` ports `readDate` and `mayRead` whole: today/tod, tomorrow/tmrw/tmr, 今天, 明天, 周X,
+English weekdays (the coming one, today included), ISO, 11月20日/号, M/D(/YYYY), month names, `20 Nov`, then a time
+after a space or comma; a time alone is the anchor's day; a leading space reads nothing; `nextMonthDay` looks four years
+ahead (`date-reading.ts:46-129`). `DateLabels` ports `chipLabel`, `pickerLabel` and `relativeDay`.
+`InlineContent.insertToken(_:replacing:)` (new) replaces a range of units with one token and returns the caret after
+it; `DateChip.make(date:time:eventId:)` builds the token's JSON in the web's key order. The event id is
+`UUID().uuidString.lowercased()`, the web's form.
+
+**Native, which rows (1f.3a).** Pills are drawn on day pages and document pages, edited or not (D95). Two paths make a
+row's words (`DocumentViewController.swift:736-741`): an edited row by `InlineAttributedText.make(InlineContent, …)`,
+which marks each token with `InlineToken`; a row only shown by `make(JSONValue, …)` (`InlineAttributedText.swift:23`),
+which reads a chip as plain words and marks nothing. 1f.3a makes the JSON path mark a `dateMention` the same way (an
+`InlineToken` carrying the item), so `BlockCell.display` draws both with the pill. Tasks and Calendar rows (`TaskRowView`,
+the calendar's rows) keep plain words in 1f.
+
+**Native, drawing.** The chip stays one attachment character (D80); its image becomes a pill: the `calendar` symbol and
+`chipLabel`'s words in the line's font at the size category, a tertiary fill, the secondary label colour, a 4-pt radius,
+drawn by `UIGraphicsImageRenderer` as today, cut with an ellipsis at the line's width (as now). Images are cached by
+(words, font, scale, appearance, width), so a configure that changes none of them draws nothing. `Shown` gains the day
+(`BlockCell.swift:42-50`), so `Today` and `Tomorrow` redraw when the day turns, at the screen's existing day change.
+
+**Drawn words and stored words.** Today one string, `InlineTextStorage.tokenWords`, is both what the attachment draws
+and what `pasteboardWords` copies (`LineTextView.swift:218-229`), and the line's `words` (`:77`) feed VoiceOver. They
+part (D96): the attachment draws `chipLabel`; `tokenWords` stays the stored words, `mentionText` (`@Nov 20 3pm`, the
+web's copy text, `page-editor.tsx:178`), so copy, cut and VoiceOver are unchanged.
+
+**Caret and deletion.** The caret stands before or after the chip, never in it (one unit). Backspace after it removes it
+whole (already, through `replace`); a selection over it copies `@Nov 20 3pm`. The attachment's bounds put its baseline
+on the words' (from the font's descender), so the caret beside it is the line's height.
+
+**The line's undo after a chip is made (1f.3b).** Making a chip goes through the page and `redrawLine`
+(`DocumentViewController.swift:1665-1670`), which sets new text while the text view's undo stack still holds the typed
+`@tomorrow`; undoing it would replay stale ranges. The stack is cleared after the chip, as `flatten` does (`:1680`)
+(D97). The cost: Undo does not give back `@tomorrow` as the web's one step does (`page-editor.tsx:1810-1812`);
+Backspace removes the chip and he types the words again. A registered undo that restores `@query` through the page
+was weighed and left out: the text view's earlier entries would sit on text the page rewrote. The same clear follows a
+style toggle (1f.4) and a change of kind (as `restructure` already clears, `:1415-1416`).
+
+**The tap.** A tap on the chip opens its day through the host (`DayViewController.open(_:)`, `:1962`), a composition
+committed and editing ended first, as `openEvent` (`:832-846`), via a new `onDateTapped?(LocalDate)`. On an edited row
+the spike (§19.3, item 11) picks the path: the text view's text-item API (`textView(_:primaryActionFor:defaultAction:)`
+with a `.textAttachment` item), or a tap recogniser on the line that asks `textLayoutManager` for the character at the
+point. On a row only shown, the text view takes no touch (`isUserInteractionEnabled = editable`, `BlockCell.swift:76`);
+the cell gets it, and a tap recogniser on `LineBlockCell`, installed only while the words hold a token and the row is not
+editable, converts the point into the line's coordinates and asks the same layout manager (which lays the words out
+whether or not they take touches) for the attachment's frame; outside it the tap goes on to the row as today.
+
+**VoiceOver.** The line's value stays `words` (`LineTextView.swift:63-66`), which speak a chip as its stored words: "at
+Nov 20 3pm" as VoiceOver reads `@Nov 20 3pm`. The chip is not its own element (the web's is not either).
+**Dynamic Type.** The pill is drawn at the line's font and redrawn on a size change; at AX5 a chip wider than the line
+is cut, as now.
+
+**Differences, and why.** The phone's `@` rows carry no right label, as `styles.css:217-235` (D83); iPad and the Mac
+show it. "Composing" is `markedTextRange != nil`. **Right to left.** The pill draws the symbol on the leading side of
+its words in the line's writing direction.
+
+### 19.7 The formatting bar and styles (1f.4)
+
+**The web.** `page-editor.tsx:3102-3120`, read above.
+
+**Native, phone.** `LineTextView.inputAccessoryView` is one `UIToolbar` shared by every line (the holder copies it,
+`DocumentViewController.swift:941`): **Aa** (a bar item with a `UIMenu` of the eight line styles, the line's own
+checked, the rest disabled where `setKind` would refuse), **`+`** (the `/` list at the caret; disabled in a to-do row,
+D98), a space, **outdent** and **indent**, a space, **undo** and **redo** (the line's `undoManager`, D88), a space,
+**hide keyboard** (`endEditing`). Outdent and indent run `pageTakes(.shiftTab)` and `pageTakes(.tab)`
+(`DocumentViewController.swift:1348`). `indent` and `unindent` are internal to Core and change the page
+(`EditablePage+Nesting.swift:8`, `:25`), so their enabled state asks the public `press(_:at:)` (`EditablePage.swift:68`)
+on a copy of the page at each caret move and keeps whether it answered a caret; the copy is a value, its cost under
+M10.
+
+The web's `+` calls `openSuggestionMenu('/')` (`page-editor.tsx:3105`), which opens programmatically and does not ask
+`shouldOpen` (`:3075`'s comment), so on the web `+` opens in a to-do row and a pick turns the to-do (B42). The app
+disables `+` in a to-do row (D98). The web's `+` inserts no `/` (the call without `deleteTriggerCharacter` decorates the
+whole block, `SuggestionMenu.ts:228`, `:397-410`); the app's `+` inserts none either, and the list's query starts empty
+at the caret.
+
+While the keyboard holder holds the keyboard (`takeKeyboard`, `:941`, which gives it the same bar) no line is first
+responder; the bar's items act on `focusedLine` and do nothing without one. The hold begins and ends within one
+restructure on the main actor, so no tap arrives in it.
+
+Symbols `textformat`, `plus`, `decrease.indent`, `increase.indent`, `arrow.uturn.backward`, `arrow.uturn.forward`, `keyboard.chevron.compact.down`;
+plain bar items, each labelled as the web (`Line style`, `Insert block`, `Outdent`, `Indent`, `Undo`, `Redo`, `Hide
+keyboard`).
+
+**Native, iPad.** No accessory view: the same items in the line's `inputAssistantItem` groups (leading: Aa, `+`;
+trailing: outdent, indent), the system's shortcuts bar, which with a hardware keyboard becomes the floating bar the
+system draws; undo and redo are already the system's there. **The Mac.** No bar; a Format menu (`UIMenuBuilder`) with
+the eight line styles and the five text styles, each with its key.
+
+**Keys** (hardware keyboard, every device): ⌘B, ⌘I, ⌘U, ⇧⌘S, ⌘E toggle bold, italic, underline, strike, code on the
+selection (BlockNote's keys); ⌥⌘1, ⌥⌘2, ⌥⌘3 headings, ⇧⌘7 numbered, ⇧⌘8 bullet, ⇧⌘9 to-do (BlockNote's check list,
+which the web turns into a task), ⌥⌘0 body (BlockNote's block keys), by `setKind`'s rules. Bold, italic and underline
+are not new key commands: the system already binds ⌘B, ⌘I, ⌘U to `toggleBoldface(_:)`, `toggleItalics(_:)`,
+`toggleUnderline(_:)` (in Catalyst's default Format menu, and on iPad's keyboard), so `LineTextView` overrides those
+three actions to go through Core and answers `canPerformAction` for them over a non-empty selection although
+`allowsEditingTextAttributes` stays false (D89). Strike and code are key commands of its own. On the Mac ⌘E is the
+system's Use Selection for Find, and ⇧⌘S may be bound by the default menus: on the Mac code has no key (the Format
+menu's item only), and strike keeps ⇧⌘S unless the build finds it taken, then it too has none (D99). The system's
+bindings are "to verify on the Mac build" in 1f.4's first task that touches keys. The edit menu over a selection gains
+strike and code beside the system's B/I/U (`editMenu(for:suggestedActions:)`).
+
+**Differences, and why.** Aa is a menu, not a 4-by-2 panel: a system control, nothing lost. No Comment and no unsaved
+dot (non-goals). A style key with an empty selection does nothing, where the web toggles a stored mark for the next
+words (D89).
+
+**VoiceOver.** Each item is labelled; a disabled item says so. **Dynamic Type.** The bar's symbols follow the
+system's bar sizing; at the accessibility sizes a long press on an item shows the system's large-content viewer.
+
+### 19.8 Decisions
+
+**D67. The split: a spike, then moving lines, the list and `/`, `@` and chips, the bar and styles.** Risk first: the
+drag has no precedent in the app, and the list host is reused by `@`. *The alternative*: the overview's order, chips
+first, the most visible gap. *Cost if wrong*: none in code; chips a few weeks later.
+
+**D68. `[[`, `【【` and page links stay in phase 2.** `native-app.md:316-317` puts Pages in phase 2, and a link needs a
+page to land on. *Cost if wrong*: §10's and the parity table's 1f rows name them (Correction 1).
+
+**D69. Lines move by the collection view's own drag and drop.** The intent (`native-app.md:216`) and the anti-goal: the
+system's lift, preview, autoscroll, cancel and VoiceOver come with it. *The alternative*: a long press and pan of the
+app's own, as the web. *Cost if wrong*: the spike says so before 1f.1 begins.
+
+**D70. A drag starts by a long press on a line without the caret, and from the grip on the caret's line; a to-do's
+circle keeps its menu.** The web's rule (`page-editor.tsx:2100`), and 1e's circle (`TodoBlockCell.swift:41-42`) is a
+built, tested way to the row's actions. *Cost if wrong*: on a to-do row the press is on the words, not the circle
+(Correction 7).
+
+**D71. The landing is the web's rule, computed from the rows' frames, shown as a 2-pt line at its depth; not the
+system's gap.** The system's insertion index cannot say depth or "before the first child", and one index is two
+places in the tree. *The alternative*: `.insertAtDestinationIndexPath`, rows sliding apart. *Cost if wrong*: no rows
+sliding apart (F4 asks for 150 ms); a change of intent and a mapping from index to landing.
+
+**D72. A heading holds its section; any other line itself and what is nested under it; one drag holds one such
+thing.** The web's `holdOf`; `DraftPlanning.section` ports `sectionRange` already. *Cost if wrong*: none known.
+
+**D73. After a drop the keyboard stays down and no caret is placed; the host shows `Moved '<words>'` with Undo for
+8 s, honoured while the document is still the one the move made.** The web's code (`:2126-2133`). The route: the
+document view controller's new `onMoved: ((_ label: String, _ before: String, _ after: String) -> Void)?`, called by
+`moveHeld` after its `report()`; the day screen shows the notice through its `ScreenNotice` with an `Undo` that is not
+the server's slot (NoticeView's `onUndo` hands back an operation id, `NoticeView.swift:11`, `:59`, `:389`: the screen
+mints a local id, `move-<uuid>`, and keeps `before` and `after` under it). On `Undo` the screen calls the editor's new
+`restoreMove(to before: String, ifStill after: String) -> Bool`, which compares `editedPage.document` with `after` as
+strings (the page's stored form, `EditablePage.swift:44`; the web compares `JSON.stringify(editor.document)`), and
+when equal sets `editedPage` from `before`, redraws, reports (a `save-editor`), places no caret and answers true; when
+not, answers false and the screen shows the web's "Can't undo" words. `replace(document:)` (`:672`) is not used: it is
+for a change from outside and reports nothing. Any later report from the editor (`onChange`) withdraws the `Undo`, as the
+web's fingerprint retires its notice (`:848-849`). *Cost if wrong*: F5's caret at the end of the moved block
+(Correction 4) is one first-responder call.
+
+**D74. No depth or heading rule beyond `moveInTree`.** The web lands a heading nested; the shared cases are the web's.
+*Cost if wrong*: F5a, a hint the web has not built either.
+
+**D75. Autoscroll and the lift's haptic are the system's; a light impact at the lift only if the iPhone gives none.**
+The anti-goal. *Cost if wrong*: an edge faster or slower than the web's 8 px a frame.
+
+**D76. No line drag on the Mac.** The web's mouse has none (`line-drag.ts:77`). *Cost if wrong*: one flag and a pointer
+path to test.
+
+**D77. The list is a view the document owns, never first responder: a strip on the keyboard on the phone, a panel at
+the caret on iPad and the Mac.** The line keeps the keyboard and its marked text. *The alternative*: a presented
+popover. *Cost if wrong*: the panel's look is the app's, close to the system's popover but not it.
+
+**D78. With the list open, ↑ and ↓ move, Return picks (not while composing), Escape closes and keeps the text, a tap
+picks; it closes by BlockNote's rules.** The web's keys. *Cost if wrong*: none.
+
+**D79. `/` offers only the kinds the app makes, in the web's order with its aliases.** An item that cannot be made would
+be a dead row. *Cost if wrong*: Brian looks for Page there; it comes with phase 2.
+
+**D80. A chip is one attachment character with a pill image, not a styled run of words.** Core's token is one unit
+(`InlineContent.swift:14`); a run of words would let the caret in and break every offset Core and the text view agree
+on. *Cost if wrong*: none the web shows; its chip is an atom too.
+
+**D81. A chip reads as `chipLabel` (relative to today, the year off the page's or today's), redrawn when the day
+turns.** The web's words. *Cost if wrong*: none.
+
+**D82. A tap on a chip opens its day; a chip's date is not edited.** The web's (b27 §2, §5). *Cost if wrong*: a later
+cut.
+
+**D83. The `@` list opens, fills and closes by `maybeOpenLinkList` and `dateItems`; the phone's rows carry no right
+label.** The web's code over b27 §1 (Correction 3). *Cost if wrong*: one secondary text.
+
+**D84. A chip is made as `chooseDate` makes it**: a fresh lowercase UUID, `time` `""` for none, the unread rest as text
+after it, a space unless whitespace follows. *Cost if wrong*: none.
+
+**D85. VoiceOver reads a chip within the line's value, as its stored words (`@Nov 20 3pm`, D96); the list's count is
+announced on open.** *Cost if wrong*: VoiceOver hears "Nov 20 3pm" where the eye sees "Thu, Nov 20 · 3 PM"; a spoken
+form per chip is one function.
+
+**D86. The phone's bar is a `UIToolbar` input accessory in the web's F16 order, less Comment and the dot.** A system
+control; Comment has nothing to open in phase 1. *Cost if wrong*: one item.
+
+**D87. iPad puts the items in the shortcuts bar; the Mac has a Format menu; neither has an accessory bar.** The
+system's place on each; the web's wide layout has no bar either. *Cost if wrong*: the phone's accessory on iPad, one
+branch.
+
+**D88. Undo and redo are the line's, and reach back only to the page's last own change in that line.** The app has no
+document history (§10.8); a split, a join, a move, a change of kind, a chip made and a style toggled each clear the
+line's stack (D97), so none of them is undone by the bar (a move has its notice). *Cost if wrong*: Undo after a Return
+or a chip does nothing; the buttons are disabled when the line's manager cannot undo, so it shows.
+
+**D89. Styles toggle on a selection, from keys, the edit menu's Format and the Mac's menu, through a Core API; nothing
+pending at an empty caret.** The system's B/I/U would set attributes Core never sees. *Cost if wrong*: ⌘B then typing
+gives plain words; a typing-style state per line.
+
+**D90. Aa on a to-do row shows To-do checked and the rest disabled; `setKind` refuses to turn a to-do into anything.**
+B42 (a to-do turned away, with Undo) is not built natively. *Cost if wrong*: a to-do cannot become a bullet in the app
+until B42 is.
+
+**D91. The web lifts three things into `src/domain` for their cases, its behaviour unchanged**: the `/` items
+(`slashItems`), `dateItems`, and `chooseDate`'s content change (`withDateChip`). `dropAt` stays as it is (DOM
+geometry); the app's landing is tested by its own cases. *Cost if wrong*: one web pull request.
+
+Added after the builder check (§19.16):
+
+**D92. Guest rows neither start a drag nor count as a landing; a guest moves with its line only by its `Place`.** The
+host draws them and hands them again after each change (`GuestRow.swift:42`, `:53`). *Cost if wrong*: a drop between a
+line and its guests lands after the line, and the guests are drawn after the moved line's new place at the next
+hand-over, not where the finger was.
+
+**D93. A drop whose held rows are gone is refused in silence: the system's cancel, nothing saved, no notice.** `move`
+answers nil, as the web's `moveInTree` does. *Cost if wrong*: he sees the lifted line fly home with no word why; a
+notice is one string.
+*As measured (Task 12, slice 1f.1, iPhone 17 simulator, iOS 26.5):* the lifted line does not fly home in either case.
+With the held line taken out of the page at the drop, its row is gone at once and the preview shrinks and fades where
+the finger let go (about 0.4 s). With the drop refused over an unchanged page, the row is back at full strength at once
+and the preview again shrinks and fades at the finger (about 0.4 s). In both, nothing is saved and no notice is shown;
+the controller ruled this fade to be D93's silent refusal (`tests/evidence/native-phase-1f1/d93-*-frames.png`).
+
+**D94. `/` and Aa both refuse a heading where `canHoldHeading` fails** (a line with a parent or children), although the
+web's `/` does not check (`getDefaultSlashMenuItems.ts:68-90` updates or inserts whatever the line is). One rule for
+both ways in. *Cost if wrong*: `/` Heading 2 on a nested bullet does nothing in the app where the web makes a nested
+heading; the item is drawn disabled so it shows.
+
+**D95. Pills are drawn on day and document pages, edited or not, and a tap opens the day on both; Tasks and Calendar
+rows keep plain words in 1f.** The page is where chips are written. *Cost if wrong*: a Tasks row shows `@Nov 20 3pm`
+where the page shows a pill, until those rows take the same drawing.
+
+**D96. The pill draws `chipLabel`; copy, cut and VoiceOver keep the stored words, `mentionText`.** The web copies the
+stored form (`page-editor.tsx:178`). *Cost if wrong*: see D85.
+
+**D97. The line's undo stack is cleared after a chip is made, a style toggled or a kind changed.** The code already
+clears it after every change the page makes (`DocumentViewController.swift:1415-1416`, `:1680`). *Cost if wrong*: no
+one-step undo of a chip back to `@query` (the web has one, `:1810-1812`); a registered undo through the page.
+
+**D98. `+` is disabled in a to-do row.** The web's `+` skips `shouldOpen` and would turn a to-do (B42, not built). *Cost
+if wrong*: Brian cannot insert a block after a to-do from `+`; Return then `/` does it.
+
+**D99. On the Mac, code has no key and strike's ⇧⌘S is kept only if the build finds it free; B/I/U use the system's
+actions.** The system's bindings win on the Mac. *Cost if wrong*: ⌘E on the Mac does not set code, as on the web's
+desktop.
+
+### 19.9 Cost, measured
+
+What runs per keystroke with no list open: the trigger check (the two characters before the caret, the line's kind,
+the paste flag), the key routing's one optional, and with 1f.4 the bar's state (the line's `canUndo` and `canRedo`, and
+at a caret move the copy of the page asked by `press` for indent and outdent). All of it is measured inside M1 and
+apart as M10. With a list open each keystroke also runs the filter and one diffable apply of at most 13 rows.
+
+| | Measured | Bar | Missed |
+|---|---|---|---|
+| **M1** Typing, 10 and 300 lines, the `linked` workspace, a chip in the typed line and one in every tenth row (`measureTyping`, `native/Tests/TypingFeelTests.swift`) | median per keystroke to the list laid out, Debug, simulator, main and the head turn about, three pairs, one session (§18.9's procedure; main gets the fixture as a test-only patch in a detached worktree) | The head's median within main's on the same run plus the spread (the largest difference between main's pair medians); section 18's 4.0065 ms and 10.56 ms are printed beside it, not judged | The sub-slice stops; the trigger check and the chip's image are the first suspects |
+| **M10** The per-keystroke additions alone: the trigger check, and the bar's state at a caret move (the page copied and `press` asked twice) on the 300-line page | median of 100 each | 0.1 ms for the trigger check; 1 ms for the bar's state | The bar's state computed on the next run loop turn and only at a caret move to another line |
+| **M2** A list's first show: `/` typed to the list's first layout | median of 20, warm | 16 ms | The list built hidden at the page's first draw |
+| **M3** A keystroke with the `/` list open (filter, apply, layout) | median of 50, turn about as M1 | the head's M1 median plus 2 ms | The apply skipped when the items did not change |
+| **M4** A keystroke with the `@` list open (`readDate`, `mayRead`, apply) | median of 50, queries from `dates/reading.json` | the head's M1 median plus 2 ms | As M3 |
+| **M5** A chip's draw: one pill image, cold, at the default size and at AX5 | median of 100 | 1 ms at AX5 | The symbol's image drawn once per size |
+| **M6** Pill images drawn after a word is typed in a row holding ten chips (`applyWords` runs because `Shown.words` changed; `BlockCell.swift:191` skips only when `Shown` is unchanged, so an unchanged configure passes today with no cache) | images drawn, counted | 0 | The cache key fixed before moving on |
+| **M7** The landing alone: the pure function over 300 rows' frames and depths, for 100 finger heights (hosted tests have no drop session, so `dropSessionDidUpdate` is not timed; the spike's item 6 times it once by hand) | median per call | 1 ms | The frames cached as a sorted array, searched by halves |
+| **M8** A drop: `move` and `moveHeld`'s redraw on 300 lines | median of 10 | 50 ms | Only the moved rows reconfigured |
+| **M9** The spike | §19.3 | §19.3 | §19.3 |
+
+The frame time while autoscrolling is not measured hosted: Debug frame times on the simulator do not predict a device.
+Brian's hand check judges it (§19.12).
+
+*As measured (1f.1), and how M1's turn about is judged from now on:* one sitting's spread of three medians understates
+this machine's noise (main's own runs inside one test vary by up to 1.2 ms while its spread in a sitting was 0.011 to
+0.292 ms). The turn about is judged by the paired differences, head minus main, each pair run back to back, over at
+least nine pairs across at least three sittings, reported as the mean difference and its standard error with the count
+of signs; every median is still printed beside section 18's bars. Under that rule 1f.1 measured, on 300 lines, a mean
+of +0.051 ms (standard error 0.095; 4 up, 5 down) and on 10 lines -0.012 ms (5 up, 4 down); every median under its bar
+(the highest 8.774 of 10.56 and 3.711 of 4.0065); the to-do row 8.634 against main's 8.759, the line holding a chip
+8.694 against 9.010. The controller ruled it no miss of the slice; cost if wrong: at most about 0.3 ms a keystroke on
+a 300-line page, still 1.8 ms under the bar (plan 1f.1, "Cost, measured", Task 11).
+
+### 19.10 Shared cases
+
+Under `fixtures/core/`, exported by `scripts/export-core-fixtures.ts` from the web's own functions, each with its
+README entry and checked in CI by `--check`:
+
+- `dates/reading.json`: `{ anchor, query, reading: { date, time, used } | null, mayRead }`, `readDate` and `mayRead`
+  over every form, Chinese and English, leading spaces, a time alone, years ahead, nonsense.
+- `dates/chip-labels.json`: `{ date, time, today, pageDate, chipLabel, pickerLabel, relativeDay, mentionText }`.
+- `lists/slash.json`: `{ query, onTemplate, items: [{ title, aliases }] }`, `slashItems` filtered by BlockNote's
+  `filterSuggestionItems`; the app asserts its subset in the same order.
+- `lists/at.json`: `{ query, anchor, composing, items: [{ title, badge, date, time, pickable }] | null }`, `dateItems`.
+- `chips/made.json`: `{ content, range, reading, eventId, after }`, `withDateChip` (the event id given, so the cases are
+  stable), the rest after the chip and the space rule included.
+- `lines/move.json`: `{ document, moving, target: { id, place }, after | null }`, `moveInTree`: a heading landing
+  nested, a target inside what is held, a move that changes nothing, a to-do keeping its props.
+- `lines/sections.json`: `{ document, id, held }`, `sectionRange`.
+
+### 19.11 How 1f is checked
+
+**Unit (Core).** The seven case files; `InlineContent.insertToken` and the style toggle over runs, links and tokens;
+`EditablePage.move` keeping a to-do's `taskId` (F18).
+
+**Editor (hosted).** The landing over laid-out rows (before, after, before the first child, beside a synced block, not
+inside what is held); the list's routing of ↑, ↓, Return and Escape with and without marked text; the list's close
+rules; the chip image cache (M6); the bar's enabled states per line; Aa's rules.
+
+**UI tests, real touch, one per new control, in the task that builds it** (1e.3c's lesson: a hosted test that sends a
+control's event by hand does not prove a touch reaches it):
+
+- 1f.1: `testHoldingALineMovesIt` (`press(forDuration:thenDragTo:)` on a line without the caret),
+  `testTheGripMovesTheCaretsLine`, `testHoldingTheCircleStillOpensTheMenu`, `testUndoPutsTheMoveBack`.
+- 1f.2: `testSlashListPicksHeadingByTouch`; `testSlashListPicksByReturn` (the simulator's hardware keyboard).
+- 1f.3a: `testTappingAChipOpensItsDay` on an edited row and `testTappingAChipOnAShownPageOpensItsDay` on a row only
+  shown.
+- 1f.3b: `testAtTomorrowMakesAChip` (typed on the simulator's keyboard).
+- 1f.4: one per bar item: `testAaTurnsALineIntoAHeading`, `testPlusOpensTheSlashList`, `testIndentAndOutdent`,
+  `testUndoAndRedo`, `testHideKeyboard`.
+
+They do not run in CI (the controller's M10 ruling, `native-phase-1e3c.md:1825-1834`); the builder runs them on the
+shared simulator and records the run in the task's evidence.
+
+**Looked at on the real screen at the largest text size (AX5), light and dark**: a chip in a heading, a body line and
+a to-do row; a chip wider than the line; the phone's list with 2.5 rows and the caret's line above it; the bar with
+items enabled and disabled; a section lifted, and the drop line at depth 0 and 2.
+
+**What the simulator cannot show.** Haptics; the lift's feel at 120 Hz; Brian's own pinyin habits (the simulator's
+Chinese keyboard is checked, not his); iPad's floating shortcuts bar with a Magic Keyboard; the Mac's click on a chip
+(hosted tests do not run on Mac Catalyst, `native-phase-1e3c.md:1825-1834`).
+
+### 19.12 What 1f does not do, and the hand checks
+
+**Left out, recorded.** §19.1's non-goals; F5's caret after a drop (D73); F5a's hint (D74); the web's grip moving
+after 6 px with no hold (§19.4); the 4-by-2 style panel (§19.7); the `@` list's right label on the phone (D83); a
+pending style at an empty caret (D89); dragging lines on the Mac (D76); F13a's `、` (not built on the web either,
+Correction 6); pills on Tasks and Calendar rows (D95); one undo step from a chip back to `@query` (D97); `+` in a to-do
+row (D98); code's key on the Mac (D99).
+
+VoiceOver and Switch Control have no way to move a line; a follow-up is the custom actions `Move up` / `Move down`
+among a line's siblings, over the same move (`moveHeld` and `onMoved`). Not built in 1f.1.
+
+**Hand checks for Brian, on his data.** On his iPhone: drag `Notes` with its lines to the top of a long day page without
+letting go, and back with Undo; drag a to-do between sections and see it stay the same to-do on Tasks; type `@明天 3pm`
+with pinyin and `@fri` in English; tap a chip on yesterday's page; turn a line into Heading 2 from Aa and indent a
+bullet from the bar; ⌘B with a keyboard if he has one. On the Mac: the Format menu on a selection, and a click on a
+chip.
+
+### 19.13 What is built, in order
+
+An estimate for the planner, who decides.
+
+- **Spike** (thrown away): §19.3, eleven items, the chip's tap among them.
+- **1f.1** (10): the web's pull request for `lines/move.json` and `lines/sections.json`; `EditablePage.move` and
+  `held(by:)` with their cases; the landing (pure, over frames) and its tests (M7); the drag delegate and the lift
+  (editing ended, rows dimmed, guests and placeholders refused); the drop line (right to left included); `moveHeld`
+  (no caret) and the refused drop (D93); the frames' cache and its redraw rules; the grip, the words' room and its
+  real-touch test; `onMoved`, `restoreMove` and the day screen's notice and Undo; M8 and M1 turn about.
+- **1f.3a** (7): the web's pull request for `dates/chip-labels.json`; `DateLabels`; the JSON path marking tokens; the
+  pill and its image cache (M5, M6), drawn and stored words parted; the day in `Shown`; the tap on an edited row (the
+  spike's path) and on a row only shown, with `onDateTapped` and its two real-touch tests; M1.
+- **1f.2** (9): the web's pull request for `slashItems` and `lists/slash.json`; `SlashList`; `EditablePage.setKind`
+  lifted out of `applyShortcut`, with `canHoldHeading` ported and its cases; the `CaretList` view in the collection
+  view and its compact placement (landscape, the smallest phone); the trigger check and the paste flag; the key routing
+  (Return in `line(_:didPress:)`, ↑ ↓ only with nothing marked, Escape); the regular placement and its close on his
+  scroll; picking (the query removed, replace or insert, Task, Separator); VoiceOver, sizes, M2, M3, M10, M1.
+- **1f.3b** (7): the web's pull request for `dateItems`, `withDateChip`, `dates/reading.json`, `lists/at.json` and
+  `chips/made.json`; `DateReading`; `insertToken` and `DateChip.make`; the `@` list's opening, the composition's rules
+  and reopening; picking, the rest and the space, the stack cleared; its real-touch test; M4, M1.
+- **1f.4** (9): the style toggle in Core and its cases; the system's B/I/U actions overridden, strike and code keys,
+  the Mac's bindings verified (D99); the block keys with ⇧⌘9; the edit menu's items; the Mac's Format menu; the toolbar
+  and its items with one real-touch test each; Aa's menu and `+`'s to-do rule; iPad's shortcuts bar; the enabled states
+  from a copy of the page (M10); M1.
+
+Side by side: 1f.3a beside 1f.1; 1f.3b's Core work (`DateReading`, its web pull request) beside 1f.2; 1f.4's Core style
+toggle beside any of them.
+
+### 19.14 Corrections
+
+1. `native-phase-1.md:363-364` (§10's non-goals) and `native-parity.md:100` put `[[` and page links in 1f;
+   `native-app.md:316-317` puts them in phase 2 (D68). The overview (`:29`) already leaves `[[` out. Parity `:68` and
+   `:100` to say phase 2.
+2. `native-parity.md:67`, `:70`, `:96` to be rewritten as each sub-slice lands: chips drawn and made, styles from the
+   keyboard, the phone's nesting buttons.
+3. b27 §1 (`docs/design/b27-at-date-states.md`) asks for a quiet right label on the `@` list's rows;
+   `styles.css:217-235` hides it on the phone (D83).
+4. `editor-interaction.md:25` (F5) puts the caret at the end of the moved block; `page-editor.tsx:2133` keeps the
+   keyboard down after a drag (D73).
+5. `editor-interaction.md:26` (F5a) refuses a heading where it cannot land; `line-move.ts:10-29` has no such rule
+   (D74).
+6. `editor-interaction.md` F13a (`、` opening `/`) is not built: `page-editor.tsx` has no `、`.
+7. `line-drag.ts:82` lets a to-do's box pick up the line; `TodoBlockCell.swift:41-42` opens the row's actions on a
+   long press of the circle (D70).
+8. `editor-interaction.md:27` (F6) autoscrolls within 60 px at up to a screen a second; the code uses 48 px and 8 px a
+   frame (`page-editor.tsx:2116-2120`); the app takes the system's (D75).
+9. `editor-interaction.md:22` (F2) has a six-dot handle on the desktop; the web mounts `sideMenu={false}`
+   (`page-editor.tsx:3018`) and its drag is touch only (`line-drag.ts:77`) (D76).
+10. `editor-interaction.md:34` (F13) lists Page and Link among v1's `/` items, with heading hints; the web's list has
+    no second line (`page-editor.tsx:3022`), and the app leaves Page and Link out (D79).
+11. `editor-interaction.md:38` (F16) has Aa open a "style sheet"; the web's is a 4-by-2 panel of line styles, the app's
+    a menu (D86).
+12. `native-system.md:563` lists how date chips are drawn as not decided; D80 decides it.
+13. `DocumentViewController.swift:1507-1526` (`absorb`) speaks of "a chip dragged within the line", the text view's
+    own text drag; it stays (nothing here turns it off), and its comment holds.
+
+**Not determined.**
+
+- The system's lift delay on the iPhone and whether it gives a haptic: the spike, on a device.
+- Whether `textView(_:primaryActionFor:defaultAction:)` fires for an attachment in an editable text view: the spike's
+  item 11.
+- Which of ⇧⌘S and the others Catalyst's default menus already bind: 1f.4's first task on the Mac build (D99).
+- Whether overriding `toggleBoldface(_:)` and answering `canPerformAction` brings the system's B/I/U into the edit menu
+  with `allowsEditingTextAttributes` false: 1f.4's first task.
+- Whether a presented popover with `passthroughViews` would keep the line's hardware keys on iPad: one hosted test, if
+  D77 is questioned.
+- Whether BlockNote's `toggleStyles` runs headless in the export script, for style cases from the web: one attempt in
+  1f.4's first task; hand-written cases from the stored form if not.
+
+### 19.15 Decisions the user may want to overrule
+
+Ordered by how much a person would notice.
+
+| | The web | The app | Cost to change later |
+|---|---|---|---|
+| D70 | A to-do's box picks up the line on a long press | The circle keeps its menu; the words lift the row | One gesture rule |
+| D69 | A chip of words 28 px above the finger, a 400 ms hold | The system's lift, preview and timing | A gesture of the app's own (the anti-goal) |
+| D73 | The keyboard down after a drop, no caret | The same (F5's caret not taken) | One first-responder call |
+| D71 | A drop line at the landing, nothing slides apart | The same; the system's gap not used | A change of intent and an index mapping |
+| D77 | The list at the caret everywhere | On the phone a strip on the keyboard; at the caret on iPad and the Mac | One placement |
+| D86 | Aa a 4-by-2 panel; Comment; the unsaved dot | Aa a menu; no Comment; no dot | A panel view; one item |
+| D90 | Aa turns a to-do into anything, with B42's notice | Aa on a to-do offers only To-do | B42 natively |
+| D88 | Undo is the editor's history | Undo is the line's; a Return or a join is not undone | A document history (§10.8) |
+| D89 | Styles from the desktop's toolbar and keys; none on the phone | Keys, the edit menu, the Mac's menu; nothing pending at an empty caret | A typing-style state |
+| D79 | `/` has Page, Database, Image and the rest | Only the kinds the app makes | Each item with its phase |
+| D83 | No right label on the phone's `@` rows | The same | One secondary text |
+| D76 | No line drag with a mouse | No line drag on the Mac | One flag |
+| D68 | `[[` makes page links | Phase 2 | None now |
+| D97 | One ⌘Z turns a chip back into `@query` | The line's undo cleared after a chip; Backspace removes it | A registered undo through the page |
+| D94 | `/` makes a nested heading; Aa refuses one | Both refuse one | One rule in `setKind` |
+| D98 | `+` opens in a to-do row and a pick turns the to-do | `+` disabled in a to-do row | Enabled once B42 is built |
+| D95 | Chips drawn as pills wherever words are drawn | Pills on day and document pages; plain on Tasks and Calendar rows | The same drawing in those rows |
+| D99 | ⌘E sets code | ⌘E is the Mac's Use Selection for Find; code from the menu | One key command |
+
+### 19.16 The builder check, and what changed
+
+A builder's check of this section (2026-12-09) named places it could not be built as written. Each was read at the line
+it cites before it was taken.
+
+**Blockers.**
+
+1. *A drop through `restructure` brings the keyboard back.* Changed: true (`restructure` takes `from line:` at
+   `DocumentViewController.swift:1393` and calls `place(caretIn:)`, whose `becomeFirstResponder` is `:1715`). The drop
+   uses a new `moveHeld(_:to:)`: `editedPage` set, `redraw`, `report()`, no caret (§19.4).
+2. *Undo of a move has no route.* Changed: true (`NoticeView`'s Undo hands back an operation id, `NoticeView.swift:11`,
+   `:59`, `:389`; `replace(document:)`, `:672`, reports nothing). `onMoved(label, before, after)`, a local operation id,
+   `restoreMove(to:ifStill:)` comparing the page's stored document strings, and withdrawal on any later report (D73).
+3. *No Core call changes a line's kind.* Changed: true (`applyShortcut` is private, `EditablePage+Shortcuts.swift:15-38`).
+   `setKind(_:of:)` is lifted in 1f.2 (§19.5). The ruling's "native rule `canHoldHeading`" names a rule Core does not
+   have (no match under `native/`); it is ported from the web's Aa into `setKind`, and `/` and Aa both keep it (D94).
+4. *`+` contradicts D90.* Changed: true (`page-editor.tsx:3105`, `:3075`). `+` is disabled in a to-do row (D98); it
+   types no `/`, as the web's call types none (§19.7).
+5. *Pills on every page are not reachable.* Changed: true (`:741`'s JSON `make` marks no token; `BlockCell.swift:76`).
+   Pills on day and document pages, edited or not, by the JSON path marking tokens; a tap on a row only shown reaches
+   the cell's own recogniser; Tasks and Calendar keep plain words (D95, §19.6).
+6. *Drawn and copied words are one string.* Changed: true (`LineTextView.swift:218-229`, `:63-66`). The drawing uses
+   `chipLabel`; copy and VoiceOver keep `mentionText`; VoiceOver speaks `@Nov 20 3pm` (D96, D85).
+7. *The line's undo after a chip or a style.* Changed: true (`redrawLine`, `:1665-1670`). The stack is cleared, as
+   `flatten` does at `:1680`; the cost, no one-step undo to `@query`, is stated (D97), and D88 says it.
+8. *Return reaches `shouldChangeTextIn` first.* Changed: true (`:1309-1314`). The pick is in `line(_:didPress:)`; ↑ and ↓
+   stay with the input method while text is marked (§19.5).
+9. *Mac key conflicts.* Changed: B/I/U override the system's `toggleBoldface(_:)`, `toggleItalics(_:)` and
+   `toggleUnderline(_:)`; code has no key on the Mac; ⇧⌘S and the rest "to verify on the Mac build" (D99, §19.7).
+10. *`CaretList` has no parent.* Changed: true (`loadView`, `:473`). It is a subview of the collection view against its
+    frame and keyboard layout guides, as `keyboardEdge` (`:478-487`), laid out by the document view controller (§19.5).
+
+**Wrong facts.** All read true and corrected: `.todo`, not `.task` (`NewBlock.swift:6`); `section(startingAt:in:)` is
+internal and gives a sibling index range (`DraftPlanning.swift:24`, `:56`), reached through a public `held(by:)`;
+`indent` and `unindent` are internal and change the page, so the bar asks `press` on a copy; what runs per keystroke
+with no list open is named and measured (M10); the regular-width list closes on a scroll he makes, not on
+`revealCaret`'s (`:1333`, `:1879-1890`); ⇧⌘9 added; the `/` and its query are removed before an item runs
+(`SuggestionMenu.ts:129-141`).
+
+**Gaps, each decided.** Guest rows: no drag starts on one, no landing among them, a guest goes with its line only by its
+`Place`; kept as the host's to place, because the page does not hold guests (D92). Redraws during a drag: frames cached
+after the lift's redraw, dropped on any redraw; a held row gone refuses the drop in silence (D93). The drag item's
+provider: empty, local only. The grip: a control the words make room for, leading of the plan button. Separators drag;
+placeholders do not. *As built (1f.1): no frames are cached, they are read live (plan 1f.1, Decisions, Task 8); the
+grip takes no room (Correction 2); placeholders drag (Correction 1).*
+The compact list: at most the room above the keyboard to the caret's line, at least 1.5 rows.
+Which layout where: the list by size class, the bar by device; iPad's floating keyboard places the list by the caret
+alone. The bar while the holder has the keyboard: acts on no line, and no tap arrives in the hold. Right to left: the
+drop line's inset and the pill's symbol on the leading side. Pasted text: a flag set by `replaceSoon` and `flatten`
+keeps `/` and `@` shut. Composition: no list opens while text is marked; a trigger committed by pinyin opens it once
+committed.
+
+**The split and the spike.** Changed: 1f.3 became 1f.3a (drawn, beside 1f.1) and 1f.3b (made, after 1f.2); the spike
+gained items 8 to 11 (the keyboard down, the iPad's text drag, a sync redraw, the chip's tap with both paths), and says
+that XCUITest's 20 of 20 shows repeatability, a hand's variation being a hand check.
+
+**Measures.** Changed: M6 counts images drawn after a word changes in the chip's row (the unchanged configure already
+draws nothing, `BlockCell.swift:191`); M7 times the pure landing over 300 frames (hosted tests have no drop session);
+M1's bar is the turn-about comparison against main, section 18's figures printed beside it; the spike's autoscroll is a
+number (200 pt in 1 s held at the edge).

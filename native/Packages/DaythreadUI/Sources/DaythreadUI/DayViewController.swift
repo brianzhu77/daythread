@@ -254,8 +254,26 @@
     /// The notice showing is of this action; nil when it offers no Undo. Set only right after `screenNotice` shows
     /// an offer of the same operation.
     private var noticeOf: Acted? {
-      didSet { if noticeOf == nil { screenNotice.forget() } }
+      didSet {
+        // The notice is no longer a move's (`moved` sets this before it keeps its move): the move's pages go with it.
+        moveOf = nil
+        if noticeOf == nil { screenNotice.forget() }
+      }
     }
+    /// The move the notice's `Undo` puts back: its local operation id (`move-<uuid>`), the page and account it was made
+    /// on, and the page before and after it.
+    private struct MovedLines {
+      let operationId: String
+      let pageId: String
+      let owner: String
+      let before: String
+      let after: String
+    }
+    /// The move whose `Undo` the notice may offer; set only right after `screenNotice` shows its offer. Its `Undo` is
+    /// the screen's own, not the server's slot (D73).
+    private var moveOf: MovedLines?
+    /// Whether the screen keeps a move's pages for its `Undo` (tests read it).
+    var keepsAMove: Bool { moveOf != nil }
     /// The action or Undo out on the screen, and where it came from: no other runs until it is answered (§12.4; one
     /// at a time for the whole app, held by `model.beginAction`, §15.6). Setting it dims its row (of the page, or of
     /// the strip), disables the strip and the draft's line, and holds every row's actions and every suggestion's
@@ -385,6 +403,7 @@
       notice.onUndo = { [weak self] operationId in self?.undo(operationId) }
       notice.onChoose = { [weak self] operationId, item in self?.chose(item, onNoticeOf: operationId) }
       document.onChange = { [weak self] document, singleDeleteIds in self?.wrote(document, singleDeleteIds) }
+      document.onMoved = { [weak self] label, before, after in self?.moved(label, before, after) }
       // The hold is decided when a state is drawn; a key only notes the time.
       document.onTyped = { [weak self] in
         guard let self else { return }
@@ -1051,6 +1070,15 @@
     /// The list's report of a change he made. Not a place to read `document.document`: the list hands it over.
     private func wrote(_ document: String, _ singleDeleteIds: [String]) {
       guard let openPage else { return }
+      // Anything he changes after a move is newer than it: its `Undo` would put the page back over his change. A
+      // move's own report comes before its `onMoved`, so this withdraws only an earlier move's.
+      if let move = moveOf, screenNotice.offer?.operationId == move.operationId {
+        notice.withdrawUndo()
+        screenNotice.forget()
+      }
+      // Whatever he changed, a move's pages are no longer the page's: its own report comes before `moved`, and a
+      // move's offer already forgotten can never be taken.
+      moveOf = nil
       self.openPage?.singleDeleteIds = singleDeleteIds
       if let owner = openPage.owner {
         model.wrote(
@@ -1454,8 +1482,40 @@
       }
     }
 
+    /// A line (or a section) dropped in a new place (D73): `Moved '…'`, with an `Undo` of the screen's own that takes
+    /// no server slot, only for a page this account edits (as `wrote` saves).
+    private func moved(_ label: String, _ before: String, _ after: String) {
+      guard let open = openPage, let owner = open.owner else { return }
+      let operationId = "move-\(UUID().uuidString.lowercased())"
+      noticeOf = nil
+      screenNotice.show(
+        Notice(text: label, kind: .done, undoing: operationId),
+        offering: ScreenNotice.Offer(operationId: operationId, usesSlot: false))
+      moveOf = MovedLines(operationId: operationId, pageId: open.id, owner: owner, before: before, after: after)
+    }
+
+    /// A move's `Undo`: the page put back, drawn and saved, while it is still byte for byte the one the move made;
+    /// otherwise nothing is put back and the notice says so.
+    private func undoMove(_ move: MovedLines) {
+      moveOf = nil
+      // His composed words are the page's first: a page still the move's after their commit is the move's indeed.
+      guard screenNotice.take(move.operationId, committing: document.commitComposition) else { return }
+      guard let open = openPage, open.id.utf8.elementsEqual(move.pageId.utf8),
+        open.owner?.utf8.elementsEqual(move.owner.utf8) == true
+      else { return }
+      if document.restoreMove(to: move.before, ifStill: move.after) {
+        screenNotice.dismiss()
+      } else {
+        screenNotice.said(Notice(text: DraftNotice.cantUndo, kind: .failed, undoing: nil))
+      }
+    }
+
     /// `Undo` runs like an action: its row is dimmed while it is out, when it is still on the page.
     private func undo(_ operationId: String) {
+      if let move = moveOf, move.operationId == operationId {
+        undoMove(move)
+        return
+      }
       guard !model.actionIsOut, let acted = noticeOf, acted.operationId == operationId else { return }
       // What he composes is committed first: his words would take the server's slot before the Undo reached it, so
       // once they are reported the Undo is not offered and nothing is sent. A skip's reopen does not use the slot, so

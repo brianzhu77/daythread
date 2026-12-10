@@ -511,6 +511,41 @@ extension SeededServer {
     }
   }
 
+  /// Saves the page with `document` as `save` does, on the page as the server has it now; throws unless the server
+  /// answers 200.
+  func requireSave(pageId: String, document: String) async throws {
+    let (workspace, owner) = try await workspace()
+    guard let revision = workspace["revision"] as? Int, let url = URL(string: "\(base)/api/v1/saves") else {
+      throw RestoreFailed("no revision or address")
+    }
+    let stored = try await self.document(of: pageId)
+    let body = Self.saveBody(
+      pageId: pageId, document: document, stored: stored, revision: revision, owner: owner)
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "content-type")
+    request.httpBody = try JSONSerialization.data(withJSONObject: body)
+    let (data, reply) = try await URLSession.shared.data(for: request)
+    guard (reply as? HTTPURLResponse)?.statusCode == 200 else {
+      throw RestoreFailed("the save of \(pageId) was refused: \(String(decoding: data, as: UTF8.self))")
+    }
+  }
+
+  /// The body of a `save-editor` to `POST /api/v1/saves`: `document` for the page whose stored text is `stored`, on the
+  /// workspace at `revision`, as `owner`.
+  private static func saveBody(
+    pageId: String, document: String, stored: String, revision: Int, owner: String
+  ) -> [String: Any] {
+    [
+      "operationId": "ui-test-restore-\(UUID().uuidString.lowercased())",
+      "expectedRevision": revision,
+      "expectedOwner": owner,
+      "action": [
+        "type": "save-editor", "pageId": pageId, "expectedContent": contentKey(stored), "document": document,
+      ],
+    ]
+  }
+
   /// Reads `holds` every 200 ms for up to `timeout` seconds; throws when it never held.
   func requireSoon(
     _ what: String, timeout: TimeInterval = 10, _ holds: @Sendable () async throws -> Bool
