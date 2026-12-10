@@ -45,7 +45,11 @@ Tasks 2 to 9 on one branch cut from main once both slice 1f.1 and Task 1 are mer
 **Status (2026-12-10):** Tasks 1 to 9 built. The slice seen end to end on the simulator against 3751 and 3750 (Task 9,
 `tests/evidence/native-phase-1f3a/`); the whole run in its three runs passed: the app's unit tests (913 Swift Testing
 tests in 65 suites, one known issue by design, and 39 XCTest, 6 skipped, 12.8 minutes), `--part a` (69 UI tests, 1
-skipped, 29.0 minutes) and `--part b` (71, 11 skipped, 30.1 minutes), no failure. Task 10 (his checks) is next.
+skipped, 29.0 minutes) and `--part b` (71, 11 skipped, 30.1 minutes), no failure. The whole-branch review's fix wave
+is built ("The fix wave": A1 to A4, B1 to B10): a dragged selection holding a token carries its stored words, a relabel
+is drawn whatever the count of chips, and the shown day's chip gives VoiceOver no action; the whole run on its head is
+the controller's. Task 10 (his checks) is next; a selection holding a pill dragged within its line joins them (not
+reproducible by XCUITest).
 
 ## Global Constraints
 
@@ -991,10 +995,10 @@ Hand checks, each one line:
 ### Task 8, M5, M6, M1 turn about
 
 - **M5** (`PillCostTests`, alone in the lock, head `b7bd4f4c`): a cold pill of `Tomorrow · 3 PM`, the median of 100:
-  AX5 0.7366 ms and 0.7297 ms in two runs (bar 1 ms), the default size 0.1571 ms and 0.1565 ms (load average about 23
-  and 21: owner's apps, no other build). The measured image is the pill (its width within 1 point). **Shown to bite:**
-  with the bar turned to 0.001 ms (not committed) the test failed, `Expectation failed: largest.median < 0.001` (AX5
-  0.7393 ms that run); put back, the diff empty.
+  in the logs' order, run 1 AX5 0.7297 ms and the default size 0.1565 ms, run 2 AX5 0.7366 ms and the default size
+  0.1571 ms (bar 1 ms at AX5; load average about 23 and 21: owner's apps, no other build). The measured image is the
+  pill (its width within 1 point). **Shown to bite:** with the bar turned to 0.001 ms (not committed) the test failed,
+  `Expectation failed: largest.median < 0.001` (AX5 0.7393 ms that run); put back, the diff empty.
 - **M6** (`typing_in_a_row_of_ten_chips_draws_no_image`, head): three keystrokes in a row of ten chips draw **0**
   images (passed, `TokenImages.drawn` unchanged). **Main (`5341c457`) measured with the same test patched in** (not
   committed anywhere): a counter at main's two image renders on a keystroke's path (`InlineTextStorage.token`'s
@@ -1269,6 +1273,9 @@ Hand checks, each one line:
   - `caret-after-standup-pill-default-light.png`: the caret right after `Standup`'s pill, the keyboard up.
   - `todo-largest-light.png`: AX5, the to-do's pill wraps nowhere: it fills the first line, cut `Tomorro…`, the words
     below it.
+  - `todo-largest-dark.png` (the fix wave, B4: the largest-dark look as committed, 14:55): AX5 dark, the same row: the
+    pill on its dark grey fill fills the first line beside the circle, the grey symbol then `Tomorro…` in white, `Call
+    the plumber` on two lines below it.
   - `notes-largest-light.png`, `notes-largest-dark.png`: AX5, each pill cut with `…` to the line's width, the symbol
     kept (`Wed, D…`, `Today ·…`, `Fri, Jan 14…`), none split across lines; `Standup`'s pill on a line of its own.
   - `trip-and-long-largest-light.png`, `trip-and-long-largest-dark.png`: AX5, `Trip`'s heading pill cut, and the long
@@ -1281,9 +1288,9 @@ Hand checks, each one line:
 - **The 1-point row at AX5** (Task 5's known issue): in `trip-and-long-largest-light.png` the line holding only the
   long line's pill sits among lines of words with no gap a person can see; a point in a 63-point line is not visible.
 - **The whole run, three runs** (this branch's tree with the test above, each its own taking of the lock and watchdog,
-  no other build of mine beside them; each log names only this worktree; no runner restart; free disk 22 GB before
-  each; the unit tests built into `native/DerivedData`, the derived data `ui-test.sh` uses, not `native/DerivedData/app`,
-  so that a second full build did not take the disk near 20 GB):
+  no other build of mine beside them; each log names only this worktree; no runner restart; free disk 22 GB or more
+  before each (22, 25, 23); the unit tests built into `native/DerivedData`, the derived data `ui-test.sh` uses, not
+  `native/DerivedData/app`, so that a second full build did not take the disk near 20 GB):
 
   | Run | Wall | Tests | Failures | Skipped | Known issues |
   |---|---|---|---|---|---|
@@ -1299,3 +1306,77 @@ Hand checks, each one line:
 ### Task 10
 
 ### The fix wave
+
+**What the whole-branch review found** (opus, on `d7cf87fe`): no Critical; one Important (A1) and three Minors (A2 to
+A4) in the code, and a list of corrections to the record (B1 to B10). The controller ruled all of them fixed in one
+wave, and triaged the task reviews' deferred list into "Carried to later slices" below.
+
+- **A1 (Important). His selection holding a token carries its stored words.** `LineTextView.dragItems(at:suggested:
+  selected:)`: a selected range holding any token (an attachment character with `tokenWords`: a date chip, a page
+  reference) gives one `UIDragItem` whose provider holds `pasteboardWords(in:)` as plain text, what copy carries; a
+  selection of words keeps the system's items; a drag begun on a chip outside a selection still carries nothing (Task
+  7's fix 1). Tests (`ChipTapTests`): `a_dragged_selection_holding_a_chip_carries_its_stored_words` (red: `Expectation
+  failed: items[0] !== offered[0]`, the system's item returned; green: one item reading `@Nov 27 3pm Call`),
+  `a_dragged_selection_holding_a_page_reference_carries_its_stored_words` (red the same way; its range was one
+  character short in the red commit, read `Untitled an`, and is corrected in the fix commit),
+  `a_dragged_selection_of_words_carries_what_the_system_suggests` and
+  `a_drag_begun_on_a_chip_outside_a_selection_still_carries_nothing` (green before and after: they pin what stays), and
+  `a_pill_starts_no_drag_of_its_own`'s last expectation turned to the new rule (red: `selectionCarried.count == 1 &&
+  selectionCarried != suggestion`).
+- **A1, measured on the simulator (3751, `chips-call`), before and after the change, by an uncommitted probe test.**
+  The caret put at the end of `Call Sam`'s line, then the left arrow four times and Shift-left six times: the pill and
+  ` Call` selected (seen, handles at both ends). Before: (1) a 1.0 s press on the pill dragged to the line's end and held
+  0.7 s; (2) a 1.5 s press on the selected ` Call` dragged the same way. After the change: (2) again, then a word
+  selected by a double tap (`Sam`) pressed 1.5 s and dragged to the line's start. **In every case no drag lifted**: the
+  press moved or extended the selection (to `Sam`, or to the whole line) and the edit menu came up (Cut, Copy, AutoFill,
+  Look Up); the line read `Tomorrow · 3 PM Call Sam` after, and the server's `chips-call` was the seed's byte for byte
+  (`dateMention` 15:00, then ` Call Sam`), before and after. So the loss the review read from the code was **not
+  reproducible by XCUITest**, and a drop of the new item inside its line was not measured: no real-touch test is added
+  (step 3), and the case goes to his hand checks (a selection holding a pill, dragged within its line and to another:
+  the words and `@…` must stay). Each probe's page was put back by the class's restore; nothing of it is committed.
+- **A2 (Minor). A relabel is drawn whatever the count of chips.** `LineBlockCell.wordsWereTyped`: the pills are drawn
+  again when a face now in the line was not among the faces before (the faces compared, not their count). Test
+  (`ChipRelabelTests.a_relabel_is_drawn_when_the_composition_also_removed_a_chip`: two chips, the second selected and
+  replaced by a composition, the day turned while composing, the composition ended): red `Expectation failed:
+  relabelled`, `the pill is 157.0 wide, Today's 126.07…` (the line's value and faces already `Today`); green.
+- **A3 (Minor). No VoiceOver action for the shown day's chip.** The knowledge lives in the face: `ChipFace.isPageDay`
+  (`mention.date == pageDate`, false with no page date), set where the face is made, and
+  `InlineAttributedText.chipDays` leaves such faces out. Why there: the face is already made against the page's date
+  (its `dayName` reads it), so no new path carries the page date to the cell, a keystroke compares nothing more, and the
+  day screen always draws the page of the day it shows (`DayContent.content(for: date)`), so the page's date is the
+  `date` that `dateTapped` compares: the two cannot disagree. The silent true while an action is out (Ruling 5) is
+  unchanged. Tests: `ChipTapTests.a_chip_of_the_page_s_day_gives_no_voiceover_action` (a to-do on today's page with
+  chips Friday, today, Saturday: red, the list held `Thu, Nov 26`; green: the row's own, then `Fri, Nov 27`,
+  `Sat, Nov 28`; `Standup`'s line lists none), `on_a_page_with_no_date_today_s_chip_keeps_its_action` (green before and
+  after), and `ChipTapScreenTests.every_listed_chip_action_opens_another_day` (red: `Standup`'s line listed
+  `Thu, Nov 26`, which activated `Timed out waiting`, `Thu, Nov 26 on  Standup's line opened another day` failed;
+  green: only `Fri, Nov 27` listed on today's page, and it opens tomorrow).
+- **A4 (Minor).** `native/scripts/ui-test.sh`: three comment lines at the class check say what it sees (top-level
+  `native/UITests/*.swift` files, a class declared on one line as a direct `XCTestCase` subclass). No behaviour change.
+- **The record (B1 to B9).** `docs/design/native-phase-1.md`: "As built (1f.3a)" notes beside D85 (Correction 5), D95
+  (Corrections 2 and 1) and D96 (Correction 6, and 5 for VoiceOver), and beside §19.16's items 5 and 6; §19.9's note
+  reads M5 0.72 to 0.75 ms and "no mean increase over 0.1 ms (the head slower); the chip line's mean is -0.135 ms, the
+  head faster"; Correction 12 cited once, in one note at §19's head, for every moved reference (the tap note no longer
+  carries its own); a blank line before §19.6's **Dynamic Type.**; §19.6's notes and `docs/design/native-system.md`'s
+  **The chip** say what A1 and A3 do. This plan: Task 9's free disk "22 GB or more before each (22, 25, 23)", Task 8's
+  M5 runs in the logs' order. The evidence: `todo-largest-dark.png` (Task 9's entry).
+- **Runs on the wave's head** (each its own taking of the lock and watchdog; free disk 20 to 24 GB before each; every
+  log names only this worktree; no runner restart): the editor's `swift test` (43 tests in 6 suites), Core's (590 in
+  75) and Sync's (279 in 23), all passed; the editor on the simulator, `-only-testing:DaythreadEditorTests` (508 tests in
+  35 suites, 1 known issue, Task 5's AX5 point) passed; the app's unit tests, all (914 Swift Testing tests in 65 suites,
+  1 known issue by design, and 39 XCTest, 6 skipped, 13.0 minutes) passed; `ChipsUITests` alone (7 tests, 4 skipped:
+  the looks, on request; 70.5 s) passed; the largest-dark look passed; the Mac Catalyst build succeeded. **M6**
+  (`typing_in_a_row_of_ten_chips_draws_no_image`) still draws 0 images; **M5** alone in the lock (load about 5.9): AX5
+  0.7536 ms, the default size 0.1585 ms, under the bar and beside Tasks 5 and 8's figures. Neither moved, so M1 was not
+  measured turn about again. The whole run (three runs) is the controller's.
+
+**Carried to later slices**
+  - 1f.3b: `tests/date-labels.test.ts` lacks `pickerLabel` across years and the 23:59 / 12:30 boundaries (the shared cases assert them).
+  - 1f.3b: the mention test does not cover a mention with no time or an empty event id.
+  - 1f.3b: `a_chip_opens_its_day` checks the heading's value and the header's accessibility label, not the drawn title; `a_tap_while_he_composes_keeps_his_words` does not prove the save came before the day changed; `sheetComing` alone is untested.
+  - 1f.3b: undo of a chip's deletion does not bring the chip back (a re-inserted attachment character is cleaned); the line's undo is 1f.3b's (D97).
+  - 1f.2: the keyboard-up case of a row's move from a pill is covered by measurement only; `heldForLift` has no sheet check (1f.1's); the four per-seed restore helpers (lines, repeats, calendar, chips) fold into one.
+  - 1f.2: `DraftSuggestionTests.the_slot_he_is_in_stays_and_the_suggestion_follows_it` failed once on CI (moved 2.33 pt against 1; it reads the position after a fixed `settled`): wait on `soon { abs(after - before) <= 1 }` when the list is next touched.
+  - When the script is next touched: `--part a -only-testing:…` widens the run (a README line); `DraftUITests.swift:400` and `:1167` take Task 2's ordering if either flakes; `testPressingAPillMovesItsLine`'s first "moved" check is weak.
+  - No action (recorded): `--list-parts` only as the first argument; the cache key's `underlined`; a runtime change of `semanticContentAttribute` alone; a cache hit measures the label and `keptBytes` undercounts after a purge; the typing attributes after a chip ending a finished to-do's line; the label's sub-pixel rect; `dayName` on a page with no date; `DateMention` read twice per `make`; the 10-line typing mean's lean (+0.027 ms, under the rule; a fast path for a line with no chip exists in `reading` and was not taken).
+  - Not this slice's (on main before it, seen in review): Writing Tools, Share, Translate and Look Up on a selection holding a token see the attachment character; the Bold Text setting is not part of what redraws a row; a chip inside a link is underlined across its pill; servers are left running when a watchdog kills the script; at the default size the system's list content view centres a wrapped row's bullet on the row.
