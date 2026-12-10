@@ -23,6 +23,8 @@
     func lineTextViewHasRowMenu(_ line: LineTextView) -> Bool
     /// ⌘/: the row's actions, at the caret.
     func lineTextViewShowRowMenu(_ line: LineTextView)
+    /// VoiceOver's action for a day the line's chips name.
+    func lineTextView(_ line: LineTextView, asksForDay date: LocalDate)
   }
 
   /// A row's words: a text view on TextKit 2 that does not scroll and adds no inset of its own, so the row's margins
@@ -64,6 +66,36 @@
     override var accessibilityValue: String? {
       get { words }
       set {}
+    }
+
+    /// The days the line's chips name, in order, each once; set by the cell when they change (never on a keystroke that
+    /// changes none). Its VoiceOver actions are made from it.
+    var chipDays: [ChipFace] = [] {
+      didSet { makeChipActions() }
+    }
+
+    /// How many times the chip actions were made (tests read it).
+    private(set) var chipActionsMade = 0
+    private var chipActions: [UIAccessibilityCustomAction] = []
+    /// What was set from outside: a to-do's row actions.
+    private var rowActions: [UIAccessibilityCustomAction]?
+
+    /// One action per day, named for it (Ruling 2), after the row's own; it asks for the day and answers true.
+    private func makeChipActions() {
+      chipActionsMade += 1
+      chipActions = chipDays.map { face in
+        UIAccessibilityCustomAction(name: face.dayName) { [weak self] _ in
+          guard let self else { return false }
+          lineDelegate?.lineTextView(self, asksForDay: face.date)
+          return true
+        }
+      }
+    }
+
+    /// What was set (a to-do's row actions), followed by one action per day the line's chips name.
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+      get { chipActions.isEmpty ? rowActions : (rowActions ?? []) + chipActions }
+      set { rowActions = newValue }
     }
 
     /// The text view's own traits, which say whether it is edited, with a heading's added.

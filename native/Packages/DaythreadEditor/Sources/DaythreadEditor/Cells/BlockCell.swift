@@ -115,6 +115,7 @@
       // A page that is only shown is drawn as before: its words take no touch, and the row gets it.
       line.isUserInteractionEnabled = editable
       (line.words, faces) = InlineAttributedText.reading(words)
+      showChipDays()
       wordsDidChange()
       setNeedsUpdateConfiguration()
     }
@@ -139,7 +140,9 @@
       } else {
         shown?.words = words
       }
+      let facesChanged = read.faces != faces
       faces = read.faces
+      if facesChanged { showChipDays() }
       line.words = read.spoken
       line.syncedText = line.text
       wordsDidChange()
@@ -150,8 +153,15 @@
       self.words = words
       shown = nil
       (line.words, faces) = InlineAttributedText.reading(words)
+      showChipDays()
       wordsDidChange()
       updateConfiguration(using: configurationState)
+    }
+
+    /// The line's chip days from `faces`, given to it only when they changed: its VoiceOver actions are made again then.
+    private func showChipDays() {
+      let days = InlineAttributedText.chipDays(faces)
+      if days != line.chipDays { line.chipDays = days }
     }
 
     /// The line is about to speak for another row, or for none: whatever it holds is read into the row it belongs to

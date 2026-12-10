@@ -280,6 +280,15 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   line whole, and one wider than the line is cut to the line's width with `…`, the symbol kept. Copy and cut keep the
   stored words (`@Nov 20 3pm`); VoiceOver reads the line with each chip as its label (`Call Tomorrow · 3 PM`). Its
   pictures are kept, so drawing the same pill again, and typing in its line, draw none.
+  A tap on the pill opens its day, as a blocker's line opens one: what he composes is committed and the keyboard put
+  away first, and the caret is not moved into the pill's line. A tap on a chip of the day shown does nothing, nor does
+  one while a row's action is out or a sheet is up or coming. A long press on the pill offers no image's menu (no Copy
+  Image, no Save to Camera Roll): it puts the caret in the pill's line, as a press on its words does, and opens
+  nothing. VoiceOver opens the day from a custom action on the line, one per day its chips name,
+  in their order, after the row's own actions, named by the day (`Thu, Nov 20`, the year when not the page's), not the
+  pill's label: a to-do's own `Tomorrow` action moves it. On the Mac the pill is drawn as on the iPhone, the pointer
+  is the text's I-beam (no hover effect), and a click on it goes through the same action as the tap; no key opens a
+  chip.
 - **Separator:** one hairline in the system's separator colour.
 - **Placeholder:** a `rectangle.dashed` symbol and the block's name in secondary colour.
 - **Guest row** (slice 1d.2a; today's draft's suggestions): a list cell that is no line of the page. The system's
