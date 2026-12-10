@@ -81,6 +81,34 @@
         #expect(callLine.text.hasSuffix("ni"))
       }
 
+      /// A2: the composition that ends on the new day replaced one of two chips, so the line's chips are fewer in the
+      /// same read in which the survivor's label changed: its pill is still drawn again, with `Today`.
+      @Test func a_relabel_is_drawn_when_the_composition_also_removed_a_chip() throws {
+        let monday: JSONValue = .object([
+          "type": .string("dateMention"),
+          "props": .object(["eventId": .string("m"), "date": .string("2026-11-30")]),
+        ])
+        let twoChips = Block(id: "a", type: "paragraph", content: .array([run("Call "), tomorrowAtThree, run(" "), monday]))
+        let screen = try Screen.editing([twoChips, block("b", "paragraph", text: "plain")], today: today)
+        let callLine = try screen.focus(0)
+        let font = try #require(callLine.attributedText.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+        let todayWidth = expectedPillWidth("Today · 3 PM", font: font)
+        #expect(try faces(screen, 0).count == 2)
+        // Monday's chip selected; the composition replaces it.
+        callLine.selectedRange = NSRange(location: 7, length: 1)
+        callLine.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0))
+        #expect(screen.controller.isComposing)
+
+        screen.controller.today = LocalDate("2026-11-27")
+        _ = screen.list
+        callLine.unmarkText()
+
+        #expect(screen.wait { callLine.accessibilityValue == "Call Today · 3 PM ni" })
+        #expect(try faces(screen, 0).map(\.label) == ["Today · 3 PM"])
+        let relabelled = screen.wait { abs(drawnPillWidth(in: callLine) - todayWidth) <= 1 }
+        #expect(relabelled, "the pill is \(drawnPillWidth(in: callLine)) wide, Today's \(todayWidth)")
+      }
+
       @Test func the_circle_reads_the_chip_as_its_label() throws {
         let todoRow = Block(
           id: "t", type: "task", props: ["taskId": .string("k-t")], content: .array([run("Call "), tomorrowAtThree]))

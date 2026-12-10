@@ -130,13 +130,14 @@
 
     /// The words he typed are on screen already: they become the row's without being drawn again, unless their chips
     /// read otherwise now (a composition that ended on a new day relabels them through here, and the redraw after it
-    /// finds these words already the row's): then the pills are drawn again (`applyWords`), the caret kept. A chip
-    /// typed or deleted changes the count, which the text view already shows.
+    /// finds these words already the row's): then the pills are drawn again (`applyWords`), the caret kept. Told by a
+    /// face now in the line that was not among the faces before, whatever their count: the same read may also remove a
+    /// chip. A chip deleted leaves only faces it had, which the text view already shows.
     final func wordsWereTyped(_ words: AttributedString) {
       self.words = words
       let read = InlineAttributedText.reading(words)
       let facesChanged = read.faces != faces
-      if facesChanged, read.faces.count == faces.count {
+      if facesChanged, read.faces.contains(where: { !faces.contains($0) }) {
         setNeedsUpdateConfiguration()
       } else {
         shown?.words = words

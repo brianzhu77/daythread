@@ -26,6 +26,17 @@
     props: ["taskId": .string("k-r"), "role": .string("plan"), "planDate": .string(today)],
     content: .array([run("Pay "), chipItem("2026-11-27"), chipItem("2026-11-28"), chipItem("2026-11-27", at: "09:00")]))
 
+  /// The plain text `provider` gives, as a drop inside a text view reads it; nil when it gives none.
+  @MainActor
+  private func plainText(of provider: NSItemProvider) async -> String? {
+    guard provider.canLoadObject(ofClass: NSString.self) else { return nil }
+    return await withCheckedContinuation { continuation in
+      _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+        continuation.resume(returning: (object as? NSString).map { $0 as String })
+      }
+    }
+  }
+
   /// The days the list asked for (`onDateTapped`), in order.
   @MainActor
   private final class AskedDays {
@@ -141,9 +152,97 @@
         #expect(carried(callLine, NSRange(location: 0, length: 1)).isEmpty, "the pill lifts nothing")
         #expect(carried(referenceLine, NSRange(location: 0, length: 1)) == suggestion, "a token lifts as before")
         #expect(carried(callLine, NSRange(location: 2, length: 4)) == suggestion, "words lift as before")
+        let selectionCarried = carried(callLine, NSRange(location: 0, length: 6), selected: true)
         #expect(
-          carried(callLine, NSRange(location: 0, length: 6), selected: true) == suggestion,
-          "his selection is his to drag, its chip with it")
+          selectionCarried.count == 1 && selectionCarried != suggestion,
+          "his selection with its chip carries one item of its own: its stored words")
+      }
+
+      /// His selection holding a token is dragged as copy carries it (A1): one item, the range's stored words as plain
+      /// text, so a drop puts the chip back as its words (`@…`), never as an attachment character a drop would clean
+      /// away.
+      @Test func a_dragged_selection_holding_a_chip_carries_its_stored_words() async throws {
+        let screen = try Screen.editing([callRow], today: today)
+        let callLine = try screen.line(0)
+        let range = NSRange(location: 0, length: 6)
+        let offered = [UIDragItem(itemProvider: NSItemProvider(object: "lifted" as NSString))]
+
+        let items = callLine.dragItems(at: range, suggested: offered, selected: true)
+
+        try #require(items.count == 1, "one item")
+        #expect(items[0] !== offered[0], "not the system's suggestion")
+        #expect(callLine.pasteboardWords(in: range) == "@Nov 27 3pm Call")
+        #expect(await plainText(of: items[0].itemProvider) == "@Nov 27 3pm Call")
+      }
+
+      @Test func a_dragged_selection_holding_a_page_reference_carries_its_stored_words() async throws {
+        let reference: JSONValue = .object([
+          "type": .string("pageRef"), "props": .object(["pageId": .string("p-elsewhere")]),
+        ])
+        let screen = try Screen.editing(
+          [Block(id: "b", type: "paragraph", content: .array([reference, run(" and words")]))], today: today)
+        let referenceLine = try screen.line(0)
+        let range = NSRange(location: 0, length: 5)
+        let offered = [UIDragItem(itemProvider: NSItemProvider(object: "lifted" as NSString))]
+
+        let items = referenceLine.dragItems(at: range, suggested: offered, selected: true)
+
+        try #require(items.count == 1, "one item")
+        #expect(items[0] !== offered[0], "not the system's suggestion")
+        #expect(await plainText(of: items[0].itemProvider) == "Untitled and")
+      }
+
+      @Test func a_dragged_selection_of_words_carries_what_the_system_suggests() throws {
+        let screen = try Screen.editing([callRow], today: today)
+        let callLine = try screen.line(0)
+        let offered = [UIDragItem(itemProvider: NSItemProvider(object: "lifted" as NSString))]
+
+        let items = callLine.dragItems(at: NSRange(location: 2, length: 4), suggested: offered, selected: true)
+
+        #expect(items.map(ObjectIdentifier.init) == offered.map(ObjectIdentifier.init))
+      }
+
+      @Test func a_drag_begun_on_a_chip_outside_a_selection_still_carries_nothing() throws {
+        let screen = try Screen.editing([callRow], today: today)
+        let callLine = try screen.line(0)
+        let offered = [UIDragItem(itemProvider: NSItemProvider(object: "lifted" as NSString))]
+
+        #expect(callLine.dragItems(at: NSRange(location: 0, length: 6), suggested: offered, selected: false).isEmpty)
+      }
+
+      /// A chip of the day the page shows gives VoiceOver no action (A3): its tap does nothing there (Ruling 1). The
+      /// other days stay, in order, after the row's own.
+      @Test func a_chip_of_the_page_s_day_gives_no_voiceover_action() throws {
+        let todoRow = Block(
+          id: "r", type: "task",
+          props: ["taskId": .string("k-r"), "role": .string("plan"), "planDate": .string(today)],
+          content: .array([
+            run("Pay "), chipItem("2026-11-27"), chipItem(today, at: "09:30"), chipItem("2026-11-28"),
+          ]))
+        let screen = try Screen.editing(
+          [todoRow, Block(id: "s", type: "paragraph", content: .array([run("Standup "), chipItem(today, at: "09:30")]))],
+          tasks: [taskJSON("k-r", status: "open")], today: today)
+        let todoCell = try #require(try screen.cell(0) as? TodoBlockCell)
+        let rowActions = (todoCell.circle.menu?.children ?? []).flatMap { ($0 as? UIMenu)?.children ?? [$0] }
+          .map(\.title)
+        try #require(!rowActions.isEmpty, "the to-do has actions of its own")
+
+        #expect(todoCell.line.accessibilityCustomActions?.map(\.name) == rowActions + ["Fri, Nov 27", "Sat, Nov 28"])
+        #expect(try screen.line(1).accessibilityCustomActions?.isEmpty != false, "Standup's line lists none")
+      }
+
+      @Test func on_a_page_with_no_date_today_s_chip_keeps_its_action() throws {
+        let controller = DocumentViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        controller.view.layoutIfNeeded()
+        let page = try makePage([Block(id: "s", type: "paragraph", content: .array([chipItem(today), run(" Lunch")]))])
+        controller.today = LocalDate(today)
+        controller.edit(page: page, in: try makeWorkspace(pages: [page]))
+        let screen = Screen(window: window, controller: controller)
+
+        #expect(try screen.line(0).accessibilityCustomActions?.map(\.name) == ["Thu, Nov 26"])
       }
 
       @Test func on_a_page_only_shown_voiceover_s_action_still_asks() throws {

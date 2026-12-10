@@ -194,6 +194,37 @@ private func chipWorld() throws -> Workspace {
     day.close()
   }
 
+  /// A3: every chip action VoiceOver lists on today's page, activated, opens another day: none is dead. `Standup`'s
+  /// chip is today's, so its line lists none. (The to-do's line holds no chip; its actions are the row's own.)
+  @Test func every_listed_chip_action_opens_another_day() async throws {
+    var listed: [(ending: String, name: String)] = []
+    do {
+      let h = try await harness()
+      let day = try RowScreen(h.model)
+      try await settled(day)
+      for ending in ["Walk", " Call Sam", " Standup"] {
+        let chipped = try lineEnding(ending, in: day)
+        listed += (chipped.accessibilityCustomActions ?? []).map { (ending, $0.name) }
+      }
+      let standupLine = try lineEnding(" Standup", in: day)
+      #expect(standupLine.accessibilityCustomActions?.isEmpty != false, "today's chip lists no action on today's page")
+      day.close()
+    }
+    #expect(listed.map(\.name) == ["Fri, Nov 27"])
+
+    for (ending, name) in listed {
+      let h = try await harness()
+      let day = try RowScreen(h.model)
+      try await settled(day)
+      let listedAction = try #require(
+        try lineEnding(ending, in: day).accessibilityCustomActions?.first { $0.name == name })
+      #expect(listedAction.actionHandler?(listedAction) == true)
+      try await soon { day.screen.date != today }
+      #expect(day.screen.date != today, "\(name) on \(ending)'s line opened another day")
+      day.close()
+    }
+  }
+
   @Test func voiceover_s_action_opens_the_chip_s_day() async throws {
     let h = try await harness()
     let day = try RowScreen(h.model)

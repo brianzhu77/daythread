@@ -61,6 +61,9 @@ repo=$(dirname "$native")
 part_a="DraftUITests RepeatBlockerUITests TasksUITests WritingUITests DayUITests TickUITests SignInUITests"
 part_b="CalendarUITests MorningUITests LinesUITests LinesSeedUITests RowUITests DayRowSheetsUITests ChipsUITests"
 
+# What the check sees: top-level native/UITests/*.swift files, and a class declared on one line as a direct XCTestCase
+# subclass. A class in a subfolder, declared across two lines or under a custom base class is in no part (only a run
+# with no --part would run it).
 # Before `class`: any attributes (`@MainActor`, `@available(iOS 17, *)`) and access or final words, in any order.
 class_prefix='^[[:space:]]*((@[A-Za-z0-9_]+(\([^)]*\))?|public|internal|open|final|private|fileprivate)[[:space:]]+)*class[[:space:]]+'
 class_pattern="${class_prefix}[A-Za-z0-9_]+[[:space:]]*:[[:space:]]*XCTestCase([[:space:],{]|\$)"
