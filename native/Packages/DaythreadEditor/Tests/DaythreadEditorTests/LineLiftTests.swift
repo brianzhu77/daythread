@@ -33,6 +33,11 @@
     func canLoadObjects(ofClass aClass: any NSItemProviderReading.Type) -> Bool { false }
   }
 
+  /// Raised once, on the main actor.
+  @MainActor private final class Flag {
+    var raised = false
+  }
+
   extension OnScreen {
     /// The lift (Task 6 of 1f.1): what a press on each kind of row holds, what the lift does to the page and the
     /// keyboard, and the drop at a finger's height. A hosted test has no drag session: the touch itself is
@@ -302,6 +307,21 @@
           Issue.record("row \(lifted.item) is no line")
           return
         }
+        // Every listener runs inside `post`. What one hands to the run loop for later (a block, or a timer of no delay,
+        // as the editor defers its draws) runs before this test's own listener raises its flag: a block of the run
+        // loop, then a timer of no delay set after those.
+        let handled = Flag()
+        let listener = NotificationCenter.default.addObserver(
+          forName: UIResponder.keyboardWillHideNotification, object: nil, queue: nil
+        ) { _ in
+          RunLoop.main.perform {
+            Timer.scheduledTimer(withTimeInterval: 0, repeats: false) { _ in
+              MainActor.assumeIsolated { handled.raised = true }
+            }
+          }
+        }
+        defer { NotificationCenter.default.removeObserver(listener) }
+
         screen.controller.beginHold([id], lifting: .line(id))
         NotificationCenter.default.post(
           name: UIResponder.keyboardWillHideNotification, object: nil,
@@ -309,8 +329,8 @@
             UIResponder.keyboardFrameBeginUserInfoKey: NSValue(cgRect: .zero),
             UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: .zero),
           ])
-        #expect(screen.wait { screen.controller.heldIDs == [id] })
-        _ = screen.wait(0.5) { false }
+
+        #expect(screen.wait { handled.raised }, "the keyboard's hiding was handled")
         list.layoutIfNeeded()
         #expect(list.contentOffset == before)
       }
