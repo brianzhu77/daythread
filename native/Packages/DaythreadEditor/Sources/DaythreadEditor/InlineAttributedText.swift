@@ -141,15 +141,36 @@ public enum InlineAttributedText {
   }
 
   /// What VoiceOver reads (Correction 5): the characters, each run with a face read as its label. With no face in the
-  /// words, `String(words.characters)`. One walk of the runs: it is on a keystroke's path.
+  /// words, `String(words.characters)`. One walk of the runs: it is on a keystroke's path. A chip is one run as `make`
+  /// gives it; were its run ever split, its label is still read once (runs of one token, side by side).
   static func spoken(_ words: AttributedString) -> String {
     var out = ""
+    var lastChip: Int?
     for run in words.runs {
       if let face = run.attributes[InlineDateChip.self] {
-        out += face.label
+        let token = run.attributes[InlineToken.self]
+        if token == nil || token != lastChip { out += face.label }
+        lastChip = token
       } else {
+        lastChip = nil
         out += String(words[run.range].characters)
       }
+    }
+    return out
+  }
+
+  /// The faces of the chips in `words`, in order, each chip once (as `spoken` reads them).
+  static func faces(_ words: AttributedString) -> [ChipFace] {
+    var out: [ChipFace] = []
+    var lastChip: Int?
+    for run in words.runs {
+      guard let face = run.attributes[InlineDateChip.self] else {
+        lastChip = nil
+        continue
+      }
+      let token = run.attributes[InlineToken.self]
+      if token == nil || token != lastChip { out.append(face) }
+      lastChip = token
     }
     return out
   }
@@ -178,11 +199,14 @@ public enum InlineAttributedText {
   extension InlineAttributedText {
     /// What a line shows: the string set in the system's fonts for `textStyle` (in the user's Dynamic Type size)
     /// and the system's colours. A link is drawn as one, but is not tappable: it carries no `.link` attribute. A
-    /// token is one attachment character that draws its words as the words around it are drawn, at most
-    /// `maxTokenWidth` wide.
+    /// token is one attachment character, at most `maxTokenWidth` wide: a date chip with a face is drawn as its pill
+    /// (Ruling 3) and carries its day (`InlineTextStorage.chipDate`); any other token draws its words as the words
+    /// around it are drawn. Either keeps its stored words for the pasteboard (`InlineTextStorage.tokenWords`).
+    /// With `drawsTokens` false a token is its character and attributes with no attachment: no image is drawn.
+    @MainActor
     static func display(
       _ text: AttributedString, textStyle: UIFont.TextStyle, bold: Bool = false, color: UIColor = .label,
-      struckThrough: Bool = false, maxTokenWidth: CGFloat = .greatestFiniteMagnitude,
+      struckThrough: Bool = false, maxTokenWidth: CGFloat = .greatestFiniteMagnitude, drawsTokens: Bool = true,
       compatibleWith traits: UITraitCollection?
     ) -> NSAttributedString {
       let base = UIFont.preferredFont(forTextStyle: textStyle, compatibleWith: traits)
@@ -203,7 +227,17 @@ public enum InlineAttributedText {
         attributes[.strikethroughStyle] = struck ? NSUnderlineStyle.single.rawValue : 0
         let words = NSAttributedString(string: String(text[run.range].characters), attributes: attributes)
         if run.attributes[InlineToken.self] != nil {
-          attributes[.attachment] = InlineTextStorage.token(drawing: words, maxWidth: maxTokenWidth)
+          let face = run.attributes[InlineDateChip.self]
+          if drawsTokens {
+            let drawing = traits ?? .current
+            attributes[.attachment] =
+              if let face {
+                InlineTextStorage.pill(face.label, attributes: attributes, maxWidth: maxTokenWidth, traits: drawing)
+              } else {
+                InlineTextStorage.token(drawing: words, maxWidth: maxTokenWidth, traits: drawing)
+              }
+          }
+          if let face { attributes[InlineTextStorage.chipDate] = face.date.value }
           attributes[InlineTextStorage.tokenWords] = words.string
           result.append(NSAttributedString(string: "\u{FFFC}", attributes: attributes))
         } else {

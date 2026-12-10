@@ -977,6 +977,13 @@ Hand checks, each one line:
 
 ### Task 5, M5 and M6
 
+- **M5** (`PillCostTests`, alone in the lock, load average about 4.5): a cold pill of `Tomorrow · 3 PM`, the median of
+  100: AX5 0.7238 ms and 0.7448 ms in two runs (bar 1 ms); the default size 0.1568 ms and 0.1601 ms. The measured image
+  is the pill (its width Ruling 3's within 1 point).
+- **M6** (`typing_in_a_row_of_ten_chips_draws_no_image`): three keystrokes in a row of ten chips draw 0 images. With
+  the probe drawing tokens and nothing kept (a mutation, not committed), the same three keystrokes drew 60 (10 pills and
+  10 blanks a keystroke, what main draws).
+
 ### Task 8, M5, M6, M1 turn about
 
 ## Decisions made while building
@@ -1008,6 +1015,40 @@ Hand checks, each one line:
   test.
 
 ### Task 5
+
+- **A kept image's key holds its drawn size in pixels, not `maxWidth`.** The size is `min(the pill's natural width,
+  maxWidth)` rounded up to the pixel, so a row configured once before its line has a width (no limit) and again after
+  (the line's width) draws its pill once when it fits. Everything else is the brief's key, plus the underline (a page
+  reference inside a link is drawn underlined). A blank's key is its size in pixels and the scale only.
+- **The pill's height is the font's `ascender - descender`** (the words' line, as the text view lays it out without
+  the font's leading), its bounds' `y` the descender, so the attachment never reaches above the line's ascender.
+- **The symbol's direction is the cell's, not the traits'.** Measured on the simulator: with the list's
+  `semanticContentAttribute = .forceRightToLeft`, the list and the cell are right to left, but the text view laid over
+  the cell and every trait collection stay left to right. `LineBlockCell` draws with its traits' `layoutDirection` set
+  from its own `effectiveUserInterfaceLayoutDirection` (as the grip is placed), and `Shown` gains the direction and the
+  contrast, so a change of either draws the line again.
+- **The relabel after a composition (Task 4's obligation).** `LineBlockCell` keeps its words' faces; in
+  `wordsWereTyped`, when the new faces are as many but differ, it leaves `Shown` stale and asks for a configuration
+  update, so `applyWords` draws the pills again with the caret kept. A chip typed or deleted changes the count and draws
+  nothing (the text view already shows it). Pinned by
+  `ChipRelabelTests.the_pill_of_the_row_being_composed_takes_its_new_label_when_it_ends`, which failed with the compare
+  turned off (not committed).
+- **`spoken` and the new `faces` read a chip once whatever its runs** (runs of one `InlineToken` side by side), so a
+  later attribute that splits a chip's run cannot speak its label twice.
+- **The M6 count bites through the cache, not the probe alone.** With the probe drawing tokens again
+  (`drawsTokens: true`) the typing test still passed: the probe's pills come from the cache. With the probe drawing and
+  the cache keeping nothing, three keystrokes in the row of ten chips drew 60 images (10 probe pills and 10 blanks a
+  keystroke, Correction 4's figure for main). Both mutations were put back, not committed.
+- **`a_pill_keeps_its_row_s_height_and_the_caret_s` runs at the largest size in a window 1100 points wide**, so both
+  rows are one line (at 390, `Call ` and the pill wrap to two lines while `Call word` is one, a difference of wrapping
+  that `a_pill_moves_to_the_next_line_whole` covers).
+- **`the_symbol_stands_on_the_leading_side` also asserts the band holds no ink of the words** (its darkest channel
+  above 90 in light, the trailing band's below 60), since "differs from the fill" alone is true of the label too.
+- **The look was a hosted render, not the real screen.** The editor package's tests run with no host app: nothing they
+  show reaches the simulator's screen (a `simctl io screenshot` during the run showed the home screen). The real
+  screen with a pill comes with Task 6's seed (Task 9's looks).
+- `EditingTests.a_chip_on_a_shown_page_is_one_attachment` checks the shown line's font against `display(...)` again
+  (Task 4's review).
 
 ### Task 6
 

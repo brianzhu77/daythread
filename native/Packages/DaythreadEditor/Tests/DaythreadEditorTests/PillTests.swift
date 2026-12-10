@@ -190,6 +190,9 @@
       func the_symbol_stands_on_the_leading_side(rightToLeft: Bool) throws {
         let screen = try editing([callRow()], rightToLeft: rightToLeft)
         let callLine = try screen.line(0)
+        let expectedDirection: UIUserInterfaceLayoutDirection = rightToLeft ? .rightToLeft : .leftToRight
+        #expect(screen.list.effectiveUserInterfaceLayoutDirection == expectedDirection, "the list")
+        #expect(try screen.cell(0).effectiveUserInterfaceLayoutDirection == expectedDirection, "the cell")
         let image = try pillImage(callLine)
         let light = UITraitCollection(userInterfaceStyle: .light)
         let seen = try pixels(image, over: .systemBackground, traits: light)
