@@ -29,7 +29,7 @@
     /// The rows' frames read while a line is held, and the rules for a redraw arriving mid-drag (Task 8 of 1f.1, D93,
     /// Review Focus 4): the landing is always read from the rows as the layout has them now.
     @MainActor
-    @Suite struct LandingCacheTests {
+    @Suite struct HoldRedrawTests {
       private func editing(_ blocks: [Block]) throws -> Screen {
         try Screen.editing(blocks, width: 390, height: 844)
       }
@@ -239,6 +239,131 @@
         screen.controller.replace(
           document: document(fiveBullets().filter { $0.id != "e" }), in: try makeWorkspace())
         #expect(screen.controller.dropLine.isHidden)
+      }
+
+      // MARK: the finger's height, once the drop is taken or the finger has left
+
+      /// The drop is taken: the finger's height is no longer the drag's, and the move's own redraw (or a sync's before
+      /// the session ends) brings no line back over the drop's animation.
+      @Test func after_a_drop_the_line_stays_hidden_through_the_redraw() throws {
+        let screen = try editing(fiveBullets())
+        screen.controller.beginHold(["e"], lifting: .line("e"))
+        let finger = upperHalf(of: try frameOf("b", in: screen))
+        _ = try #require(screen.controller.holdMoved(toY: finger))
+        #expect(!screen.controller.dropLine.isHidden)
+        _ = try #require(screen.controller.dropHeld(atY: finger))
+        #expect(try screen.words() == ["Bullet a", "Bullet e", "Bullet b", "Bullet c", "Bullet d"])
+        #expect(screen.controller.dropLine.isHidden, "the move's redraw brings no line back")
+        screen.controller.replace(
+          document: document([block("n", "bulletListItem", text: "Bullet n")] + fiveBullets()), in: try makeWorkspace())
+        #expect(screen.controller.dropLine.isHidden, "nor a sync's before the session ends")
+      }
+
+      @Test func after_the_finger_left_a_redraw_brings_no_line() throws {
+        let screen = try editing(fiveBullets())
+        screen.controller.beginHold(["e"], lifting: .line("e"))
+        _ = try #require(screen.controller.holdMoved(toY: upperHalf(of: try frameOf("b", in: screen))))
+        screen.controller.holdLeft()
+        #expect(screen.controller.dropLine.isHidden)
+        screen.controller.replace(
+          document: document([block("n", "bulletListItem", text: "Bullet n")] + fiveBullets()), in: try makeWorkspace())
+        #expect(screen.controller.dropLine.isHidden)
+      }
+
+      @Test func a_new_hold_starts_with_no_line_until_its_first_update() throws {
+        let screen = try editing(fiveBullets())
+        screen.controller.beginHold(["e"], lifting: .line("e"))
+        let finger = upperHalf(of: try frameOf("b", in: screen))
+        _ = try #require(screen.controller.holdMoved(toY: finger))
+        screen.controller.endHold()
+        #expect(screen.controller.holdMoved(toY: finger) == nil, "nothing is held")
+        screen.controller.beginHold(["d"], lifting: .line("d"))
+        screen.controller.replace(
+          document: document([block("n", "bulletListItem", text: "Bullet n")] + fiveBullets()), in: try makeWorkspace())
+        #expect(screen.controller.dropLine.isHidden, "no height is known before its first update")
+        _ = try #require(screen.controller.holdMoved(toY: upperHalf(of: try frameOf("b", in: screen))))
+        #expect(!screen.controller.dropLine.isHidden)
+      }
+
+      // MARK: a sync that takes part of what is held
+
+      /// A held section loses one of its lines: what is held is not in the page as held, so the drop is refused for
+      /// all of it, nothing is drawn, and when the drag ends nothing is dimmed.
+      @Test func a_sync_that_removes_one_held_line_refuses_the_drop() throws {
+        let screen = try editing(twoSections())
+        var reports = 0
+        var moves = 0
+        screen.controller.onChange = { _, _ in reports += 1 }
+        screen.controller.onMoved = { _, _, _ in moves += 1 }
+        screen.controller.beginHold(["h", "x", "y"], lifting: .line("h"))
+        let finger = upperHalf(of: try frameOf("z", in: screen))
+        _ = try #require(screen.controller.holdMoved(toY: finger))
+        screen.controller.replace(
+          document: document(twoSections().filter { $0.id != "x" }), in: try makeWorkspace())
+        #expect(screen.controller.dropLine.isHidden)
+        let z = try frameOf("z", in: screen)
+        #expect(screen.controller.landing(atY: upperHalf(of: z)) == nil)
+        #expect(screen.controller.dropHeld(atY: upperHalf(of: z)) == nil)
+        #expect(screen.controller.dropLine.isHidden)
+        #expect(reports == 0)
+        #expect(moves == 0)
+        #expect(try screen.words() == ["Good", "y", "Notes", "z"])
+        screen.controller.endHold()
+        for index in screen.controller.orderedItems.indices {
+          #expect(try screen.cell(index).alpha == 1, "row \(index) is not dimmed")
+        }
+      }
+
+      // MARK: the layout pass before the read
+
+      /// The landing lays the list out itself: after a scroll with no layout pass yet (as the autoscroll's offset can
+      /// be ahead of it), a landing asked before anything else lays the list out is the one the measured rows give.
+      @Test func the_landing_lays_the_list_out_before_it_reads() throws {
+        let screen = try editing(longPage())
+        screen.controller.beginHold(["l1"], lifting: .line("l1"))
+        let estimated = try frameOf("l150", in: screen)
+        let unlaid = try #require(screen.controller.view as? UICollectionView)
+        unlaid.setContentOffset(CGPoint(x: 0, y: estimated.minY - 200), animated: false)
+        let finger = upperHalf(of: estimated)
+        let landed = try #require(screen.controller.landing(atY: finger))
+        let measured = try #require(screen.controller.landingRows(holding: ["l1"]).landing(atY: Double(finger)))
+        #expect(landed == measured)
+        #expect(measured.target != MoveTarget(id: "l150", place: .before), "the measured rows moved under the finger")
+      }
+
+      // MARK: the dimming through the list's own layout passes
+
+      /// `replace` above draws the same page animated; this redraw is not animated (an action's reconfigure).
+      @Test func the_dimming_survives_a_redraw_without_animation() throws {
+        let screen = try editing(twoSections())
+        screen.controller.beginHold(["h", "x", "y"], lifting: .line("h"))
+        let applied = screen.controller.appliedSnapshots
+        screen.controller.actingRow = "z"
+        #expect(screen.controller.appliedSnapshots == applied, "a reconfigure is no draw of the page")
+        for id in ["x", "y"] {
+          let index = try #require(screen.controller.orderedItems.firstIndex(of: .line(id)))
+          #expect(abs(try screen.cell(index).alpha - DocumentViewController.heldRowAlpha) < 0.001, "\(id) is dimmed")
+        }
+      }
+
+      /// The list applies a row's layout attributes again with no `willDisplay` after (a new width, a layout pass that
+      /// measures rows during the autoscroll): a dimmed row on screen stays dimmed.
+      @Test func a_dimmed_row_stays_dimmed_when_the_list_lays_it_out_again() throws {
+        let screen = try editing(twoSections())
+        screen.controller.beginHold(["h", "x", "y"], lifting: .line("h"))
+        let list = screen.list
+        screen.window.frame = CGRect(x: 0, y: 0, width: 400, height: 844)
+        screen.window.layoutIfNeeded()
+        list.collectionViewLayout.invalidateLayout()
+        list.layoutIfNeeded()
+        for id in ["x", "y"] {
+          let index = try #require(screen.controller.orderedItems.firstIndex(of: .line(id)))
+          #expect(abs(try screen.cell(index).alpha - DocumentViewController.heldRowAlpha) < 0.001, "\(id) is dimmed")
+        }
+        for id in ["notes", "z"] {
+          let index = try #require(screen.controller.orderedItems.firstIndex(of: .line(id)))
+          #expect(try screen.cell(index).alpha == 1, "\(id) is not dimmed")
+        }
       }
     }
   }
