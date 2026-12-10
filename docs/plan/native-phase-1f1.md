@@ -1499,6 +1499,32 @@ are read live (Decisions, Task 8).
 
 ### Task 10
 
+- **The move's branch of `undo(_:)` is `undoMove(_:)`**, called first when `moveOf` names the operation, before the
+  `model.actionIsOut` guard (as the brief orders it): the move's `Undo` takes no slot and sends no command, it is an edit
+  of the page. `undoMove` also checks the page's owner (by code units) beside its id, as every other site of the screen
+  compares an open page.
+- **`an_action_withdraws_a_move_s_undo` drives a row's action (`Not today` from the circle's menu), not a tick.** A tick
+  (`tick(_:)`) changes a to-do's status, not the page, sends no row action and reports nothing from the editor, so by
+  the brief's rules it withdraws nothing, and the page is still byte for byte the move's: the `Undo` stays right. A
+  row's action withdraws it through `run`'s own `notice.withdrawUndo()` and `noticeOf = nil` (whose `didSet` forgets the
+  offer). `moveOf` is then left set but harmless: `take` refuses an operation no longer offered.
+- **The ordinary round trip does not break `Undo`, measured in a hosted test**
+  (`undo_after_the_save_s_echo_is_drawn_still_puts_the_page_back`): the save of the move answered with the document
+  sent, the state drawn, then that echo handed through `replace(document:in:)` by hand: `Undo` puts the page back. The
+  screen itself does not call `replace` for that echo (`edit` replaces only a page that differs from the editor's), so
+  the hand-off is the test's. On the real server the echo is the same bytes: `save-editor` stores
+  `JSON.stringify(nodes)` of the parsed document, and the app writes documents as `JSON.stringify` does
+  (`JSONWriter`), the moved blocks unedited; `testUndoPutsTheMoveBack` ends on the server holding the seed's page
+  byte for byte after the move and its Undo.
+- **Undo while a line composes** (`undo_while_a_line_composes_commits_it_first`): `take(_:committing:)` commits the
+  composition first; his committed `今` changed the page, so `restoreMove` refuses, the notice says `Can't undo · edited
+  since`, and his words are kept and saved. Composing alone reports nothing, so the `Undo` stands until tapped.
+- **Hosted taps of `Undo` drive `.touchDown` then `.touchUpInside`** (the slice's rule), through a helper of the suite's
+  own; `RowScreen.undo()` (`.primaryActionTriggered`) is left as other suites use it.
+- **`testUndoPutsTheMoveBack` ends only once nothing of the move is on its way:** after the seed's order is back it waits
+  until the server's revision has moved past the one read before the drag and the page is the seed's byte for byte (the
+  lines server has no proxy to ask whether it is idle).
+
 ### Task 11
 
 ### Task 12
