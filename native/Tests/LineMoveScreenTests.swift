@@ -281,6 +281,60 @@ private func todayPage(document: String) -> JSONValue {
     day.close()
   }
 
+  /// Review of 1f.1, Important 5: the page shown is now another account's, though its words are the move's byte for
+  /// byte. Its `Undo` puts nothing back, and is withdrawn rather than left on the notice doing nothing.
+  @Test func an_undo_under_another_account_puts_nothing_back_and_withdraws_itself() async throws {
+    let h = try await harness()
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    let operationId = try move("r", in: day)
+    let after = try #require(day.editor.document)
+    try await saveAnswered(h, day, echoing: after, at: 2)
+    // The engine's copy becomes another account's, its today the very page the move made.
+    await h.server.add([
+      .workspace(
+        .full(
+          try copy(
+            revision: 3, pages: [todayPage(document: after), page(tomorrow, [line("t", "Later")])],
+            tasks: [task("t1", "Water the plants")]), owner: "two"))
+    ])
+    await h.model.refresh()
+    try await soon { h.model.state.owner == "two" }
+    try await settled(day)
+    #expect(day.words == ["Read", "Walk", "Swim"])
+    #expect(day.notice?.undoing == operationId, "the notice still offers Undo")
+
+    try tapUndo(day)
+
+    #expect(day.words == ["Read", "Walk", "Swim"], "nothing put back")
+    #expect(day.notice?.undoing == nil, "no Undo left that does nothing")
+    #expect(day.screen.screenNotice.offer == nil)
+    day.close()
+  }
+
+  /// A tick changes a to-do, not the page's words, so it leaves the move's `Undo` offered (the controller's ruling);
+  /// the `Undo` still answers by the page's bytes: here the page is still the move's, so it is put back.
+  @Test func a_tick_keeps_a_move_s_undo() async throws {
+    let h = try await harness(lines: walkSwimRead + [row("p", "t1", "Water the plants")])
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    let operationId = try move("r", in: day)
+    let after = try #require(day.editor.document)
+
+    try day.tick("Water the plants")
+    try await settled(day)
+
+    #expect(h.status("t1") == .done)
+    #expect(day.notice?.undoing == operationId, "the Undo is still offered")
+    #expect(day.screen.screenNotice.offer == ScreenNotice.Offer(operationId: operationId, usesSlot: false))
+    let ticked = try #require(day.editor.document)
+    #expect(ticked.hasSameCodeUnits(as: after), "the page is still the move's")
+    try tapUndo(day)
+    try await soon { day.notice == nil }
+    #expect(day.words == ["Walk", "Swim", "Read", "Water the plants"])
+    day.close()
+  }
+
   @Test func a_second_move_withdraws_the_first_s_undo_only() async throws {
     let h = try await harness()
     let day = try RowScreen(h.model)

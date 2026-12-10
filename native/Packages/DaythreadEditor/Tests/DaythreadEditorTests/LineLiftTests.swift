@@ -19,6 +19,20 @@
     ]
   }
 
+  /// A drag session pressed at `finger` (the list's coordinates), standing in for the system's: the list's drag
+  /// delegate asks it where the press is and reads the items it carries.
+  private final class PressSession: NSObject, UIDragSession {
+    var items: [UIDragItem] = []
+    var localContext: Any?
+    var allowsMoveOperation = true
+    var isRestrictedToDraggingApplication = true
+    let finger: CGPoint
+    init(at finger: CGPoint) { self.finger = finger }
+    func location(in view: UIView) -> CGPoint { finger }
+    func hasItemsConforming(toTypeIdentifiers typeIdentifiers: [String]) -> Bool { false }
+    func canLoadObjects(ofClass aClass: any NSItemProviderReading.Type) -> Bool { false }
+  }
+
   extension OnScreen {
     /// The lift (Task 6 of 1f.1): what a press on each kind of row holds, what the lift does to the page and the
     /// keyboard, and the drop at a finger's height. A hosted test has no drag session: the touch itself is
@@ -299,6 +313,115 @@
         _ = screen.wait(0.5) { false }
         list.layoutIfNeeded()
         #expect(list.contentOffset == before)
+      }
+
+      // MARK: the list's drag delegate, pressed through a stand-in session
+
+      /// The list asked for the drag items of a press on row `name`, as the system asks at a long press.
+      private func press(_ name: String, in screen: Screen) throws -> PressSession {
+        let session = PressSession(at: try point(on: name, in: screen))
+        session.items = screen.controller.lineDrag.collectionView(
+          screen.list, itemsForBeginning: session, at: try indexPath(name, in: screen))
+        return session
+      }
+
+      /// The ids a drag's items carry; nil when it carries none.
+      private func carried(by session: PressSession) -> [String]? {
+        guard session.items.count == 1 else { return nil }
+        return (session.items[0].localObject as? LineDrag.HeldLines)?.ids
+      }
+
+      /// The section of heading `id` on the page as the screen has it now.
+      private func section(of id: String, in screen: Screen) throws -> [String] {
+        let page = EditablePage(document: try #require(screen.controller.document), pageDate: nil)
+        return try #require(page.held(by: id), "\(id) holds nothing")
+      }
+
+      /// He composes `marked` at the end of row `item`'s words while the server changes them to `theirs`: once his
+      /// words are committed, the merge keeps the server's words in that row and puts his in a new row below it.
+      private func composeAgainstTheServer(
+        _ marked: String, inRow item: Int, of blocks: [Block], theirs: String, in screen: Screen
+      ) throws {
+        let line = try screen.focus(item)
+        line.setMarkedText(marked, selectedRange: NSRange(location: (marked as NSString).length, length: 0))
+        var changed = blocks
+        changed[item] = block(blocks[item].id, blocks[item].type, text: theirs)
+        screen.controller.replace(document: Document.write(changed), in: try makeWorkspace())
+        #expect(screen.controller.isComposing, "the server's change is held for his row")
+      }
+
+      /// Review of 1f.1, Important 1: the lift commits what he composes, and that commit's merge can add a line to the
+      /// pressed heading's section; the drag carries the section as the page is after the commit.
+      @Test func a_lift_carries_the_section_as_the_commit_left_it() throws {
+        let screen = try editing(twoSections())
+        try composeAgainstTheServer("今", inRow: 2, of: twoSections(), theirs: "Y", in: screen)
+
+        let session = try press("h", in: screen)
+
+        #expect(!screen.controller.isComposing, "the lift committed his words")
+        #expect(try screen.words() == ["Good", "x", "Y", "y今", "Notes", "z"])
+        let goodSection = try section(of: "h", in: screen)
+        #expect(goodSection.count == 4, "his words are a line of Good's section now")
+        #expect(carried(by: session) == goodSection)
+      }
+
+      /// Review of 1f.1, Important 1: when the commit's redraw puts another row where the press was, no drag begins
+      /// (the system would lift that other row's cell).
+      @Test func a_lift_whose_row_the_commit_moved_begins_no_drag() throws {
+        let blocks = [block("a", "paragraph", text: "a")] + twoSections()
+        let screen = try editing(blocks)
+        try composeAgainstTheServer("今", inRow: 0, of: blocks, theirs: "A", in: screen)
+        let pressedAt = try indexPath("h", in: screen)
+        #expect(pressedAt.item == 1)
+
+        let session = try press("h", in: screen)
+
+        #expect(!screen.controller.isComposing, "the lift committed his words")
+        #expect(screen.controller.orderedItems[1] != .line("h"), "his new row is listed where the press was")
+        #expect(session.items.isEmpty, "no drag begins")
+        #expect(screen.controller.heldIDs.isEmpty)
+      }
+
+      /// Review of 1f.1, Important 2: one line moves at a time. While a lift is out, a second press lifts nothing,
+      /// and a second session's beginning does not take the hold over.
+      @Test func a_second_press_while_a_lift_is_out_lifts_nothing() throws {
+        let screen = try editing(threeBullets())
+        let delegate = screen.controller.lineDrag
+        let first = try press("b", in: screen)
+        #expect(carried(by: first) == ["b"])
+        delegate.collectionView(screen.list, dragSessionWillBegin: first)
+        #expect(screen.controller.heldIDs == ["b"])
+
+        let second = try press("c", in: screen)
+        #expect(second.items.isEmpty, "no second drag begins")
+        // Had the system begun one anyway, carrying another line.
+        let other = UIDragItem(itemProvider: NSItemProvider())
+        other.localObject = LineDrag.HeldLines(ids: ["c"], lifted: .line("c"))
+        second.items = [other]
+        delegate.collectionView(screen.list, dragSessionWillBegin: second)
+        #expect(screen.controller.heldIDs == ["b"], "the first lift's hold stands")
+
+        delegate.collectionView(screen.list, dragSessionDidEnd: first)
+        #expect(screen.controller.heldIDs.isEmpty)
+        #expect(carried(by: try press("c", in: screen)) == ["c"], "once it ended, a press lifts again")
+      }
+
+      /// Review of 1f.1, Important 2: a session's end ends only its own hold.
+      @Test func another_session_s_end_leaves_the_hold() throws {
+        let screen = try editing(twoSections())
+        let delegate = screen.controller.lineDrag
+        let lifted = try press("h", in: screen)
+        delegate.collectionView(screen.list, dragSessionWillBegin: lifted)
+        #expect(screen.controller.heldIDs == ["h", "x", "y"])
+
+        delegate.collectionView(screen.list, dragSessionDidEnd: PressSession(at: .zero))
+
+        #expect(screen.controller.heldIDs == ["h", "x", "y"], "still held")
+        let dimmedAlpha = try alpha(of: "x", in: screen)
+        #expect(abs(dimmedAlpha - 0.35) < 0.001, "still dimmed: \(dimmedAlpha)")
+        delegate.collectionView(screen.list, dragSessionDidEnd: lifted)
+        #expect(screen.controller.heldIDs.isEmpty)
+        #expect(try alpha(of: "x", in: screen) == 1)
       }
 
       // MARK: the drop
