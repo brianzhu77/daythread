@@ -142,8 +142,8 @@ extension LinesSeedTests {
   /// share the screen the drag is not made and the test fails saying so.
   @MainActor
   func drag(
-    _ words: String, to target: String, at fraction: CGFloat, in app: XCUIApplication,
-    file: StaticString = #filePath, line: UInt = #line
+    _ words: String, to target: String, at fraction: CGFloat, holdingFor hold: TimeInterval = 0.5,
+    in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
   ) {
     let held = app.line(words), landing = app.line(target)
     var shared = false
@@ -167,7 +167,7 @@ extension LinesSeedTests {
     }
     let from = held.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     let to = landing.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: fraction))
-    from.press(forDuration: 1.0, thenDragTo: to, withVelocity: 400, thenHoldForDuration: 0.5)
+    from.press(forDuration: 1.0, thenDragTo: to, withVelocity: 400, thenHoldForDuration: hold)
   }
 
   /// Whether the element's frame is wholly under the navigation bar and above the tab bar, and above the keyboard while
