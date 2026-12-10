@@ -21,8 +21,9 @@ concurrency:
 jobs:
   swift:
     runs-on: macos-latest
-    # A green run takes 38 minutes and a slow runner has taken 45 with every test passing (f0abb559, 2026-12-01).
-    timeout-minutes: 70
+    # A green run now takes 56 to 62 minutes. A slow runner took the app's unit tests from 36 minutes to 52 with every
+    # step passing, and was cancelled at 70 in the last step (c848fc95, 2026-12-09).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
