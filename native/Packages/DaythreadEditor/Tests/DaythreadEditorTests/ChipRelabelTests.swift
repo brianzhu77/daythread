@@ -77,7 +77,7 @@
         let chips = items.compactMap { item -> DateMention? in
           if case .token(let value) = item { DateMention(value) } else { nil }
         }
-        #expect(chips.map(\.date) == [LocalDate("2026-11-27")])
+        #expect(chips.map(\.date) == [LocalDate("2026-11-27")!])
         #expect(chips.map(\.time) == ["15:00"])
         #expect(before.count == 1)
         #expect(try faces(screen, 0) == before)

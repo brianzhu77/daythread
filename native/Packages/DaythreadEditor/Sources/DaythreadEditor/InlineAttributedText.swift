@@ -15,24 +15,64 @@ enum InlineToken: AttributedStringKey {
   static let name = "daythread.token"
 }
 
+/// A date chip as it is drawn (D81): its day, the pill's words, and the name of VoiceOver's action that opens the day.
+struct ChipFace: Hashable, Sendable {
+  let date: LocalDate
+  /// `chipLabel(date, time, today, pageDate)`: what the pill shows and VoiceOver reads.
+  let label: String
+  /// `pickerLabel(date, yearOf: pageDate ?? today)`: the name of the line's custom action (Ruling 2).
+  let dayName: String
+
+  init(date: LocalDate, label: String, dayName: String) {
+    self.date = date
+    self.label = label
+    self.dayName = dayName
+  }
+
+  /// The chip read against `today`, on the page of `pageDate`.
+  init(_ mention: DateMention, today: LocalDate, pageDate: LocalDate?) {
+    date = mention.date
+    label = DateLabels.chipLabel(date: mention.date, time: mention.time, today: today, pageDate: pageDate)
+    dayName = DateLabels.pickerLabel(mention.date, yearOf: pageDate ?? today)
+  }
+}
+
+/// On a token's run that is a date chip, its face; set only when the words are made with a today.
+enum InlineDateChip: AttributedStringKey {
+  typealias Value = ChipFace
+  static let name = "daythread.dateChip"
+}
+
 /// A line's inline content as an attributed string, in Foundation's own attributes.
 public enum InlineAttributedText {
   /// Bold, italic, strike and code from a run's `styles` (as `inlinePresentationIntent`), underline,
   /// and a link's `href` as the `link` attribute over the text inside it. A `@date` chip reads as
   /// `InlineText` gives it, a page reference as the page's title, or "Untitled".
-  public static func make(_ content: JSONValue?, pageDate: LocalDate?, in workspace: Workspace) -> AttributedString {
+  ///
+  /// A chip that `DateMention` reads is one token run (`InlineToken`, numbered in the line's order), so a line that is
+  /// only shown draws it as a line being edited does (Correction 1), with its face when `today` is given. Anything
+  /// else, a page reference included, stays words among words, as 1a drew it.
+  public static func make(
+    _ content: JSONValue?, pageDate: LocalDate?, today: LocalDate? = nil, in workspace: Workspace
+  ) -> AttributedString {
     if let text = content?.stringValue { return AttributedString(text) }
     guard let items = content?.arrayValue else { return AttributedString() }
+    var chips: ShownChips? = ShownChips(pageDate: pageDate, today: today)
     var out = AttributedString()
-    for item in items { out.append(piece(item, pageDate: pageDate, in: workspace, inLink: false)) }
+    for item in items { out.append(piece(item, pageDate: pageDate, in: workspace, inLink: false, chips: &chips)) }
     return out
   }
 
   /// The words of a line being edited, item by item as `InlineContent` reads them: a run as its words with its
   /// styles, a link as its runs with the `link` attribute, and a token as the words `make` gives it, marked with
-  /// `InlineToken`. A token with no words is drawn as a space, so it still takes its position.
-  static func make(_ content: InlineContent, pageDate: LocalDate?, in workspace: Workspace) -> AttributedString {
+  /// `InlineToken`. A token with no words is drawn as a space, so it still takes its position. A token that
+  /// `DateMention` reads gets its face when `today` is given.
+  static func make(
+    _ content: InlineContent, pageDate: LocalDate?, today: LocalDate? = nil, in workspace: Workspace
+  ) -> AttributedString {
     var tokens = 0
+    // The tokens are numbered here, item by item, not by `piece`.
+    var unmarked: ShownChips? = nil
     func pieces(_ items: [InlineContent.Item], link: URL?) -> AttributedString {
       var out = AttributedString()
       for item in items {
@@ -40,15 +80,18 @@ public enum InlineAttributedText {
         switch item {
         case .text(let text, var raw):
           raw["text"] = .string(text)
-          piece = Self.piece(.object(raw), pageDate: pageDate, in: workspace, inLink: link != nil)
+          piece = Self.piece(.object(raw), pageDate: pageDate, in: workspace, inLink: link != nil, chips: &unmarked)
         case .link(let inner, let raw):
           let url = raw["href"]?.stringValue.flatMap { URL(string: $0) }
           piece = pieces(inner, link: url ?? link)
         case .token(let value):
-          piece = Self.piece(value, pageDate: pageDate, in: workspace, inLink: link != nil)
+          piece = Self.piece(value, pageDate: pageDate, in: workspace, inLink: link != nil, chips: &unmarked)
           if piece.characters.isEmpty { piece = AttributedString(" ") }
           piece[InlineToken.self] = tokens
           tokens += 1
+          if let today, let mention = DateMention(value) {
+            piece[InlineDateChip.self] = ChipFace(mention, today: today, pageDate: pageDate)
+          }
         }
         if let link { piece.link = link }
         out.append(piece)
@@ -58,8 +101,22 @@ public enum InlineAttributedText {
     return pieces(content.items, link: nil)
   }
 
+  /// The chips of a line that is only shown, as `piece` reads them: each one's number in the line, and its face.
+  private struct ShownChips {
+    let pageDate: LocalDate?
+    let today: LocalDate?
+    var next = 0
+
+    mutating func mark(_ piece: inout AttributedString, _ mention: DateMention) {
+      piece[InlineToken.self] = next
+      next += 1
+      if let today { piece[InlineDateChip.self] = ChipFace(mention, today: today, pageDate: pageDate) }
+    }
+  }
+
+  /// `chips`: where a chip read is marked; nil when the caller marks its tokens itself (a line being edited).
   private static func piece(
-    _ item: JSONValue, pageDate: LocalDate?, in workspace: Workspace, inLink: Bool
+    _ item: JSONValue, pageDate: LocalDate?, in workspace: Workspace, inLink: Bool, chips: inout ShownChips?
   ) -> AttributedString {
     guard let object = item.objectValue else { return AttributedString() }
     var piece: AttributedString
@@ -67,7 +124,9 @@ public enum InlineAttributedText {
       piece = AttributedString(title(of: object, in: workspace))
     } else if object["type"]?.stringValue == "link", !inLink, let nested = object["content"]?.arrayValue {
       piece = AttributedString()
-      for inner in nested { piece.append(Self.piece(inner, pageDate: pageDate, in: workspace, inLink: true)) }
+      for inner in nested {
+        piece.append(Self.piece(inner, pageDate: pageDate, in: workspace, inLink: true, chips: &chips))
+      }
       if let url = object["href"]?.stringValue.flatMap({ URL(string: $0) }) {
         piece.link = url
       }
@@ -75,9 +134,24 @@ public enum InlineAttributedText {
     } else {
       // The words of the item are `InlineText`'s, so a line reads the same here as everywhere else.
       piece = AttributedString(InlineText.plain(.array([item]), pageDate: pageDate))
+      if chips != nil, let mention = DateMention(item) { chips?.mark(&piece, mention) }
     }
     apply(object["styles"]?.objectValue, to: &piece)
     return piece
+  }
+
+  /// What VoiceOver reads (Correction 5): the characters, each run with a face read as its label. With no face in the
+  /// words, `String(words.characters)`. One walk of the runs: it is on a keystroke's path.
+  static func spoken(_ words: AttributedString) -> String {
+    var out = ""
+    for run in words.runs {
+      if let face = run.attributes[InlineDateChip.self] {
+        out += face.label
+      } else {
+        out += String(words[run.range].characters)
+      }
+    }
+    return out
   }
 
   private static func title(of object: JSONObject, in workspace: Workspace) -> String {

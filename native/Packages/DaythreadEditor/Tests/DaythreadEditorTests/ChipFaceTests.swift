@@ -34,7 +34,7 @@ private func tokenRuns(_ drawn: AttributedString) -> [TokenRun] {
   private let pageDay = LocalDate("2026-11-26")
   private let today = LocalDate("2026-11-26")
   private let tomorrow = ChipFace(
-    date: LocalDate("2026-11-27"), label: "Tomorrow · 3 PM", dayName: "Fri, Nov 27")
+    date: LocalDate("2026-11-27")!, label: "Tomorrow · 3 PM", dayName: "Fri, Nov 27")
 
   private func edited(
     _ items: [JSONValue], pageDate: LocalDate?, today: LocalDate?, workspace: Workspace? = nil
@@ -86,7 +86,7 @@ private func tokenRuns(_ drawn: AttributedString) -> [TokenRun] {
   @Test func the_shown_path_marks_a_chip_as_one_token() throws {
     let items = [run("Call "), dateChip("2026-11-27", "15:00"), run(" or "), dateChip("2026-12-01", id: "f")]
     let drawn = try shown(items, pageDate: pageDay, today: today)
-    let later = ChipFace(date: LocalDate("2026-12-01"), label: "Tue, Dec 1", dayName: "Tue, Dec 1")
+    let later = ChipFace(date: LocalDate("2026-12-01")!, label: "Tue, Dec 1", dayName: "Tue, Dec 1")
     #expect(tokenRuns(drawn) == [
       TokenRun(text: "@Nov 27 3pm", token: 0, face: tomorrow), TokenRun(text: "@Dec 1", token: 1, face: later),
     ])
@@ -106,7 +106,8 @@ private func tokenRuns(_ drawn: AttributedString) -> [TokenRun] {
 
   @Test func on_a_page_with_no_date_the_year_is_today_s() throws {
     let drawn = try edited([dateChip("2027-01-05")], pageDate: nil, today: today)
-    let expected = ChipFace(date: LocalDate("2027-01-05"), label: "Tue, Jan 5, 2027", dayName: "Tue, Jan 5, 2027")
+    let expected = ChipFace(
+      date: LocalDate("2027-01-05")!, label: "Tue, Jan 5, 2027", dayName: "Tue, Jan 5, 2027")
     #expect(tokenRuns(drawn).map(\.face) == [expected])
   }
 
