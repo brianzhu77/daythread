@@ -160,13 +160,38 @@
         #expect(try pressHolds("b", in: screen) == ["b"])
       }
 
+      /// D76: no line drag on the Mac, whether the app runs there as a Mac Catalyst app or as the iPhone app.
+      @Test func lines_drag_only_off_the_mac() {
+        #expect(DocumentViewController.dragsLinesByDefault(isMacCatalystApp: false, isiOSAppOnMac: false))
+        #expect(!DocumentViewController.dragsLinesByDefault(isMacCatalystApp: true, isiOSAppOnMac: false))
+        #expect(!DocumentViewController.dragsLinesByDefault(isMacCatalystApp: false, isiOSAppOnMac: true))
+        #expect(!DocumentViewController.dragsLinesByDefault(isMacCatalystApp: true, isiOSAppOnMac: true))
+      }
+
+      // MARK: what the list takes as a drop
+
+      /// Only the list's own lift is a drop: the drag session it lifted, whose one item holds what is held now.
+      @Test func only_the_lists_own_lift_is_a_drop() {
+        let lifted = NSObject()
+        let other = NSObject()
+        let holding = LineDrag.HeldLines(ids: ["b", "c"], lifted: .line("b"))
+        #expect(LineDrag.isOwnLift(lifted, lifted: lifted, objects: [holding], held: ["b", "c"]))
+        #expect(!LineDrag.isOwnLift(other, lifted: lifted, objects: [holding], held: ["b", "c"]), "another session")
+        #expect(!LineDrag.isOwnLift(nil, lifted: lifted, objects: [holding], held: ["b", "c"]), "from another app")
+        #expect(!LineDrag.isOwnLift(lifted, lifted: nil, objects: [holding], held: ["b", "c"]), "nothing lifted")
+        #expect(!LineDrag.isOwnLift(lifted, lifted: lifted, objects: [holding], held: []), "nothing held")
+        #expect(!LineDrag.isOwnLift(lifted, lifted: lifted, objects: [holding], held: ["b"]), "other lines held")
+        #expect(!LineDrag.isOwnLift(lifted, lifted: lifted, objects: ["b"], held: ["b", "c"]), "not the list's item")
+        #expect(!LineDrag.isOwnLift(lifted, lifted: lifted, objects: [holding, holding], held: ["b", "c"]), "two items")
+      }
+
       // MARK: the lift
 
       @Test func the_lift_ends_editing() throws {
         let screen = try editing(threeBullets())
         try screen.focus(0)
         #expect(screen.holdsKeyboard)
-        screen.controller.beginHold(["b"], lifting: try indexPath("b", in: screen))
+        screen.controller.beginHold(["b"], lifting: .line("b"))
         #expect(!screen.holdsKeyboard)
         #expect(screen.controller.focusedLine == nil)
         #expect(screen.controller.heldIDs == ["b"])
@@ -180,7 +205,7 @@
         let line = try screen.focus(0)
         line.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0))
         #expect(screen.controller.isComposing)
-        screen.controller.beginHold(["b"], lifting: try indexPath("b", in: screen))
+        screen.controller.beginHold(["b"], lifting: .line("b"))
         #expect(!screen.controller.isComposing)
         let last = try #require(reports.last, "the commit was reported")
         #expect(InlineContent(try #require(Document.blocks(last).first).content).plain == "ani")
@@ -196,7 +221,7 @@
         let line = try screen.focus(0)
         line.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0))
         let holding = try #require(try pressHolds("c", in: screen))
-        screen.controller.beginHold(holding, lifting: try indexPath("c", in: screen))
+        screen.controller.beginHold(holding, lifting: .line("c"))
         #expect(!screen.controller.isComposing)
         #expect(screen.controller.focusedLine == nil)
         #expect(!screen.holdsKeyboard)
@@ -211,7 +236,7 @@
       /// Question 13: the lifted row is the system's to dim; the other held rows are dimmed by the list.
       @Test func the_other_held_rows_are_dimmed_and_undimmed() throws {
         let screen = try editing(twoSections())
-        screen.controller.beginHold(["h", "x", "y"], lifting: try indexPath("h", in: screen))
+        screen.controller.beginHold(["h", "x", "y"], lifting: .line("h"))
         #expect(screen.controller.heldIDs == ["h", "x", "y"])
         for name in ["x", "y"] {
           // A view keeps its alpha as its layer's opacity, a `Float`.
@@ -228,13 +253,24 @@
         }
       }
 
+      /// A cell the list reuses for the lifted row while the drag is out is not left dimmed by the row it showed.
+      @Test func a_cell_reused_for_the_lifted_row_is_not_left_dimmed() throws {
+        let screen = try editing(twoSections())
+        screen.controller.beginHold(["h", "x", "y"], lifting: .line("h"))
+        let dimmedCell = try screen.cell(try indexPath("x", in: screen).item)
+        #expect(abs(dimmedCell.alpha - 0.35) < 0.001)
+        let list = screen.list
+        list.delegate?.collectionView?(list, willDisplay: dimmedCell, forItemAt: try indexPath("h", in: screen))
+        #expect(dimmedCell.alpha == 1, "the lifted row's own look is the system's")
+      }
+
       /// Correction 4: the web's drag chip, spoken.
       @Test func the_lift_speaks_the_held_words() throws {
         let screen = try editing(twoSections())
         var spoken: [String] = []
         screen.controller.announce = { spoken.append($0) }
         let holding = try #require(try pressHolds("h", in: screen))
-        screen.controller.beginHold(holding, lifting: try indexPath("h", in: screen))
+        screen.controller.beginHold(holding, lifting: .line("h"))
         #expect(spoken == ["Good \u{00B7} 2 lines"])
       }
 
@@ -252,7 +288,7 @@
           Issue.record("row \(lifted.item) is no line")
           return
         }
-        screen.controller.beginHold([id], lifting: lifted)
+        screen.controller.beginHold([id], lifting: .line(id))
         NotificationCenter.default.post(
           name: UIResponder.keyboardWillHideNotification, object: nil,
           userInfo: [
@@ -269,7 +305,7 @@
 
       @Test func a_drop_at_a_finger_moves_the_line() throws {
         let screen = try editing(threeBullets())
-        screen.controller.beginHold(["c"], lifting: try indexPath("c", in: screen))
+        screen.controller.beginHold(["c"], lifting: .line("c"))
         let rowA = try #require(screen.list.layoutAttributesForItem(at: try indexPath("a", in: screen))).frame
         #expect(screen.controller.dropHeld(atY: rowA.minY + 5) != nil)
         #expect(try screen.words() == ["c", "a", "b"])
