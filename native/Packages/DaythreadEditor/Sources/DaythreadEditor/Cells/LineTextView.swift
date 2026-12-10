@@ -403,10 +403,16 @@
         selected: dragRequest.isSelected)
     }
 
-    /// The items a drag that begins on `range` carries: none when it is not his selection and holds a date chip; what
-    /// the system suggests otherwise (a page reference's token, words, and his selection, chips and all).
+    /// The items a drag that begins on `range` carries: his selection holding a token carries its stored words as plain
+    /// text, what copy carries (the system's items carry the attachment, whose character a drop cleans away, so the
+    /// chip's words would be lost); a drag that is not his selection and holds a date chip carries nothing; anything
+    /// else what the system suggests (a page reference's token, words, a selection of words).
     func dragItems(at range: NSRange, suggested: [UIDragItem], selected: Bool) -> [UIDragItem] {
-      guard !selected, range.length > 0, NSMaxRange(range) <= textStorage.length else { return suggested }
+      guard range.length > 0, NSMaxRange(range) <= textStorage.length else { return suggested }
+      if selected {
+        guard holdsToken(in: range) else { return suggested }
+        return [UIDragItem(itemProvider: NSItemProvider(object: pasteboardWords(in: range) as NSString))]
+      }
       var holdsAChip = false
       textStorage.enumerateAttribute(InlineTextStorage.chipDate, in: range) { value, _, stop in
         if value != nil {

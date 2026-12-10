@@ -182,7 +182,7 @@
         let screen = try Screen.editing(
           [Block(id: "b", type: "paragraph", content: .array([reference, run(" and words")]))], today: today)
         let referenceLine = try screen.line(0)
-        let range = NSRange(location: 0, length: 4)
+        let range = NSRange(location: 0, length: 5)
         let offered = [UIDragItem(itemProvider: NSItemProvider(object: "lifted" as NSString))]
 
         let items = referenceLine.dragItems(at: range, suggested: offered, selected: true)
