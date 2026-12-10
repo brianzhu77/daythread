@@ -27,7 +27,13 @@
     return block(id, "task", props, text: words)
   }
 
-/// Equal but for the last bits of a sum of points.
+  /// A date chip, which makes the line's first-line midline read from its laid-out text.
+  private let gripChip: JSONValue = .object([
+    "type": .string("dateMention"),
+    "props": .object(["eventId": .string("e"), "date": .string("2026-10-22"), "time": .string("")]),
+  ])
+
+  /// Equal but for the last bits of a sum of points.
   private func near(_ one: CGFloat, _ other: CGFloat) -> Bool { abs(one - other) < 0.001 }
 
   /// How a line's words are laid out: where each of its lines starts, by character.
@@ -102,7 +108,6 @@
         let handle = try laidOut(1, in: screen).grip
         #expect(handle.frame.size == LineGrip.size)
         let symbol = String(describing: handle.glyph.image)
-        print("LineGripTests: the grip's image is \(symbol)")
         #expect(symbol.contains("line.3.horizontal"), "the symbol drawn: \(symbol)")
         #expect(handle.glyph.tintColor == .secondaryLabel)
         #expect(handle.backgroundColor == nil || handle.backgroundColor == .clear, "no backing")
@@ -127,11 +132,18 @@
 
         let todoRow = try #require(try laidOut(1, in: screen) as? TodoBlockCell)
         let words = try screen.focus(1)
+        _ = try laidOut(1, in: screen)
+        let storedBefore = todoRow.accessibilityListsStored
         words.insertText("s")
         _ = try laidOut(1, in: screen)
+        #expect(todoRow.accessibilityListsStored == storedBefore, "a keystroke stores the row's elements no more")
         #expect(read(todoRow).last === todoRow.grip, "after a keystroke: \(read(todoRow))")
         #expect(read(todoRow).contains { $0 === todoRow.planButton })
         #expect(!read(textRow).contains { $0 === textRow.grip }, "the caret left a")
+        screen.window.endEditing(true)
+        _ = try laidOut(1, in: screen)
+        #expect(!read(todoRow).contains { $0 === todoRow.grip }, "the caret left the to-do")
+        #expect(read(todoRow).contains { $0 === todoRow.planButton })
       }
 
       // MARK: where it is
@@ -268,6 +280,52 @@
         #expect(rowCell.hitTest(handle.convert(middle, to: rowCell), with: nil) === handle, "the touch is the grip's")
         let centre = handle.convert(middle, to: screen.list)
         #expect(screen.controller.heldForLift(at: IndexPath(item: 1, section: 0), point: centre) == ["b"])
+
+        // The lift ends editing: the grip goes with the caret, before the drag begins.
+        #expect(screen.controller.prepareLift(at: IndexPath(item: 1, section: 0)) == .line("b"))
+        #expect(!rowCell.gripShown)
+        #expect(rowCell.grip.isHidden)
+        #expect(!rowCell.line.isFirstResponder)
+      }
+
+      // MARK: what a keystroke does
+
+      /// A keystroke that changes neither the row's size, the words' frame, the safe area, the text size nor the
+      /// direction places the grip no more (a text row, one holding a chip, whose midline is read from its layout, and
+      /// a to-do row beside `Plan for today`); a change of the safe area places it again.
+      @Test(arguments: ["text", "chip", "todo"])
+      func a_keystroke_on_the_caret_s_row_places_the_grip_no_more(kind: String) throws {
+        let firstRow: Block =
+          switch kind {
+          case "chip": Block(id: "r", type: "paragraph", content: .array([run("Meet "), gripChip, run(" ok")]))
+          case "todo": referenceRow("r", "k-r", "Read the lease")
+          default: block("r", "bulletListItem", text: "Long walk")
+          }
+        let screen = try Screen.editing(
+          [firstRow, block("a", "paragraph", text: "a")], tasks: [openTodo("k-r")], today: gripDay)
+        let words = try screen.focus(0)
+        let rowCell = try laidOut(0, in: screen)
+        let placed = rowCell.gripPlacements
+        #expect(placed >= 1, "placed when the caret came in")
+
+        for letter in ["s", "o", "k"] {
+          words.insertText(letter)
+          _ = try laidOut(0, in: screen)
+        }
+        #expect(
+          rowCell.gripPlacements == placed,
+          "\(kind): three keystrokes placed the grip \(rowCell.gripPlacements - placed) times")
+        #expect(!rowCell.grip.isHidden)
+        #expect(near(rowCell.grip.frame.midY, firstLineMiddle(of: rowCell)), "still on the first line")
+
+        screen.controller.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 44, bottom: 0, right: 44)
+        screen.controller.view.layoutIfNeeded()
+        _ = try laidOut(0, in: screen)
+        #expect(rowCell.gripPlacements > placed, "a new safe area places it again")
+        if kind != "todo" {
+          let edge = rowCell.bounds.maxX - rowCell.safeAreaInsets.right
+          #expect(near(rowCell.grip.frame.maxX, edge), "at the new edge: \(rowCell.grip.frame)")
+        }
       }
     }
   }

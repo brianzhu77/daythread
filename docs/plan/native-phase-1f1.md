@@ -1475,10 +1475,17 @@ are read live (Decisions, Task 8).
 - **VoiceOver reaches the grip after the row's elements while it shows**, through an override of the cell's
   `accessibilityElements` getter in `LineBlockCell` (the text row sets `[line]` in `configure`, the to-do row its list in
   `updateConfiguration`; neither is changed). Without it UI automation found no `Drag current section or block` button.
-  *Cost:* on a to-do row holding the caret, `updateConfiguration`'s compare of its elements now always differs while
-  the grip shows, so each keystroke there sets the (same) list again: one array assignment, no layout. Text rows are
-  untouched. What VoiceOver can do with the grip: it is read as `Drag current section or block, button` after the
+  The to-do row's compare of its elements (the read list, the grip added, against its own) always differs while the
+  grip shows, so it sets its list on each keystroke; `LineBlockCell`'s setter does not store a list whose elements
+  are the ones already stored (fix round 1; a test counts the stores). What VoiceOver can do with the grip: it is read as `Drag current section or block, button` after the
   line; a double tap does nothing (no action, Question 8); no VoiceOver drag is built in this slice.
+- **The grip is placed only when what places it changed** (fix round 1): `layoutSubviews` keeps the last placement's
+  inputs (the row's bounds, the words' frame, the safe area, the text size, the direction and `gripTrailingEdge()`)
+  and places it again only when one differs, or when it is shown again. Before, each keystroke placed it, as a test
+  counted (once per keystroke on a text row, a chip row and a to-do row), reading the first line's midline (a walk of
+  the laid-out text when the words hold a chip). The words and the grip are raised in z-order only when out of
+  order. *Not caught:* a keystroke that changes the first line's midline without changing the words' frame (none
+  known: a taller chip on the first line grows the frame).
 - **The symbol is drawn at its default size whatever the text size** (the control is a fixed 28 by 44, as the web's
   32 by 44); its glyph is an image view filling the control, centred. The symbol is checked by the image's description
   (`symbol(system: line.3.horizontal)`): two `UIImage(systemName:)` of the same name are not `==`.
