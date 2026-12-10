@@ -43,11 +43,62 @@
 # DAYTHREAD_SIMULATOR_OS. Its UDID is looked up only to find the app's container when cleaning up.
 #
 #   native/scripts/ui-test.sh [extra xcodebuild arguments, e.g. -only-testing:DaythreadUITests]
+#   native/scripts/ui-test.sh --part a|b [extra xcodebuild arguments]   # only that part's UI test classes (below)
+#   native/scripts/ui-test.sh --list-parts   # prints "a: <classes>" and "b: <classes>" after the check; starts nothing
 #   native/scripts/ui-test.sh --serve   # the same eight servers and two proxies, seeded, until Ctrl-C; no tests (for looking by hand)
 set -eu
 
 native=$(cd "$(dirname "$0")/.." && pwd)
 repo=$(dirname "$native")
+
+# The whole run is the app's unit tests (a run with no --part) or one of two parts of the UI test classes, so that no
+# run outlasts its watchdog (fifty minutes for one part). Every XCTestCase subclass under native/UITests must be in
+# exactly one list; the check below runs first in every mode, so a new class cannot be left out of the whole run.
+# Balanced from the per-class times of one whole run (seconds; a: 1693, b: 1304, with ChipsUITests still to come in b).
+part_a="DraftUITests RepeatBlockerUITests TasksUITests WritingUITests DayUITests TickUITests SignInUITests"
+part_b="CalendarUITests MorningUITests LinesUITests LinesSeedUITests RowUITests DayRowSheetsUITests"
+
+# Before `class`: any attributes (`@MainActor`, `@available(iOS 17, *)`) and access or final words, in any order.
+class_prefix='^[[:space:]]*((@[A-Za-z0-9_]+(\([^)]*\))?|public|internal|open|final|private|fileprivate)[[:space:]]+)*class[[:space:]]+'
+class_pattern="${class_prefix}[A-Za-z0-9_]+[[:space:]]*:[[:space:]]*XCTestCase([[:space:],{]|\$)"
+found_classes=$(grep -hE "$class_pattern" "$native"/UITests/*.swift \
+  | sed -E "s/${class_prefix}([A-Za-z0-9_]+).*/\\4/" | sort -u)
+for class in $found_classes; do
+  in_a=0 in_b=0
+  for listed in $part_a; do [ "$listed" = "$class" ] && in_a=1; done
+  for listed in $part_b; do [ "$listed" = "$class" ] && in_b=1; done
+  if [ $((in_a + in_b)) -eq 0 ]; then
+    echo "ui-test: $class is in neither part_a nor part_b; add it to one" >&2
+    exit 1
+  elif [ $((in_a + in_b)) -eq 2 ]; then
+    echo "ui-test: $class is in both part_a and part_b; keep it in one" >&2
+    exit 1
+  fi
+done
+for listed in $part_a $part_b; do
+  case " $(echo $found_classes) " in
+    *" $listed "*) ;;
+    *) echo "ui-test: $listed is listed in a part but is no XCTestCase class under native/UITests" >&2; exit 1 ;;
+  esac
+done
+
+only_testing=""
+case "${1:-}" in
+  --list-parts)
+    echo "a: $part_a"
+    echo "b: $part_b"
+    exit 0
+    ;;
+  --part)
+    case "${2:-}" in
+      a) classes=$part_a ;;
+      b) classes=$part_b ;;
+      *) echo "ui-test: --part takes a or b" >&2; exit 1 ;;
+    esac
+    for class in $classes; do only_testing="$only_testing -only-testing:DaythreadUITests/$class"; done
+    shift 2
+    ;;
+esac
 simulator_name=${DAYTHREAD_SIMULATOR_NAME:-iPhone 17}
 simulator_os=${DAYTHREAD_SIMULATOR_OS:-26.5}
 destination="platform=iOS Simulator,name=$simulator_name,OS=$simulator_os"
@@ -1044,4 +1095,4 @@ TEST_RUNNER_DAYTHREAD_CALENDAR_SERVER_URL="http://127.0.0.1:$calendar_port" \
 TEST_RUNNER_DAYTHREAD_REPEATS_SERVER_URL="http://127.0.0.1:$repeats_port" \
 TEST_RUNNER_DAYTHREAD_LINES_SERVER_URL="http://127.0.0.1:$lines_port" \
   xcodebuild test -project "$native/Daythread.xcodeproj" -scheme Daythread \
-  -destination "$destination" -derivedDataPath "$native/DerivedData" "$@"
+  -destination "$destination" -derivedDataPath "$native/DerivedData" $only_testing "$@"

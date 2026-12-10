@@ -375,7 +375,7 @@ final class RowUITests: XCTestCase {
     let top = app.navigationBars.firstMatch.frame.maxY + 80
     let bottom = (app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY : list.frame.maxY) - 40
     for _ in 0..<20 {
-      if line.exists, line.isHittable, line.frame.minY > top, line.frame.maxY < bottom { return line }
+      if line.exists, line.frame.minY > top, line.frame.maxY < bottom, line.isHittable { return line }
       let up = line.exists && line.frame.minY <= top
       let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
       start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: up ? 200 : -200)))

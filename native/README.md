@@ -45,6 +45,9 @@ To run your own server on another port, start it the way `scripts/ui-test.sh` do
 
 ```sh
 native/scripts/ui-test.sh                                                       # unit and UI tests
+native/scripts/ui-test.sh --part a                                              # the UI tests' first part (watchdog 50 minutes)
+native/scripts/ui-test.sh --part b                                              # the UI tests' second part (watchdog 50 minutes)
+native/scripts/ui-test.sh --list-parts                                          # the two lists of classes, after the check
 native/scripts/ui-test.sh -only-testing:DaythreadUITests                        # extra arguments go to xcodebuild
 native/scripts/ui-test.sh -only-testing:DaythreadUITests/TickUITests/test_a_tap_ticks_and_a_second_tap_unticks
 native/scripts/ui-test.sh -only-testing:DaythreadUITests/DraftUITests           # the day draft's UI tests only
@@ -241,8 +244,14 @@ addresses and the seeded day to the UI tests (`TEST_RUNNER_DAYTHREAD_SERVER_URL`
 `TEST_RUNNER_DAYTHREAD_TODAY`),
 runs `xcodebuild test`, and on exit stops the servers, removes their directories and removes the stores the tests made in
 the app's container. Run any other way, the UI tests skip. The app hosting the unit tests is pointed at `127.0.0.1:9`,
-where nothing listens. A full run takes about 71 minutes (bound it by a watchdog of 90 minutes); it should be split
-before it grows further, the next slice's plan deciding how. `-only-testing:` runs one class or one test.
+where nothing listens. A run with no `--part` takes about 71 minutes (bound it by a watchdog of 90 minutes). The UI
+classes are split in two named parts, `--part a` and `--part b`, each starting every server and seed and running only its
+classes (the lists are `part_a` and `part_b` at the top of the script; each part takes about 25 minutes, bound it by a
+watchdog of 50 minutes). "The whole run" is three runs, each with its own watchdog: the app's unit tests
+(`-only-testing:DaythreadTests`, 30 minutes), `--part a` and `--part b`. Before anything starts (`--serve` and a run with
+no part included) the script checks that every `XCTestCase` subclass under `native/UITests` is in exactly one part and
+exits 1, naming the class, when one is in neither or both, so a new class cannot be left out of the whole run.
+`-only-testing:` runs one class or one test.
 
 The UI tests read the server the way any client does (`GET /api/v1/workspace` on 3741, where sign-in is off). Offline
 is a launch with `-DaythreadServerURL http://127.0.0.1:9` and the same `-DaythreadStoreName` as the launch before it.
