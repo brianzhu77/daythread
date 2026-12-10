@@ -1299,6 +1299,25 @@ median is over every call, the first included.
 
 ### Task 7
 
+- **The line is shown, moved and hidden only by the drag's callbacks.** `dropSessionDidUpdate` places it at each update's
+  landing (the autoscroll's too) and hides it when there is none (the `.cancel` answer); `dropSessionDidExit` and
+  `dropSessionDidEnd` hide it; `dropHeld(atY:)` hides it first (so a drop, accepted or refused, has it gone before the
+  page is drawn again); `endHold` hides it (a cancelled drag, a session the system ended). Nothing in the list's redraw,
+  a keystroke or a cell's layout knows of it.
+- **The line lives in the list as a subview, in content coordinates**, so it scrolls with the rows as the landing's
+  `lineY` does; `isUserInteractionEnabled` is false (a touch goes through it). Its colour is read from the list's
+  `tintColor` at each show.
+- **The leading edge is read from a shown block cell** (any kind, the first the list reports): the content view's
+  leading layout margin in the list, less that cell's own indentation, plus `depth x indentationWidth`; with no cell
+  shown, the list's own leading layout margin. The trailing edge is the list's trailing layout margin (the brief).
+- **Frames, not `convert`.** In a right-to-left list `contentView.convert(_:to: list)` answers a point mirrored
+  (measured in the hosted window: 374 came back 16, `convert(to: nil)` gave 374), where the cells' frames are physical;
+  the edge is therefore worked out from `cell.frame` and `contentView.frame`.
+- **A hosted window does not lay its rows out again when the list's `semanticContentAttribute` changes** (the text view
+  stayed at its left-to-right place after `reloadData`), so `in_a_right_to_left_layout_the_inset_is_on_the_right` pins
+  the line against the cells' content margins and indentation; the picture of a real right-to-left layout is the
+  simulator's (Task 12's looks).
+
 ### Task 8
 
 ### Task 9

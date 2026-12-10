@@ -317,6 +317,17 @@
     /// How the lift's words are spoken (tests replace it).
     var announce: @MainActor (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }
     private lazy var lineDrag = LineDrag(self)
+    /// The 2-pt line that shows where a held line lands (D71): the tint, over every cell, in the list's content so it
+    /// scrolls with the rows. Hidden unless a landing shows (`showDropLine`).
+    private(set) lazy var dropLine: UIView = {
+      let line = UIView()
+      line.backgroundColor = collectionView.tintColor
+      line.layer.zPosition = 1000
+      line.isUserInteractionEnabled = false
+      line.isHidden = true
+      collectionView.addSubview(line)
+      return line
+    }()
 
     /// The app's today, for the rows' facts; a change redraws the rows whose facts change. Nil: no facts.
     public var today: LocalDate? {
@@ -1478,6 +1489,7 @@
 
     /// The drag ended, dropped or not: nothing held, nothing dimmed.
     func endHold() {
+      showDropLine(nil)
       heldIDs = []
       liftedItem = nil
       dimmedIDs = []
@@ -1488,8 +1500,51 @@
     /// The drop at a finger's height `y` (the list's coordinates): the landing among the rows as laid out now, then
     /// `moveHeld`. Nil when nothing is held, there is no landing, or the move is refused.
     func dropHeld(atY y: CGFloat) -> IndexPath? {
+      // Gone before the page is drawn again, accepted or refused.
+      showDropLine(nil)
       guard !heldIDs.isEmpty, let landing = landingRows(holding: heldIDs).landing(atY: Double(y)) else { return nil }
       return moveHeld(heldIDs, to: landing.target)
+    }
+
+    /// Puts the drop line at `landing`, hidden for nil. It lies `lineY` (the list's content coordinates) across 2
+    /// points, from where a row at the landing's depth starts to the list's trailing layout margin, mirrored in a
+    /// right-to-left layout. The start is read from a shown row, so it follows the text size and the safe area.
+    func showDropLine(_ landing: Landing?) {
+      guard let landing else {
+        dropLine.isHidden = true
+        return
+      }
+      let list = collectionView
+      let rightToLeft = list.effectiveUserInterfaceLayoutDirection == .rightToLeft
+      let leading = rowContentLeadingEdge(atDepth: landing.depth, rightToLeft: rightToLeft)
+      let trailing = rightToLeft ? list.layoutMargins.left : list.bounds.width - list.layoutMargins.right
+      let thickness: CGFloat = 2
+      dropLine.frame = CGRect(
+        x: min(leading, trailing), y: CGFloat(landing.lineY) - thickness / 2, width: abs(trailing - leading),
+        height: thickness)
+      dropLine.backgroundColor = list.tintColor
+      dropLine.isHidden = false
+    }
+
+    /// Where a row at `depth` starts its content, in the list's coordinates (Question 12): the content's leading
+    /// layout margin of a cell the list shows, less that cell's own indentation, plus `depth` indentations.
+    private func rowContentLeadingEdge(atDepth depth: Int, rightToLeft: Bool) -> CGFloat {
+      let list = collectionView
+      let shown = list.indexPathsForVisibleItems.lazy.compactMap { self.shownCell(at: $0) as? BlockCell }.first
+      guard let shown else {
+        // No row on screen to read: the list's own margin.
+        let margin = rightToLeft ? list.bounds.width - list.layoutMargins.right : list.layoutMargins.left
+        return margin + (rightToLeft ? -1 : 1) * CGFloat(depth) * Self.indentationWidth
+      }
+      // Frames, not `convert`: a right-to-left list answers `convert` mirrored (measured on the simulator), where the
+      // frames are where the rows are.
+      let content = shown.contentView
+      let own =
+        rightToLeft
+        ? shown.frame.minX + content.frame.maxX - content.layoutMargins.right
+        : shown.frame.minX + content.frame.minX + content.layoutMargins.left
+      let moved = CGFloat(depth) * Self.indentationWidth - shown.indentation
+      return own + (rightToLeft ? -moved : moved)
     }
 
     /// The rows of the held blocks and of every row nested under them, by code units.

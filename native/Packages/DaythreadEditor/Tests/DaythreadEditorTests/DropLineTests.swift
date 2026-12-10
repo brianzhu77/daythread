@@ -37,13 +37,12 @@
       /// margin of its cell (read from the cell, so it holds the row's own indentation).
       private func contentLeadingEdge(of id: String, in screen: Screen) throws -> CGFloat {
         let index = try #require(screen.controller.orderedItems.firstIndex(of: .line(id)), "\(id) is not listed")
-        let content = try screen.cell(index).contentView
-        let list = screen.list
-        let inset =
-          list.effectiveUserInterfaceLayoutDirection == .rightToLeft
-          ? CGPoint(x: content.bounds.maxX - content.layoutMargins.right, y: 0)
-          : CGPoint(x: content.layoutMargins.left, y: 0)
-        return content.convert(inset, to: list).x
+        let rowCell = try screen.cell(index)
+        let content = rowCell.contentView
+        // Frames, not `convert` (a right-to-left list answers it mirrored).
+        return screen.list.effectiveUserInterfaceLayoutDirection == .rightToLeft
+          ? rowCell.frame.minX + content.frame.maxX - content.layoutMargins.right
+          : rowCell.frame.minX + content.frame.minX + content.layoutMargins.left
       }
 
       private func lineInTheList(_ screen: Screen) -> UIView { screen.controller.dropLine }
