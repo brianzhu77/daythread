@@ -1628,6 +1628,21 @@ Both bars hold with room on every run: the landing is about 3,000 times under it
 its bar (the spike's 0.306 ms read agrees). The first call or read of each run is the slowest (a cold start); each
 median is over every call, the first included.
 
+### Task 8, the frames' cache
+
+`TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`, `LineMoveCostTests/a_held_landing_with_and_without_the_cache_is_printed`, Debug,
+the iPhone 17 / iOS 26.5 simulator, alone inside the lock (`ContinuousClock`; measured). A 300-line page, `l299` held,
+100 updates each (the list laid out first, as `landing(atY:)` does).
+
+| Run | Load (1 min) | Cached, the list still: median (first) | Read again after each 5-pt scroll: median | Live, no cache: median | 300 rows' frames read (M7): median |
+|---|---|---|---|---|---|
+| 1 | 12.5 | 0.0005 ms (1.0180 ms, 1 read for 100 updates) | 0.5297 ms (100 reads) | 0.5219 ms | 0.5060 ms (bar 5 ms) |
+
+A hit costs about a thousandth of a read; a miss costs what a live read does (the key's compare and a clean
+`layoutIfNeeded` add nothing measurable). The cache saves about 0.52 ms per update while the list stands still (a finger
+moving over the rows), and nothing while the list scrolls (the autoscroll's updates, each a miss): it lowers the common
+case, not the worst one, which stays about 10 times under the read's 5 ms bar.
+
 ### Task 11, M8, the lift, M1 turn about
 
 ## Decisions made while building
@@ -1793,6 +1808,42 @@ median is over every call, the first included.
   simulator's (Task 12's looks).
 
 ### Task 8
+
+- **What invalidates the cache, found by a test, not by reading.** The brief's cache (dropped at a snapshot, at the
+  hold's end and on a new width) was built first, uncommitted, and `a_scroll_that_measures_rows_reads_them_again`
+  failed on it: on a 300-line page of rows of differing heights, after a lift and a scroll far down with no snapshot
+  (as the autoscroll does), a finger over `l150`'s upper half landed `before l154` with the line at y 8399, the cache
+  read once (the rows there were estimated at the first read and measured by the scroll). The cache is therefore keyed
+  on the list's layout (`LandingLayout`: its `bounds`, so its offset and size, and its `contentSize`), read after a
+  `layoutIfNeeded`, and still dropped by any snapshot applied while held and by `endHold`. With the bounds and the
+  content size unchanged and no snapshot, no row was measured again: the self-sizing list measures a row only as it
+  enters the bounds, and nothing changes a cell's size while held (editing ended at the lift). A new width is a new
+  bounds, so no handler of a width change is needed.
+- **`landing(atY:)` lays the list out first** (Task 3's read did not): the autoscroll moves the offset and the update
+  can come before the layout pass that measures the rows it brought on, which are the rows at the edge, under the
+  finger. The pass is the one the list would run anyway that turn; with nothing pending it is a flag's check.
+- **What it saves (Cost, measured):** about 0.52 ms per update while the list is still, nothing while it scrolls (each
+  autoscroll update misses), so the worst case is unchanged and about 10 times under the 5 ms bar. Kept because it is
+  exact and small (one key, two places that drop it); reading live always (the same function without the cache) is the
+  one-line alternative, for the controller to rule on.
+- **The landing is nil when the page no longer holds every held id exactly once** (read with the rows, by code units):
+  a sync that took a held line away hides the drop line and answers `.cancel` rather than promise a drop `move` would
+  refuse; `dropHeld` goes through the same landing, so the drop is refused in silence (D93), nothing reported, no
+  `onMoved`, and `endHold` leaves nothing dimmed or drawn.
+- **The drop line after a redraw while held is placed again at once from the new rows** (Task 7's review): the drop
+  session's update goes through `holdMoved(toY:)`, which keeps the finger's place on the list's frame (`y` less the
+  offset), and a snapshot applied while held places the line again at that place in the new rows, or hides it when
+  there is no landing there now. Chosen over hiding until the next update: a still finger gets no update while the list
+  does not scroll, so a hidden line would stay hidden over a drop that still lands. The machinery is one stored value.
+- **The held rows are dimmed again after each snapshot applied while held, from the new rows** (`rowsMoving`, the
+  lifted row left out): measured, an animated snapshot's layout puts every cell's alpha back to 1 (the brief's test
+  failed on it, alpha 1 for `x` and `y`). A line a sync nests under the held one moves with it and is dimmed too
+  (`a_line_a_sync_nests_under_the_held_one_is_dimmed`).
+- **Nothing runs while nothing is held:** `snapshotApplied` gains one check of `heldIDs` (no observer, no work per
+  row); the keystroke path, a cell's layout and ordinary scrolling are untouched. `landingCache` is the brief's name;
+  its tuple is `(rows, holdsWhatIsHeld, layout)` instead of `(rows, width)`.
+- **Not measured, a concern:** whether a layout pass during the autoscroll (rows measured as they come on) also puts
+  a dimmed cell's alpha back to 1, as the snapshot's does; only a real drag shows it (Task 12's looks).
 
 ### Task 9
 

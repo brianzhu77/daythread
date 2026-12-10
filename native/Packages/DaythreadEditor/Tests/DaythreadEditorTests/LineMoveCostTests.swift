@@ -72,6 +72,53 @@
         #expect(screen.controller.landingRowsRead == 10)
         #expect(median < 5, "ms, one read of 300 rows' frames")
       }
+
+      /// One update's landing while a line of a 300-line page is held (Task 8): from the cache while the list stands
+      /// still, read again after each scroll (the autoscroll's case), and read live as before the cache. 100 updates
+      /// each; the medians printed, a miss under the read's 5 ms bar.
+      @Test func a_held_landing_with_and_without_the_cache_is_printed() throws {
+        let screen = try Screen.editing((0..<300).map { block("l\($0)", "paragraph", text: "Line \($0)") })
+        let list = screen.list
+        let controller = screen.controller
+        controller.beginHold(["l299"], lifting: .line("l299"))
+        let clock = ContinuousClock()
+        let top = list.contentOffset.y
+        let heights = (0..<100).map { top + 100 + CGFloat($0) * 6 }
+        func median(_ runs: [Double]) -> Double { runs.sorted()[runs.count / 2] }
+
+        let readBefore = controller.landingRowsRead
+        var cached: [Double] = []
+        for y in heights {
+          cached.append(clock.measure { _ = controller.landing(atY: y) } / .milliseconds(1))
+        }
+        let cachedReads = controller.landingRowsRead - readBefore
+
+        var live: [Double] = []
+        for y in heights {
+          live.append(
+            clock.measure { _ = controller.landingRows(holding: ["l299"]).landing(atY: Double(y)) }
+              / .milliseconds(1))
+        }
+
+        let missBefore = controller.landingRowsRead
+        var missed: [Double] = []
+        for (step, y) in heights.enumerated() {
+          list.setContentOffset(CGPoint(x: 0, y: top + CGFloat(step + 1) * 5), animated: false)
+          list.layoutIfNeeded()
+          let finger = y + CGFloat(step + 1) * 5
+          missed.append(clock.measure { _ = controller.landing(atY: finger) } / .milliseconds(1))
+        }
+        let missReads = controller.landingRowsRead - missBefore
+
+        print(
+          "Task 8: a held landing over 300 rows, 100 updates: cached median"
+            + " \(String(format: "%.4f", median(cached))) ms (first \(String(format: "%.4f", cached[0])) ms,"
+            + " \(cachedReads) read); after each scroll median \(String(format: "%.4f", median(missed))) ms"
+            + " (\(missReads) reads); live median \(String(format: "%.4f", median(live))) ms")
+        #expect(cachedReads == 1)
+        #expect(missReads == 100)
+        #expect(median(missed) < 5, "ms, a landing read again after a scroll")
+      }
     }
   }
 #endif
