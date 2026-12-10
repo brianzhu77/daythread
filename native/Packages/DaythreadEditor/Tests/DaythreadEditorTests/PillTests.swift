@@ -236,6 +236,103 @@
         #expect(struck == NSUnderlineStyle.single.rawValue, "the done to-do's words are struck")
       }
 
+      /// A line's pixels, drawn as the window draws them, over the row's background in light.
+      private func linePixels(_ line: LineTextView) throws -> Bitmap {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 3
+        let image = UIGraphicsImageRenderer(bounds: line.bounds, format: format).image { context in
+          line.layer.render(in: context.cgContext)
+        }
+        let cgImage = try #require(image.cgImage)
+        let light = UITraitCollection(userInterfaceStyle: .light)
+        return Bitmap(cgImage, scale: 3, over: UIColor.systemBackground.resolvedColor(with: light).cgColor)
+      }
+
+      private func todoRow(_ id: String, _ task: String, words: String = "Call ") -> Block {
+        Block(
+          id: id, type: "task", props: ["taskId": .string(task)], content: .array([run(words), chipOn("2026-11-27")]))
+      }
+
+      /// Ruling 3: a finished to-do's pill strikes its label once and nothing else. The text view draws no strike over
+      /// the attachment, so the symbol's band reads as an open to-do's does.
+      @Test func a_finished_to_do_s_pill_is_struck_once_in_its_label_only() throws {
+        let screen = try Screen.editing(
+          [todoRow("d", "k-d"), todoRow("o", "k-o")],
+          tasks: [taskJSON("k-d", status: "done"), taskJSON("k-o", status: "open")], today: today)
+        let doneLine = try screen.line(0)
+        let openLine = try screen.line(1)
+        let found = try #require(firstAttachment(in: doneLine))
+        let strike = doneLine.attributedText.attribute(.strikethroughStyle, at: found.location, effectiveRange: nil)
+        #expect((strike as? Int ?? 0) == 0, "the attachment character is struck: \(String(describing: strike))")
+
+        let start = try #require(doneLine.position(from: doneLine.beginningOfDocument, offset: found.location))
+        let pillX = doneLine.caretRect(for: start).minX
+        let openStart = try #require(openLine.position(from: openLine.beginningOfDocument, offset: found.location))
+        #expect(abs(openLine.caretRect(for: openStart).minX - pillX) < 0.5, "the two pills stand at the same place")
+        let pillImageWidth = try #require(found.attachment.image).size.width
+        let donePixels = try linePixels(doneLine)
+        let openPixels = try linePixels(openLine)
+        // The symbol's band, every height of the line: no strike crosses it.
+        let doneBand = donePixels.band(from: pillX + 4, to: pillX + 16)
+        let openBand = openPixels.band(from: pillX + 4, to: pillX + 16)
+        #expect(!doneBand.isEmpty && doneBand.count == openBand.count)
+        let differing = zip(doneBand, openBand).filter { !sameColour($0, $1, within: 8) }.count
+        #expect(differing == 0, "\(differing) pixels over the symbol differ from an open to-do's")
+        // The label is struck once: its band differs from an open to-do's (grey, and the strike).
+        let labelBand = donePixels.band(from: pillX + pillImageWidth - 20, to: pillX + pillImageWidth - 8)
+        let openLabelBand = openPixels.band(from: pillX + pillImageWidth - 20, to: pillX + pillImageWidth - 8)
+        #expect(zip(labelBand, openLabelBand).contains { !sameColour($0, $1, within: 8) }, "the label is struck")
+      }
+
+      /// Typing after a chip that ends a finished to-do's line is struck, as the to-do's words are.
+      @Test func typing_after_a_finished_to_do_s_chip_is_struck() throws {
+        let screen = try Screen.editing(
+          [todoRow("d", "k-d")], tasks: [taskJSON("k-d", status: "done")], today: today)
+        let doneLine = try screen.focus(0)
+        #expect(firstAttachment(in: doneLine)?.location == (doneLine.text as NSString).length - 1, "the chip ends it")
+        let typingStrike = doneLine.typingAttributes[.strikethroughStyle] as? Int
+        #expect(typingStrike == NSUnderlineStyle.single.rawValue, "the typing attributes are not struck")
+        doneLine.insertText("x")
+        let typedAt = (doneLine.text as NSString).length - 1
+        let typedStrike = doneLine.attributedText.attribute(.strikethroughStyle, at: typedAt, effectiveRange: nil)
+        #expect(typedStrike as? Int == NSUnderlineStyle.single.rawValue, "the typed letter is not struck")
+        #expect(doneLine.attributedText.attribute(InlineTextStorage.chipDate, at: typedAt, effectiveRange: nil) == nil)
+      }
+
+      /// Review Focus 4 at the largest size on a phone: a row whose pill moves to a second line is as tall as a row of
+      /// words that wraps to two lines.
+      @Test func a_row_its_pill_wraps_is_as_tall_as_two_lines_of_words() throws {
+        let screen = try Screen.editing(
+          [callRow("a"), block("b", "paragraph", text: "Call someone soon")],
+          category: .accessibilityExtraExtraExtraLarge, today: today)
+        let chipLine = try screen.line(0)
+        let wordsLine = try screen.line(1)
+        chipLine.superview?.layoutIfNeeded()
+        wordsLine.superview?.layoutIfNeeded()
+        _ = screen.list
+        try #require(lineRanges(of: chipLine).count == 2, "the chip row's lines: \(lineRanges(of: chipLine))")
+        try #require(lineRanges(of: wordsLine).count == 2, "the words row's lines: \(lineRanges(of: wordsLine))")
+        let chipCell = try screen.cell(0)
+        let wordsCell = try screen.cell(1)
+        #expect(abs(chipCell.frame.height - wordsCell.frame.height) <= 0.5, "\(chipCell.frame) and \(wordsCell.frame)")
+      }
+
+      /// Each line fragment's characters in a line, in order.
+      private func lineRanges(of line: LineTextView) -> [NSRange] {
+        guard let manager = line.textLayoutManager else { return [] }
+        var lines: [NSRange] = []
+        manager.enumerateTextLayoutFragments(from: manager.documentRange.location, options: [.ensuresLayout]) {
+          fragment in
+          let start = manager.offset(from: manager.documentRange.location, to: fragment.rangeInElement.location)
+          for lineFragment in fragment.textLineFragments {
+            let range = lineFragment.characterRange
+            lines.append(NSRange(location: start + range.location, length: range.length))
+          }
+          return true
+        }
+        return lines
+      }
+
       /// Review Focus 4. At the largest size the window is wide enough that both rows are one line: this test is the
       /// line's height, `a_pill_moves_to_the_next_line_whole` its wrapping.
       @Test(arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
