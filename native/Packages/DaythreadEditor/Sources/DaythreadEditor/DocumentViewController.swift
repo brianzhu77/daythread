@@ -779,13 +779,14 @@
         depths[row.id] = row.depth
         switch row.kind {
         case .text, .todo:
-          // A line that is edited is drawn by its runs, a chip one position wide; one that is only shown as 1a drew it.
+          // A line that is edited is drawn by its runs, a chip one position wide; one that is only shown as 1a drew it,
+          // but for its chips, each one position wide too. Either way each chip carries its face, read against today.
           newDrawn[row.id] =
             row.id == pinned
             ? drawn[row.id]
             : editable.contains(row.id)
-              ? InlineAttributedText.make(InlineContent(row.content), pageDate: pageDate, in: workspace)
-              : InlineAttributedText.make(row.content, pageDate: pageDate, in: workspace)
+              ? InlineAttributedText.make(InlineContent(row.content), pageDate: pageDate, today: today, in: workspace)
+              : InlineAttributedText.make(row.content, pageDate: pageDate, today: today, in: workspace)
         case .separator, .placeholder: break
         }
       }
@@ -2031,7 +2032,7 @@
         return
       }
       rowsByID[id] = BlockRow(id: id, kind: before.kind, depth: row.depth, content: row.content)
-      let words = InlineAttributedText.make(InlineContent(row.content), pageDate: pageDate, in: workspace)
+      let words = InlineAttributedText.make(InlineContent(row.content), pageDate: pageDate, today: today, in: workspace)
       drawn[id] = words
       (line.superview as? LineBlockCell)?.wordsWereTyped(words)
       setTypingAttributes(of: line)
@@ -2046,13 +2047,13 @@
       else { return }
       let offset = line.selectedRange.location
       probe.replace(offset..<offset, with: "x")
-      let drawn = InlineAttributedText.make(probe, pageDate: pageDate, in: workspace)
+      let drawn = InlineAttributedText.make(probe, pageDate: pageDate, today: today, in: workspace)
       if let attributes = cell.typingAttributes(for: drawn, at: offset) { line.typingAttributes = attributes }
     }
 
     private func redrawLine(_ line: LineTextView, from words: InlineContent) {
       guard let id = line.rowID, let workspace else { return }
-      let current = InlineAttributedText.make(words, pageDate: pageDate, in: workspace)
+      let current = InlineAttributedText.make(words, pageDate: pageDate, today: today, in: workspace)
       drawn[id] = current
       (line.superview as? LineBlockCell)?.redrawWords(current)
     }

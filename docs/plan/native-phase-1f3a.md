@@ -989,6 +989,24 @@ Hand checks, each one line:
 
 ### Task 4
 
+- **The shown path marks only chips that `DateMention` reads.** A malformed chip on a shown line stays words among words
+  (its words are empty, as before); a page reference there stays its title among the words. On the edited path every
+  token is still a token, a malformed chip a blank one with no face.
+- **Two existing pure tests pinned the shown path's merged runs** and now see the chip as a run of its own
+  (`InlineAttributedTextTests.aDateMentionInsideABoldRunIsBold`: `a@Oct 22` bold becomes `a` and `@Oct 22`, both bold;
+  `aPageRefInsideABoldRunAndALinkTakesTheirAttributes`: `@Oct 22Reading list` linked becomes `@Oct 22` and
+  `Reading list`, both linked). What each pins (the bold, the link) is unchanged; the run boundary is Correction 1's
+  "the JSON path marks a chip as a token".
+- **The circle reads `line.words`** (set just before `wordsDidChange` on every path) rather than walking the runs a
+  second time, so a keystroke walks a line's runs once for the spoken words.
+- **The composing case relabels through `typed`, not a reconfigure.** When the composition ends, `typed` makes the
+  line's words with the new today, so `wordsWereTyped` gives the line its new spoken words; the redraw that follows
+  (`drawStaleFacts`) then finds `drawn` already equal and reconfigures nothing. `wordsWereTyped` also sets
+  `shown?.words`, so `applyWords` will not redraw: Task 5's pill must compare the faces there (as its chips' days
+  compare for the actions) or the pill keeps `Tomorrow` until the next draw.
+- `a_chip_on_a_shown_page_is_one_attachment` stays in `EditingTests` (the file the brief names), in place of the 1a
+  test.
+
 ### Task 5
 
 ### Task 6

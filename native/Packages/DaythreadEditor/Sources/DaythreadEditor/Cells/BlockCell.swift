@@ -109,7 +109,7 @@
       line.isSelectable = editable
       // A page that is only shown is drawn as before: its words take no touch, and the row gets it.
       line.isUserInteractionEnabled = editable
-      line.words = String(words.characters)
+      line.words = InlineAttributedText.spoken(words)
       wordsDidChange()
       setNeedsUpdateConfiguration()
     }
@@ -126,7 +126,7 @@
     final func wordsWereTyped(_ words: AttributedString) {
       self.words = words
       shown?.words = words
-      line.words = String(words.characters)
+      line.words = InlineAttributedText.spoken(words)
       line.syncedText = line.text
       wordsDidChange()
     }
@@ -135,7 +135,7 @@
     final func redrawWords(_ words: AttributedString) {
       self.words = words
       shown = nil
-      line.words = String(words.characters)
+      line.words = InlineAttributedText.spoken(words)
       wordsDidChange()
       updateConfiguration(using: configurationState)
     }

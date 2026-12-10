@@ -30,7 +30,8 @@
   final class LineTextView: UITextView {
     /// The row whose words these are. Set on every configure, so a reused cell never speaks for an old row.
     var rowID: String?
-    /// The words as read aloud: the line's text, with each token's words where its attachment is.
+    /// The words as read aloud (`InlineAttributedText.spoken`): the line's text, with each token's words where its
+    /// attachment is, a date chip's label when it has a face.
     var words = ""
     /// The line's text as the page last had it when the two were the same: when the line was drawn, and after each
     /// read. A change on screen is read against it, and only into a page line that still holds it.
