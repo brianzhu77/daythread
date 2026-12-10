@@ -42,7 +42,10 @@ Corrections.
 main holds once its pull request merges). **Two pull requests**: Task 1 alone (it touches `src/` and deploys), then
 Tasks 2 to 9 on one branch cut from main once both slice 1f.1 and Task 1 are merged.
 
-**Status (2026-12-10):** planned; nothing built.
+**Status (2026-12-10):** Tasks 1 to 9 built. The slice seen end to end on the simulator against 3751 and 3750 (Task 9,
+`tests/evidence/native-phase-1f3a/`); the whole run in its three runs passed: the app's unit tests (913 Swift Testing
+tests in 65 suites, one known issue by design, and 39 XCTest, 6 skipped, 12.8 minutes), `--part a` (69 UI tests, 1
+skipped, 29.0 minutes) and `--part b` (71, 11 skipped, 30.1 minutes), no failure. Task 10 (his checks) is next.
 
 ## Global Constraints
 
@@ -1231,6 +1234,67 @@ Hand checks, each one line:
 - **A fourth sitting** was run so that each side went first in two sittings; the nine-pair figures of the first three
   are given beside the twelve.
 ### Task 9
+
+- **`testTheChipsReadAsTheirLabels`** (`ChipsUITests`, 3751) reads, by `Words` from `DAYTHREAD_TODAY`, the lines
+  `Tomorrow · 3 PM Call Sam`, `<yesterday> Review the notes` and `Standup Today · 9:30 AM`, and the to-do's circle
+  `Complete Tomorrow · 3 PM Call the plumber`. Yesterday's words are `Words.nextDayLabel(today, adding: -1)`, not the
+  brief's `longLabel`: the two are the same but on January 1, when `chipLabel` adds the year and `nextDayLabel` does
+  too. `ChipsUITests` alone passed (7 tests, 4 skipped: the looks, on request; 68.5 s). **Shown to bite** (not
+  committed; the diff empty afterwards): with `InlineAttributedText.reading` speaking a chip's characters in place of
+  its label, the test failed at its first line, `XCTAssertTrue failed - a line reads "Tomorrow · 3 PM Call Sam"`.
+- **The looks are on-request tests** (`TEST_RUNNER_DAYTHREAD_CHIPS_LOOKS=1`): `testLooksAt{TheDefault,TheLargest}Size
+  In{Light,Dark}`, one launch each, the screen shot (`XCUIScreen.main`) with the to-do's row, `Notes`' lines, `Trip`,
+  the long line, and the caret beside `Standup`'s pill three times (it blinks). Text size by the app's launch
+  argument, appearance by `XCUIDevice`, put back to light in a teardown block; nothing typed, so nothing written. The
+  shots were copied out of the result bundle (`-resultBundlePath`, `xcrun xcresulttool export attachments`).
+- **At the largest size a tap at the end of `Standup`'s line lands on its pill** (first looks run: `the keyboard is up,
+  largest-light` failed, as did dark): the pill, wrapped to a line of its own and cut with `…`, fills that line to its
+  end, and a tap on today's pill does nothing (Ruling 1). Not a defect; the look now taps after `Standup` on the first
+  line (the caret before the pill) and then presses the right arrow (the caret after it, at the line's end). The rerun
+  passed. In the first run SpringBoard crashed once in the simulator (a crash log at 12:47:04 among the attachments,
+  during the failing largest-dark look); the rerun showed none.
+- **Measured from the shots (pixels, 3 to a point).** Default size: `Standup`'s pill is 20.0 points tall (rows 1612 to
+  1671), the caret after it 22.0 points (rows 1608 to 1673), the same rows and height as the caret at the end of a
+  plain line at the same place on 3750 (`tests/evidence/native-phase-1f1/full-line-grip-default-light.png`, rows 1608 to
+  1673). AX5: the pill 63.0 points (rows 843 to 1031), the caret after it 64.33 (840 to 1032), the caret before it,
+  after `Standup` on the line above, 64.67 (651 to 844). So the caret is the line's, about a point taller than the pill
+  at both sizes, as beside words. Dark: the pill's fill reads rgb 37, 37, 41 on the page's black at both sizes, its
+  label white, the symbol grey.
+- **Seen on the real screen** (iPhone 17, default and largest size, light and dark; iPad not shown, one simulator), in
+  `tests/evidence/native-phase-1f3a/`:
+  - `page-default-light.png`, `page-default-dark.png`: the whole seeded page at the default size: the to-do's
+    `Tomorrow · 3 PM` pill before `Call the plumber`; pills at a line's start (`Call Sam`, `Review the notes`, the
+    latter `Wed, Dec 9`) and end (`Standup Today · 9:30 AM`); `Trip`'s heading pill at the heading's size with its
+    year (`Fri, Jan 14, 2028`); the long line's `Tomorrow · 9:30 AM` pill whole on the line it wraps to.
+  - `caret-after-standup-pill-default-light.png`: the caret right after `Standup`'s pill, the keyboard up.
+  - `todo-largest-light.png`: AX5, the to-do's pill wraps nowhere: it fills the first line, cut `Tomorro…`, the words
+    below it.
+  - `notes-largest-light.png`, `notes-largest-dark.png`: AX5, each pill cut with `…` to the line's width, the symbol
+    kept (`Wed, D…`, `Today ·…`, `Fri, Jan 14…`), none split across lines; `Standup`'s pill on a line of its own.
+  - `trip-and-long-largest-light.png`, `trip-and-long-largest-dark.png`: AX5, `Trip`'s heading pill cut, and the long
+    line's pill on a line of its own between `before` and `and leave`, cut `Tomorr…`, the lines evenly spaced.
+  - `caret-before-standup-pill-largest-light.png`, `caret-after-standup-pill-largest-light.png`: AX5, the caret after
+    `Standup` (before the pill) and after the pill, each the line's height.
+  - `lines-seed-standup-dentist-default-light.png`, `lines-seed-standup-dentist-largest-light.png`: 3750,
+    `LinesSeedUITests`' own shot of the page's bottom: `Standup` and `Dentist` now carry pills (`Today · 9:30 AM`,
+    `Today · 3 PM`), cut to `Today ·…` on lines of their own at AX5 (the 1f.1 report's cut token, Correction 10).
+- **The 1-point row at AX5** (Task 5's known issue): in `trip-and-long-largest-light.png` the line holding only the
+  long line's pill sits among lines of words with no gap a person can see; a point in a 63-point line is not visible.
+- **The whole run, three runs** (this branch's tree with the test above, each its own taking of the lock and watchdog,
+  no other build of mine beside them; each log names only this worktree; no runner restart; free disk 22 GB before
+  each; the unit tests built into `native/DerivedData`, the derived data `ui-test.sh` uses, not `native/DerivedData/app`,
+  so that a second full build did not take the disk near 20 GB):
+
+  | Run | Wall | Tests | Failures | Skipped | Known issues |
+  |---|---|---|---|---|---|
+  | App unit tests (watchdog 30) | 766 s (12.8 min) | 913 Swift Testing in 65 suites, 39 XCTest | 0 | 6 (XCTest, on request) | 1 (`SoonTests`, by design) |
+  | `--part a` (watchdog 50) | 1738 s (29.0 min); tests 1678.1 s | 69 | 0 | 1 (`DraftUITests` landscape: the simulator did not turn) | 0 |
+  | `--part b` (watchdog 50) | 1805 s (30.1 min); tests 1746.9 s | 71 | 0 | 11 (the chips' and the lines' looks, on request; two landscape tests) | 0 |
+
+  Summed: 1,092 tests, no failure. Per class (s): `a` Draft 434, RepeatBlocker 504, Tasks 405, Writing 241, Day 56,
+  Tick 31, SignIn 7; `b` DayRowSheets 594, Lines 311, Morning 228, Row 223, Calendar 210, LinesSeed 114, Chips 66. The
+  parts differ by 69 s of tests (67 s of wall), under ten minutes: **not rebalanced**. `DraftSuggestionTests`' timing
+  test passed. The simulator's appearance read light at the end (part `b`'s last screenshot, 14:06).
 
 ### Task 10
 

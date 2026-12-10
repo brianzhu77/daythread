@@ -2,11 +2,12 @@ import XCTest
 
 /// A date chip's pill by a real touch, on the chips server (`native/scripts/ui-test.sh`, port 3751): a tap on it opens
 /// its day, the keyboard put away, though the caret was in another line (Review Focus 1); a long press on it lifts its
-/// row, as one on its words does (fix 1: the pill starts no drag of its own).
+/// row, as one on its words does (fix 1: the pill starts no drag of its own); VoiceOver reads each chip as its pill's
+/// words; and, on request, the pills as they look (`TEST_RUNNER_DAYTHREAD_CHIPS_LOOKS=1`).
 ///
 /// Each test reads today's page as the seed wrote it in `setUp` and has it put back when it ends (`ChipsSeed.swift`); a
-/// restore that does not land stops the class. Neither test reads the lines' order but its own, and each launches with
-/// a store of its own, so the two run in either order.
+/// restore that does not land stops the class. Only `testPressingAPillMovesItsLine` moves anything (and moves it back);
+/// no test reads the lines' order but its own, and each launches with a store of its own, so they run in any order.
 final class ChipsUITests: XCTestCase, ChipsSeedTests, LinesSeedTests {
   override func setUp() async throws {
     continueAfterFailure = false
@@ -70,6 +71,130 @@ final class ChipsUITests: XCTestCase, ChipsSeedTests, LinesSeedTests {
     XCTAssertEqual(app.keyboards.count, 0, "no keyboard after the drop")
     movePill(of: call, onto: review, at: 0.1, in: app)
     XCTAssertTrue(soon { self.callStandsFirst(call, review) }, "Call Sam stands first again")
+  }
+
+  /// VoiceOver reads each chip as its pill's words (Correction 5), in a line's value and in a to-do's circle, the words
+  /// computed from the seed's today, never the device's clock. Moves nothing and types nothing.
+  @MainActor
+  func testTheChipsReadAsTheirLabels() throws {
+    let today = try Wrapper.today()
+    let app = XCUIApplication.daythread(server: try chipsServer().base, store: Wrapper.storeName())
+    addTeardownBlock { app.terminate() }
+    app.launch()
+    XCTAssertTrue(app.buttons[dayHeader(today)].waitForExistence(timeout: 30), "today's title")
+
+    // `chipLabel` adds the year off the page's year, as `nextDayLabel` does: yesterday on January 1 carries it.
+    let yesterday = Words.nextDayLabel(today, adding: -1)
+    for words in ["Tomorrow · 3 PM Call Sam", "\(yesterday) Review the notes", "Standup Today · 9:30 AM"] {
+      let read = app.line(words)
+      XCTAssertTrue(tryToBringOnScreen(read, in: app), "a line reads \"\(words)\"")
+    }
+    let plumbersCircle = app.circle("Tomorrow · 3 PM Call the plumber")
+    XCTAssertTrue(
+      tryToBringOnScreen(plumbersCircle, in: app), "the to-do's circle reads \"Complete Tomorrow · 3 PM Call the plumber\"")
+  }
+
+  // MARK: The looks, on request
+
+  /// The pills on the real screen, kept as screenshots for a person to judge (on request:
+  /// `TEST_RUNNER_DAYTHREAD_CHIPS_LOOKS=1`). Default size, light.
+  @MainActor
+  func testLooksAtTheDefaultSizeInLight() throws {
+    try looks(largest: false, dark: false)
+  }
+
+  /// As `testLooksAtTheDefaultSizeInLight`, dark.
+  @MainActor
+  func testLooksAtTheDefaultSizeInDark() throws {
+    try looks(largest: false, dark: true)
+  }
+
+  /// As `testLooksAtTheDefaultSizeInLight`, at the largest text size.
+  @MainActor
+  func testLooksAtTheLargestSizeInLight() throws {
+    try looks(largest: true, dark: false)
+  }
+
+  /// As `testLooksAtTheLargestSizeInLight`, dark.
+  @MainActor
+  func testLooksAtTheLargestSizeInDark() throws {
+    try looks(largest: true, dark: true)
+  }
+
+  /// One launch over the seed's page: the to-do's row with its pill; `Notes`' lines with pills at a line's start and
+  /// end; `Trip`'s heading pill with its year and the long line's pill on the line it wraps to; then the caret put at
+  /// the end of `Standup`'s line, beside its pill, shot three times (the caret blinks). Nothing is typed, so nothing is
+  /// written. The text size by the app's launch argument, the appearance by `XCUIDevice`, put back to light.
+  @MainActor
+  private func looks(largest: Bool, dark: Bool) throws {
+    guard ProcessInfo.processInfo.environment["DAYTHREAD_CHIPS_LOOKS"] == "1" else {
+      throw XCTSkip("on request: TEST_RUNNER_DAYTHREAD_CHIPS_LOOKS=1")
+    }
+    addTeardownBlock { XCUIDevice.shared.appearance = .light }
+    XCUIDevice.shared.appearance = dark ? .dark : .light
+    let named = "\(largest ? "largest" : "default")-\(dark ? "dark" : "light")"
+    let app = XCUIApplication.daythread(server: try chipsServer().base, store: Wrapper.storeName())
+    if largest {
+      app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+    }
+    addTeardownBlock { app.terminate() }
+    app.launch()
+    XCTAssertTrue(app.buttons[dayHeader(try Wrapper.today())].waitForExistence(timeout: 30), "today's title, \(named)")
+
+    let plumbersCircle = app.circle("Tomorrow · 3 PM Call the plumber")
+    XCTAssertTrue(tryToBringOnScreen(plumbersCircle, in: app), "the to-do's row, \(named)")
+    keepScreenshot("todo-\(named)")
+
+    let call = line(endingWith: " Call Sam", in: app)
+    let standup = app.textViews.matching(NSPredicate(format: "value BEGINSWITH %@", "Standup ")).firstMatch
+    XCTAssertTrue(tryToBringOnScreen(call, in: app), "Call Sam's line, \(named)")
+    XCTAssertTrue(tryToBringOnScreen(standup, in: app), "Standup's line, \(named)")
+    keepScreenshot("notes-\(named)")
+
+    let trip = app.textViews.matching(NSPredicate(format: "value BEGINSWITH %@", "Trip ")).firstMatch
+    let long = app.textViews.matching(NSPredicate(format: "value BEGINSWITH %@", "Pack the tent")).firstMatch
+    XCTAssertTrue(tryToBringOnScreen(trip, in: app), "Trip's heading, \(named)")
+    keepScreenshot("trip-\(named)")
+    XCTAssertTrue(tryToBringOnScreen(long, in: app), "the long line, \(named)")
+    keepScreenshot("long-\(named)")
+
+    XCTAssertTrue(tryToBringOnScreen(standup, in: app), "Standup's line again, \(named)")
+    if largest {
+      // At the largest size the pill takes the whole of the line it wraps to, so a tap at the line's end lands on the
+      // pill, today's, which does nothing (Ruling 1). The tap goes after `Standup` on the first line instead (the caret
+      // before the pill), and the right arrow then puts the caret after the pill, at the line's end.
+      standup.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.25)).tap()
+    } else {
+      standup.tapAtTheEnd()
+    }
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard is up, \(named)")
+    let focused = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: standup)
+    XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 10), .completed, "the caret in Standup's line, \(named)")
+    XCTAssertTrue(tryToBringOnScreen(standup, in: app), "Standup's line above the keyboard, \(named)")
+    shootTheCaret("caret-standup-\(named)")
+    if largest {
+      standup.typeKey(.rightArrow, modifierFlags: [])
+      shootTheCaret("caret-after-standup-pill-\(named)")
+    }
+  }
+
+  /// Three shots of the screen a third of a second apart: the caret blinks.
+  @MainActor
+  private func shootTheCaret(_ name: String) {
+    for shot in 1...3 {
+      keepScreenshot("\(name)-\(shot)")
+      RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+    }
+  }
+
+  /// The device's screen, kept in the test results.
+  @MainActor
+  private func keepScreenshot(_ name: String) {
+    let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
   }
 
   /// Whether `call` stands above `review` on screen.

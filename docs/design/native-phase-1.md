@@ -5287,17 +5287,31 @@ which marks each token with `InlineToken`; a row only shown by `make(JSONValue, 
 which reads a chip as plain words and marks nothing. 1f.3a makes the JSON path mark a `dateMention` the same way (an
 `InlineToken` carrying the item), so `BlockCell.display` draws both with the pill. Tasks and Calendar rows (`TaskRowView`,
 the calendar's rows) keep plain words in 1f.
+*As built (1f.3a): pills are drawn on day pages only; the app draws no document page in phase 1 (plan 1f.3a,
+Correction 2). The JSON path marks a chip as a token, so a row only shown would draw the same pill, but no live page in
+the app shows such a row: every live page is edited (Correction 1).*
 
 **Native, drawing.** The chip stays one attachment character (D80); its image becomes a pill: the `calendar` symbol and
 `chipLabel`'s words in the line's font at the size category, a tertiary fill, the secondary label colour, a 4-pt radius,
 drawn by `UIGraphicsImageRenderer` as today, cut with an ellipsis at the line's width (as now). Images are cached by
 (words, font, scale, appearance, width), so a configure that changes none of them draws nothing. `Shown` gains the day
 (`BlockCell.swift:42-50`), so `Today` and `Tomorrow` redraw when the day turns, at the screen's existing day change.
+*As built (1f.3a): the pill's words are the line's ink (the run's own font, colour and strike), and only the `calendar`
+symbol is in the secondary label colour (plan 1f.3a, Correction 7, Ruling 3). A finished to-do's pill has its label
+struck once: the attachment's character carries no strike of its own, so neither the symbol nor the fill is struck
+(Decisions, Task 5). The pill's height is the font's line height (ascender less descender) rounded down to the pixel,
+with no padding above or below (Ruling 3; Decisions, Task 5). The kept images' key also holds the words' colour, the
+strike, the underline, the contrast setting and the writing direction, and the drawn size in pixels in place of the
+width (Correction 8; Decisions, Task 5). `Shown` does not gain the day: each chip's face, its label read against today,
+is part of the row's words, so a new day redraws the rows whose labels changed (Correction 3).*
 
 **Drawn words and stored words.** Today one string, `InlineTextStorage.tokenWords`, is both what the attachment draws
 and what `pasteboardWords` copies (`LineTextView.swift:218-229`), and the line's `words` (`:77`) feed VoiceOver. They
 part (D96): the attachment draws `chipLabel`; `tokenWords` stays the stored words, `mentionText` (`@Nov 20 3pm`, the
 web's copy text, `page-editor.tsx:178`), so copy, cut and VoiceOver are unchanged.
+*As built (1f.3a): copy and cut are unchanged; VoiceOver is not: a line's value, and a to-do's circle, read each chip
+as its pill's words, as the web's chip is a link whose text is its label (plan 1f.3a, Correction 5). The web's copy
+passes no page date and always carries the year; the app's copy reads the line's page date, as before (Correction 6).*
 
 **Caret and deletion.** The caret stands before or after the chip, never in it (one unit). Backspace after it removes it
 whole (already, through `replace`); a selection over it copies `@Nov 20 3pm`. The attachment's bounds put its baseline
@@ -5319,9 +5333,18 @@ point. On a row only shown, the text view takes no touch (`isUserInteractionEnab
 the cell gets it, and a tap recogniser on `LineBlockCell`, installed only while the words hold a token and the row is not
 editable, converts the point into the line's coordinates and asks the same layout manager (which lays the words out
 whether or not they take touches) for the attachment's frame; outside it the tap goes on to the row as today.
+*As built (1f.3a): `open(_:)` is at `:2022` and `openEvent` at `:851-865` (plan 1f.3a, Correction 12). The edited
+row's tap goes through the text-item API. The recogniser for a row only shown is not built, as no live page shows such
+a row (Correction 1). A tap on a chip of the day shown does nothing (Ruling 1), nor does one while an action is out or
+a sheet is up or coming (Ruling 5). A date chip's pill starts no drag of its own, so a long press on a pill in a line
+without the caret lifts the row as from its words; a still long press on a pill in the caret's own line opens its day
+as a tap does; a long press on a pill shows no menu (Decisions, Task 7, measured against Ruling 6).*
 
 **VoiceOver.** The line's value stays `words` (`LineTextView.swift:63-66`), which speak a chip as its stored words: "at
 Nov 20 3pm" as VoiceOver reads `@Nov 20 3pm`. The chip is not its own element (the web's is not either).
+*As built (1f.3a): the line's value reads each chip as its pill's words (`Tomorrow · 3 PM Call Sam`), not its stored
+words (plan 1f.3a, Correction 5); a custom action on the line, one per day its chips name and named by the day
+(`Thu, Nov 20`), opens it (Ruling 2).*
 **Dynamic Type.** The pill is drawn at the line's font and redrawn on a size change; at AX5 a chip wider than the line
 is cut, as now.
 
@@ -5546,6 +5569,15 @@ apart as M10. With a list open each keystroke also runs the filter and one diffa
 The frame time while autoscrolling is not measured hosted: Debug frame times on the simulator do not predict a device.
 Brian's hand check judges it (§19.12).
 
+*As built (1f.3a), beside M1 and M6:* M1 is judged on the three existing tests, the chip line's among them, with no chip
+in every tenth row: rows not typed into are not on the keystroke path (plan 1f.3a, Correction 9). M6's premise does not
+hold: a keystroke does not run `applyWords` for changed words (`wordsWereTyped` sets `Shown.words` first); what a
+keystroke drew on main was one token image per chip in `setTypingAttributes`' probe and one blank per chip in
+`InlineTextStorage.measure`. M6 counts every image a keystroke draws, of every kind, against a bar of 0
+(Correction 4). As measured: M5 at AX5 0.73 to 0.75 ms (bar 1 ms); M6 0 images for three keystrokes in a row of ten
+chips, where main drew 60; M1 turn about over twelve pairs in four sittings, no mean difference over 0.1 ms (plan 1f.3a,
+"Cost, measured", Tasks 5 and 8).
+
 *As measured (1f.1), and how M1's turn about is judged from now on:* one sitting's spread of three medians understates
 this machine's noise (main's own runs inside one test vary by up to 1.2 ms while its spread in a sitting was 0.011 to
 0.292 ms). The turn about is judged by the paired differences, head minus main, each pair run back to back, over at
@@ -5589,7 +5621,8 @@ control's event by hand does not prove a touch reaches it):
   `testTheGripMovesTheCaretsLine`, `testHoldingTheCircleStillOpensTheMenu`, `testUndoPutsTheMoveBack`.
 - 1f.2: `testSlashListPicksHeadingByTouch`; `testSlashListPicksByReturn` (the simulator's hardware keyboard).
 - 1f.3a: `testTappingAChipOpensItsDay` on an edited row and `testTappingAChipOnAShownPageOpensItsDay` on a row only
-  shown.
+  shown. *As built (1f.3a): the second is not built, as no live page shows such a row (plan 1f.3a, Correction 1);
+  `ChipsUITests` (server 3751) also holds `testPressingAPillMovesItsLine` and `testTheChipsReadAsTheirLabels`.*
 - 1f.3b: `testAtTomorrowMakesAChip` (typed on the simulator's keyboard).
 - 1f.4: one per bar item: `testAaTurnsALineIntoAHeading`, `testPlusOpensTheSlashList`, `testIndentAndOutdent`,
   `testUndoAndRedo`, `testHideKeyboard`.
@@ -5634,7 +5667,9 @@ An estimate for the planner, who decides.
   real-touch test; `onMoved`, `restoreMove` and the day screen's notice and Undo; M8 and M1 turn about.
 - **1f.3a** (7): the web's pull request for `dates/chip-labels.json`; `DateLabels`; the JSON path marking tokens; the
   pill and its image cache (M5, M6), drawn and stored words parted; the day in `Shown`; the tap on an edited row (the
-  spike's path) and on a row only shown, with `onDateTapped` and its two real-touch tests; M1.
+  spike's path) and on a row only shown, with `onDateTapped` and its two real-touch tests; M1. *As built (1f.3a): ten
+  tasks, the run split in two parts and a seeded world of chips (3751) among them (plan 1f.3a, Correction 11); no day in
+  `Shown` (Correction 3); no tap on a row only shown, and so one real-touch test of the tap (Correction 1).*
 - **1f.2** (9): the web's pull request for `slashItems` and `lists/slash.json`; `SlashList`; `EditablePage.setKind`
   lifted out of `applyShortcut`, with `canHoldHeading` ported and its cases; the `CaretList` view in the collection
   view and its compact placement (landscape, the smallest phone); the trigger check and the paste flag; the key routing
