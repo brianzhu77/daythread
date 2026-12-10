@@ -96,11 +96,22 @@
     ) -> UICollectionViewDropProposal {
       // The rows' frames are read on each update (a search by halves after them) until they are cached.
       let y = Double(session.location(in: collectionView).y)
-      guard let screen, screen.landingRows(holding: screen.heldIDs).landing(atY: y) != nil else {
-        return UICollectionViewDropProposal(operation: .cancel)
-      }
+      // Only while a lift that really began is held; the line follows every update, the autoscroll's too, and is gone
+      // when there is no landing.
+      let held = screen?.heldIDs ?? []
+      let landing = held.isEmpty ? nil : screen?.landingRows(holding: held).landing(atY: y)
+      screen?.showDropLine(landing)
+      guard screen != nil, landing != nil else { return UICollectionViewDropProposal(operation: .cancel) }
       // `.unspecified`: no gap opens between rows (D71), and the system still scrolls the list at its edges.
       return UICollectionViewDropProposal(operation: .move, intent: .unspecified)
+    }
+
+    func collectionView(_ collectionView: UICollectionView, dropSessionDidExit session: UIDropSession) {
+      screen?.showDropLine(nil)
+    }
+
+    func collectionView(_ collectionView: UICollectionView, dropSessionDidEnd session: UIDropSession) {
+      screen?.showDropLine(nil)
     }
 
     func collectionView(_ collectionView: UICollectionView, performDropWith coordinator: UICollectionViewDropCoordinator) {

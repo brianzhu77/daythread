@@ -323,7 +323,18 @@
     private var dimmedCells: [UICollectionViewCell] = []
     /// How the lift's words are spoken (tests replace it).
     var announce: @MainActor (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }
-    private lazy var lineDrag = LineDrag(self)
+    lazy var lineDrag = LineDrag(self)
+    /// The 2-pt line that shows where a held line lands (D71): the tint, over every cell, in the list's content so it
+    /// scrolls with the rows. Hidden unless a landing shows (`showDropLine`).
+    private(set) lazy var dropLine: UIView = {
+      let line = UIView()
+      line.backgroundColor = collectionView.tintColor
+      line.layer.zPosition = 1000
+      line.isUserInteractionEnabled = false
+      line.isHidden = true
+      collectionView.addSubview(line)
+      return line
+    }()
 
     /// The app's today, for the rows' facts; a change redraws the rows whose facts change. Nil: no facts.
     public var today: LocalDate? {
@@ -1499,6 +1510,7 @@
 
     /// The drag ended, dropped or not: nothing held, nothing dimmed.
     func endHold() {
+      showDropLine(nil)
       heldIDs = []
       liftedItem = nil
       dimmedIDs = []
@@ -1509,8 +1521,58 @@
     /// The drop at a finger's height `y` (the list's coordinates): the landing among the rows as laid out now, then
     /// `moveHeld`. Nil when nothing is held, there is no landing, or the move is refused.
     func dropHeld(atY y: CGFloat) -> IndexPath? {
+      // Gone before the page is drawn again, accepted or refused.
+      showDropLine(nil)
       guard !heldIDs.isEmpty, let landing = landingRows(holding: heldIDs).landing(atY: Double(y)) else { return nil }
       return moveHeld(heldIDs, to: landing.target)
+    }
+
+    /// Puts the drop line at `landing`, hidden for nil. It lies `lineY` (the list's content coordinates) across 2
+    /// points, from where a row at the landing's depth starts to the list's trailing layout margin. The start is read
+    /// from a shown row, so it follows the text size and the safe area.
+    ///
+    /// A right-to-left list draws what is put in it mirrored (measured on the simulator: a frame worked out in
+    /// physical points came out flipped, and `convert` between a row and the list answers in the same flipped space),
+    /// so the line is worked out in that space, where its start is on the left whatever the direction; the leading and
+    /// trailing margins are the ones of the side they are on.
+    func showDropLine(_ landing: Landing?) {
+      guard let landing else {
+        dropLine.isHidden = true
+        return
+      }
+      let list = collectionView
+      let rightToLeft = list.effectiveUserInterfaceLayoutDirection == .rightToLeft
+      let leading = rowContentLeadingEdge(atDepth: landing.depth, rightToLeft: rightToLeft)
+      let trailing = list.bounds.width - (rightToLeft ? list.layoutMargins.left : list.layoutMargins.right)
+      let thickness: CGFloat = 2
+      // On the screen's pixel grid: a row at a large text size has a fractional edge, and a 2-point line on half a pixel
+      // is drawn blurred.
+      let scale = max(list.traitCollection.displayScale, 1)
+      func onThePixel(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
+      let left = onThePixel(leading)
+      dropLine.frame = CGRect(
+        x: left, y: onThePixel(CGFloat(landing.lineY) - thickness / 2),
+        width: max(onThePixel(trailing) - left, 0), height: thickness)
+      dropLine.backgroundColor = list.tintColor
+      dropLine.isHidden = false
+    }
+
+    /// Where a row at `depth` starts its content, in the list's coordinates (Question 12): the content's leading
+    /// layout margin of a cell the list shows, less that cell's own indentation, plus `depth` indentations.
+    private func rowContentLeadingEdge(atDepth depth: Int, rightToLeft: Bool) -> CGFloat {
+      let list = collectionView
+      let shown = list.indexPathsForVisibleItems.lazy.compactMap { self.shownCell(at: $0) as? BlockCell }.first
+      let moved = CGFloat(depth) * Self.indentationWidth
+      guard let shown else {
+        // No row on screen to read: the list's own margin.
+        return (rightToLeft ? list.layoutMargins.right : list.layoutMargins.left) + moved
+      }
+      let content = shown.contentView
+      let edge =
+        rightToLeft
+        ? CGPoint(x: content.bounds.maxX - content.layoutMargins.right, y: 0)
+        : CGPoint(x: content.layoutMargins.left, y: 0)
+      return content.convert(edge, to: list).x + moved - shown.indentation
     }
 
     /// The rows of the held blocks and of every row nested under them, by code units.

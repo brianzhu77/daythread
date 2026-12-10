@@ -1317,6 +1317,56 @@ median is over every call, the first included.
 
 ### Task 7
 
+- **The line is shown, moved and hidden only by the drag's callbacks.** `dropSessionDidUpdate` places it at each update's
+  landing (the autoscroll's too) and hides it when there is none (the `.cancel` answer); `dropSessionDidExit` and
+  `dropSessionDidEnd` hide it; `dropHeld(atY:)` hides it first (so a drop, accepted or refused, has it gone before the
+  page is drawn again); `endHold` hides it (a cancelled drag, a session the system ended). Nothing in the list's redraw,
+  a keystroke or a cell's layout knows of it.
+- **The line lives in the list as a subview, in content coordinates**, so it scrolls with the rows as the landing's
+  `lineY` does; `isUserInteractionEnabled` is false (a touch goes through it). Its colour is read from the list's
+  `tintColor` at each show.
+- **The leading edge is read from a shown block cell** (any kind, the first the list reports): the content view's
+  leading layout margin in the list, less that cell's own indentation, plus `depth x indentationWidth`; with no cell
+  shown, the list's own leading layout margin. The trailing edge is the list's trailing layout margin (the brief).
+- **A right-to-left list draws what is put in it mirrored (measured on the simulator, the app launched with
+  `-AppleTextDirection YES -NSForceRightToLeftWritingDirection YES`).** A line given the physical frame (its start at
+  the right) came out flipped, and `contentView.convert(_:to: list)` answers in the same flipped space (a point 374 in
+  a 390-wide row came back 16, `convert(to: nil)` gave 374). The line is therefore worked out in the list's own space,
+  where its start is on the left whatever the direction: start = the shown cell's content leading margin edge converted
+  into the list, less the cell's indentation, plus `depth x 20`; end = the list's width less the margin of the side
+  the trailing edge is on (`layoutMargins.left` in right-to-left). Seen on the screen: a nested landing starts at the
+  right, moved in by its depth, and ends at the left margin. The tests read the line and the row's edge in the
+  window's points (`convert(to: nil)`), which is what is seen.
+- **A hosted window does not lay its rows out again when the list's `semanticContentAttribute` changes** (the text view
+  stayed at its left-to-right place after `reloadData`), so the right-to-left test pins the line against the cells'
+  content margins and indentation, which do follow; the picture of a real layout is the simulator's, taken in this
+  task.
+- **The line starts at the row's content margin plus its depth, where the row's marker slot starts (Question 12), not
+  where its words start:** on the screen a depth-2 line starts 39 points left of the words of a depth-2 row. Left as
+  the brief and its tests say; a concern, for the controller.
+- **The line is shown only while a lift that really began is held** (Task 6's fix round): `dropSessionDidUpdate` gives
+  no landing, and answers `.cancel`, when nothing is held.
+
+- **Fix round 1.** The drag's own callbacks are tested through stand-ins: `UIDragSession` and `UIDropSession` are
+  protocols, so a hosted test conforms two small classes to them (`items`, `location(in:)`, `localDragSession`, and
+  `progress` for `ProgressReporting`) and calls `LineDrag`'s methods itself (`lineDrag` is no longer private):
+  `dragSessionWillBegin`, `dropSessionDidUpdate` over a landing and over none, `dropSessionDidExit`,
+  `dropSessionDidEnd`, `dragSessionDidEnd`. Shown to bite: the update's `showDropLine` removed failed three tests;
+  the exit and end hides removed failed `the_drop_leaving_or_ending_hides_it` (not committed).
+- **The line is snapped to the screen's pixel grid** (origin and width, by the display scale), so a fractional row
+  edge at a large text size is not drawn on half a pixel.
+- **A real-touch test of the line** (`testTheDropLineShowsWhileALineIsHeldOverALanding`). The line is no accessibility
+  element, so it is looked for in the pixels: the press blocks the test (and the main actor: a `Task` started before
+  it ran only after the finger lifted), so `XCUIScreen` is photographed from a thread of its own every 0.7 s from 3 s
+  into a 7-second hold, and a shot counts when, in the band from 24 points above the held-over row's frame to 4
+  below, one pixel row has blue clearly over red across half the page's width. A shot before the press and one after
+  the drop must hold none. The row's frame is the text view's, a little under the row's edge, hence the band. Shown to
+  bite with the update's call removed (not committed).
+- **A real right-to-left language cannot be had by launch arguments here:** the app is localized in English only, so
+  `-AppleLanguages (ar) -AppleLocale ar` leaves it left to right (seen on the screen; the line there is the left-to-right
+  one, 36 to 386 points). The forced direction (`-AppleTextDirection YES -NSForceRightToLeftWritingDirection YES`) is
+  the nearest real right-to-left layout, and was looked at in the first round.
+
 ### Task 8
 
 ### Task 9

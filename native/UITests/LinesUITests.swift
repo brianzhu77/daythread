@@ -1,4 +1,26 @@
+import Synchronization
 import XCTest
+
+/// Photographs the screen on a thread of its own while the test's press blocks, and keeps whether any shot held the line.
+private final class HoldPhotographs: Sendable {
+  let found = Mutex(false)
+  private let finished = DispatchSemaphore(value: 0)
+
+  /// Every 0.7 s from 3 s to 8 s after the call.
+  func start(edge: CGFloat, width: CGFloat) {
+    Thread.detachNewThread { [self] in
+      Thread.sleep(forTimeInterval: 3)
+      for _ in 0..<7 {
+        let shot = XCUIScreen.main.screenshot().image
+        if LinesUITests.hasTintedLine(in: shot, at: edge, width: width) { found.withLock { $0 = true } }
+        Thread.sleep(forTimeInterval: 0.7)
+      }
+      finished.signal()
+    }
+  }
+
+  func finish() { finished.wait() }
+}
 
 /// Moving lines by the list's own drag (`native-phase-1.md` §19, slice 1f.1) by real touches, on the lines server
 /// (`native/scripts/ui-test.sh`, port 3750): a long press on a line that does not hold the caret lifts it and a drop
@@ -60,6 +82,63 @@ final class LinesUITests: XCTestCase, LinesSeedTests {
     }
     XCTAssertEqual(app.keyboards.count, 0, "the keyboard stays down after the drop")
     app.terminate()
+  }
+
+  /// The drop line (D71) while a line is held over a landing: a long press on `Long walk` dragged to the top quarter of
+  /// `Slept well` and held there shows a line in the tint along the top edge of `Slept well`; after the drop it is gone.
+  /// The press blocks the test until the finger lifts, so the screen is photographed from a thread of its own meanwhile
+  /// (the line is no accessibility element: VoiceOver must not read it, so it is looked for in the pixels).
+  @MainActor
+  func testTheDropLineShowsWhileALineIsHeldOverALanding() async throws {
+    let server = try linesServer()
+    let page = try Self.linesPage
+    let app = try openToday()
+    let slept = app.line("Slept well")
+    let walk = app.line("Long walk")
+    bringOnScreen(walk, in: app)
+    bringOnScreen(slept, in: app)
+    XCTAssertTrue(framed(walk, in: app) && framed(slept, in: app), "both rows on screen before the press")
+    let edge = slept.frame.minY
+    let width = app.frame.width
+    XCTAssertFalse(Self.hasTintedLine(in: XCUIScreen.main.screenshot().image, at: edge, width: width), "no line yet")
+
+    // The press lasts 1 s, the drag about 1 s, then the finger holds still for 7 s: shots from 3 s on.
+    let photographs = HoldPhotographs()
+    photographs.start(edge: edge, width: width)
+    drag("Long walk", to: "Slept well", at: 0.25, holdingFor: 7, in: app)
+    photographs.finish()
+    XCTAssertTrue(photographs.found.withLock { $0 }, "a line in the tint along the top edge of Slept well while held")
+
+    try await server.waitForLines(of: page, timeout: 10, "Long walk right before Slept well") {
+      Self.walkBeforeSleep($0)
+    }
+    XCTAssertFalse(
+      Self.hasTintedLine(in: XCUIScreen.main.screenshot().image, at: edge, width: width), "the line is gone after the drop")
+    app.terminate()
+  }
+
+  /// Whether the image has a line in the tint (blue clearly above red, in the 24 points above `edge` and 4 below (the row's own edge lies above its text)) across
+  /// half of the page's width: the text, the bullets and the white page are grey.
+  nonisolated static func hasTintedLine(in image: UIImage, at edge: CGFloat, width: CGFloat) -> Bool {
+    guard let cg = image.cgImage else { return false }
+    let scale = CGFloat(cg.width) / width
+    var pixels = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
+    guard
+      let context = CGContext(
+        data: &pixels, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { return false }
+    context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+    let from = Int((width * 0.15) * scale), to = Int((width * 0.9) * scale)
+    for row in Int((edge - 24) * scale)...Int((edge + 4) * scale) where row >= 0 && row < cg.height {
+      var tinted = 0
+      for column in from..<to {
+        let at = (row * cg.width + column) * 4
+        if Int(pixels[at + 2]) - Int(pixels[at]) >= 30 { tinted += 1 }
+      }
+      if tinted * 2 >= to - from { return true }
+    }
+    return false
   }
 
   /// A long press on `Garden` let go without moving starts no drag: the system asks for the lift's items but begins no
