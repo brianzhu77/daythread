@@ -1462,7 +1462,8 @@
     func moveHeld(_ held: [String], to target: MoveTarget) -> IndexPath? {
       // A resign's pending draw would draw its older workspace over the move (Question 14). While he composes, a change
       // held meanwhile is merged from the page before the move when the composition ends, which would undo it on screen.
-      guard let page = editedPage, page.isReadable, redrawAfterResign == nil, !isComposing, let workspace,
+      // A move is refused while an action is out, at the drop as at the lift: one may have gone out while it was held.
+      guard !actionsHeld, let page = editedPage, page.isReadable, redrawAfterResign == nil, !isComposing, let workspace,
         let pageID = shownPageID,
         let moved = page.move(held, to: target)
       else { return nil }
