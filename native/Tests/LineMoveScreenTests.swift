@@ -335,6 +335,44 @@ private func todayPage(document: String) -> JSONValue {
     day.close()
   }
 
+  /// Review of 1f.1, Minor 8: once the move's `Undo` is no longer offered, the screen keeps no copy of the page before
+  /// and after it (a row's action took the notice; he went to another day).
+  @Test func a_move_s_undo_withdrawn_keeps_no_pages() async throws {
+    let h = try await harness(lines: walkSwimRead + [row("p", "t1", "Water the plants")])
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    _ = try move("r", in: day)
+    #expect(day.screen.keepsAMove)
+    let after = try #require(day.editor.document)
+    await h.server.add([savedAs(try changes(from: 1, to: 2, pages: [todayPage(document: after)]))])
+    await h.server.holdCommands()
+
+    try day.menu("Water the plants", "Not today")
+
+    #expect(day.screen.screenNotice.offer == nil)
+    #expect(!day.screen.keepsAMove, "a row's action took the notice")
+    day.close()
+    await h.server.release()
+  }
+
+  @Test func another_day_keeps_no_pages_of_a_move() async throws {
+    let h = try await harness()
+    let day = try RowScreen(h.model)
+    try await settled(day)
+    _ = try move("r", in: day)
+    #expect(day.screen.keepsAMove)
+    await h.server.add([
+      savedAs(try changes(from: 1, to: 2, pages: [todayPage(document: try #require(day.editor.document))]))
+    ])
+
+    day.screen.open(tomorrow)
+    try await settled(day)
+
+    #expect(day.notice == nil)
+    #expect(!day.screen.keepsAMove)
+    day.close()
+  }
+
   @Test func a_second_move_withdraws_the_first_s_undo_only() async throws {
     let h = try await harness()
     let day = try RowScreen(h.model)
