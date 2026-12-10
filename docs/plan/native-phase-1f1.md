@@ -1183,6 +1183,63 @@ are read live (Decisions, Task 8).
 
 ### Task 11, M8, the lift, M1 turn about
 
+**The slice's bars.** `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`, `LineMoveCostTests`, Debug, the iPhone 17 / iOS 26.5
+simulator, alone inside the lock (`ContinuousClock`; measured). A user's browser renderer held about three cores the
+whole evening (load about 6.5 with nothing of ours running).
+
+| Run | Load (1 min) | M8 drop, 20 moves: median (bar 50 ms) | Lift, 10: median (bar 16 ms) | `endHold`: median | M7 landing: median (bar 1 ms) | 300 rows' frames read: median (bar 5 ms) | Held landing read live: still / after a scroll |
+|---|---|---|---|---|---|---|---|
+| bite (bars at 0.001 ms) | 10.2 | 24.1026 ms, failed as meant | 11.4159 ms, failed as meant | 0.0019 ms | 0.0003 ms | 0.4989 ms | 0.5160 / 0.5276 ms |
+| 1 | 7.1 | 30.7179 ms | 8.9868 ms | 0.0017 ms | 0.0003 ms | 0.4976 ms | 0.5122 / 0.5260 ms |
+| 2 | 7.3 | 31.1794 ms | 8.4706 ms | 0.0017 ms | 0.0003 ms | 0.5064 ms | 0.4886 / 0.5195 ms |
+| 3 | 7.9 | 23.9178 ms | 11.8805 ms | 0.0020 ms | 0.0003 ms | 0.5182 ms | 0.5203 / 0.5221 ms |
+
+M8 (`a_drop_on_300_lines_costs_under_50_ms`): `h10`'s section (the heading and nine rows, nesting to depth 2) moved
+after `s29-z` and back before `h11`, ten times, each `moveHeld` to the list laid out; the first move of every run is the
+fastest (about 9 to 10 ms), the rest 23 to 33 ms, so the drop holds its bar with about 1.6 times room. The lift
+(`a_lift_on_300_lines_costs_under_16_ms`, 59 rows shown) holds its bar with 1.3 to 1.9 times room, the closest of the
+slice's bars. Task 3's and Task 8's figures, run again beside them, are unchanged.
+
+**M1, turn about** (Global Constraints' procedure): main `0276ae15` in a detached worktree carrying the chip test below
+uncommitted, the head (`d6481dec` and this task's tests), each built once with its own derived data, then
+`test_typing_into_the_150th_line_of_300` and `test_typing_into_the_5th_line_of_10`, main then head, a warm pair (not
+counted) and three pairs, one taking of the lock; then, twice more, the same three pairs (no rebuild). Median ms per
+keystroke to the list laid out; the load is the 1-minute average at each pair's start.
+
+| Sitting, pair | Load | 300 lines: main / head (head − main) | 10 lines: main / head (head − main) |
+|---|---|---|---|
+| 1, warm | 32.4 (the builds) | 8.182 / 8.253 | 3.632 / 3.596 |
+| 1, 1 | 11.3 | 8.240 / 8.259 (+0.019) | 3.581 / 3.579 (−0.002) |
+| 1, 2 | 8.2 | 8.156 / 8.100 (−0.056) | 3.592 / 3.607 (+0.015) |
+| 1, 3 | 8.4 | 8.198 / 8.101 (−0.097) | 3.590 / 3.684 (+0.094) |
+| 1, spread of main | | 0.084 | 0.011 |
+| 2, warm | 8.0 | 8.806 / 8.218 | 3.940 / 3.619 |
+| 2, 1 | 10.5 | 8.247 / 8.211 (−0.036) | 3.754 / 3.647 (−0.107) |
+| 2, 2 | 8.8 | 8.204 / 8.530 (+0.326) | 3.670 / 3.597 (−0.073) |
+| 2, 3 | 8.9 | 8.439 / 8.144 (−0.295) | 3.651 / 3.655 (+0.004) |
+| 2, spread of main | | 0.235 | 0.103 |
+| 3, warm | 8.7 | 8.152 / 8.336 | 3.618 / 3.946 |
+| 3, 1 | 8.5 | 8.151 / 8.446 (+0.295) | 3.640 / 3.675 (+0.035) |
+| 3, 2 | 7.8 | 8.217 / 8.774 (+0.557) | 3.656 / 3.711 (+0.055) |
+| 3, 3 | 10.0 | 8.443 / 8.189 (−0.254) | 3.688 / 3.562 (−0.126) |
+| 3, spread of main | | 0.292 | 0.048 |
+
+By the letter of the rule, each sitting has pairs where the head exceeds its main by more than that sitting's spread:
+sitting 1 the 10-line pairs 2 and 3 (by 0.004 and 0.083 ms), sitting 2 the 300-line pair 2 (by 0.091 ms), sitting 3 the
+300-line pairs 1 and 2 (by 0.003 and 0.265 ms) and the 10-line pair 2 (by 0.007 ms). Which test misses changes from one
+sitting to the next, and in every sitting the head is below main in other pairs. Over the nine pairs the head's mean
+difference is +0.051 ms on 300 lines (0.6 %) and −0.012 ms on 10 lines; main's own five runs inside one test vary by
+0.3 to 1.2 ms. Every median, main's and the head's, is under section 18's 10.56 and 4.0065 ms. The verdict is the
+controller's (Decisions, Task 11).
+
+**Typing in a to-do row and in a line with a chip** (neither of the two tests above does: they type into a plain
+paragraph): one run each side, at the end of sitting 1 (load 8.4 and 9.7), 300 lines, printed, no bar.
+
+| Test | Main | Head |
+|---|---|---|
+| `test_typing_into_a_marked_150th_line_of_300` (a to-do row with its repeat mark and `Blocked by 2`, linked) | 8.759 | 8.634 |
+| `test_typing_into_a_150th_line_of_300_holding_a_chip` (new: a date chip before the words) | 9.010 | 8.694 |
+
 ## Decisions made while building
 
 ### Task 1
@@ -1533,6 +1590,35 @@ are read live (Decisions, Task 8).
   lines server has no proxy to ask whether it is idle).
 
 ### Task 11
+
+- **M8 is timed to the list laid out** (`moveHeld`, then `layoutIfNeeded`), as the typing budget is, over the 20 moves
+  (ten to the page's end, ten back), the median of all 20. The run loop turns for 0.3 s between moves, untimed, so one
+  move's animated snapshot is not laid under the next. The page's 300 rows are 30 sections of a heading and nine rows
+  (three paragraphs, a bullet with a child and a grandchild, a bullet with a child, a paragraph); each pair of moves is
+  checked to put the page back byte for byte.
+- **The lift's window is 3,000 points tall.** In a phone-high window the caret's line is kept in view
+  (`followKeyboard` reveals the caret at each layout), so after a scroll to `l200` the list came back to `l150` and
+  `l200` had no cell to press (the first bite run failed there: `list.cellForItem(at: liftedRow)` nil). Tall, both rows
+  are shown at once (59 rows), so `heldForLift` decides on a shown cell as a press would; the lift dims every shown row,
+  so this makes it dearer. Timed: `heldForLift`, `beginHold` and the layout after; `endHold` apart (0.002 ms).
+- **Shown to bite (not committed; `git diff` clean afterwards):** both bars turned to 0.001 ms failed only their own
+  tests (`median < 0.001`), the three earlier bars passing in the same run.
+- **The chip line for M1 is a test of its own, `test_typing_into_a_150th_line_of_300_holding_a_chip`**
+  (`typingWorkspace(…, chipped: true)`): line 150 holds a date chip dated the day before (so no events row of today
+  is added) then a space and its words, so each keystroke grows the text after the chip by one byte, as the test's wait
+  counts. It is found by its row id (its text starts with the chip's attachment); `typed` starts from the line's own
+  text, the same value as before for the other tests. Printed, never budgeted; main got the same file uncommitted. The
+  to-do row's case is the existing `test_typing_into_a_marked_150th_line_of_300`.
+- **M1: not judged by me; for the controller.** Three sittings of three pairs each (the second and third being the two
+  repeats the controller allowed): by the letter, every sitting has a pair where the head exceeds its main by more than
+  main's spread, but a different test misses in each, by 0.003 to 0.265 ms, while the head is below main in other
+  pairs; the mean difference over nine pairs is +0.051 ms on 300 lines and −0.012 ms on 10 lines. Main's spread in a
+  sitting (0.011 to 0.292 ms) is far narrower than the variation of its own runs inside one test (up to 1.2 ms), so the
+  rule's margin is smaller than the machine's noise on this load. Read as noise, the head types as main does. **If the
+  controller reads it as the slice's:** the suspects on a plain paragraph's keystroke are the grip's per-keystroke check
+  of its placement's inputs in `LineBlockCell.layoutSubviews` (Task 9's fix round; the typed line holds the caret, so
+  its grip shows) and Task 10's check in the day screen's `wrote(_:_:)` on every saved change. Nothing was loosened and
+  no product code changed.
 
 ### Task 12
 

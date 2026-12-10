@@ -7,7 +7,8 @@
   @testable import DaythreadEditor
 
   extension OnScreen {
-    /// What a held line costs (M7, Task 3 of 1f.1). On request only (`TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`), as the
+    /// What a held line costs (M7, Task 3 of 1f.1; the live read, Task 8; the drop M8 and the lift, Task 11). On
+    /// request only (`TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`), as the
     /// app's typing budget: a time holds only on the machine it was measured on. The figures are always printed.
     @MainActor
     @Suite(
@@ -105,6 +106,127 @@
             + " after each scroll median \(String(format: "%.4f", median(scrolled))) ms")
         #expect(median(still) < 5, "ms, a landing read live")
         #expect(median(scrolled) < 5, "ms, a landing read live after a scroll")
+      }
+
+      /// A 300-line page of 30 sections, each a heading and nine rows, nesting to depth 2: three paragraphs, a bullet
+      /// with a child and a grandchild, a bullet with a child, and a paragraph.
+      private func sections() -> [Block] {
+        (0..<30).flatMap { section -> [Block] in
+          let name = "s\(section)"
+          return [
+            block("h\(section)", "heading", ["level": .number("2")], text: "Heading \(section)"),
+            block("\(name)-a", "paragraph", text: "Line a of section \(section)"),
+            block("\(name)-b", "paragraph", text: "Line b of section \(section)"),
+            block("\(name)-c", "paragraph", text: "Line c of section \(section)"),
+            block(
+              "\(name)-x", "bulletListItem", text: "Bullet x",
+              children: [
+                block(
+                  "\(name)-x1", "bulletListItem", text: "Bullet x1",
+                  children: [block("\(name)-x2", "bulletListItem", text: "Bullet x2")])
+              ]),
+            block(
+              "\(name)-y", "bulletListItem", text: "Bullet y",
+              children: [block("\(name)-y1", "bulletListItem", text: "Bullet y1")]),
+            block("\(name)-z", "paragraph", text: "Line z of section \(section)"),
+          ]
+        }
+      }
+
+      /// M8: the drop of a heading's section (`h10` and its nine rows) at the page's end and back before `h11`, ten
+      /// times: each `moveHeld` (the move, the redraw, the report) to the list laid out; the median of the 20 moves
+      /// under 50 ms. The run loop turns between moves (untimed), so one move's animation is not laid under the next.
+      @Test func a_drop_on_300_lines_costs_under_50_ms() throws {
+        let screen = try Screen.editing(sections())
+        let list = screen.list
+        let controller = screen.controller
+        let stored = try #require(controller.document)
+        #expect(controller.orderedItems.count == 300, "every row of the 30 sections is listed")
+        let page = EditablePage(document: stored, pageDate: nil)
+        let section = try #require(page.held(by: "h10"))
+        #expect(section == ["h10", "s10-a", "s10-b", "s10-c", "s10-x", "s10-y", "s10-z"])
+        let clock = ContinuousClock()
+        var away: [Double] = []
+        var back: [Double] = []
+        for _ in 0..<10 {
+          var landed: IndexPath?
+          away.append(
+            clock.measure {
+              landed = controller.moveHeld(section, to: MoveTarget(id: "s29-z", place: .after))
+              list.layoutIfNeeded()
+            } / .milliseconds(1))
+          #expect(landed != nil, "the section moved to the page's end")
+          #expect(controller.orderedItems.last == .line("s10-z"), "the section is at the page's end")
+          _ = screen.wait(0.3) { false }
+          back.append(
+            clock.measure {
+              landed = controller.moveHeld(section, to: MoveTarget(id: "h11", place: .before))
+              list.layoutIfNeeded()
+            } / .milliseconds(1))
+          #expect(landed != nil, "the section moved back")
+          #expect(try #require(controller.document).hasSameCodeUnits(as: stored), "the page is as it was")
+          _ = screen.wait(0.3) { false }
+        }
+        let runs = away + back
+        let median = runs.sorted()[runs.count / 2]
+        print(
+          "M8: a drop of a section of 10 rows on 300 lines, to the list laid out: to the end \(milliseconds(away));"
+            + " back \(milliseconds(back)); median of the 20 \(String(format: "%.4f", median)) ms (bar 50 ms)")
+        #expect(median < 50, "ms, one drop on 300 lines")
+      }
+
+      /// Question 11: the lift on a 300-line page with the caret in `l150`: the press's decision (`heldForLift`) on
+      /// `l200`, then `beginHold` (the composition committed, editing ended, the held rows dimmed), to the list laid
+      /// out; ten times, the caret put back in `l150` between (untimed); the median under 16 ms. `endHold()` is timed
+      /// apart and printed.
+      ///
+      /// The window is 3,000 points tall so `l150` and `l200` are shown at once: in a phone-high window the list keeps
+      /// the caret's line in view (`followKeyboard`), so `l200` has no cell to press while the caret is in `l150`. The
+      /// lift dims the shown rows, so the taller window makes it dearer, not cheaper.
+      @Test func a_lift_on_300_lines_costs_under_16_ms() throws {
+        let screen = try Screen.editing(
+          (0..<300).map { block("l\($0)", "paragraph", text: "Line \($0)") }, height: 3_000)
+        let list = screen.list
+        let controller = screen.controller
+        func indexPath(of id: String) throws -> IndexPath {
+          IndexPath(item: try #require(controller.orderedItems.firstIndex(of: .line(id)), "\(id) is listed"), section: 0)
+        }
+        let caretRow = try indexPath(of: "l150")
+        let liftedRow = try indexPath(of: "l200")
+        let clock = ContinuousClock()
+        var lifts: [Double] = []
+        var ends: [Double] = []
+        for _ in 0..<10 {
+          list.scrollToItem(at: caretRow, at: .top, animated: false)
+          list.layoutIfNeeded()
+          let caretLine = try #require((list.cellForItem(at: caretRow) as? LineBlockCell)?.line, "l150's line")
+          #expect(caretLine.becomeFirstResponder())
+          caretLine.selectedRange = NSRange(location: (caretLine.text as NSString).length, length: 0)
+          list.layoutIfNeeded()
+          #expect(controller.focusedLine?.rowID == "l150", "the caret is in l150 as l200 is pressed")
+          let pressed = try #require(list.cellForItem(at: liftedRow) as? LineBlockCell, "l200's cell")
+          let point = pressed.line.convert(
+            CGPoint(x: pressed.line.bounds.midX, y: pressed.line.bounds.midY), to: list)
+          var held: [String]?
+          lifts.append(
+            clock.measure {
+              held = controller.heldForLift(at: liftedRow, point: point)
+              if let held { controller.beginHold(held, lifting: .line("l200")) }
+              list.layoutIfNeeded()
+            } / .milliseconds(1))
+          #expect(held == ["l200"])
+          #expect(controller.heldIDs == ["l200"])
+          #expect(controller.focusedLine == nil, "editing ended by the lift")
+          ends.append(clock.measure { controller.endHold() } / .milliseconds(1))
+          #expect(controller.heldIDs.isEmpty)
+        }
+        let median = lifts.sorted()[lifts.count / 2]
+        print(
+          "Lift: on 300 lines, the caret in l150, l200 lifted, \(list.indexPathsForVisibleItems.count) rows shown,"
+            + " to the list laid out: runs \(milliseconds(lifts)),"
+            + " median \(String(format: "%.4f", median)) ms (bar 16 ms); endHold runs \(milliseconds(ends)), median"
+            + " \(String(format: "%.4f", ends.sorted()[ends.count / 2])) ms")
+        #expect(median < 16, "ms, one lift on 300 lines")
       }
     }
   }

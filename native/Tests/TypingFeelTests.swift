@@ -95,6 +95,13 @@ final class TypingFeelTests: XCTestCase {
     try checkBudget(median, against: Self.measuredMedian.shortPage)
   }
 
+  /// The page of 300 with the typed line holding a date chip before its words (`typingWorkspace(…, chipped: true)`,
+  /// `native-phase-1f1.md` Task 11): what a keystroke costs in a line whose first line's midline is read through its
+  /// laid-out text (the grip's placement). Printed, not budgeted; judged turn about against main.
+  func test_typing_into_a_150th_line_of_300_holding_a_chip() async throws {
+    _ = try await measureTyping(lines: 300, into: 150, chipped: true)
+  }
+
   /// What a state costs the day screen's list reading on the marked page of 300 (M5's per-state figure): the page
   /// with words typed into the marked line, read by `ListReading` (every to-do row's facts through `RowFacts.of`)
   /// with the state's index built once, reusing the one before, as the screen's `todoIndex(of:)` keeps it. Twenty
@@ -1290,12 +1297,13 @@ final class TypingFeelTests: XCTestCase {
 
   /// Types `keystrokes` characters at the end of line `target` (1-based) of a page of `count` lines, `runs` times, and
   /// returns the median of the runs' milliseconds per keystroke to the list laid out. With `linked`, the workspace
-  /// holds the linked fixture's links; with `marked`, line `target` is a to-do row with a repeat and two blockers.
+  /// holds the linked fixture's links; with `marked`, line `target` is a to-do row with a repeat and two blockers; with
+  /// `chipped`, line `target` holds a date chip before its words.
   private func measureTyping(
-    lines count: Int, into target: Int, linked: Bool = false, marked: Bool = false
+    lines count: Int, into target: Int, linked: Bool = false, marked: Bool = false, chipped: Bool = false
   ) async throws -> Double {
     let variant = try XCTUnwrap(Self.variant, "DAYTHREAD_FEEL_DRAFT is placed, held or off")
-    let (model, engine, late) = try await model(page: count, linked: linked, marked: marked)
+    let (model, engine, late) = try await model(page: count, linked: linked, marked: marked, chipped: chipped)
     if linked {
       XCTAssertEqual(
         model.workspace?.rest["links"]?.arrayValue?.count, marked ? 604 : 602, "the linked fixture's links are shown")
@@ -1340,8 +1348,12 @@ final class TypingFeelTests: XCTestCase {
     list.scrollToItem(at: IndexPath(item: item, section: 0), at: .centeredVertically, animated: false)
     window.layoutIfNeeded()
     let words = Self.words(of: target)
+    // A line holding a chip is found by its row: its text holds the chip's attachment before the words.
     let line = try XCTUnwrap(
-      list.visibleCells.lazy.compactMap { Self.textView(in: $0) }.first { $0.text == words }, "line \(target)")
+      chipped
+        ? list.visibleCells.lazy.compactMap { $0 as? LineBlockCell }.first { $0.line.rowID == "line-\(target)" }?.line
+        : list.visibleCells.lazy.compactMap { Self.textView(in: $0) }.first { $0.text == words }, "line \(target)")
+    if chipped { XCTAssertTrue(line.text.hasSuffix(" " + words), "line \(target) ends in its words after the chip") }
     if marked {
       // The row the keystrokes are timed in draws the repeat mark and its line, at 10 lines as at 300.
       let cell = try XCTUnwrap(
@@ -1358,7 +1370,7 @@ final class TypingFeelTests: XCTestCase {
 
     var runs: [Double] = []
     var drawnRuns: [Double] = []
-    var typed = words
+    var typed: String = line.text
     var stored = try XCTUnwrap(model.workspace?.dayPage(Self.today)?.document.utf8.count)
     let clock = ContinuousClock()
     if variant == .held {
@@ -1445,7 +1457,7 @@ final class TypingFeelTests: XCTestCase {
 
     let median = Self.median(runs)
     print(
-      "TypingFeel: \(count) lines\(linked ? " with links" : "")\(marked ? " marked" : ""), line \(target), draft \(variant.rawValue), events \(Self.eventsVariant?.rawValue ?? "?"), moves \(Self.movesVariant?.rawValue ?? "?"), \(suggestions ?? 0) suggestions on the page, \(screen.handedGuests.filter { $0.menu != nil }.count) of them with a menu, ms per keystroke to the",
+      "TypingFeel: \(count) lines\(linked ? " with links" : "")\(marked ? " marked" : "")\(chipped ? " with a chip" : ""), line \(target), draft \(variant.rawValue), events \(Self.eventsVariant?.rawValue ?? "?"), moves \(Self.movesVariant?.rawValue ?? "?"), \(suggestions ?? 0) suggestions on the page, \(screen.handedGuests.filter { $0.menu != nil }.count) of them with a menu, ms per keystroke to the",
       "list laid out: runs \(Self.shown(runs)),",
       "median \(Self.shown([median])); to the engine's state drawn (not budgeted): runs \(Self.shown(drawnRuns)),",
       "median \(Self.shown([Self.median(drawnRuns)]))")
@@ -2194,8 +2206,11 @@ final class TypingFeelTests: XCTestCase {
   /// With `marked` (`native-phase-1e3c.md`, Task 8), the line typed into is a to-do row instead, `todo-<target>`, with
   /// a weekly repeat and links from it to `todo-1` and `todo-4` (both open, on the same page): its marks draw the
   /// repeat mark and `Blocked by 2`, the day row's two controls. With `linked`, 604 links in all.
+  ///
+  /// With `chipped` (`native-phase-1f1.md`, Task 11), the line typed into holds a date chip dated the day before, then
+  /// a space and its words, so typing at its end grows the text after the chip; no events row of today is added.
   private static func typingWorkspace(
-    page count: Int, draft: Bool, linked: Bool = false, marked: Bool = false
+    page count: Int, draft: Bool, linked: Bool = false, marked: Bool = false, chipped: Bool = false
   ) throws -> Workspace {
     var tasks: [JSONValue] = []
     let slot = Self.slotId(of: count)
@@ -2204,6 +2219,9 @@ final class TypingFeelTests: XCTestCase {
       if "line-\(index)" == slot {
         // The empty to-do the day's template leaves, as the editor makes it: no to-do of the workspace's behind it.
         return Self.todoRow(slot, "editor-task:\(slot)", on: Self.today, words: "")
+      }
+      if chipped && index == target {
+        return #"{"id":"line-\#(index)","type":"paragraph","props":{},"content":[{"type":"dateMention","props":{"eventId":"event-typed","date":"\#(Self.dayBefore.value)"}},{"type":"text","text":" \#(Self.words(of: index))","styles":{}}],"children":[]}"#
       }
       guard index % 3 == 1 || (marked && index == target) else {
         return #"{"id":"line-\#(index)","type":"paragraph","props":{},"content":[{"type":"text","text":"\#(Self.words(of: index))","styles":{}}],"children":[]}"#
@@ -2285,10 +2303,11 @@ final class TypingFeelTests: XCTestCase {
   /// With the `held` variant the copy has no draft for today: the draft page comes back in the `LateDraft`, to be
   /// brought by `bring()` once the first keystroke is in.
   private func model(
-    page count: Int, linked: Bool = false, marked: Bool = false
+    page count: Int, linked: Bool = false, marked: Bool = false, chipped: Bool = false
   ) async throws -> (AppModel, SyncEngine, LateDraft) {
     let variant = try XCTUnwrap(Self.variant, "DAYTHREAD_FEEL_DRAFT is placed, held or off")
-    var copy = try Self.typingWorkspace(page: count, draft: variant != .off, linked: linked, marked: marked)
+    var copy = try Self.typingWorkspace(
+      page: count, draft: variant != .off, linked: linked, marked: marked, chipped: chipped)
     let late = LateDraft()
     if variant == .held {
       let id = "draft:day:\(Self.today.value)"
