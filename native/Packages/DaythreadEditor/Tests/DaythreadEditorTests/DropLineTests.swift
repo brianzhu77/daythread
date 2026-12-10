@@ -19,6 +19,41 @@
     ]
   }
 
+  /// A drag session the test stands in for: UIKit's `UIDragSession` is a protocol, so the delegate's own callbacks can be
+  /// driven with it (a real session exists only under a touch).
+  private final class StandInDragSession: NSObject, UIDragSession {
+    var items: [UIDragItem]
+    var localContext: Any?
+    var allowsMoveOperation = true
+    var isRestrictedToDraggingApplication = true
+    init(items: [UIDragItem]) { self.items = items }
+    func location(in view: UIView) -> CGPoint { .zero }
+    func hasItemsConforming(toTypeIdentifiers typeIdentifiers: [String]) -> Bool { false }
+    func canLoadObjects(ofClass aClass: any NSItemProviderReading.Type) -> Bool { false }
+  }
+
+  /// A drop session over a finger's place in the list, the stand-in drag session its local one.
+  private final class StandInDropSession: NSObject, UIDropSession {
+    let drag: StandInDragSession
+    let progress = Progress()
+    var finger: CGPoint
+    var items: [UIDragItem] { drag.items }
+    var localDragSession: (any UIDragSession)? { drag }
+    var progressIndicatorStyle: UIDropSessionProgressIndicatorStyle = .default
+    var allowsMoveOperation = true
+    var isRestrictedToDraggingApplication = true
+    init(drag: StandInDragSession, finger: CGPoint) {
+      self.drag = drag
+      self.finger = finger
+    }
+    func location(in view: UIView) -> CGPoint { finger }
+    func hasItemsConforming(toTypeIdentifiers typeIdentifiers: [String]) -> Bool { false }
+    func canLoadObjects(ofClass aClass: any NSItemProviderReading.Type) -> Bool { false }
+    func loadObjects(
+      ofClass aClass: any NSItemProviderReading.Type, completion: @escaping ([any NSItemProviderReading]) -> Void
+    ) -> Progress { Progress() }
+  }
+
   extension OnScreen {
     /// The drop line (Task 7 of 1f.1, D71): a 2-pt view in the tint, over the rows, at the landing's height and
     /// depth, mirrored in a right-to-left layout. The drag's own callbacks are the real-touch tests'; these pin where
@@ -140,6 +175,102 @@
         screen.controller.showDropLine(landing(at: 0))
         #expect(screen.controller.dropHeld(atY: 100) == nil, "nothing is held")
         #expect(lineInTheList(screen).isHidden, "a refused drop hides it as well")
+      }
+
+      // MARK: the drag's own callbacks (a stand-in session)
+
+      private func lift(_ ids: [String], in screen: Screen) -> StandInDragSession {
+        let item = UIDragItem(itemProvider: NSItemProvider())
+        item.localObject = LineDrag.HeldLines(ids: ids, lifted: .line(ids[0]))
+        let drag = StandInDragSession(items: [item])
+        screen.controller.lineDrag.collectionView(screen.list, dragSessionWillBegin: drag)
+        return drag
+      }
+
+      private func frame(of id: String, in screen: Screen) throws -> CGRect {
+        let index = try #require(screen.controller.orderedItems.firstIndex(of: .line(id)), "\(id) is not listed")
+        return try #require(screen.list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame)
+      }
+
+      private func update(_ drag: StandInDragSession, atY y: CGFloat, in screen: Screen) -> UICollectionViewDropProposal {
+        screen.controller.lineDrag.collectionView(
+          screen.list, dropSessionDidUpdate: StandInDropSession(drag: drag, finger: CGPoint(x: 100, y: y)),
+          withDestinationIndexPath: nil)
+      }
+
+      @Test func an_update_over_a_landing_shows_the_line_at_its_depth() throws {
+        let screen = try showing()
+        let drag = lift(["a"], in: screen)
+        // The lower half of `b`: after b, depth 0.
+        let b = try frame(of: "b", in: screen)
+        let proposal = update(drag, atY: b.maxY - 4, in: screen)
+        let line = lineInTheList(screen)
+        #expect(proposal.operation == .move)
+        #expect(!line.isHidden)
+        #expect(line.frame.midY == b.maxY)
+        #expect(seen(line).minX == (try contentLeadingEdge(of: "b", in: screen)))
+        // The upper half of `p11`, nested two deep: before p11, depth 2.
+        let p11 = try frame(of: "p11", in: screen)
+        _ = update(drag, atY: p11.minY + 4, in: screen)
+        #expect(line.frame.midY == p11.minY)
+        #expect(seen(line).minX == (try contentLeadingEdge(of: "p11", in: screen)), "at p11's depth")
+      }
+
+      @Test func an_update_over_no_landing_hides_it_and_cancels() throws {
+        let screen = try showing()
+        let drag = lift(["a"], in: screen)
+        let b = try frame(of: "b", in: screen)
+        _ = update(drag, atY: b.maxY - 4, in: screen)
+        #expect(!lineInTheList(screen).isHidden)
+        // Over the held row itself.
+        let proposal = update(drag, atY: try frame(of: "a", in: screen).midY, in: screen)
+        #expect(proposal.operation == .cancel)
+        #expect(lineInTheList(screen).isHidden)
+      }
+
+      @Test func the_drop_leaving_or_ending_hides_it() throws {
+        let screen = try showing()
+        let drag = lift(["a"], in: screen)
+        let drop = StandInDropSession(drag: drag, finger: CGPoint(x: 100, y: try frame(of: "b", in: screen).maxY - 4))
+        let delegate = screen.controller.lineDrag
+        _ = update(drag, atY: drop.finger.y, in: screen)
+        #expect(!lineInTheList(screen).isHidden)
+        delegate.collectionView(screen.list, dropSessionDidExit: drop)
+        #expect(lineInTheList(screen).isHidden, "the finger left the list")
+        _ = update(drag, atY: drop.finger.y, in: screen)
+        #expect(!lineInTheList(screen).isHidden)
+        delegate.collectionView(screen.list, dropSessionDidEnd: drop)
+        #expect(lineInTheList(screen).isHidden, "the drop session ended")
+        _ = update(drag, atY: drop.finger.y, in: screen)
+        #expect(!lineInTheList(screen).isHidden)
+        delegate.collectionView(screen.list, dragSessionDidEnd: drag)
+        #expect(lineInTheList(screen).isHidden, "the drag ended: cancelled, or ended by the system")
+      }
+
+      @Test func an_update_with_no_lift_begun_shows_nothing() throws {
+        let screen = try showing()
+        let item = UIDragItem(itemProvider: NSItemProvider())
+        item.localObject = LineDrag.HeldLines(ids: ["a"], lifted: .line("a"))
+        let drag = StandInDragSession(items: [item])  // never began: no `dragSessionWillBegin`
+        let b = try frame(of: "b", in: screen)
+        let proposal = update(drag, atY: b.maxY - 4, in: screen)
+        #expect(proposal.operation == .cancel)
+        #expect(lineInTheList(screen).isHidden)
+      }
+
+      // MARK: whole pixels
+
+      @Test func the_line_sits_on_whole_pixels() throws {
+        let screen = try showing()
+        let scale = screen.list.traitCollection.displayScale
+        #expect(scale == 3, "the simulator's iPhone 17 is a 3x screen")
+        // A fractional y, as a row at a large text size gives.
+        screen.controller.showDropLine(landing(at: 1, y: 200.3333))
+        let line = lineInTheList(screen)
+        #expect((line.frame.minY * scale).rounded() == line.frame.minY * scale, "y on the pixel grid")
+        #expect((line.frame.minX * scale).rounded() == line.frame.minX * scale, "x on the pixel grid")
+        #expect(abs(line.frame.midY - 200.3333) <= 1 / scale, "within a pixel of the landing")
+        #expect(line.frame.height == 2)
       }
     }
   }
