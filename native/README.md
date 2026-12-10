@@ -248,9 +248,10 @@ runs `xcodebuild test`, and on exit stops the servers, removes their directories
 the app's container. Run any other way, the UI tests skip. The app hosting the unit tests is pointed at `127.0.0.1:9`,
 where nothing listens. A run with no `--part` takes about 71 minutes (bound it by a watchdog of 90 minutes). The UI
 classes are split in two named parts, `--part a` and `--part b`, each starting every server and seed and running only its
-classes (the lists are `part_a` and `part_b` at the top of the script; each part takes about 25 minutes, bound it by a
-watchdog of 50 minutes). "The whole run" is three runs, each with its own watchdog: the app's unit tests
-(`-only-testing:DaythreadTests`, 30 minutes), `--part a` and `--part b`. Before anything starts (`--serve` and a run with
+classes (the lists are `part_a` and `part_b` at the top of the script; each part takes about 30 minutes, bound it by a
+watchdog of 50 minutes: measured in slice 1f.3a, `a` 29.0 minutes and `b` 30.1, with the build and the seeds). "The
+whole run" is three runs, each with its own watchdog: the app's unit tests (`-only-testing:DaythreadTests`, 30
+minutes; measured 12.8), `--part a` and `--part b`. Before anything starts (`--serve` and a run with
 no part included) the script checks that every `XCTestCase` subclass under `native/UITests` is in exactly one part and
 exits 1, naming the class, when one is in neither or both, so a new class cannot be left out of the whole run.
 `-only-testing:` runs one class or one test.
