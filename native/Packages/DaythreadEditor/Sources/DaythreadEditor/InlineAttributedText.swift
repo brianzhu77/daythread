@@ -167,6 +167,13 @@ public enum InlineAttributedText {
     return (spoken, faces)
   }
 
+  /// The faces of the chips `reading` gave, in order, each day once (the first face of a day stands for it). Made from
+  /// that walk's faces, so a keystroke walks its line's runs no more.
+  static func chipDays(_ faces: [ChipFace]) -> [ChipFace] {
+    var seen: Set<LocalDate> = []
+    return faces.filter { seen.insert($0.date).inserted }
+  }
+
   private static func title(of object: JSONObject, in workspace: Workspace) -> String {
     let title = object["props"]?.objectValue?["pageId"]?.stringValue.flatMap { workspace.page($0)?.title }
     guard let title, !title.isEmpty else { return "Untitled" }

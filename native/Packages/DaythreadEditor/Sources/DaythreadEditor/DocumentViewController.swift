@@ -40,6 +40,9 @@
     /// A blocker's line asked from a row's `Blocked by` line: not a row action, never held.
     public var onLineRequested: ((_ rowID: String, _ line: Blocker.Line) -> Void)?
 
+    /// A chip's day asked for: a tap on its pill, or VoiceOver's action. The host opens it; the list does nothing else.
+    public var onDateTapped: ((LocalDate) -> Void)?
+
     /// The row an action is out for: drawn dimmed (its words and marks in `.tertiaryLabel`), and every row's actions
     /// report nothing until it is nil again. Typing and ticking go on. A guest's id dims that guest (its words, small
     /// text, mark and buttons), and while it is set every guest's actions report nothing too, and their buttons are
@@ -1128,6 +1131,29 @@
     func lineTextViewShowRowMenu(_ line: LineTextView) {
       screen?.showRowMenu(line)
     }
+
+    func lineTextView(_ line: LineTextView, asksForDay date: LocalDate) {
+      screen?.dayAsked(date)
+    }
+
+    /// A tap on a date chip's pill asks for its day; any other text item (a page reference's token) does what it did.
+    func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+      guard let line = textView as? LineTextView, case .textAttachment = textItem.content,
+        let action = screen?.chipAction(in: line, at: textItem.range)
+      else { return defaultAction }
+      return action
+    }
+
+    /// A long press on a pill offers no image's menu (Copy Image, Save to Camera Roll: measured, Task 7); other text
+    /// items keep theirs.
+    func textView(
+      _ textView: UITextView, menuConfigurationFor textItem: UITextItem, defaultMenu: UIMenu
+    ) -> UITextItem.MenuConfiguration? {
+      guard let line = textView as? LineTextView, case .textAttachment = textItem.content,
+        screen?.chipAction(in: line, at: textItem.range) != nil
+      else { return UITextItem.MenuConfiguration(preview: .default, menu: defaultMenu) }
+      return nil
+    }
   }
 
   /// Hears taps on the list for the screen: only one in the empty space under the last row is its.
@@ -1222,6 +1248,22 @@
   }
 
   extension DocumentViewController {
+    /// The action a tap on the text item at `range` of `line` runs: the chip's day asked for. Nil when the character there
+    /// is not a date chip. Makes the action only: the delegate is asked several times per tap (spike, item 11).
+    func chipAction(in line: LineTextView, at range: NSRange) -> UIAction? {
+      let text = line.textStorage
+      guard range.location < text.length,
+        let value = text.attribute(InlineTextStorage.chipDate, at: range.location, effectiveRange: nil) as? String,
+        let date = LocalDate(value)
+      else { return nil }
+      return UIAction { [weak self] _ in self?.dayAsked(date) }
+    }
+
+    /// Hands `date` to `onDateTapped`.
+    func dayAsked(_ date: LocalDate) {
+      onDateTapped?(date)
+    }
+
     /// Whether a press on `item` is the list's: a guest tapped as a whole, while the actions are not held; never a line,
     /// whose touches are its text view's.
     func takesPress(_ item: ListItem) -> Bool {

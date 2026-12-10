@@ -1097,6 +1097,70 @@ Hand checks, each one line:
 
 ### Task 7
 
+- **Step 1, measured (Ruling 6), on 3751 with an uncommitted probe test (1.0 s still press at `pillPoint` of `Call
+  Sam`, shots every 0.2 s through the hold and a second after the lift).** Before this task's code, with the caret in
+  `Review the notes` and with it in `Call Sam`'s own line, the same: **an image's context menu**, `Copy Image` and `Save
+  to Camera Roll`, over the pill lifted in a platter, the page dimmed, the keyboard gone while it shows, staying after
+  the lift. Neither the row's lift (1f.1) nor the edit menu. So the menu delegate joined the task:
+  `textView(_:menuConfigurationFor:defaultMenu:)` answers nil for a date chip (a character `chipAction` reads), the
+  default menu with its default preview for any other text item (a page reference's token). **Measured again with it:**
+  no menu of any kind, no row lift, no day opened (tomorrow's title absent). Caret elsewhere: during the hold a copy of
+  the pill is drawn lifted a few points above it, and the caret goes into `Call Sam`'s line; after the lift the caret is
+  at that line's end, the keyboard up. Caret in its line: during the hold the caret moves to the line's start (before
+  the pill), after the lift it is at the end again, the keyboard up. Ruling 6's expectation (the row lifts in a line
+  without the caret) does not hold on this OS either way: a press on a pill is the text view's, as a press on its
+  words; for the controller to rule. Shots: `step1-*.png` and `step1-again-*.png` in the task's scratch folder.
+- **The pill's own drag, measured (the coordinator's ask after review)**: that lifted copy was UITextView's drag of the
+  attachment. Pressed 1.0 s and dragged (120 points down, 150 right, caret elsewhere or in its line), the pill alone
+  followed the finger (no row, no drop line) and every drop cancelled (it flew back; the server's page unchanged). A
+  press on `Call Sam`'s words dragged down lifted and moved the row as 1f.1 built it, written without `Done`. Shots
+  `drag-*.png`.
+- **Fix 1: a pill starts no drag of its own** (the controller's ruling on the review's Important finding: a drop of it
+  would go through UITextView's drop path, past what pasting cleans). `LineTextView` is its own `textDragDelegate`;
+  `dragItems(at:suggested:selected:)` answers no items when the request is not his selection and its range holds a date
+  chip's character, the system's suggestion otherwise (a page reference's token, words, his selection with its chip).
+  The decision is on the line, not the list's controller: it reads only the line's own text, as `chipDays` does, and
+  needs no screen. **Measured with it** (uncommitted probe, shots `fix1-*.png`): caret in `Review the notes`, a 1.0 s
+  press on the pill then 120 points down: the row lifts as from its words (keyboard down, drop line), drops below
+  `Standup`, and the page is written without `Done`. Caret in `Call Sam`'s line, the same: no lift and no drag; during
+  the hold the caret moves to the line's start, the keyboard stays, nothing written. A still 1.0 s press, caret
+  elsewhere: the row lifts during the hold; let go, the caret is at the start of `Call Sam`'s line (before the pill), the
+  keyboard up, nothing written, no menu. A still press, caret in its line: let go, **the day opens** (tomorrow's page,
+  the keyboard down), the text item's primary action answering the long press as a tap once no drag takes it; for the
+  controller to rule (left as measured). `testPressingAPillMovesItsLine` added on that measurement. Its red commit put
+  the caret in `Review the notes` first, as measured; green with the delegate it still failed, the row lifted but
+  dropped back where it was: the keyboard going down as the row lifts moves the list under a drag already aimed (the
+  recording shows the drop line above `Review the notes`). The test now presses with no caret and no keyboard (asserted),
+  which is the 1f.1 case of a line without the caret; it passed, and **bit** with `dragItems` answering the suggestion
+  for a chip too (not committed, the diff byte for byte as before): `Call Sam stands after Review the notes` failed, the
+  pill dragged alone and flew back.
+- **The chips seed is now put back** (`ChipsSeed.swift`): `ChipsSeed.changedBy`, the mark page `chips-seed-changed`,
+  `stopIfTheChipsSeedChanged` and `restoreTheChipsSeedWhenDone`, the throwing forms, as `LinesSeed`'s for the lines
+  server (a fourth copy of that restore, beside the lines, repeats and calendar seeds; one shared over a server and a
+  mark is a follow-up, not this task's). `testTappingAChipOpensItsDay` reads only its own lines by their words and moves
+  nothing, so the class's order does not matter; a restore that does not land stops both.
+- **`chipDays` is made from `reading`'s faces, not from the words** (`InlineAttributedText.chipDays(_ faces:)`, not the
+  brief's `chipDays(_ words:)`): the cell already walks a line's runs once per keystroke for its spoken words and faces
+  (Task 5), and the days are those faces each day once. `wordsWereTyped` makes the days only when the faces changed, and
+  the line is given them only when they differ, so a keystroke beside a chip makes no action
+  (`a_keystroke_makes_no_new_chip_actions`).
+- **`accessibilityCustomActions` answers the row's actions alone (nil for none) when the line names no day**, so
+  `RowActionsTests`' "no actions" reads are unchanged.
+- **The seeded day under `Events`** (first real run): one events row, `9:30 AM, Standup, in Notes` (70 points), from
+  `Standup`'s chip on today, between the heading and the template's empty bullet. Other chips are on other days and make
+  no row. `Call Sam`'s line stands at y 642 at launch (frame 57, 642, 329 by 20.3) and is on screen with the keyboard up
+  after the tap in `Review the notes`; the row does not change where its pill is across the line (24 points in).
+- **The real-touch test, shown to bite** (not committed; the working tree's diff byte for byte as before it afterwards):
+  with `primaryActionFor` answering `defaultAction` for a chip too, `testTappingAChipOpensItsDay` failed at `tomorrow's
+  title` (no day opened in 10 s) after its assertions before the tap held.
+- **A caret beside a chip (Task 5's parked minor):** the tap places no caret (the action runs, the caret stays where it
+  was: `a_chip_s_action_asks_for_its_day_and_moves_no_caret`, and on the real screen the keyboard goes with the day).
+  A long press puts the caret in the pill's line (above; after fix 1 at its start, before the pill), not directly
+  after a chip ending a finished to-do's line; that case was not looked at, and nothing was changed for it.
+- **The UI test's red run set `ChipTapScreenTests.swift` aside** (moved out, then back, not committed): `ui-test.sh`
+  builds the app's unit tests too, which named what did not exist yet, so the UI class could not fail for its own reason
+  otherwise. It failed at `tomorrow's title` after its first two assertions held.
+
 ### Task 8
 
 ### Task 9
