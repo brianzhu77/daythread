@@ -67,6 +67,27 @@ import Testing
     #expect(mention.text(pageDate: pageDate) == expected, "\(name)")
   }
 
+  @Test(arguments: ["25:00", "9:5", "9::5", "-5:00", "12:60", "ab:cd"])
+  func a_malformed_time_reads_as_none(time: String) throws {
+    let date = try #require(LocalDate("2026-11-28"))
+    let today = try #require(LocalDate("2026-11-26"))
+
+    let words = DateLabels.chipLabel(date: date, time: time, today: today, pageDate: today)
+
+    #expect(words == "Sat, Nov 28", "\(time)")
+  }
+
+  @Test func the_edges_of_a_valid_time_still_read() throws {
+    let date = try #require(LocalDate("2026-11-28"))
+    let today = try #require(LocalDate("2026-11-26"))
+
+    let midnight = DateLabels.chipLabel(date: date, time: "00:00", today: today, pageDate: today)
+    let lastMinute = DateLabels.chipLabel(date: date, time: "23:59", today: today, pageDate: today)
+
+    #expect(midnight == "Sat, Nov 28 · 12 AM")
+    #expect(lastMinute == "Sat, Nov 28 · 11:59 PM")
+  }
+
   @Test func a_mention_made_from_json_reads_its_fields() throws {
     let json = #"{"type":"dateMention","props":{"eventId":"e1","date":"2026-11-26","time":"09:30"}}"#
     let badTime = #"{"type":"dateMention","props":{"eventId":"e1","date":"2026-11-26","time":"25:00"}}"#
