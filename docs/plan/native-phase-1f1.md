@@ -1296,6 +1296,18 @@ median is over every call, the first included.
   `testHoldingTheCircleStillOpensTheMenu` (`Repeat…` never shown).
 - **A view's `alpha` reads back as its layer's `Float` opacity**: `the_other_held_rows_are_dimmed_and_undimmed`
   compares 0.35 within 0.001 (an exact `==` failed while the dimming was in place).
+- **Fix round 1: what is held is set when the drag begins, not at the press.** Measured by a real touch (a 1.5 s still
+  press on `Garden`, logged): `itemsForBeginning`, the cell `.lifting`, then on release the cell `.none`; no
+  `dragSessionWillBegin`, no `dragSessionDidEnd`. So `itemsForBeginning` only reads the lifted row
+  (`prepareLift(at:)`, before the composition is committed) and ends editing; the held ids and that row ride on the
+  item's `localObject` (`LineDrag.HeldLines`), and `dragSessionWillBegin` holds, dims and speaks them;
+  `dragSessionDidEnd` clears. `canHandle` takes only the session the list lifted whose one item holds what is held now
+  (`LineDrag.isOwnLift`, ids by code units). A cell this list dimmed is undimmed when reused for any row that is not
+  held, the lifted row's included. `dragsLines` is off for `isiOSAppOnMac` too (`dragsLinesByDefault`, tested with the
+  two flags since no test runs on a Mac).
+- **The text view's own text drag** of selected words in the caret's line lifts a preview, but the list's `canHandle`
+  is never asked and nothing takes the drop: the words stay, the page on the server is unchanged
+  (`testAPressOnSelectedWordsMovesNoLine`).
 
 ### Task 7
 
