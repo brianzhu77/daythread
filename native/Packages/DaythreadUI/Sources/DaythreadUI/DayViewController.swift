@@ -254,7 +254,11 @@
     /// The notice showing is of this action; nil when it offers no Undo. Set only right after `screenNotice` shows
     /// an offer of the same operation.
     private var noticeOf: Acted? {
-      didSet { if noticeOf == nil { screenNotice.forget() } }
+      didSet {
+        // The notice is no longer a move's (`moved` sets this before it keeps its move): the move's pages go with it.
+        moveOf = nil
+        if noticeOf == nil { screenNotice.forget() }
+      }
     }
     /// The move the notice's `Undo` puts back: its local operation id (`move-<uuid>`), the page and account it was made
     /// on, and the page before and after it.
@@ -268,6 +272,8 @@
     /// The move whose `Undo` the notice may offer; set only right after `screenNotice` shows its offer. Its `Undo` is
     /// the screen's own, not the server's slot (D73).
     private var moveOf: MovedLines?
+    /// Whether the screen keeps a move's pages for its `Undo` (tests read it).
+    var keepsAMove: Bool { moveOf != nil }
     /// The action or Undo out on the screen, and where it came from: no other runs until it is answered (§12.4; one
     /// at a time for the whole app, held by `model.beginAction`, §15.6). Setting it dims its row (of the page, or of
     /// the strip), disables the strip and the draft's line, and holds every row's actions and every suggestion's
@@ -1069,8 +1075,10 @@
       if let move = moveOf, screenNotice.offer?.operationId == move.operationId {
         notice.withdrawUndo()
         screenNotice.forget()
-        moveOf = nil
       }
+      // Whatever he changed, a move's pages are no longer the page's: its own report comes before `moved`, and a
+      // move's offer already forgotten can never be taken.
+      moveOf = nil
       self.openPage?.singleDeleteIds = singleDeleteIds
       if let owner = openPage.owner {
         model.wrote(
