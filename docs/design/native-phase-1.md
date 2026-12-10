@@ -5484,6 +5484,11 @@ hand-over, not where the finger was.
 **D93. A drop whose held rows are gone is refused in silence: the system's cancel, nothing saved, no notice.** `move`
 answers nil, as the web's `moveInTree` does. *Cost if wrong*: he sees the lifted line fly home with no word why; a
 notice is one string.
+*As measured (Task 12, slice 1f.1, iPhone 17 simulator, iOS 26.5):* the lifted line does not fly home in either case.
+With the held line taken out of the page at the drop, its row is gone at once and the preview shrinks and fades where
+the finger let go (about 0.4 s). With the drop refused over an unchanged page, the row is back at full strength at once
+and the preview again shrinks and fades at the finger (about 0.4 s). In both, nothing is saved and no notice is shown;
+the controller ruled this fade to be D93's silent refusal (`tests/evidence/native-phase-1f1/d93-*-frames.png`).
 
 **D94. `/` and Aa both refuse a heading where `canHoldHeading` fails** (a line with a parent or children), although the
 web's `/` does not check (`getDefaultSlashMenuItems.ts:68-90` updates or inserts whatever the line is). One rule for
