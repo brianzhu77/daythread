@@ -1528,8 +1528,13 @@
     }
 
     /// Puts the drop line at `landing`, hidden for nil. It lies `lineY` (the list's content coordinates) across 2
-    /// points, from where a row at the landing's depth starts to the list's trailing layout margin, mirrored in a
-    /// right-to-left layout. The start is read from a shown row, so it follows the text size and the safe area.
+    /// points, from where a row at the landing's depth starts to the list's trailing layout margin. The start is read
+    /// from a shown row, so it follows the text size and the safe area.
+    ///
+    /// A right-to-left list draws what is put in it mirrored (measured on the simulator: a frame worked out in
+    /// physical points came out flipped, and `convert` between a row and the list answers in the same flipped space),
+    /// so the line is worked out in that space, where its start is on the left whatever the direction; the leading and
+    /// trailing margins are the ones of the side they are on.
     func showDropLine(_ landing: Landing?) {
       guard let landing else {
         dropLine.isHidden = true
@@ -1538,11 +1543,10 @@
       let list = collectionView
       let rightToLeft = list.effectiveUserInterfaceLayoutDirection == .rightToLeft
       let leading = rowContentLeadingEdge(atDepth: landing.depth, rightToLeft: rightToLeft)
-      let trailing = rightToLeft ? list.layoutMargins.left : list.bounds.width - list.layoutMargins.right
+      let trailing = list.bounds.width - (rightToLeft ? list.layoutMargins.left : list.layoutMargins.right)
       let thickness: CGFloat = 2
       dropLine.frame = CGRect(
-        x: min(leading, trailing), y: CGFloat(landing.lineY) - thickness / 2, width: abs(trailing - leading),
-        height: thickness)
+        x: leading, y: CGFloat(landing.lineY) - thickness / 2, width: max(trailing - leading, 0), height: thickness)
       dropLine.backgroundColor = list.tintColor
       dropLine.isHidden = false
     }
@@ -1552,20 +1556,17 @@
     private func rowContentLeadingEdge(atDepth depth: Int, rightToLeft: Bool) -> CGFloat {
       let list = collectionView
       let shown = list.indexPathsForVisibleItems.lazy.compactMap { self.shownCell(at: $0) as? BlockCell }.first
+      let moved = CGFloat(depth) * Self.indentationWidth
       guard let shown else {
         // No row on screen to read: the list's own margin.
-        let margin = rightToLeft ? list.bounds.width - list.layoutMargins.right : list.layoutMargins.left
-        return margin + (rightToLeft ? -1 : 1) * CGFloat(depth) * Self.indentationWidth
+        return (rightToLeft ? list.layoutMargins.right : list.layoutMargins.left) + moved
       }
-      // Frames, not `convert`: a right-to-left list answers `convert` mirrored (measured on the simulator), where the
-      // frames are where the rows are.
       let content = shown.contentView
-      let own =
+      let edge =
         rightToLeft
-        ? shown.frame.minX + content.frame.maxX - content.layoutMargins.right
-        : shown.frame.minX + content.frame.minX + content.layoutMargins.left
-      let moved = CGFloat(depth) * Self.indentationWidth - shown.indentation
-      return own + (rightToLeft ? -moved : moved)
+        ? CGPoint(x: content.bounds.maxX - content.layoutMargins.right, y: 0)
+        : CGPoint(x: content.layoutMargins.left, y: 0)
+      return content.convert(edge, to: list).x + moved - shown.indentation
     }
 
     /// The rows of the held blocks and of every row nested under them, by code units.

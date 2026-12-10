@@ -1322,6 +1322,468 @@ median is over every call, the first included.
 - **The leading edge is read from a shown block cell** (any kind, the first the list reports): the content view's
   leading layout margin in the list, less that cell's own indentation, plus `depth x indentationWidth`; with no cell
   shown, the list's own leading layout margin. The trailing edge is the list's trailing layout margin (the brief).
+- **A right-to-left list draws what is put in it mirrored (measured on the simulator, the app launched with
+  `-AppleTextDirection YES -NSForceRightToLeftWritingDirection YES`).** A line given the physical frame (its start at
+  the right) came out flipped, and `contentView.convert(_:to: list)` answers in the same flipped space (a point 374 in
+  a 390-wide row came back 16, `convert(to: nil)` gave 374). The line is therefore worked out in the list's own space,
+  where its start is on the left whatever the direction: start = the shown cell's content leading margin edge converted
+  into the list, less the cell's indentation, plus `depth x 20`; end = the list's width less the margin of the side
+  the trailing edge is on (`layoutMargins.left` in right-to-left). Seen on the screen: a nested landing starts at the
+  right, moved in by its depth, and ends at the left margin. The tests read the line and the row's edge in the
+  window's points (`convert(to: nil)`), which is what is seen.
+- **A hosted window does not lay its rows out again when the list's `semanticContentAttribute` changes** (the text view
+  stayed at its left-to-right place after `reloadData`), so the right-to-left test pins the line against the cells'
+  content margins and indentation, which do follow; the picture of a real layout is the simulator's, taken in this
+  task.
+- **The line starts at the row's content margin plus its depth, where the row's marker slot starts (Question 12), not
+  where its words start:** on the screen a depth-2 line starts 39 points left of the words of a depth-2 row. Left as
+  the brief and its tests say; a concern, for the controller.
+- **The line is shown only while a lift that really began is held** (Task 6's fix round): `dropSessionDidUpdate` gives
+  no landing, and answers `.cancel`, when nothing is held.
+
+### Task 8: Editor: the frames' cache and the redraw rules (D93)
+
+**Files:**
+- Modify: `DocumentViewController.swift` (`landingCache: (rows: LandingRows, width: CGFloat)?`, built at the first
+  landing asked while held, dropped in `snapshotApplied()`, in `endHold()` and when the list's width changes; the held
+  rows' dimming applied again after each snapshot applied while held), `LineDrag.swift` (updates and the drop read
+  through the cache)
+- Create (tests): `Tests/DaythreadEditorTests/LandingCacheTests.swift`
+
+**Interfaces:**
+
+```swift
+// DocumentViewController
+/// The landing at a finger's height while held, from the cached rows (read once per cache).
+func landing(atY y: CGFloat) -> Landing?
+```
+
+**Tests:**
+- `the_frames_are_read_once_while_nothing_is_redrawn`: held; `landing(atY:)` five times: `landingRowsRead == 1`.
+- `a_redraw_during_a_hold_reads_the_rows_again` (Review Focus 4): held `c`; one landing; `replace(document:in:)` with
+  `n` above `a`; the next landing reads again (`landingRowsRead == 2`) and a finger on `n`'s row lands `before n`.
+- `the_resign_s_draw_after_the_lift_reads_the_rows_again` (Review Focus 4): a guest `.replacing(lineID: "e")` with the
+  caret in the empty line `e`; lift `b`; one landing; `screen.wait { deferredHidingDraws == 1 }`; the next landing reads
+  again and no landing row is `e`.
+- `a_drop_after_its_held_line_went_saves_nothing` (Review Focus 4, D93): held `b`; `replace` with a page without `b`;
+  `dropHeld(atY:)` over `a` is nil; no report after the replace; no `onMoved`.
+- `the_dimming_survives_a_redraw`: a section held; `replace` with one more line at the end; the shown held rows still
+  alpha 0.35.
+- `a_wider_list_reads_the_rows_again`: the window resized to 844 by 390; the next landing reads again.
+
+- [ ] **Step 1:** The tests (red). **Commit** `test(native): a hold reads the rows again after any redraw (red)`.
+- [ ] **Step 2:** The code. `LandingCacheTests`, all editor tests, `swift test`. **Commit** `feat(native): the frames
+  of a hold, cached and dropped on any redraw`.
+
+### Task 9: Editor: the grip, placed as the web's, and its real-touch test
+
+**Files:**
+- Create: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/Cells/LineGrip.swift`
+- Modify: `Cells/BlockCell.swift` (`LineBlockCell.grip`, `gripShown`, its place in `layoutSubviews`),
+  `Cells/TodoBlockCell.swift` (the grip leading of the plan button, in its `layoutSubviews`; its content configuration
+  unchanged), `DocumentViewController.swift` (`LineInput`'s begin and end of editing set `gripShown`; `heldForLift`'s
+  grip rule). `TextBlockCell.swift` and every `updateConfiguration` are NOT changed.
+- Create (tests): `Tests/DaythreadEditorTests/LineGripTests.swift`; in `native/UITests/LinesUITests.swift`
+  `testTheGripMovesTheCaretsLine`
+
+**Interfaces:**
+
+```swift
+/// The caret's line's handle (the web's `editor-touch-handle`): 28 by 44, the system's `line.3.horizontal` in
+/// `.secondaryLabel`, no backing (clear, as the web's while a line holds the caret), an accessibility element labelled
+/// `Drag current section or block` with the button trait. No target, no action: a tap does nothing (Question 8). A
+/// `UIControl`, so `LineBlockCell.hitTest` leaves it its touch.
+final class LineGrip: UIControl { static let size = CGSize(width: 28, height: 44) }
+
+// LineBlockCell
+let grip: LineGrip
+/// Shown while the row's line holds the caret and lines drag; set from `LineInput`. Its change only hides or shows
+/// the grip and calls `setNeedsLayout`: never `setNeedsUpdateConfiguration`, no constraint, no margin.
+var gripShown: Bool { didSet }
+```
+
+**Rules:** the grip takes no room from the words (Correction 2). Its centre is on the caret's first line
+(`line.frame.minY + firstLineMidline(traits:)`), as the web's `firstLineCenter`. Its trailing edge is the row's
+trailing edge inside the safe area (`bounds.maxX - safeAreaInsets.right`; the leading edge, mirrored, in right to
+left), so it lies in the row's trailing layout margin as far as that reaches and over the words' last points beyond
+it. On a to-do row whose plan button shows beside the words, its trailing edge is the plan button's leading edge (the
+plan button keeps its own room; the grip adds none); where the plan button stands under the words (accessibility
+sizes), at the row's trailing edge. It is above the text view in z-order (brought to front after the line). Hidden
+when `gripShown` is false. A press on it lifts the caret's line (Task 6's rule).
+
+**Tests:**
+- `only_the_caret_s_line_shows_the_grip`: caret in `b`: `b`'s grip shown, every other row's hidden; caret leaves: none.
+- `the_grip_is_the_web_s_handle`: 28 by 44; its image view's symbol `line.3.horizontal`; tint `.secondaryLabel`;
+  `accessibilityLabel == "Drag current section or block"`; traits contain `.button`; `allTargets.isEmpty`.
+- `the_caret_s_row_keeps_its_height_and_its_wrap_when_the_grip_shows` (`@Test(arguments: [.large,
+  .accessibilityExtraExtraExtraLarge])`): a line whose words fill the row to its last few points, and one that wraps
+  to two lines. Before and after the caret enters it: the cell's frame height, the text view's frame, the text view's
+  line count (its text layout manager's line fragments) and the character index each line starts at are equal; the
+  grip is shown after. Laid out once more, still equal (no layout loop).
+- `the_grip_sits_at_the_row_s_trailing_edge`: its `maxX == bounds.maxX - safeAreaInsets.right` (at a safe area of 0
+  and of 44), its `midY` the line's first-line midline, over the text view in z-order.
+- `with_the_plan_button_the_grip_stands_leading_of_it`: a reference row with `planForToday`: `grip.maxX ==
+  planButton.minX`, and the words' frame equal to the frame before the caret entered.
+- `at_the_largest_size_the_grip_is_at_the_trailing_edge`: the same row at AX5 (the plan button under the words): the
+  grip's trailing edge at the row's, on the first line; the row's height unchanged by the caret.
+- `in_a_right_to_left_layout_the_grip_is_on_the_left`.
+- `a_press_on_the_grip_holds_the_caret_s_line`: caret in `b`; `heldForLift(row b, grip centre) == ["b"]`.
+- `on_the_mac_no_grip_shows`: `dragsLines = false`; caret in `b`: hidden.
+
+**UI test** `testTheGripMovesTheCaretsLine`: before: `app.buttons["Drag current section or block"]` does not exist
+(NOT yet); tap the end of `Long walk`; the grip exists, and `Long walk`'s text view frame is the one read before the
+tap (the row neither grew nor moved); from the grip's centre `press(forDuration: 0.6, thenDragTo:
+<Slept well at 0.25>, withVelocity: 400, thenHoldForDuration: 0.5)`; the server holds `Long walk` right before `Slept
+well`; no keyboard. Shown to bite with the grip hidden (not committed).
+
+- [ ] **Step 1:** The tests (red). **Commit** `test(native): the caret's line moves from its grip (red)`.
+  **Look** (real screen, default and AX5, light): a full-width line with the caret at its end, the grip over its last
+  points; described plainly, kept for Task 12.
+- [ ] **Step 2:** The code. `LineGripTests`, all editor tests, `swift test`, the Catalyst build,
+  `ui-test.sh -only-testing:DaythreadUITests/LinesUITests`. **Commit** `feat(native): the grip on the caret's line`.
+
+### Task 10: UI: the day screen's `Moved '…'` and its `Undo` (D73)
+
+**Files:**
+- Modify: `native/Packages/DaythreadUI/Sources/DaythreadUI/DayViewController.swift` (`document.onMoved` wired in
+  `viewDidLoad` beside `onChange`; `moveOf`; `moved(_:_:_:)`; `undo(_:)`'s first branch; `wrote` withdraws)
+- Create (tests): `native/Tests/LineMoveScreenTests.swift`; in `native/UITests/LinesUITests.swift`
+  `testUndoPutsTheMoveBack`
+
+**Interfaces:**
+
+```swift
+// DayViewController
+/// The move the notice's `Undo` puts back: its local operation id (`move-<uuid>`), the page and account it was made
+/// on, and the page before and after it.
+private struct MovedLines { let operationId: String; let pageId: String; let owner: String; let before: String;
+  let after: String }
+private var moveOf: MovedLines?
+```
+
+**Rules:**
+- `moved(label, before, after)`: only with an open page that has an owner (as `wrote` saves); `noticeOf = nil`, then
+  `screenNotice.show(Notice(text: label, kind: .done, undoing: id), offering: Offer(operationId: id, usesSlot:
+  false))`, then `moveOf = MovedLines(…)`.
+- `undo(_ operationId:)`: first, when `moveOf` names it: `moveOf = nil`; `screenNotice.take(operationId, committing:
+  document.commitComposition)` or return; unless `openPage?.id` is its page, return; `document.restoreMove(to: before,
+  ifStill: after)` true: `screenNotice.dismiss()`; false: `screenNotice.said(Notice(text: DraftNotice.cantUndo, kind:
+  .failed, undoing: nil))`. The existing branches are unchanged.
+- `wrote(_:_:)`: when `moveOf` is set and `screenNotice.offer?.operationId` is its id, `notice.withdrawUndo()`,
+  `screenNotice.forget()`, `moveOf = nil`. (The move's own report comes before `onMoved`, so it withdraws only an
+  earlier move's.)
+
+**Tests** (`LineMoveScreenTests`, `RowScreen` on today's page `Walk`, `Swim`, `Read`):
+- `a_move_says_moved_with_undo`: `document.moveHeld(["Read"'s id], to: Walk before)`: `notice.shown == Notice(text:
+  "Moved 'Read'", kind: .done, undoing: <id>)`, the id starts `move-`; `screenNotice.offer?.usesSlot == false`; the save
+  is in `server.sent` with the moved document.
+- `undo_puts_the_page_back_and_closes_the_notice`: `screen.undo()`: a save whose document `hasSameCodeUnits` the page
+  before; `notice.shown == nil` once `soon`; words `Walk, Swim, Read`.
+- `typing_after_a_move_withdraws_its_undo` (Review Focus 1): type `x` at the end of `Walk`: `notice.shown?.undoing ==
+  nil`; the notice's words stay.
+- `an_undo_after_a_sync_changed_the_page_says_cant_undo` (Review Focus 1): after the move, a state with another line on
+  the page is drawn (`replace`); `Undo`: `notice.shown == Notice(text: "Can't undo · edited since", kind: .failed,
+  undoing: nil)`; no save after the move's.
+- `an_action_withdraws_a_move_s_undo`: a tick of a to-do on the page after the move: `undoing == nil`.
+- `another_day_drops_a_move_s_undo`: the next day shown: no notice; back on today: no `Undo`.
+- `a_second_move_withdraws_the_first_s_undo_only`: two moves: the notice is the second's with its `Undo`.
+
+**UI test** `testUndoPutsTheMoveBack`: before: no `Moved 'Long walk'` (NOT yet); `drag("Long walk", to: "Slept well",
+at: 0.25)`; the notice `Moved 'Long walk'` shows; `Undo` tapped at once (no other wait); the server holds the seed's
+order (`Slept well` before `Long walk`) within 10 s; the notice gone. Shown to bite with `restoreMove` answering false
+(not committed).
+
+- [ ] **Step 1:** The tests (red; `onMoved` unwired). **Commit** `test(native): the day screen says a move and undoes it
+  (red)`.
+- [ ] **Step 2:** The code. `LineMoveScreenTests`; `-only-testing:DaythreadTests` (counts quoted); the Catalyst build;
+  `ui-test.sh -only-testing:DaythreadUITests/LinesUITests`. **Commit** `feat(native): Moved, with Undo, on the day
+  screen`. `docs/design/native-system.md` gains the paragraph under the notice's row for `Moved '<words>'`.
+
+### Task 11: The cost: M8, the lift and the frames on 300 lines, M1 turn about (exempt)
+
+**Exempt** (measurements): each new bar shown to fail once with its limit turned to 0.001 ms (not committed).
+
+**Files:** `Tests/DaythreadEditorTests/LineMoveCostTests.swift` (on request, `DAYTHREAD_FEEL_BUDGET == "1"`).
+
+**Tests:**
+- `a_drop_on_300_lines_costs_under_50_ms` (M8): a 300-line page (30 headings, nesting to depth 2); `moveHeld` of a
+  heading's section to the page's end and back, ten times; the median under 50 ms; runs printed.
+- `a_lift_on_300_lines_costs_under_16_ms` (Question 11): caret in line 150; `heldForLift` then `beginHold` of line
+  200, then `endHold()`, ten times (the caret put back between); median under 16 ms.
+- Task 3's M7 and the frames' read, run again here, printed beside them.
+- **M1, turn about:** the two typing tests (Global Constraints' procedure: main at Task 1's merge in a detached
+  worktree, three pairs, one taking of the lock). The head's medians within main's plus the spread.
+
+- [ ] **Step 1:** The tests; each shown to bite. The editor command with `-only-testing:DaythreadEditorTests/OnScreen/LineMoveCostTests`
+  and `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`; the typing budget turn about. Every number under "Cost, measured".
+- [ ] **Step 2: Commit** `test(native): the cost of moving lines`.
+
+### Task 12: On the simulator against 3750: the seeded world end to end, the looks, the record (exempt)
+
+**Exempt** (Global Constraints): green at once; each test seen to fail once against the rule it pins made dead (not
+committed), recorded.
+
+**Files:** `native/UITests/LinesUITests.swift` (four tests), `tests/evidence/native-phase-1f1/` (screenshots),
+`docs/design/native-system.md` (the grip's and the drop line's paragraphs).
+
+**UI tests:**
+- `testHoldingAHeadingMovesItsSection`: `drag("Notes", to: "Events", at: 0.25)`: the server's top level reads `TODO`,
+  its two to-dos, `Notes`, `Garden`, `Kitchen`, `Standup …`, `Dentist …`, `Events`, its empty line, `Good Stuffs`,
+  `Slept well`, `Long walk`.
+- `testDroppingBelowALineWithChildrenNestsItFirst`: `drag("Long walk", to: "Garden", at: 0.75)`: `Garden`'s children
+  `Long walk`, `Tomatoes`, `Basil`.
+- `testALineMovesWithItsChildrenToADepth`: `drag("Kitchen", to: "Cherry tomatoes", at: 0.75)`: `Tomatoes`' children
+  `Cherry tomatoes`, `Kitchen`; `Kitchen`'s child `Fix the tap`.
+- `testADropOnAGuestLandsAfterItsLine` (D92): `drag("Slept well", to: <the events row Standup>, at: 0.5)`: `Slept
+  well` right before `Good Stuffs` and after `Events`; both events rows still drawn.
+
+**Looks** (real screen, iPhone 17, default and AX5, light and dark; screenshots taken during a hold by `xcrun simctl io
+booted screenshot` from the builder's shell while an on-request test, `TEST_RUNNER_DAYTHREAD_LINES_LOOKS=1`, holds 4 s;
+described plainly): `Notes` lifted (its lines dimmed); the drop line at depth 0 (between `Slept well` and `Long walk`)
+and at depth 2 (below `Cherry tomatoes`); the grip on `Long walk`; a full-width line with the caret in it and the
+grip shown (Question 9: its last characters under the grip, the row's height as without the caret; a line typed to
+the row's width on the seeded page, put back by the class's restore); the notice `Moved 'Notes'`. Put back: `content_size large`, `appearance light`, inside the lock.
+
+**Measured once, recorded:** D93's refused drop (Correction 12), with an uncommitted hook that empties the page's held
+line during a hold: what the system draws.
+
+**The record:** the whole `ui-test.sh` run (watchdog 75), its time, every class's counts; `Status` updated.
+
+- [ ] **Step 1:** The four tests, each shown to bite; the class.
+- [ ] **Step 2:** The looks and D93's measurement.
+- [ ] **Step 3:** The whole run. **Commit** `docs(native): slice 1f.1 seen on the simulator`.
+- No seeded UI run of this task (the class, the looks' holds, the whole run) starts between local 00:00 and 01:00, or
+  runs into it: a run that cannot end by 00:00 waits for 01:00.
+
+### Task 13: On his data
+
+Rulings a person would notice, each his to overrule:
+- **D70**: a to-do's circle keeps its long press menu; a to-do moves by a press on its words.
+- **D69**: the system's lift (about 500 ms on a line, 330 ms on the grip) and its preview, not the web's chip and 400 ms.
+- **D73**: after a drop the keyboard stays down and no caret is placed.
+- **D71**: a 2-pt line shows the landing; rows do not slide apart; the lifted preview covers the line partly.
+- **D76**: no line drag on the Mac.
+- Question 9: the grip takes no room; a full line's last characters may lie under it while the caret is there.
+
+Hand checks the spike left, each on one line:
+- The haptic at the lift, on his iPhone (if none: Question 10's one line).
+- iPad's own text drag on a selection (not run on the simulator; grip-only dragging is the fallback).
+- A press on an existing selection in another line: the text view's own drag, or the list's lift?
+- A hand's drift during the 500 ms, a thumb near the edge, a quick press on the grip.
+- The drop line under the lifted preview (Correction 7).
+
+Also on an iPad:
+a press on an unfocused line, and a trackpad's click and drag on a line (Question 15). §19.12's: drag `Notes` with its
+lines to the top of a long day page and back with `Undo`; drag a to-do between sections and see it stay the same to-do
+on Tasks. VoiceOver: the rotor's drag on a line, and the lift's words.
+
+## Order and independence
+
+- **Task 1** first, alone, its own pull request; merged before anything else. Starts on `0cf59fd6`'s main. No simulator.
+- **Task 2** on main after Task 1's merge (the controller gives the commit). No simulator (`swift test`, about 2 min).
+- **Tasks 3, 4 and 5** side by side, each on Task 2's `feat` commit. 3 and 4 both add to `DocumentViewController.swift`
+  in different places (the merge is by hand, the controller's). 3 and 4 each need the simulator for one editor suite
+  (about 10 minutes each); 5 needs none but the build-for-testing (5 minutes).
+- **Task 6** on the merge of 3, 4 and 5 (a commit id). The simulator: the editor suites (15 minutes) and one
+  `LinesUITests` run (about 10 minutes, watchdog 30).
+- **Tasks 7 and 9** side by side on Task 6's `feat` commit (7: `LineDrag.swift` and the drop line; 9: the cells and
+  `LineInput`); **Task 8** after 7 (both change `LineDrag.swift`'s update). **Task 10** beside 7 to 9 on Task 6's commit
+  (the day screen and the UI class only). Each needs the simulator for its suites (10 to 15 minutes) and 9 and 10 for
+  one class run (10 minutes).
+- **Task 11** on the merge of 7 to 10: one taking of the lock with nothing else running (about 60 minutes with main
+  turn about).
+- **Task 12** after 11: the class, the looks (about 40 minutes) and the whole run (about 65 minutes, watchdog 75);
+  never across 00:00 to 01:00.
+- **Task 13** is his, after the pull request merges.
+- **Beside slice 1f.3a** (§19.13): 1f.3a touches `LineTextView`, `LineInput`'s text-item delegate call, the cells'
+  `Shown` and `InlineAttributedText`. Task 9 (the cells, `LineInput`'s begin and end of editing) is the one place they
+  meet; whichever lands second merges by hand.
+
+## Not in 1f.1, one line each
+
+- The web's grip moving after 6 px with no hold (§19.12): the grip takes the system's press.
+- F5's caret at the end of the moved block (D73), F5a's heading hint (D74).
+- A preview of the app's own or an offset preview (Correction 7).
+- Dragging lines on the Mac (D76); grip-only dragging on iPad (Question 15's fallback, not built).
+- Moving several separate lines at once (D72: one drag holds one thing).
+- A drop on another page, or from another app (the drag is local only).
+- Block selection by a tap on the grip (Question 8).
+- A haptic of the app's own (Question 10), unless his check asks for it.
+
+## Cost, measured
+
+### Task 3, M7 and the frames' read
+
+`TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`, `-only-testing:DaythreadEditorTests/OnScreen/LineMoveCostTests`, Debug, the
+iPhone 17 / iOS 26.5 simulator, alone inside the lock (`ContinuousClock`; measured, not read from the code).
+
+| Run | Load (1 min) | Heights | Landing over 300 rows, 100 heights: median | its first call (the slowest) | 300 rows' frames read, 10 reads: median | its first read |
+|---|---|---|---|---|---|---|
+| 1 | 9.9 | each row's midline (`+ 22`), a variant not kept | 0.0003 ms (bar 1 ms) | 0.2772 ms | 0.3182 ms (bar 5 ms) | 0.8021 ms |
+| 2 | 12.2 | lower halves (`+ 30`), as committed | 0.0003 ms | 0.0218 ms | 0.3218 ms | 1.5490 ms |
+| 3 | 12.0 | lower halves (`+ 30`), as committed | 0.0003 ms | 0.0088 ms | 0.3133 ms | 0.8038 ms |
+| 4 (fix round 1: the read also counts the page's ids) | 5.8 | lower halves (`+ 30`) | 0.0003 ms | 0.0056 ms | 0.5035 ms | 1.4355 ms |
+
+Both bars hold with room on every run: the landing is about 3,000 times under its bar, the read about 15 times under
+its bar (the spike's 0.306 ms read agrees). The first call or read of each run is the slowest (a cold start); each
+median is over every call, the first included.
+
+### Task 11, M8, the lift, M1 turn about
+
+## Decisions made while building
+
+### Task 1
+
+### Task 2
+
+- `held(by:)` counts ids over the whole tree (every depth, every block kind, a synced block's inside too) by code
+  units (`CodeUnitKey`) and answers nil unless the id is held exactly once; so the web's "missing" (`[]`) and the
+  repeated-id refusal are both nil. A nested id answers `[id]`.
+- `move` refuses a repeated held or target id before anything is stripped (Correction 8). A held id the page lacks, next
+  to one it holds, is ignored as the web does (it strips what it finds).
+- `setMovedBlocks(_:)` compares the new blocks with the old (`Block` equality, `raw` included) and marks the page
+  changed only when they differ, and clears `lastShortcut`; the copy `move` returns is a value copy, so `self` is
+  untouched and `singleDeleteIds`, `pageDate` and `makeID` come along.
+- `heldLabel` / `movedNotice` find the first block of the first held id at any depth; with no such block `heldLabel`
+  answers `""` and `movedNotice` answers `Moved 'block'` (the web would throw). Both read words with
+  `InlineText.plain(_, pageDate: nil)`. The cut counts Unicode scalars; `JavaScriptSpace.trimmedEnd` is the new
+  `trimEnd()`, beside `trimmed`.
+
+### Task 3
+
+- `LandingRows` also keeps `rows` (internal, read-only) beside the brief's `count`, so
+  `the_landing_reads_the_rows_as_laid_out` compares each row's `minY` and `maxY` with `layoutAttributesForItem`'s.
+- Rule 5's "the next row is its child (depth + 1)" is read as "the next row's parent is this row", the parents built
+  once from the depths with a stack (as the spike). For rows drawn from a document the two are the same: a nested block
+  is always one deeper than its parent.
+- `landingRows(holding:)` compares held ids by code units (a set of each id's UTF-8 bytes, the same test as
+  `utf16.elementsEqual`). It reads `orderedItems` (the snapshot's items, one section) with each index as its index path,
+  and does not lay the list out first: a row far off reads its estimated frame until the list measures it. A row whose
+  layout attributes are missing is skipped.
+- **Rule 2 corrected (review, fix round 1):** below the last row (no row's `maxY > y`) the row is NOT the last row
+  but the last row's top-level ancestor, as the web's `dropAt` falls back to the last top-level block
+  (`line-drag.ts:27-30`, `.bn-editor > .bn-block-group > .bn-block-outer`) and descends only into a nested line whose
+  box holds the finger's height (`:32-36`; none below the end). Rules 3 to 7 then apply to that row unchanged: below the
+  end of `a`, `b`, `b1` (nested) the landing is `before b1` at depth 1; with `b1` held, `after b` at `b1`'s bottom,
+  depth 0 (before the fix: `after b1`, and nil).
+- **A row whose id the page holds more than once is no landing (the controller's ruling):** `landingRows(holding:)`
+  counts the edited page's ids once per read (every block at every depth, by code units) and leaves out every row
+  whose id is not held exactly once, the editor's `x#2` included; so the drop line never promises a landing `move`
+  refuses. Rows nested under a left-out row stay, their parent then read as the nearest shallower row before them; a
+  page with a repeated id (only an old import makes one) may draw an `after` line off by that row there. A page only
+  shown yields no rows.
+- **For Task 8:** the list self-sizes, so a row not yet measured reports its estimated frame. This task reads the
+  layout live on each call; whatever caches these frames must drop the cache when the content size changes or the list
+  has scrolled since the read.
+- The pages of the on-screen tests: bullets `a` to `e`, then a bullet `p` with bullets `p1`, `p2`, then a synced block
+  `s` with a paragraph `s1` (not listed); every held set but the held test's is `["a"]`, so the landings tested are
+  ones a drag could make.
+- M7's suite is gated as a whole (`@Suite(.enabled(if: DAYTHREAD_FEEL_BUDGET == "1"))`), and
+  `reading_300_rows_frames_is_printed` asserts its 5 ms bar as well as printing, since the bar is named (Question 11).
+  The 100 heights are in the lower halves of every third row (`step × 132 + 30`), where the landing also reads the
+  next row; the held row `r7` is never under them, so all 100 land (asserted).
+
+### Task 4
+
+- `moveHeld` is drawn as a change from outside is (`replace(document:in:)`: `editedPage` set, `redraw`, no caret) and
+  reported as a key the page takes is (`pageTakes`: `report()` after the draw). It never calls `restructure`,
+  `place(caretIn:)` or `becomeFirstResponder`; a line that holds the keyboard at a drop keeps it (`draw`'s own rules),
+  one that does not is not given it.
+- After a move and after an Undo of one, every line the list holds a cell for has its text view's undo emptied (as
+  `restructure` empties the line's and the focused line's), so a shake or Command-Z cannot put old words back over
+  the moved rows. It runs on a drop only, never on a keystroke.
+- The index path answered is the first held line's row; when a guest is in that line's place (an empty line the caret
+  left), the guest's row; else the list's first item. So an accepted drop always answers a path.
+- `restoreMove` also answers false while he composes: his marked words are not in the page yet, and their commit would
+  be read over a page put back under them. While a resign's draw is pending it sets the page and reports, and leaves
+  the drawing to that draw (as `replace`), rather than refusing.
+- `rowsByID` became `private(set)` (internal read) so `a_moved_to_do_keeps_its_row` reads the row's kind.
+- **Fix round 1 (review).** `moveHeld` is also refused in silence (D93's path) while he composes: with marked text
+  and a change from outside held, `commitHeld` merges from the page before the move, which would draw the unmoved
+  page and save it after the move was told. Pinned by `a_move_while_he_composes_is_refused`.
+- **The controller's ruling on `restoreMove` while he composes: it stays refused.** Task 10's day screen calls
+  `commitComposition()` before `restoreMove`, so the byte check then refuses only when the commit changed the page.
+  Pinned by `undo_while_he_composes_is_refused`. **For Task 10:** the save's echo handed back through
+  `replace(document:in:)` must be byte-identical to the document sent, or the `Undo` is refused though nothing
+  changed; Task 10 must pin this with a test.
+- `a_moved_to_do_keeps_its_row` reads a day page with a today: the moved row keeps its status, its marks (`Due
+  tomorrow`), its `Blocked by Buy paint` line, every fact of its row, its circle's symbol and its saved plan props
+  (`role`, `planDate`).
+
+### Task 5
+
+- **The seed's layout does not read the weekday or the date.** No repeat, no tag, no deadline and no weekday word in any
+  row. The one date-dependent text is each chip's own words (`@Dec 9 9:30am`), whose month and day change only a few
+  characters of a row that is one line long; the events rows below `Events` are drawn from the two chips, always two,
+  timed 9:30 and 15:00, the same order on every day.
+- **The page is built from the stored one**: the template's own headings and its empty `Events` bullet and the two
+  to-dos' rows as `add-task` wrote them are taken from today's stored document (so their ids are the server's), and the
+  other lines are new blocks with the literal ids of the brief. The read-back compares the outline (words and indentation,
+  chips as `inlineText` reads them against the page's date; the expected chip words are made from today's month and day)
+  and the top-level block types.
+- **`seedDocument()` reads the page named by `DAYTHREAD_TODAY`** (3741's today, checked against 3750's by the script), not
+  the device's clock.
+- **`requireSave`** repeats `save`'s request rather than change `save`, which every existing class uses (it asserts and
+  records; `requireSave` throws, with its own operation id prefix). The duplicated body is a smell the plan accepts for a
+  restore that must never share a path with the helper whose failures it cannot see.
+- **The restore compares by UTF-8 bytes** (`utf8.elementsEqual`), not `String ==` (canonical equivalence), as the plan's
+  "byte for byte". The app is ended in a synchronous teardown block added after the restore's, so it runs first.
+- **`bringOnScreen` looks for an element that does not exist yet by dragging the list upwards** (further down the page),
+  and for one above the bar by dragging down; it reads the element's frame against the navigation bar and the tab bar,
+  never `isHittable` (a line lies under its circle or grip).
+- **`stopIfTheSeedChanged()`** is added to the protocol (not named in the brief) so a class's `setUp` is one call.
+
+### Task 6
+
+- **`heldForLift` refuses when the row has no shown cell** (`shownCell(at:)` nil): a press always has one, and the
+  control and caret rules need it. The control rule walks from the cell's own `hitTest` at the point up to the cell and
+  refuses on any `UIControl` (the circle, a mark, a guest's button); there is no grip yet, so the caret's line never
+  lifts until Task 9 makes the grip the one control that does.
+- **What is dimmed is every row that moves with the held blocks, their nested rows included**, but the lifted row: a
+  nested line's children go with it (`moveInTree` moves the block whole), so they are drawn held too. Read from the
+  listed rows' depths once per lift; ids by code units. A cell dimmed is kept in a list and set back to 1 at `endHold`
+  (a cell the list keeps off screen among them); `willDisplay` dims a held row's cell and undims a reused cell that was
+  dimmed, and does nothing while no drag is out. The lifted row's cell is never touched (the system dims it).
+- **`dropSessionDidUpdate` reads the rows' frames on every update** (`landingRows(holding:)`, then the search by
+  halves) until Task 8 caches them; `landingRowsRead` counts each read.
+- **`beginHold` commits the composition before it ends editing** (the coordinator's ruling on Task 4's review):
+  `a_drop_after_a_lift_while_composing_moves_the_line` pins that the drop after such a lift moves the line over the
+  page holding the committed words. The announcement is skipped when `heldLabel` answers `""` (no such block).
+- **The seed's helpers (`LinesSeed.swift`) keep a row "on screen" only above the keyboard when one is up**, and the
+  search's own drags start and end inside that span: the first red run pressed `Long walk` where the keyboard lay over
+  it and typed a `y` into `Slept well` (the server read `Slept welly`). `drag(_:to:at:in:)`'s press (1.0 s), velocity
+  (400) and hold (0.5 s) were kept: they lifted and landed on the first green run.
+- **Shown to bite (not committed, `git diff` clean afterwards):** `itemsForBeginning` answering `[]` failed
+  `testHoldingALineMovesIt` (the server's page unmoved after 10 s); the circle's `menu` set to nil failed
+  `testHoldingTheCircleStillOpensTheMenu` (`Repeat…` never shown).
+- **A view's `alpha` reads back as its layer's `Float` opacity**: `the_other_held_rows_are_dimmed_and_undimmed`
+  compares 0.35 within 0.001 (an exact `==` failed while the dimming was in place).
+- **Fix round 1: what is held is set when the drag begins, not at the press.** Measured by a real touch (a 1.5 s still
+  press on `Garden`, logged): `itemsForBeginning`, the cell `.lifting`, then on release the cell `.none`; no
+  `dragSessionWillBegin`, no `dragSessionDidEnd`. So `itemsForBeginning` only reads the lifted row
+  (`prepareLift(at:)`, before the composition is committed) and ends editing; the held ids and that row ride on the
+  item's `localObject` (`LineDrag.HeldLines`), and `dragSessionWillBegin` holds, dims and speaks them;
+  `dragSessionDidEnd` clears. `canHandle` takes only the session the list lifted whose one item holds what is held now
+  (`LineDrag.isOwnLift`, ids by code units). A cell this list dimmed is undimmed when reused for any row that is not
+  held, the lifted row's included. `dragsLines` is off for `isiOSAppOnMac` too (`dragsLinesByDefault`, tested with the
+  two flags since no test runs on a Mac).
+- **The text view's own text drag** of selected words in the caret's line lifts a preview, but the list's `canHandle`
+  is never asked and nothing takes the drop: the words stay, the page on the server is unchanged
+  (`testAPressOnSelectedWordsMovesNoLine`).
+
+### Task 7
+
+- **The line is shown, moved and hidden only by the drag's callbacks.** `dropSessionDidUpdate` places it at each update's
+  landing (the autoscroll's too) and hides it when there is none (the `.cancel` answer); `dropSessionDidExit` and
+  `dropSessionDidEnd` hide it; `dropHeld(atY:)` hides it first (so a drop, accepted or refused, has it gone before the
+  page is drawn again); `endHold` hides it (a cancelled drag, a session the system ended). Nothing in the list's redraw,
+  a keystroke or a cell's layout knows of it.
+- **The line lives in the list as a subview, in content coordinates**, so it scrolls with the rows as the landing's
+  `lineY` does; `isUserInteractionEnabled` is false (a touch goes through it). Its colour is read from the list's
+  `tintColor` at each show.
+- **The leading edge is read from a shown block cell** (any kind, the first the list reports): the content view's
+  leading layout margin in the list, less that cell's own indentation, plus `depth x indentationWidth`; with no cell
+  shown, the list's own leading layout margin. The trailing edge is the list's trailing layout margin (the brief).
 - **Frames, not `convert`.** In a right-to-left list `contentView.convert(_:to: list)` answers a point mirrored
   (measured in the hosted window: 374 came back 16, `convert(to: nil)` gave 374), where the cells' frames are physical;
   the edge is therefore worked out from `cell.frame` and `contentView.frame`.
