@@ -993,6 +993,11 @@ Hand checks, each one line:
   SignInUITests 7 = 1693 s (28 min); `b` = CalendarUITests 215, MorningUITests 230, LinesUITests 317, LinesSeedUITests
   117, RowUITests 225, DayRowSheetsUITests 200 = 1304 s (22 min). The difference is 389 s (under ten minutes) and each
   part is far under 40 minutes; `ChipsUITests` (Task 7) joins `b`, the lighter part.
+- **Part `b` measured** (this task's one real part run, 08:42 to 09:11, 29.5 minutes with the build; 64 tests, 7 skipped,
+  0 failures, 1691.7 s of tests): `DayRowSheetsUITests` alone took 598.6 s, not 200 (its `test_day_row_sheets_looks`
+  takes 436 s when it runs undisturbed; the morning's figure was of a run that restarted), so `b` is about 1692 s
+  against the 1693 s counted for `a`: the two parts come out even, and `ChipsUITests` will make `b` the longer by its
+  own time. Task 9's run balances again if the gap passes ten minutes.
 - **The check** reads every `XCTestCase` subclass under `native/UITests/*.swift`, whatever its name ends in and
   whatever follows `XCTestCase` (`LinesUITests` and `DayRowSheetsUITests` also adopt a protocol); protocols and helpers
   that are not such a subclass are not classes of the run. It exits 1 naming a class in neither or both lists, or a
