@@ -69,8 +69,9 @@
       set {}
     }
 
-    /// The days the line's chips name, in order, each once; set by the cell when they change (never on a keystroke that
-    /// changes none). Its VoiceOver actions are made from it.
+    /// The days the line's chips name, in order, each once, the page's own day left out
+    /// (`InlineAttributedText.chipDays`); set by the cell when they change (never on a keystroke that changes none).
+    /// Its VoiceOver actions are made from it.
     var chipDays: [ChipFace] = [] {
       didSet { makeChipActions() }
     }

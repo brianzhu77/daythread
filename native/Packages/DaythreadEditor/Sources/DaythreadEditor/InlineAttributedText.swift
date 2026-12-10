@@ -22,11 +22,15 @@ struct ChipFace: Hashable, Sendable {
   let label: String
   /// `pickerLabel(date, yearOf: pageDate ?? today)`: the name of the line's custom action (Ruling 2).
   let dayName: String
+  /// Whether `date` is the day of the page the chip is on: the day shown, whose chip opens nothing (Ruling 1), so it
+  /// gives VoiceOver no action. False on a page with no date.
+  let isPageDay: Bool
 
-  init(date: LocalDate, label: String, dayName: String) {
+  init(date: LocalDate, label: String, dayName: String, isPageDay: Bool = false) {
     self.date = date
     self.label = label
     self.dayName = dayName
+    self.isPageDay = isPageDay
   }
 
   /// The chip read against `today`, on the page of `pageDate`.
@@ -34,6 +38,7 @@ struct ChipFace: Hashable, Sendable {
     date = mention.date
     label = DateLabels.chipLabel(date: mention.date, time: mention.time, today: today, pageDate: pageDate)
     dayName = DateLabels.pickerLabel(mention.date, yearOf: pageDate ?? today)
+    isPageDay = mention.date == pageDate
   }
 }
 
@@ -167,11 +172,12 @@ public enum InlineAttributedText {
     return (spoken, faces)
   }
 
-  /// The faces of the chips `reading` gave, in order, each day once (the first face of a day stands for it). Made from
-  /// that walk's faces, so a keystroke walks its line's runs no more.
+  /// The faces of the chips `reading` gave, in order, each day once (the first face of a day stands for it), leaving
+  /// out the page's own day: a chip of the day shown opens nothing, so it gets no VoiceOver action. Made from that
+  /// walk's faces, so a keystroke walks its line's runs no more.
   static func chipDays(_ faces: [ChipFace]) -> [ChipFace] {
     var seen: Set<LocalDate> = []
-    return faces.filter { seen.insert($0.date).inserted }
+    return faces.filter { !$0.isPageDay && seen.insert($0.date).inserted }
   }
 
   private static func title(of object: JSONObject, in workspace: Workspace) -> String {
