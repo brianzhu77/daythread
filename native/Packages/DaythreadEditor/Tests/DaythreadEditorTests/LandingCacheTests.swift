@@ -44,29 +44,35 @@
 
       private func document(_ blocks: [Block]) -> String { Document.write(blocks) }
 
-      @Test func the_frames_are_read_once_while_nothing_is_redrawn() throws {
+      /// The section 19 cache is not built (the controller's ruling): each landing reads the rows as laid out now.
+      @Test func each_landing_reads_the_rows_as_laid_out_now() throws {
         let screen = try editing(fiveBullets())
         screen.controller.beginHold(["c"], lifting: .line("c"))
         let b = try frameOf("b", in: screen)
-        for _ in 0..<5 { _ = screen.controller.landing(atY: upperHalf(of: b)) }
-        #expect(screen.controller.landingRowsRead == 1)
-        #expect(screen.controller.landing(atY: upperHalf(of: b))?.target == MoveTarget(id: "b", place: .before))
+        let read = screen.controller.landingRowsRead
+        for _ in 0..<5 {
+          let landed = screen.controller.landing(atY: upperHalf(of: b))
+          #expect(landed?.target == MoveTarget(id: "b", place: .before))
+          #expect(landed?.lineY == Double(b.minY))
+        }
+        #expect(screen.controller.landingRowsRead == read + 5)
       }
 
-      @Test func a_redraw_during_a_hold_reads_the_rows_again() throws {
+      @Test func a_redraw_during_a_hold_lands_on_the_new_rows() throws {
         let screen = try editing(fiveBullets())
         screen.controller.beginHold(["c"], lifting: .line("c"))
-        _ = screen.controller.landing(atY: upperHalf(of: try frameOf("a", in: screen)))
-        #expect(screen.controller.landingRowsRead == 1)
+        let a = try frameOf("a", in: screen)
+        #expect(screen.controller.landing(atY: upperHalf(of: a))?.target == MoveTarget(id: "a", place: .before))
         screen.controller.replace(
           document: document([block("n", "bulletListItem", text: "Bullet n")] + fiveBullets()),
           in: try makeWorkspace())
         let n = try frameOf("n", in: screen)
-        #expect(screen.controller.landing(atY: upperHalf(of: n))?.target == MoveTarget(id: "n", place: .before))
-        #expect(screen.controller.landingRowsRead == 2)
+        let landed = screen.controller.landing(atY: upperHalf(of: n))
+        #expect(landed?.target == MoveTarget(id: "n", place: .before))
+        #expect(landed?.lineY == Double(n.minY))
       }
 
-      @Test func the_resign_s_draw_after_the_lift_reads_the_rows_again() throws {
+      @Test func after_the_resign_s_draw_the_line_it_took_out_is_no_landing() throws {
         let screen = try editing(
           ["a", "b", "c", "d"].map { block($0, "bulletListItem", text: "Bullet \($0)") } + [
             block("e", "paragraph"), block("f", "paragraph", text: "f"),
@@ -80,14 +86,13 @@
         #expect(screen.controller.orderedItems.contains(.line("e")), "the caret's line is listed")
         let hiding = screen.controller.deferredHidingDraws
         screen.controller.beginHold(["b"], lifting: .line("b"))
-        _ = screen.controller.landing(atY: upperHalf(of: try frameOf("a", in: screen)))
-        #expect(screen.controller.landingRowsRead == 1)
+        let e = try frameOf("e", in: screen)
+        #expect(screen.controller.landing(atY: upperHalf(of: e))?.target == MoveTarget(id: "e", place: .before))
         #expect(screen.wait { screen.controller.deferredHidingDraws == hiding + 1 })
         #expect(!screen.controller.orderedItems.contains(.line("e")), "the guest is in e's place now")
-        _ = screen.controller.landing(atY: upperHalf(of: try frameOf("a", in: screen)))
-        #expect(screen.controller.landingRowsRead == 2)
-        let read = try #require(screen.controller.landingCache?.rows)
-        #expect(!read.rows.contains { $0.id == "e" })
+        let landed = try #require(screen.controller.landing(atY: upperHalf(of: e)))
+        #expect(landed.target.id != "e")
+        #expect(!screen.controller.landingRows(holding: ["b"]).rows.contains { $0.id == "e" })
       }
 
       /// D93: a held line removed by a sync while it is held: the drop is refused in silence, and when the drag ends
@@ -164,26 +169,32 @@
         #expect(abs(try screen.cell(index).alpha - DocumentViewController.heldRowAlpha) < 0.001)
       }
 
-      @Test func a_wider_list_reads_the_rows_again() throws {
-        let screen = try editing(fiveBullets())
+      @Test func a_wider_list_lands_on_its_rows_as_laid_out_now() throws {
+        let screen = try editing(
+          ["a", "b", "c"].map {
+            block($0, "bulletListItem", text: String(repeating: "Words that wrap at a narrow width ", count: 4))
+          })
         screen.controller.beginHold(["c"], lifting: .line("c"))
-        _ = screen.controller.landing(atY: upperHalf(of: try frameOf("a", in: screen)))
-        #expect(screen.controller.landingRowsRead == 1)
+        let narrowB = try frameOf("b", in: screen)
+        #expect(
+          screen.controller.landing(atY: upperHalf(of: narrowB))?.target == MoveTarget(id: "b", place: .before))
         screen.window.frame = CGRect(x: 0, y: 0, width: 844, height: 390)
         screen.window.layoutIfNeeded()
-        _ = screen.controller.landing(atY: upperHalf(of: try frameOf("a", in: screen)))
-        #expect(screen.controller.landingRowsRead == 2)
+        let wideB = try frameOf("b", in: screen)
+        #expect(wideB.minY != narrowB.minY, "the rows are shorter at the new width")
+        let landed = screen.controller.landing(atY: upperHalf(of: wideB))
+        #expect(landed?.target == MoveTarget(id: "b", place: .before))
+        #expect(landed?.lineY == Double(wideB.minY))
       }
 
       /// The list self-sizes: a row it has not measured has an estimated frame. The autoscroll moves the list with no
       /// snapshot and measures the rows it brings on screen; a landing asked over such a row lands on it, and the drop
       /// line is at its edge.
-      @Test func a_scroll_that_measures_rows_reads_them_again() throws {
+      @Test func a_scroll_that_measures_rows_lands_on_them() throws {
         let screen = try editing(longPage())
         let list = screen.list
         screen.controller.beginHold(["l1"], lifting: .line("l1"))
         _ = screen.controller.landing(atY: upperHalf(of: try frameOf("l2", in: screen)))
-        let read = screen.controller.landingRowsRead
         let target = "l150"
         let estimated = try frameOf(target, in: screen)
         list.setContentOffset(CGPoint(x: 0, y: estimated.minY - 200), animated: false)
@@ -194,7 +205,6 @@
         #expect(landed?.target == MoveTarget(id: target, place: .before))
         #expect(landed?.lineY == Double(measured.minY))
         #expect(screen.controller.dropLine.frame.midY == measured.minY, "the drop line is at its edge")
-        #expect(screen.controller.landingRowsRead == read + 1)
       }
 
       /// A redraw while the finger is still: the line is placed again from the new rows at once, not left where the
