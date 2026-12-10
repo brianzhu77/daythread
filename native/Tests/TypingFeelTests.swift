@@ -97,8 +97,11 @@ final class TypingFeelTests: XCTestCase {
 
   /// The page of 300 with the typed line holding a date chip before its words (`typingWorkspace(…, chipped: true)`,
   /// `native-phase-1f1.md` Task 11): what a keystroke costs in a line whose first line's midline is read through its
-  /// laid-out text (the grip's placement). Printed, not budgeted; judged turn about against main.
+  /// laid-out text (the grip's placement). Printed, not budgeted; judged turn about against main. On request only
+  /// (`TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`), as the budget pair: with no bar it proves nothing in an ordinary run, and
+  /// a main thread stalled there would fail it.
   func test_typing_into_a_150th_line_of_300_holding_a_chip() async throws {
+    try XCTSkipUnless(Self.budgetIsEnforced, "only when asked: TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1")
     _ = try await measureTyping(lines: 300, into: 150, chipped: true)
   }
 
@@ -1353,7 +1356,10 @@ final class TypingFeelTests: XCTestCase {
       chipped
         ? list.visibleCells.lazy.compactMap { $0 as? LineBlockCell }.first { $0.line.rowID == "line-\(target)" }?.line
         : list.visibleCells.lazy.compactMap { Self.textView(in: $0) }.first { $0.text == words }, "line \(target)")
-    if chipped { XCTAssertTrue(line.text.hasSuffix(" " + words), "line \(target) ends in its words after the chip") }
+    if chipped {
+      XCTAssertTrue(line.text.hasPrefix("\u{FFFC}"), "line \(target) begins with the chip's attachment")
+      XCTAssertTrue(line.text.hasSuffix(" " + words), "line \(target) ends in its words after the chip")
+    }
     if marked {
       // The row the keystrokes are timed in draws the repeat mark and its line, at 10 lines as at 300.
       let cell = try XCTUnwrap(
