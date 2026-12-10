@@ -175,58 +175,110 @@
         #expect(median < 50, "ms, one drop on 300 lines")
       }
 
-      /// Question 11: the lift on a 300-line page with the caret in `l150`: the press's decision (`heldForLift`) on
-      /// `l200`, then `beginHold` (the composition committed, editing ended, the held rows dimmed), to the list laid
-      /// out; ten times, the caret put back in `l150` between (untimed); the median under 16 ms. `endHold()` is timed
-      /// apart and printed.
+      /// What ten lifts measured: each lift's and each `endHold`'s milliseconds, what was held, how many shown rows
+      /// the lift dimmed and how many rows were shown.
+      private struct Lifts {
+        var lifts: [Double] = []
+        var ends: [Double] = []
+        var held: [String] = []
+        var dimmed = 0
+        var shown = 0
+
+        var median: Double { lifts.sorted()[lifts.count / 2] }
+        var endsMedian: Double { ends.sorted()[ends.count / 2] }
+      }
+
+      /// Ten lifts of `liftedID` with the caret in `caretID`: each the press's decision (`heldForLift`) then
+      /// `beginHold` (the composition committed, editing ended, the rows that move with it dimmed), to the list laid
+      /// out; `endHold()` timed apart; the caret put back between (untimed). The upper of the two rows is scrolled to
+      /// the top, so both are shown in a window tall enough.
       ///
-      /// The window is 3,000 points tall so `l150` and `l200` are shown at once: in a phone-high window the list keeps
-      /// the caret's line in view (`followKeyboard`), so `l200` has no cell to press while the caret is in `l150`. The
-      /// lift dims the shown rows, so the taller window makes it dearer, not cheaper.
-      @Test func a_lift_on_300_lines_costs_under_16_ms() throws {
-        let screen = try Screen.editing(
-          (0..<300).map { block("l\($0)", "paragraph", text: "Line \($0)") }, height: 3_000)
+      /// Not timed: the system's drag session starting and its preview, and the keyboard's own relayout as it goes
+      /// down (it runs on later turns of the run loop).
+      private func timeLifts(on screen: Screen, caretIn caretID: String, lifting liftedID: String) throws -> Lifts {
         let list = screen.list
         let controller = screen.controller
         func indexPath(of id: String) throws -> IndexPath {
           IndexPath(item: try #require(controller.orderedItems.firstIndex(of: .line(id)), "\(id) is listed"), section: 0)
         }
-        let caretRow = try indexPath(of: "l150")
-        let liftedRow = try indexPath(of: "l200")
+        let caretRow = try indexPath(of: caretID)
+        let liftedRow = try indexPath(of: liftedID)
         let clock = ContinuousClock()
-        var lifts: [Double] = []
-        var ends: [Double] = []
+        var measured = Lifts()
         for _ in 0..<10 {
-          list.scrollToItem(at: caretRow, at: .top, animated: false)
+          // An early throw releases what the lift holds and the keyboard, so the next test starts clean.
+          var ended = false
+          defer {
+            if !ended { controller.endHold() }
+            screen.window.endEditing(true)
+          }
+          list.scrollToItem(at: min(caretRow, liftedRow), at: .top, animated: false)
           list.layoutIfNeeded()
-          let caretLine = try #require((list.cellForItem(at: caretRow) as? LineBlockCell)?.line, "l150's line")
+          let caretLine = try #require((list.cellForItem(at: caretRow) as? LineBlockCell)?.line, "\(caretID)'s line")
           #expect(caretLine.becomeFirstResponder())
           caretLine.selectedRange = NSRange(location: (caretLine.text as NSString).length, length: 0)
           list.layoutIfNeeded()
-          #expect(controller.focusedLine?.rowID == "l150", "the caret is in l150 as l200 is pressed")
-          let pressed = try #require(list.cellForItem(at: liftedRow) as? LineBlockCell, "l200's cell")
+          #expect(controller.focusedLine?.rowID == caretID, "the caret is in \(caretID) as \(liftedID) is pressed")
+          let pressed = try #require(list.cellForItem(at: liftedRow) as? LineBlockCell, "\(liftedID)'s cell")
           let point = pressed.line.convert(
             CGPoint(x: pressed.line.bounds.midX, y: pressed.line.bounds.midY), to: list)
-          var held: [String]?
-          lifts.append(
+          var taken: [String]?
+          measured.lifts.append(
             clock.measure {
-              held = controller.heldForLift(at: liftedRow, point: point)
-              if let held { controller.beginHold(held, lifting: .line("l200")) }
+              taken = controller.heldForLift(at: liftedRow, point: point)
+              if let taken { controller.beginHold(taken, lifting: .line(liftedID)) }
               list.layoutIfNeeded()
             } / .milliseconds(1))
-          #expect(held == ["l200"])
-          #expect(controller.heldIDs == ["l200"])
+          measured.held = try #require(taken, "the press on \(liftedID) holds it")
+          #expect(controller.heldIDs == measured.held)
           #expect(controller.focusedLine == nil, "editing ended by the lift")
-          ends.append(clock.measure { controller.endHold() } / .milliseconds(1))
+          measured.shown = list.indexPathsForVisibleItems.count
+          measured.dimmed = list.indexPathsForVisibleItems.filter {
+            (list.cellForItem(at: $0) as? BlockCell)?.heldAlpha != nil
+          }.count
+          measured.ends.append(clock.measure { controller.endHold() } / .milliseconds(1))
+          ended = true
           #expect(controller.heldIDs.isEmpty)
         }
-        let median = lifts.sorted()[lifts.count / 2]
+        return measured
+      }
+
+      /// Question 11: the lift on a 300-line page of paragraphs with the caret in `l150` and `l200` lifted, ten times;
+      /// the median under 16 ms.
+      ///
+      /// A proxy, not a lift a person can make: the window is 3,000 points tall so `l150` and `l200` are shown at once
+      /// (in a phone-high window the list keeps the caret's line in view, `followKeyboard`, so `l200` has no cell to
+      /// press while the caret is in `l150`). It errs both ways: the 59 rows shown lengthen the loop over the shown
+      /// cells and the layout (dearer than a phone's 19 or so), while `l200` is a lone paragraph, so nothing is dimmed
+      /// (the cheapest held set). The section's lift below holds the dimming.
+      @Test func a_lift_on_300_lines_costs_under_16_ms() throws {
+        let screen = try Screen.editing(
+          (0..<300).map { block("l\($0)", "paragraph", text: "Line \($0)") }, height: 3_000)
+        let measured = try timeLifts(on: screen, caretIn: "l150", lifting: "l200")
+        #expect(measured.held == ["l200"])
+        #expect(measured.dimmed == 0, "a lone paragraph moves nothing with it")
         print(
-          "Lift: on 300 lines, the caret in l150, l200 lifted, \(list.indexPathsForVisibleItems.count) rows shown,"
-            + " to the list laid out: runs \(milliseconds(lifts)),"
-            + " median \(String(format: "%.4f", median)) ms (bar 16 ms); endHold runs \(milliseconds(ends)), median"
-            + " \(String(format: "%.4f", ends.sorted()[ends.count / 2])) ms")
-        #expect(median < 16, "ms, one lift on 300 lines")
+          "Lift: on 300 lines, the caret in l150, l200 lifted, \(measured.shown) rows shown, \(measured.dimmed) dimmed,"
+            + " to the list laid out: runs \(milliseconds(measured.lifts)),"
+            + " median \(String(format: "%.4f", measured.median)) ms (bar 16 ms); endHold runs"
+            + " \(milliseconds(measured.ends)), median \(String(format: "%.4f", measured.endsMedian)) ms")
+        #expect(measured.median < 16, "ms, one lift on 300 lines")
+      }
+
+      /// The lift of a heading's section on the 300-line page of sections (`h10`, the heading and the nine rows that
+      /// move with it, all shown and dimmed but the heading), the caret in row 150 (`h15`), ten times; the same window
+      /// and the same bar as the lift of a line.
+      @Test func a_section_s_lift_on_300_lines_costs_under_16_ms() throws {
+        let screen = try Screen.editing(sections(), height: 3_000)
+        let measured = try timeLifts(on: screen, caretIn: "h15", lifting: "h10")
+        #expect(measured.held == ["h10", "s10-a", "s10-b", "s10-c", "s10-x", "s10-y", "s10-z"])
+        #expect(measured.dimmed == 9, "the section's nine rows below its heading are dimmed")
+        print(
+          "Lift: on 300 lines, the caret in h15, h10's section lifted, \(measured.shown) rows shown,"
+            + " \(measured.dimmed) dimmed, to the list laid out: runs \(milliseconds(measured.lifts)),"
+            + " median \(String(format: "%.4f", measured.median)) ms (bar 16 ms); endHold runs"
+            + " \(milliseconds(measured.ends)), median \(String(format: "%.4f", measured.endsMedian)) ms")
+        #expect(measured.median < 16, "ms, one section's lift on 300 lines")
       }
     }
   }

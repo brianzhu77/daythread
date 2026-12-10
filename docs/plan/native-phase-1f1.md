@@ -1187,31 +1187,41 @@ are read live (Decisions, Task 8).
 simulator, alone inside the lock (`ContinuousClock`; measured). A user's browser renderer held about three cores the
 whole evening (load about 6.5 with nothing of ours running).
 
-| Run | Load (1 min) | M8 drop, 20 moves: median (bar 50 ms) | Lift, 10: median (bar 16 ms) | `endHold`: median | M7 landing: median (bar 1 ms) | 300 rows' frames read: median (bar 5 ms) | Held landing read live: still / after a scroll |
-|---|---|---|---|---|---|---|---|
-| bite (bars at 0.001 ms) | 10.2 | 24.1026 ms, failed as meant | 11.4159 ms, failed as meant | 0.0019 ms | 0.0003 ms | 0.4989 ms | 0.5160 / 0.5276 ms |
-| 1 | 7.1 | 30.7179 ms | 8.9868 ms | 0.0017 ms | 0.0003 ms | 0.4976 ms | 0.5122 / 0.5260 ms |
-| 2 | 7.3 | 31.1794 ms | 8.4706 ms | 0.0017 ms | 0.0003 ms | 0.5064 ms | 0.4886 / 0.5195 ms |
-| 3 | 7.9 | 23.9178 ms | 11.8805 ms | 0.0020 ms | 0.0003 ms | 0.5182 ms | 0.5203 / 0.5221 ms |
+| Run | Load (1 min) | M8 drop, 20 moves: median (bar 50 ms) | Lift of `l200`, 10: median (bar 16 ms) | Lift of `h10`'s section, 10: median (bar 16 ms) | `endHold`: median, line / section | M7 landing: median (bar 1 ms) | 300 rows' frames read: median (bar 5 ms) | Held landing read live: still / after a scroll |
+|---|---|---|---|---|---|---|---|---|
+| bite (bars at 0.001 ms) | 10.2 | 24.1026 ms, failed as meant | 11.4159 ms, failed as meant | (not yet built) | 0.0019 ms / – | 0.0003 ms | 0.4989 ms | 0.5160 / 0.5276 ms |
+| 1 | 7.1 | 30.7179 ms | 8.9868 ms | (not yet built) | 0.0017 ms / – | 0.0003 ms | 0.4976 ms | 0.5122 / 0.5260 ms |
+| 2 (log overwritten by run 3; read from the screen) | 7.3 | 31.1794 ms | 8.4706 ms | (not yet built) | 0.0017 ms / – | 0.0003 ms | 0.5064 ms | 0.4886 / 0.5195 ms |
+| 3 | 7.9 | 23.9178 ms | 11.8805 ms | (not yet built) | 0.0020 ms / – | 0.0003 ms | 0.5182 ms | 0.5203 / 0.5221 ms |
+| fix round 1, bite (the section's bar at 0.001 ms) | 8.4 | 31.3831 ms | 9.1834 ms | 9.7155 ms, failed as meant | 0.0015 / 0.0054 ms | 0.0003 ms | 0.5012 ms | 0.4897 / 0.5380 ms |
+| 4 (fix round 1, the tree as committed) | 9.4 | 24.2495 ms | 11.6270 ms | 12.8845 ms | 0.0022 / 0.0064 ms | 0.0003 ms | 0.5179 ms | 0.5330 / 0.5464 ms |
 
 M8 (`a_drop_on_300_lines_costs_under_50_ms`): `h10`'s section (the heading and nine rows, nesting to depth 2) moved
-after `s29-z` and back before `h11`, ten times, each `moveHeld` to the list laid out; the first move of every run is the
-fastest (about 9 to 10 ms), the rest 23 to 33 ms, so the drop holds its bar with about 1.6 times room. The lift
-(`a_lift_on_300_lines_costs_under_16_ms`, 59 rows shown) holds its bar with 1.3 to 1.9 times room, the closest of the
-slice's bars. Task 3's and Task 8's figures, run again beside them, are unchanged.
+after `s29-z` and back before `h11`, ten times, each `moveHeld` to the list laid out. The first move of every run is the
+fastest (9.5 to 12.3 ms); most others are 22.7 to 33.6 ms, a few 13.6 to 19.2 ms, and the slowest single moves were 41.8,
+53.2 and 82.3 ms (one each in three runs). Every median holds its bar with about 1.6 times room or more. **Not timed:**
+the day screen's `onMoved` (its `Moved '…'` notice and Task 10's `wrote(_:_:)`, none of which the editor's test has)
+and the save itself (the engine's `save-editor` after `report()`).
+
+The lifts (`a_lift_on_300_lines_costs_under_16_ms`, `a_section_s_lift_on_300_lines_costs_under_16_ms`) are each
+`heldForLift`, `beginHold` and the layout after, in a 3,000-point window (59 rows shown): a proxy, not a lift a person
+can make (Decisions, Task 11). `l200` is a lone paragraph, so nothing is dimmed; `h10`'s section dims its nine rows
+below the heading (counted, `heldAlpha` set). Both hold their bar with 1.2 to 1.9 times room, the closest of the slice's
+bars. **Not timed:** the system's drag session start and its lifted preview, and the keyboard's relayout as it goes
+down (later turns of the run loop). Task 3's and Task 8's figures, run again beside them, are unchanged.
 
 **M1, turn about** (Global Constraints' procedure): main `0276ae15` in a detached worktree carrying the chip test below
 uncommitted, the head (`d6481dec` and this task's tests), each built once with its own derived data, then
 `test_typing_into_the_150th_line_of_300` and `test_typing_into_the_5th_line_of_10`, main then head, a warm pair (not
 counted) and three pairs, one taking of the lock; then, twice more, the same three pairs (no rebuild). Median ms per
-keystroke to the list laid out; the load is the 1-minute average at each pair's start.
+keystroke to the list laid out; the load is the 1-minute average at the start of each pair's main run.
 
 | Sitting, pair | Load | 300 lines: main / head (head − main) | 10 lines: main / head (head − main) |
 |---|---|---|---|
 | 1, warm | 32.4 (the builds) | 8.182 / 8.253 | 3.632 / 3.596 |
 | 1, 1 | 11.3 | 8.240 / 8.259 (+0.019) | 3.581 / 3.579 (−0.002) |
 | 1, 2 | 8.2 | 8.156 / 8.100 (−0.056) | 3.592 / 3.607 (+0.015) |
-| 1, 3 | 8.4 | 8.198 / 8.101 (−0.097) | 3.590 / 3.684 (+0.094) |
+| 1, 3 | 8.7 | 8.198 / 8.101 (−0.097) | 3.590 / 3.684 (+0.094) |
 | 1, spread of main | | 0.084 | 0.011 |
 | 2, warm | 8.0 | 8.806 / 8.218 | 3.940 / 3.619 |
 | 2, 1 | 10.5 | 8.247 / 8.211 (−0.036) | 3.754 / 3.647 (−0.107) |
@@ -1221,7 +1231,7 @@ keystroke to the list laid out; the load is the 1-minute average at each pair's 
 | 3, warm | 8.7 | 8.152 / 8.336 | 3.618 / 3.946 |
 | 3, 1 | 8.5 | 8.151 / 8.446 (+0.295) | 3.640 / 3.675 (+0.035) |
 | 3, 2 | 7.8 | 8.217 / 8.774 (+0.557) | 3.656 / 3.711 (+0.055) |
-| 3, 3 | 10.0 | 8.443 / 8.189 (−0.254) | 3.688 / 3.562 (−0.126) |
+| 3, 3 | 7.8 | 8.443 / 8.189 (−0.254) | 3.688 / 3.562 (−0.126) |
 | 3, spread of main | | 0.292 | 0.048 |
 
 By the letter of the rule, each sitting has pairs where the head exceeds its main by more than that sitting's spread:
@@ -1233,7 +1243,7 @@ difference is +0.051 ms on 300 lines (0.6 %) and −0.012 ms on 10 lines; main's
 controller's (Decisions, Task 11).
 
 **Typing in a to-do row and in a line with a chip** (neither of the two tests above does: they type into a plain
-paragraph): one run each side, at the end of sitting 1 (load 8.4 and 9.7), 300 lines, printed, no bar.
+paragraph): one run each side, at the end of sitting 1 (load 8.4 at main's start, 9.7 at the head's), 300 lines, printed, no bar.
 
 | Test | Main | Head |
 |---|---|---|
@@ -1599,16 +1609,36 @@ paragraph): one run each side, at the end of sitting 1 (load 8.4 and 9.7), 300 l
 - **The lift's window is 3,000 points tall.** In a phone-high window the caret's line is kept in view
   (`followKeyboard` reveals the caret at each layout), so after a scroll to `l200` the list came back to `l150` and
   `l200` had no cell to press (the first bite run failed there: `list.cellForItem(at: liftedRow)` nil). Tall, both rows
-  are shown at once (59 rows), so `heldForLift` decides on a shown cell as a press would; the lift dims every shown row,
-  so this makes it dearer. Timed: `heldForLift`, `beginHold` and the layout after; `endHold` apart (0.002 ms).
+  are shown at once (59 rows), so `heldForLift` decides on a shown cell as a press would. Timed: `heldForLift`,
+  `beginHold` and the layout after; `endHold` apart (0.002 ms). **It is a proxy, not a lift a person can make, and it
+  errs both ways (corrected in fix round 1; the first wording said the lift dims every shown row, which is wrong):**
+  `beginHold` dims only the rows that move with what is held, less the lifted row, so `l200`, a lone paragraph, dims
+  nothing (the cheapest held set, cheaper than a real lift of a nested line or a section), while the 59 shown rows make
+  the loop over the shown cells and the layout longer than a phone's 19 or so (dearer).
+- **Fix round 1: the lift of a section, measured and barred** (`a_section_s_lift_on_300_lines_costs_under_16_ms`):
+  on the 300-line page of sections, the caret in row 150 (`h15`), `h10`'s section lifted (7 held ids, its nine rows
+  below the heading dimmed, counted by `heldAlpha` on the shown cells), the same 3,000-point window, ten times. Its
+  median (9.72 and 12.88 ms in the two runs) was under 16 ms, so it got the same bar. Both lifts share one helper,
+  `timeLifts(on:caretIn:lifting:)`, whose `defer` ends the hold and editing when a lift throws before its `endHold`.
 - **Shown to bite (not committed; `git diff` clean afterwards):** both bars turned to 0.001 ms failed only their own
-  tests (`median < 0.001`), the three earlier bars passing in the same run.
+  tests (`median < 0.001`), the three earlier bars passing in the same run; in fix round 1 the section's bar turned to
+  0.001 ms failed only its own test.
+- **Fix round 1: what the test files were when measured.** `TypingFeelTests.swift` was last changed at 01:57 and
+  `LineMoveCostTests.swift` at 02:02 (the bars put back after the bite run), both before the turn about's head build at
+  02:10; neither changed again before the commit `22c6cc0b`, so the turn about, runs 1 to 3 and that commit are the same
+  tests. Run 4 is of the tree as committed in fix round 1.
 - **The chip line for M1 is a test of its own, `test_typing_into_a_150th_line_of_300_holding_a_chip`**
   (`typingWorkspace(…, chipped: true)`): line 150 holds a date chip dated the day before (so no events row of today
   is added) then a space and its words, so each keystroke grows the text after the chip by one byte, as the test's wait
-  counts. It is found by its row id (its text starts with the chip's attachment); `typed` starts from the line's own
-  text, the same value as before for the other tests. Printed, never budgeted; main got the same file uncommitted. The
-  to-do row's case is the existing `test_typing_into_a_marked_150th_line_of_300`.
+  counts. It is found by its row id, and asserts that its text begins with the chip's attachment (U+FFFC) and ends in
+  its words; `typed` starts from the line's own text, the same value as before for the other tests. Printed, never
+  budgeted; main got the same file uncommitted. **On request only** (fix round 1): it skips unless
+  `DAYTHREAD_FEEL_BUDGET` is `1`, as the budget pair is only judged then, so an ordinary run neither waits on it nor
+  fails on a main-thread stall there (seen skipped without the flag, passing with it: 9.013 ms, load 9.9). The to-do
+  row's case is the existing `test_typing_into_a_marked_150th_line_of_300`.
+- **The controller's ruling on M1 (fix round 1): not the slice's miss.** No direction over nine pairs (mean +0.051 ms
+  with a standard error of 0.095 on 300 lines, signs split); the misses move between tests; the head was faster on the
+  to-do and chip rows. Not run again.
 - **M1: not judged by me; for the controller.** Three sittings of three pairs each (the second and third being the two
   repeats the controller allowed): by the letter, every sitting has a pair where the head exceeds its main by more than
   main's spread, but a different test misses in each, by 0.003 to 0.265 ms, while the head is below main in other
