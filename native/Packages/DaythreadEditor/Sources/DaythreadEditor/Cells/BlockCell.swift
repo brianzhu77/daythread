@@ -15,6 +15,19 @@
 
     /// A cell that places a view of its own (not part of its content configuration) moves it here.
     func indentationDidChange() {}
+
+    /// The alpha the row is drawn with while it moves with a held line (a drag is out), or nil for the list's own.
+    final var heldAlpha: CGFloat? {
+      didSet { alpha = heldAlpha ?? 1 }
+    }
+
+    /// The list sets a cell's alpha from its layout attributes each time it applies them (a new width, a row measured
+    /// as the autoscroll brings it on, an animated snapshot's layout), with no `willDisplay` after: measured, a held
+    /// row came back at 1. So the held alpha is applied again here.
+    override func apply(_ layoutAttributes: UICollectionViewLayoutAttributes) {
+      super.apply(layoutAttributes)
+      if let heldAlpha { alpha = heldAlpha }
+    }
   }
 
   /// How a line's words are set: the system text style, and what the row's kind adds to it.

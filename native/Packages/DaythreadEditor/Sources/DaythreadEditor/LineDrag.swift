@@ -103,11 +103,11 @@
     }
 
     func collectionView(_ collectionView: UICollectionView, dropSessionDidExit session: UIDropSession) {
-      screen?.showDropLine(nil)
+      screen?.holdLeft()
     }
 
     func collectionView(_ collectionView: UICollectionView, dropSessionDidEnd session: UIDropSession) {
-      screen?.showDropLine(nil)
+      screen?.holdLeft()
     }
 
     func collectionView(_ collectionView: UICollectionView, performDropWith coordinator: UICollectionViewDropCoordinator) {
