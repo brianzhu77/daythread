@@ -322,7 +322,7 @@
     /// The rows that move with what is held but the lifted one (their nested rows included), by code units.
     private var dimmedIDs: Set<[UInt8]> = []
     /// The cells dimmed while a drag is out, to undim at its end (a cell the list keeps off screen among them).
-    private var dimmedCells: [UICollectionViewCell] = []
+    private var dimmedCells: [BlockCell] = []
     /// How the lift's words are spoken (tests replace it).
     var announce: @MainActor (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }
     lazy var lineDrag = LineDrag(self)
@@ -1419,10 +1419,21 @@
     /// line put at it (hidden for none). The finger's place on the list's frame is kept, so a redraw while it is still
     /// places the line again (`heldListRedrawn`).
     func holdMoved(toY y: CGFloat) -> Landing? {
+      guard !heldIDs.isEmpty else {
+        holdLeft()
+        return nil
+      }
       fingerOnList = y - collectionView.contentOffset.y
       let landed = landing(atY: y)
       showDropLine(landed)
       return landed
+    }
+
+    /// The finger's height is no longer the drag's (it left the list, the session ended, the drop was taken): it is
+    /// forgotten and the line hidden, so no redraw brings the line back before the next update.
+    func holdLeft() {
+      fingerOnList = nil
+      showDropLine(nil)
     }
 
     /// A snapshot was applied while a line is held: the rows that move with it dimmed again from the new rows (the
@@ -1541,6 +1552,8 @@
     /// not have done it.
     func beginHold(_ held: [String], lifting lifted: ListItem?) {
       endEditingForLift()
+      // No height is known until the session's first update.
+      fingerOnList = nil
       heldIDs = held
       liftedItem = lifted
       var moving = rowsMoving(with: held)
@@ -1560,12 +1573,11 @@
 
     /// The drag ended, dropped or not: nothing held, nothing dimmed.
     func endHold() {
-      showDropLine(nil)
-      fingerOnList = nil
+      holdLeft()
       heldIDs = []
       liftedItem = nil
       dimmedIDs = []
-      for cell in dimmedCells { cell.alpha = 1 }
+      for cell in dimmedCells { cell.heldAlpha = nil }
       dimmedCells = []
     }
 
@@ -1573,8 +1585,9 @@
     /// (`landing(atY:)`), then `moveHeld`. Nil when nothing is held, the page no longer holds it, there is no landing,
     /// or the move is refused.
     func dropHeld(atY y: CGFloat) -> IndexPath? {
-      // Gone before the page is drawn again, accepted or refused.
-      showDropLine(nil)
+      // Gone before the page is drawn again, accepted or refused, and not brought back by the move's redraw: once the
+      // drop is taken the finger's height is no longer the drag's.
+      holdLeft()
       guard let landing = landing(atY: y) else { return nil }
       return moveHeld(heldIDs, to: landing.target)
     }
@@ -1651,14 +1664,15 @@
     /// list dimmed undimmed when it shows another row (a cell reused, for the lifted row too); the lifted row's look is
     /// otherwise the system's. Nothing while none is out.
     fileprivate func dimIfHeld(_ cell: UICollectionViewCell, at indexPath: IndexPath) {
-      guard !heldIDs.isEmpty, let item = dataSource.itemIdentifier(for: indexPath) else { return }
+      guard !heldIDs.isEmpty, let cell = cell as? BlockCell, let item = dataSource.itemIdentifier(for: indexPath)
+      else { return }
       let dimmed =
         if item != liftedItem, case .line(let id) = item { dimmedIDs.contains(Array(id.utf8)) } else { false }
       if dimmed {
-        cell.alpha = Self.heldRowAlpha
+        cell.heldAlpha = Self.heldRowAlpha
         if !dimmedCells.contains(where: { $0 === cell }) { dimmedCells.append(cell) }
       } else if let index = dimmedCells.firstIndex(where: { $0 === cell }) {
-        cell.alpha = 1
+        cell.heldAlpha = nil
         dimmedCells.remove(at: index)
       }
     }

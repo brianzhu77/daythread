@@ -326,6 +326,7 @@
         unlaid.setContentOffset(CGPoint(x: 0, y: estimated.minY - 200), animated: false)
         let finger = upperHalf(of: estimated)
         let landed = try #require(screen.controller.landing(atY: finger))
+        unlaid.layoutIfNeeded()
         let measured = try #require(screen.controller.landingRows(holding: ["l1"]).landing(atY: Double(finger)))
         #expect(landed == measured)
         #expect(measured.target != MoveTarget(id: "l150", place: .before), "the measured rows moved under the finger")
