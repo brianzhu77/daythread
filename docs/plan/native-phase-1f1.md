@@ -40,7 +40,11 @@ so under Corrections.
 revised after its builder check, and the spike's report). **Two pull requests**: Task 1 alone (it touches `src/` and
 deploys), then Tasks 2 to 12 on a branch cut from main once Task 1 is merged.
 
-**Status (2026-12-09):** planned; nothing built.
+**Status (2026-12-10):** Tasks 1 to 12 built. The slice seen end to end on the simulator against 3750 (Task 12): the
+whole `ui-test.sh` run on the full tree (`c41ef166`) passed in 4,247 s (70.8 minutes, the watchdog 75): the app's unit
+tests 902 Swift Testing tests in 64 suites (one known issue, by design) and 39 XCTest tests (6 skipped, on request),
+the UI tests 133 (8 skipped, on request), no failure. D93's refused drop measured and ruled (Decisions, Task 12).
+Task 13 (his checks) is next.
 
 ## Global Constraints
 
@@ -291,6 +295,10 @@ Two new on screen, both the web's; one spoken. The middle dot is U+00B7, the ell
     keeps the rows removed one at a time, not a bare `EditablePage(document:)`, which would drop them from the next save.
 12. **D93's "the system's cancel animation home"** when `performDrop` does not drop is not measured (the spike only
     cancelled with no landing). Task 12 measures it once with an uncommitted hook and records what the system draws.
+    **As measured (Task 12):** no flight home. The held line taken out at the drop: its row gone at once, the preview
+    shrinking and fading where the finger let go (about 0.4 s); refused over an unchanged page: the row back at full
+    strength at once, the preview shrinking and fading at the finger. Nothing saved, no notice. Ruled by the
+    controller: this fade IS D93's silent refusal; no fallback drop at the row's own index (a hand check, Task 13).
 13. **The grip's look:** §19.4 names a 28-by-44 control and no symbol. The web draws six dots (`GripIcon`, ink-2); the
     app draws the system's reorder symbol `line.3.horizontal` in `.secondaryLabel` (the system component, the web's
     ink-2 role), as the spike's grip.
@@ -731,7 +739,8 @@ TODO                (heading, the template's)
   Pack the bags     (task)
   Hold my circle    (task)
 Events              (heading, the template's)
-  (empty)           (the template's empty bullet; the events rows take its place)
+  (empty)           (the template's empty bullet; it stays a row, below the events rows, which stand after the
+                    Events heading: corrected by Task 12, which first read "the events rows take its place")
 Good Stuffs         (heading, the template's)
   Slept well        (bullet, lines-slept)
   Long walk         (bullet, lines-walk)
@@ -1073,7 +1082,9 @@ committed), recorded.
 - `testALineMovesWithItsChildrenToADepth`: `drag("Kitchen", to: "Cherry tomatoes", at: 0.75)`: `Tomatoes`' children
   `Cherry tomatoes`, `Kitchen`; `Kitchen`'s child `Fix the tap`.
 - `testADropOnAGuestLandsAfterItsLine` (D92): `drag("Slept well", to: <the events row Standup>, at: 0.5)`: `Slept
-  well` right before `Good Stuffs` and after `Events`; both events rows still drawn.
+  well` right after `Events`, before its empty line and `Good Stuffs` (corrected by Task 12: first written "right
+  before `Good Stuffs`", on the false premise that the events rows take the empty line's place); both events rows
+  still drawn.
 
 **Looks** (real screen, iPhone 17, default and AX5, light and dark; screenshots taken during a hold by `xcrun simctl io
 booted screenshot` from the builder's shell while an on-request test, `TEST_RUNNER_DAYTHREAD_LINES_LOOKS=1`, holds 4 s;
@@ -1651,5 +1662,49 @@ paragraph): one run each side, at the end of sitting 1 (load 8.4 at main's start
   no product code changed.
 
 ### Task 12
+
+- **D93, measured once (Correction 12), with uncommitted hooks and probe test; ruled by the controller.** Recorded at
+  30 fps (`simctl io recordVideo`). (a) The held line taken out of the page at the drop (a `replace` as a sync would,
+  then the real `dropHeld` answering nil): the `Long walk` row is gone at once and the preview shrinks toward a chip
+  where the finger let go and fades in about 0.4 s. (b) The drop refused over an unchanged page (`performDrop` hides the
+  line and returns without `coordinator.drop`): the row is back at full strength at once and the preview shrinks and
+  fades at the finger the same way. Neither flies home; nothing is saved, no notice. **Ruling:** this fade is D93's
+  silent refusal; no fallback drop at the row's own index (in (a) there is no row to drop at). *Cost if wrong:* he finds
+  the fade abrupt over an unchanged page; the fallback is a few lines in `performDrop`. A hand check (Task 13). Frames:
+  `tests/evidence/native-phase-1f1/d93-refused-drop-frames.png`, `d93-held-line-gone-at-the-drop-frames.png`; a
+  sentence "As measured (Task 12)" added under D93 in `native-phase-1.md`.
+- **D92 on the seed: the events rows do not take the empty line's place.** They are placed `.after(lineID:)` the
+  `Events` heading (`DayGuests.eventGuests`), and the template's empty bullet stays a row below them (seen in every
+  screenshot). A drop over an events row therefore lands after `Events` (before its empty line), D92's "after the
+  line": `testADropOnAGuestLandsAfterItsLine` asserts `Events`, `Slept well`, `""`, `Good Stuffs`, both events rows still
+  drawn (ruled right by the controller). Task 5's seed text and this task's text corrected above.
+- **A finger held still near the list's top or bottom edge autoscrolls, and the drop lands on what is under the finger
+  then.** `testHoldingAHeadingMovesItsSection`'s first run, `Events` standing near the top edge, put `Notes` before
+  `TODO`. The test now starts from the page's top and scrolls only as far as `Notes` needs, so `Events` is held low on
+  the screen. A hand check (Task 13).
+- **Shown to bite (not committed, `git diff` clean afterwards), one run, the four mutations together (independent:
+  each test's landing goes through its own rule only):** `heldForLift` answering `[id]` failed the heading test
+  (`Notes` alone before `Events`); rule 5 of `LandingRows` off failed the nesting test (`Long walk` after `Garden`'s
+  subtree, at the top level); an `after` landing at the top-level ancestor failed the depth test (page unchanged); no
+  landing over a guest's frame failed the guest test (page unchanged).
+- **The looks are on-request tests** (`TEST_RUNNER_DAYTHREAD_LINES_LOOKS=1`): `testLooksAt{TheDefault,TheLargest}Size
+  In{Light,Dark}` and `testLooksOfTheAutoscrollAtTheLargestSize`. The shots are taken by `HoldCamera`, a thread shooting
+  every 0.25 s from before the helper's queries and keeping only the shots inside the hold's window, timed back from
+  when the press returns (the queries before a press last seconds and are never timed). Each look is a fresh launch,
+  the seed put back after it. Text size by launch argument, appearance by `XCUIDevice` with a teardown block; no
+  `simctl ui`. The simulator was light at the end (a screenshot).
+- **The depth-0 and depth-2 looks hold `Notes` over `Long walk` and `Basil` below `Cherry tomatoes`**: rows next to each
+  other. `Kitchen` and `Long walk` could not share the screen at the largest size (the helper's search failed there).
+- **The typed full line reads the wrap right after each key** (the value awaited first): a predicate wait polls once a
+  second, and a one-second wait per key never saw the frame grow.
+- **The autoscroll look is shot from the press on** (`lead`): at the largest size the scroll reaches the page's end in
+  about 2 s, so a window of the hold's last seconds showed only where it stopped. Seen: `Slept well` and `Long walk`
+  dimmed all through the scroll, the rows it brings at full strength, in light and dark.
+- **Not shot: the grip while a row action is out.** 3750 has no slow proxy and a row's action completes at once, so one
+  cannot be held out without a model call. A hand check (Task 13).
+- **Seen on the real screen** (iPhone 17, default and largest, light and dark; iPad not shown): see the report and
+  `tests/evidence/native-phase-1f1/`. The lifted preview is the full-width see-through band, the drop line pale through
+  it (dim blue in dark); the grip is not in the preview and no grip stays on the row; the notice wraps to two lines
+  with `Undo` under them at the largest size.
 
 ### Task 13
