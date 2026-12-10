@@ -623,6 +623,14 @@
       NSLayoutConstraint.activate(under ? planUnder : planBeside)
     }
 
+    /// Beside the words, `Plan for today` keeps its own room and the grip stands leading of it, adding none; under the
+    /// words (the accessibility sizes) the grip is at the row's edge. Read in `layoutSubviews`, once the button is laid
+    /// out.
+    override func gripTrailingEdge() -> CGFloat {
+      guard !planButton.isHidden, planBeside.first?.isActive == true else { return super.gripTrailingEdge() }
+      return effectiveUserInterfaceLayoutDirection == .rightToLeft ? planButton.frame.maxX : planButton.frame.minX
+    }
+
     // MARK: configure
 
     /// While another action is out for this row: words and marks in the tertiary colour.

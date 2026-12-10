@@ -1093,6 +1093,8 @@
       // His line, not a row jumped to, is what the list keeps from now on.
       screen?.endJumpKeep()
       screen?.lineSelectionDidChange(line)
+      // The caret's line shows its grip where lines drag (not the Mac, D76).
+      (line.superview as? LineBlockCell)?.gripShown = screen?.dragsLines ?? false
     }
 
     func textViewDidChangeSelection(_ textView: UITextView) {
@@ -1102,6 +1104,7 @@
 
     func textViewDidEndEditing(_ textView: UITextView) {
       guard let line = textView as? LineTextView else { return }
+      (line.superview as? LineBlockCell)?.gripShown = false
       screen?.lineDidEndEditing(line)
     }
 
@@ -1516,12 +1519,14 @@
     /// on the Mac (D76), on a page only shown, while an action is out, on a guest (D92), on a control of the row (the
     /// circle, a mark: their own press wins first anyway, this is the safeguard), in the caret's line (Correction 3),
     /// or on a row whose id the page does not hold exactly once (`x#2`, a repeated id). Separators and placeholders
-    /// lift (Correction 1).
+    /// lift (Correction 1). The grip is the one control that lifts, and the one way the caret's line does (Task 9).
     func heldForLift(at indexPath: IndexPath, point: CGPoint) -> [String]? {
       guard dragsLines, let page = editedPage, page.isReadable, !actionsHeld,
         case .line(let id)? = dataSource.itemIdentifier(for: indexPath), let cell = shownCell(at: indexPath)
       else { return nil }
-      if Self.control(at: cell.convert(point, from: collectionView), in: cell) != nil { return nil }
+      if let control = Self.control(at: cell.convert(point, from: collectionView), in: cell) {
+        return control is LineGrip ? page.held(by: id) : nil
+      }
       if (cell as? LineBlockCell)?.line.isFirstResponder == true { return nil }
       return page.held(by: id)
     }

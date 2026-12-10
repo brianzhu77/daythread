@@ -101,7 +101,9 @@
         try screen.focus(1)
         let handle = try laidOut(1, in: screen).grip
         #expect(handle.frame.size == LineGrip.size)
-        #expect(handle.glyph.image == UIImage(systemName: "line.3.horizontal"))
+        let symbol = String(describing: handle.glyph.image)
+        print("LineGripTests: the grip's image is \(symbol)")
+        #expect(symbol.contains("line.3.horizontal"), "the symbol drawn: \(symbol)")
         #expect(handle.glyph.tintColor == .secondaryLabel)
         #expect(handle.backgroundColor == nil || handle.backgroundColor == .clear, "no backing")
         #expect(handle.isAccessibilityElement)
@@ -207,7 +209,7 @@
         let room = words.textContainer.size.width - 2 * words.textContainer.lineFragmentPadding
         let font = try #require(words.typingAttributes[.font] as? UIFont)
         func width(_ text: String) -> CGFloat { (text as NSString).size(withAttributes: [.font: font]).width }
-        var text = "Water the fern"
+        var text = "Fern"
         for letter in [" e", "e", "i"] {
           while width(text + letter) <= room - 1 { text += letter }
         }

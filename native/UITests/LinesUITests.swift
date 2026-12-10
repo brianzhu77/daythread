@@ -102,6 +102,25 @@ final class LinesUITests: XCTestCase, LinesSeedTests {
     bringOnScreen(walk, in: app)
     bringOnScreen(slept, in: app)
     XCTAssertTrue(framed(walk, in: app) && framed(slept, in: app), "both rows on screen before the tap")
+    // High on the screen, where the keyboard will not reach it: the list would scroll the caret's line into view and
+    // move it for the keyboard, not for the grip.
+    let top = app.navigationBars.firstMatch.frame.maxY
+    let rise = walk.frame.minY - top - 120
+    if rise > 0 {
+      let list = app.collectionViews.firstMatch
+      let start = list.coordinate(withNormalizedOffset: .zero)
+        .withOffset(CGVector(dx: list.frame.width / 2, dy: walk.frame.minY - list.frame.minY))
+      start.press(
+        forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -rise)), withVelocity: .slow,
+        thenHoldForDuration: 0.3)
+    }
+    var settled = walk.frame
+    XCTAssertTrue(
+      eventually(5) {
+        defer { settled = walk.frame }
+        return walk.frame == settled && walk.frame.minY < app.windows.firstMatch.frame.height * 0.45
+      }, "Long walk high on the screen: \(walk.frame)")
+    XCTAssertTrue(framed(slept, in: app), "Slept well on screen")
     let wordsBefore = walk.frame
 
     walk.tapAtTheEnd()
