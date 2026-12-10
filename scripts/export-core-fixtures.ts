@@ -26,6 +26,8 @@ import { labelFor } from '../src/components/outbox.ts'
 import { carriedSince } from '../src/domain/carried.ts'
 import { repeatWords, type TodoRepeat, type TodoRepeatRule } from '../src/domain/todo-repeats.ts'
 import { addDays, anotherDayOptions, daysBetween, deadlinePassed, longLabel, near, shortLabel, taskDateTag, weekday } from '../src/components/dates.ts'
+import { chipLabel, pickerLabel, relativeDay } from '../src/components/date-labels.ts'
+import { mentionText } from '../src/domain/date-chip.ts'
 import { rowAction, rowMenu, type RowIntent } from '../src/components/row-menu-model.ts'
 import { rowNotices, rowNoticeText } from '../src/components/row-notices.ts'
 import { rowMarks, sinceLabel, type RowMarks } from '../src/components/row-marks.ts'
@@ -593,6 +595,51 @@ function aTask(over: Partial<Task> = {}): Task {
   expect('dates/tags: Due that day on a future page', text('due-on-a-future-pages-day, a-future-page, planned'), 'Due that day')
   if (cases.length !== 17 * 3 * 2) throw new Error('dates/tags: expected 17 shapes on 3 pages, planned and not')
   put('dates/tags.json', cases)
+}
+
+// dates/chip-labels.json: the words of a date chip (chipLabel), the picker's date (pickerLabel), its relative word (relativeDay) and the chip's stored text (mentionText).
+{
+  const rows: [name: string, date: string, time: string | null, want: string, opts?: { today?: string; pageDate?: string | null }][] = [
+    ['today', '2026-11-26', null, 'Today'],
+    ['today-at-half-past-nine', '2026-11-26', '09:30', 'Today · 9:30 AM'],
+    ['tomorrow-at-three', '2026-11-27', '15:00', 'Tomorrow · 3 PM'],
+    ['yesterday', '2026-11-25', null, 'Wed, Nov 25'],
+    ['two-days-on', '2026-11-28', null, 'Sat, Nov 28'],
+    ['eight-days-ago', '2026-11-18', null, 'Wed, Nov 18'],
+    ['nine-o-clock', '2026-11-28', '09:00', 'Sat, Nov 28 · 9 AM'],
+    ['noon', '2026-11-28', '12:00', 'Sat, Nov 28 · 12 PM'],
+    ['a-quarter-past-midnight', '2026-11-28', '00:15', 'Sat, Nov 28 · 12:15 AM'],
+    ['a-minute-to-midnight', '2026-11-28', '23:59', 'Sat, Nov 28 · 11:59 PM'],
+    ['half-past-noon', '2026-11-28', '12:30', 'Sat, Nov 28 · 12:30 PM'],
+    ['an-empty-time', '2026-11-28', '', 'Sat, Nov 28'],
+    ['next-year-on-this-year-s-page', '2027-01-05', null, 'Tue, Jan 5, 2027'],
+    ['next-year-on-next-year-s-page', '2027-01-05', null, 'Tue, Jan 5', { pageDate: '2027-01-04' }],
+    ['this-year-on-last-year-s-page', '2026-12-01', null, 'Tue, Dec 1, 2026', { pageDate: '2025-12-31' }],
+    ['a-page-with-no-date-this-year', '2026-12-01', null, 'Tue, Dec 1', { pageDate: null }],
+    ['a-page-with-no-date-next-year', '2027-02-03', '18:00', 'Wed, Feb 3, 2027 · 6 PM', { pageDate: null }],
+    ['tomorrow-across-the-year', '2027-01-01', null, 'Tomorrow', { today: '2026-12-31', pageDate: '2026-12-31' }],
+    ['today-on-a-past-page', '2026-11-26', null, 'Today', { pageDate: '2026-11-20' }],
+    ['a-leap-day', '2028-02-29', null, 'Tue, Feb 29, 2028'],
+    ['a-month-on', '2026-12-26', null, 'Sat, Dec 26'],
+    ['across-a-clock-change', '2027-03-17', null, 'Wed, Mar 17', { today: '2027-03-10', pageDate: '2027-03-10' }],
+  ]
+  const cases = rows.map(([name, date, time, want, opts]) => {
+    const today = opts?.today ?? TODAY
+    const pageDate = opts && 'pageDate' in opts ? opts.pageDate! : today
+    expect(`dates/chip-labels: ${name}`, chipLabel(date, time, today, pageDate), want)
+    return { name, date, time, today, pageDate, chipLabel: chipLabel(date, time, today, pageDate), pickerLabel: pickerLabel(date, pageDate ?? today), relativeDay: relativeDay(date, today), mentionText: mentionText({ date, time }, pageDate) }
+  })
+  const at = (name: string) => cases.find(c => c.name === name)!
+  expect('dates/chip-labels: yesterday reads Yesterday', at('yesterday').relativeDay, 'Yesterday')
+  expect('dates/chip-labels: eight days ago', at('eight-days-ago').relativeDay, '8 days ago')
+  expect('dates/chip-labels: tomorrow reads Tomorrow', at('tomorrow-at-three').relativeDay, 'Tomorrow')
+  expect('dates/chip-labels: a month on', at('a-month-on').relativeDay, 'in 30 days')
+  expect('dates/chip-labels: across a clock change', at('across-a-clock-change').relativeDay, 'in 7 days')
+  expect('dates/chip-labels: the picker names next year', at('next-year-on-this-year-s-page').pickerLabel, 'Tue, Jan 5, 2027')
+  expect('dates/chip-labels: the picker across the year', at('tomorrow-across-the-year').pickerLabel, 'Fri, Jan 1, 2027')
+  expect('dates/chip-labels: a page with no date always gets the year', at('a-page-with-no-date-this-year').mentionText, '@Dec 1, 2026')
+  expect('dates/chip-labels: the cases', cases.length, 22)
+  put('dates/chip-labels.json', cases)
 }
 
 // rows/menus.json and rows/another-day.json
@@ -3710,6 +3757,7 @@ The to-do row. The script runs in a fixed time zone and never reads the clock; e
 
 - \`dates/words.json\`: \`{ date, today, daysBetween, weekday, shortLabel, longLabel, near, sinceLabel, nextDayLabel }\`, a date worded the web's ways.
 - \`dates/tags.json\`: \`{ name, deadlineOn, attentionOn, today, pageDate, planned, text, passed }\`, \`taskDateTag\` and \`deadlinePassed\` for each shape of a to-do's dates on today's page, a past page and a future page, planned and not.
+- \`dates/chip-labels.json\`: \`{ name, date, time, today, pageDate, chipLabel, pickerLabel, relativeDay, mentionText }\`, the words of a date chip (\`chipLabel\`), of the picker's date (\`pickerLabel\`, with the year of \`pageDate\`, or of \`today\` when the page has none), of its relative word (\`relativeDay\`) and of the chip as stored text (\`mentionText\`); \`time\` is \`null\` or \`""\` for none.
 - \`rows/menus.json\`: \`{ name, status, role, planned, pageDate, today, menu }\`, what \`rowMenu\` offers (\`null\` for nothing).
 - \`rows/another-day.json\`: \`{ today, options }\`, \`anotherDayOptions\` for a week of days.
 - \`rows/marks.json\`: \`{ name, workspace, pageId, blockId, today, planned, marks }\`, what \`rowMarks\` says of one row (its role and plan day are the block's props); \`planned\` is the \`plannedOn\` of every to-do of the workspace.

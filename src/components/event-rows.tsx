@@ -10,13 +10,15 @@ import type { DayEvent } from '../domain/chip-events'
 import type { LocalDate, Page, Workspace } from '../domain/types'
 import { createContext, useContext } from 'react'
 import { useComponentsContext, type DefaultReactSuggestionItem, type SuggestionMenuProps } from '@blocknote/react'
-import { addDays, fromIso, todayIso } from './dates'
+import { todayIso } from './dates'
 import { RemindersStopped } from './reminders'
 import { CalendarIcon } from './icons'
 import { LineRefChip } from './line-ref-chip'
+import { chipLabel } from './date-labels'
 import { backLabel, eventsAnchor, eventsHeading, rowsFor, rowTime, shortTime, type EventsAnchor } from './event-words'
 
 export { eventsAnchor, eventsHeading, rowsFor, rowTime, shortTime }
+export { chipLabel, pickerLabel, relativeDay } from './date-labels'
 
 const key = new PluginKey<DecorationSet>('daythread-event-rows')
 /**
@@ -114,25 +116,6 @@ export function EventRows({ rows, page, workspace, pageEnd }: { rows: DayEvent[]
       {rows.some(e => e.date >= todayIso()) && <RemindersStopped />}
     </div>
   )
-}
-
-/** The picker's date (Jazz §1): "Thu, Nov 20", with the year when it isn't the page's (or today's) year. */
-export function pickerLabel(date: LocalDate, yearOf: LocalDate): string {
-  return fromIso(date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(yearOf.slice(0, 4) === date.slice(0, 4) ? {} : { year: 'numeric' }) })
-}
-/** The picker's quiet right label for a suggested day: "Today", "Tomorrow", "in 3 days", "2 days ago". */
-export function relativeDay(date: LocalDate, today: LocalDate): string {
-  const n = Math.round((fromIso(date).getTime() - fromIso(today).getTime()) / 86_400_000)
-  return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === -1 ? 'Yesterday' : n > 0 ? `in ${n} days` : `${-n} days ago`
-}
-/** The chip's own label (Jazz §2): "Thu, Nov 20 · 3 PM", "Today", "Tomorrow"; the year only off the page's year. */
-export function chipLabel(date: LocalDate, time: string | null, today: LocalDate, pageDate: LocalDate | null): string {
-  const d = fromIso(date)
-  const day = date === today ? 'Today' : date === addDays(today, 1) ? 'Tomorrow'
-    : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(pageDate?.slice(0, 4) === date.slice(0, 4) || (!pageDate && today.slice(0, 4) === date.slice(0, 4)) ? {} : { year: 'numeric' }) })
-  if (!time) return day
-  const [h, m] = time.split(':').map(Number) as [number, number]
-  return `${day} · ${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`
 }
 
 /** The date of the day page the editor is showing (null on a document page), for the chip's year rule. */
