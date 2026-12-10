@@ -127,8 +127,7 @@ final class LinesUITests: XCTestCase, LinesSeedTests {
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard up")
     XCTAssertTrue(eventually(5) { app.focusedLine.value as? String == "Long walk" }, "the caret in Long walk")
     XCTAssertTrue(handle.waitForExistence(timeout: 5), "the grip on the caret's line")
-    XCTAssertTrue(
-      eventually(5) { walk.frame == wordsBefore }, "Long walk's words where they were: \(walk.frame), \(wordsBefore)")
+    XCTAssertEqual(walk.frame, wordsBefore, "Long walk's words where they were before the tap")
     XCTAssertTrue(framed(slept, in: app), "Slept well above the keyboard")
 
     handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
