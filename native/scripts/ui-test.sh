@@ -58,9 +58,11 @@ repo=$(dirname "$native")
 part_a="DraftUITests RepeatBlockerUITests TasksUITests WritingUITests DayUITests TickUITests SignInUITests"
 part_b="CalendarUITests MorningUITests LinesUITests LinesSeedUITests RowUITests DayRowSheetsUITests"
 
-class_pattern='^[[:space:]]*((public|internal|open|final)[[:space:]]+)*class[[:space:]]+[A-Za-z0-9_]+[[:space:]]*:[[:space:]]*XCTestCase([[:space:],{]|$)'
+# Before `class`: any attributes (`@MainActor`, `@available(iOS 17, *)`) and access or final words, in any order.
+class_prefix='^[[:space:]]*((@[A-Za-z0-9_]+(\([^)]*\))?|public|internal|open|final|private|fileprivate)[[:space:]]+)*class[[:space:]]+'
+class_pattern="${class_prefix}[A-Za-z0-9_]+[[:space:]]*:[[:space:]]*XCTestCase([[:space:],{]|\$)"
 found_classes=$(grep -hE "$class_pattern" "$native"/UITests/*.swift \
-  | sed -E 's/^[[:space:]]*((public|internal|open|final)[[:space:]]+)*class[[:space:]]+([A-Za-z0-9_]+).*/\3/' | sort -u)
+  | sed -E "s/${class_prefix}([A-Za-z0-9_]+).*/\\4/" | sort -u)
 for class in $found_classes; do
   in_a=0 in_b=0
   for listed in $part_a; do [ "$listed" = "$class" ] && in_a=1; done
