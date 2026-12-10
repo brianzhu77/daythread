@@ -44,6 +44,11 @@
 
       private func document(_ blocks: [Block]) -> String { Document.write(blocks) }
 
+      /// Whether two heights are within half a pixel: the drop line is put on the screen's pixel grid.
+      private func onePixel(_ drawn: CGFloat, _ expected: CGFloat, in screen: Screen) -> Bool {
+        abs(drawn - expected) <= 0.5 / max(screen.list.traitCollection.displayScale, 1) + 0.0001
+      }
+
       /// The section 19 cache is not built (the controller's ruling): each landing reads the rows as laid out now.
       @Test func each_landing_reads_the_rows_as_laid_out_now() throws {
         let screen = try editing(fiveBullets())
@@ -204,7 +209,8 @@
         let landed = screen.controller.holdMoved(toY: upperHalf(of: measured))
         #expect(landed?.target == MoveTarget(id: target, place: .before))
         #expect(landed?.lineY == Double(measured.minY))
-        #expect(screen.controller.dropLine.frame.midY == measured.minY, "the drop line is at its edge")
+        #expect(
+          onePixel(screen.controller.dropLine.frame.midY, measured.minY, in: screen), "the drop line is at its edge")
       }
 
       /// A redraw while the finger is still: the line is placed again from the new rows at once, not left where the
@@ -214,14 +220,14 @@
         screen.controller.beginHold(["e"], lifting: .line("e"))
         let finger = upperHalf(of: try frameOf("c", in: screen))
         let before = try #require(screen.controller.holdMoved(toY: finger))
-        #expect(screen.controller.dropLine.frame.midY == CGFloat(before.lineY))
+        #expect(onePixel(screen.controller.dropLine.frame.midY, CGFloat(before.lineY), in: screen))
         let tall = String(repeating: "A line that wraps over several lines ", count: 4)
         screen.controller.replace(
           document: document([block("n", "bulletListItem", text: tall)] + fiveBullets()), in: try makeWorkspace())
         let now = try #require(screen.controller.landingRows(holding: ["e"]).landing(atY: Double(finger)))
         #expect(now.lineY != before.lineY, "the rows under the finger moved")
         #expect(!screen.controller.dropLine.isHidden)
-        #expect(screen.controller.dropLine.frame.midY == CGFloat(now.lineY))
+        #expect(onePixel(screen.controller.dropLine.frame.midY, CGFloat(now.lineY), in: screen))
       }
 
       /// A redraw that takes what is held away hides the line.

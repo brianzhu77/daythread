@@ -325,7 +325,7 @@
     private var dimmedCells: [UICollectionViewCell] = []
     /// How the lift's words are spoken (tests replace it).
     var announce: @MainActor (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }
-    private lazy var lineDrag = LineDrag(self)
+    lazy var lineDrag = LineDrag(self)
     /// The 2-pt line that shows where a held line lands (D71): the tint, over every cell, in the list's content so it
     /// scrolls with the rows. Hidden unless a landing shows (`showDropLine`).
     private(set) lazy var dropLine: UIView = {
@@ -1597,8 +1597,14 @@
       let leading = rowContentLeadingEdge(atDepth: landing.depth, rightToLeft: rightToLeft)
       let trailing = list.bounds.width - (rightToLeft ? list.layoutMargins.left : list.layoutMargins.right)
       let thickness: CGFloat = 2
+      // On the screen's pixel grid: a row at a large text size has a fractional edge, and a 2-point line on half a pixel
+      // is drawn blurred.
+      let scale = max(list.traitCollection.displayScale, 1)
+      func onThePixel(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
+      let left = onThePixel(leading)
       dropLine.frame = CGRect(
-        x: leading, y: CGFloat(landing.lineY) - thickness / 2, width: max(trailing - leading, 0), height: thickness)
+        x: left, y: onThePixel(CGFloat(landing.lineY) - thickness / 2),
+        width: max(onThePixel(trailing) - left, 0), height: thickness)
       dropLine.backgroundColor = list.tintColor
       dropLine.isHidden = false
     }
