@@ -985,6 +985,28 @@ Hand checks, each one line:
 
 ### Task 2
 
+- **The balance** (seconds per class from the newest whole run, made on this slice's base: CalendarUITests 215,
+  DayUITests 55, DraftUITests 446, LinesSeedUITests 117, LinesUITests 317, MorningUITests 230, RepeatBlockerUITests 504,
+  RowUITests 225, SignInUITests 7, TasksUITests 408, TickUITests 31, WritingUITests 242, DayRowSheetsUITests about 200,
+  its last 3 tests after the runner's restart read 85). The brief's first split was about 16 minutes against 34. Now
+  `a` = DraftUITests 446, RepeatBlockerUITests 504, TasksUITests 408, WritingUITests 242, DayUITests 55, TickUITests 31,
+  SignInUITests 7 = 1693 s (28 min); `b` = CalendarUITests 215, MorningUITests 230, LinesUITests 317, LinesSeedUITests
+  117, RowUITests 225, DayRowSheetsUITests 200 = 1304 s (22 min). The difference is 389 s (under ten minutes) and each
+  part is far under 40 minutes; `ChipsUITests` (Task 7) joins `b`, the lighter part.
+- **The check** reads every `XCTestCase` subclass under `native/UITests/*.swift`, whatever its name ends in and
+  whatever follows `XCTestCase` (`LinesUITests` and `DayRowSheetsUITests` also adopt a protocol); protocols and helpers
+  that are not such a subclass are not classes of the run. It exits 1 naming a class in neither or both lists, or a
+  listed name that is no such class.
+- **The controller's ruling, `onScreen` hardened** (`RepeatsSeed.swift`): in the morning's whole run
+  `DayRowSheetsUITests.test_mount_the_mirror_is_words` failed at `RepeatsSeed.swift:74` with XCUITest's own "Failed to
+  determine hittability of "Mount the mirror" TextView: Activation point invalid and no suggested hit points based on
+  element frame", the row lying half under the tab bar. `onScreen(_:in:)` asked `isHittable` before comparing the frame
+  with the bars; it now compares the frame first and asks only for an element wholly between the bars (the same result
+  for every element that was on screen before). The same order is applied in the two other helpers that already held
+  both a frame comparison and `isHittable` (`RowUITests.reveal`, and the `drag(until:)` condition in
+  `MorningUITests`); `waitUntilHittable` (`RepeatsSeed.swift`) and `scrollToTheTop` (`Launch.swift`) have no frame
+  comparison and are unchanged.
+
 ### Task 3
 
 ### Task 4
