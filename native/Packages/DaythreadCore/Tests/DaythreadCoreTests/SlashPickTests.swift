@@ -93,11 +93,11 @@ import Testing
   }
 
   @Test func a_separator_replacing_an_empty_line_keeps_its_nested_lines() {
-    var page = world(Lines.line("a", "/sep", children: [Lines.line("c", "Child")]), Self.e)
+    var page = world(Lines.line("a", "/sep", children: [Lines.line("c", "Child")]), Self.b)
 
     _ = page.pick(.divider, in: "a", removing: 0..<4)
 
-    #expect(Lines.outline(page) == ["n1 divider ''", "  c paragraph 'Child'", "n2 paragraph ''", "e paragraph ''"])
+    #expect(Lines.outline(page) == ["n1 divider ''", "  c paragraph 'Child'", "n2 paragraph ''", "b paragraph 'Call /h2'"])
   }
 
   @Test func a_separator_after_words_goes_after_the_line() {

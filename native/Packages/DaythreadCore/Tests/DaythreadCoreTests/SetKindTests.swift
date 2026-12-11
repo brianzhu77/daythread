@@ -21,12 +21,12 @@ import Testing
       (.bullet, "bulletListItem", nil),
       (.numbered(start: nil), "numberedListItem", nil),
       (.quote, "quote", nil),
-      (.heading(level: 3), "heading", "3"),
     ]
     for (target, type, level) in cases {
       var page = dayPage(plan())
 
-      let made = try #require(page.setKind(target, of: "p"), "\(type)")
+      let result = page.setKind(target, of: "p")
+      let made = try #require(result, "\(type)")
 
       #expect(made.id == "p" && made.type == type, "\(type)")
       let stored = try #require(Lines.find("p", in: page.blocks), "\(type)")
@@ -37,6 +37,11 @@ import Testing
       #expect(stored.children.map(\.id) == ["c"], "\(type)")
       #expect(page.document != Lines.document(plan()), "\(type)")
     }
+
+    // A heading, on a line with none nested.
+    var alone = dayPage(Lines.line("p", "Plan"))
+    #expect(alone.setKind(.heading(level: 3), of: "p")?.type == "heading")
+    #expect(Lines.find("p", in: alone.blocks)?.props["level"]?.intValue == 3)
 
     // Back to a paragraph from a bullet.
     var bullet = dayPage(Lines.line("p", "bulletListItem", props: Self.red, "Plan", children: [Self.nested]))
@@ -49,7 +54,7 @@ import Testing
 
   @Test func a_line_made_a_to_do_gets_the_editor_s_task_id() throws {
     var page = dayPage(plan())
-    _ = try #require(page.setKind(.todo, of: "p"))
+    try #require(page.setKind(.todo, of: "p") != nil)
     let stored = try #require(Lines.find("p", in: page.blocks))
     #expect(stored.type == "task")
     #expect(stored.props["taskId"]?.stringValue == "editor-task:p")
@@ -59,7 +64,7 @@ import Testing
     #expect(stored.children.map(\.id) == ["c"])
 
     var undated = dayPage(plan(), date: nil)
-    _ = try #require(undated.setKind(.todo, of: "p"))
+    try #require(undated.setKind(.todo, of: "p") != nil)
     let reference = try #require(Lines.find("p", in: undated.blocks))
     #expect(reference.props["role"]?.stringValue == "reference")
     #expect(reference.props["planDate"]?.stringValue == "")
@@ -116,7 +121,8 @@ import Testing
     #expect(outer.document == document)
 
     var alone = Lines.editable(document)
-    let made = try #require(alone.setKind(.heading(level: 2), of: "z"))
+    let result = alone.setKind(.heading(level: 2), of: "z")
+    let made = try #require(result)
     #expect(made.type == "heading")
   }
 
