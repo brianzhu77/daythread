@@ -66,7 +66,8 @@
         var slashOpened: [Int?] = []
         for _ in 0..<100 {
           var opened: Int?
-          xRuns.append(clock.measure { opened = controller.slashOpening(in: measured, after: typedX) } / .milliseconds(1))
+          xRuns.append(
+            clock.measure { opened = controller.slashOpening(in: measured, after: typedX) } / .milliseconds(1))
           xOpened.append(opened)
         }
         for _ in 0..<100 {
@@ -87,13 +88,16 @@
 
       /// M2: the list's first show on 20 fresh screens of the 300-line page, warm (one unmeasured first): each from
       /// `insertText("/")` to the page's list laid out, with the host shown and its nine rows listed; the median, bar
-      /// 16 ms. Each fresh screen makes its host and measures its rows' heights (`CaretList`'s caches are its own).
-      /// The list closed and opened again on the same screen (the host made, the heights known) is printed beside it.
+      /// 16 ms. The rows' heights are one store for the process (R19), warm after the first open in it: the dropped
+      /// open measures them (or an earlier test did), so each of the 20 timed opens makes its host, applies the rows
+      /// and lays them out, and builds no measuring list (asserted). The list closed and opened again on the same
+      /// screen (the host made) is printed beside it.
       @Test func the_list_s_first_show_is_under_a_frame() throws {
         let clock = ContinuousClock()
         var firstOpens: [Double] = []
         var reopens: [Double] = []
         var cellsMade: [Int] = []
+        var measuringBuilt: [Int] = []
         for _ in 0..<21 {
           let screen = try Screen.editing(longPage())
           defer {
@@ -104,11 +108,13 @@
           let typedIn = try caretInLine150(of: screen)
           let pageList = screen.list
           #expect(controller.caretList == nil, "no host before the first /")
+          let builtBefore = CaretList.measuringListsBuilt
           firstOpens.append(
             clock.measure {
               typedIn.insertText("/")
               pageList.layoutIfNeeded()
             } / .milliseconds(1))
+          measuringBuilt.append(CaretList.measuringListsBuilt - builtBefore)
           let panel = try #require(controller.caretList)
           #expect(!panel.isHidden)
           #expect(panel.rows.map(\.title) == SlashList.all.map(\.title))
@@ -137,20 +143,24 @@
         let unmeasured = firstOpens.removeFirst()
         reopens.removeFirst()
         cellsMade.removeFirst()
+        let measuredByTheDropped = measuringBuilt.removeFirst()
         print(
           "M2: the list's first show on 20 fresh screens of 300 lines, to the list laid out: the unmeasured first"
             + " \(shown(unmeasured)) ms; runs \(milliseconds(firstOpens)), median \(shown(median(firstOpens))) ms"
             + " (bar 16 ms), min \(shown(firstOpens.min() ?? 0)) max \(shown(firstOpens.max() ?? 0));"
             + " cells made \(cellsMade); opened again on the same screen: runs \(milliseconds(reopens)),"
-            + " median \(shown(median(reopens))) ms")
+            + " median \(shown(median(reopens))) ms; measuring lists built by the dropped open"
+            + " \(measuredByTheDropped), by the 20 \(measuringBuilt.reduce(0, +))")
+        #expect(measuringBuilt.reduce(0, +) == 0, "the 20 timed opens measure nothing: the heights are kept")
         #expect(median(firstOpens) < 16, "ms, the list's first show")
       }
 
       /// M3 (Correction 6): on the 300-line page, 50 keystrokes alternating `h` and a backspace after a `/` (the list
       /// open throughout, its rows changing each time), each to the page's list laid out; then the same 50 in the line
-      /// with no `/`. The median of each and their difference, printed; bar: the list-open median under a frame at 120 Hz.
-      // Correction 6's 2 ms difference was measured at 3.6 to 4.1 and ruled accepted (R20, the plan's Task 9): the cost
-      // is the system list's apply and cells. What he feels is the whole keystroke, so the bar is one 120 Hz frame.
+      /// with no `/`. The median of each and their difference, printed; bar: the list-open median under one frame at
+      /// 120 Hz.
+      // Correction 6's 2 ms difference was measured at 3.57 to 4.26 over eight runs and ruled accepted (R20, the
+      // plan's Task 9). What he feels is the whole keystroke with the list open, so the bar is one 120 Hz frame.
       @Test func a_keystroke_with_the_list_open_is_within_a_frame() throws {
         let screen = try Screen.editing(longPage())
         let controller = screen.controller
