@@ -5207,7 +5207,7 @@ Correction 1); today is the account's day, never the device's (Correction 6). Th
 is measured as itself, as a `/` row is, and the measured heights are one store capped at 256 entries (forgotten whole
 past it); one measuring list is kept while a list is shown and dropped when it is hidden. This replaced the plan's
 single sizing row (Ruling 7), which measured inexact (controller's rulings P18 and P19). So the first `@` of a page pays
-one list build, about 3 to 4 ms in a Debug build, as the first `/` pays its own (P20).*
+one list build, 2.7 to 4.3 ms in a Debug build, as the first `/` pays its own (P20).*
 
 *Its host.* `DocumentViewController.view` is the collection view (`loadView`, `:473`), so the list is a subview of the
 collection view laid out against its `frameLayoutGuide` (so it does not scroll with the rows) and its
@@ -5740,19 +5740,23 @@ against 1. **M1 turn about passes** (the list closed; nine pairs over three sitt
 mean above 0.1; every run of both sides missed the 10-line test's own bar (4.06 to 4.21 against 4.0065, main as often
 as the head) on a machine loaded by others.
 
-*As built (1f.3b), beside M4, M10 and M1 (plan 1f.3b, "Cost, measured", Tasks 4 and 8):* **M4's bar is one 120 Hz
-frame, 8.33 ms absolute** (Debug, simulator), not "the head's M1 median plus 2 ms" (Correction 8, as 1f.2's R20 held
-M3). It is measured over the first 50 queries of `dates/reading.json`, each put in place of the last with the list open.
-It read 6.06 and 6.46 ms in the two quieter runs, and 7.43 to 13.84 ms in runs on a machine at load averages of 10 to
-105; there one keystroke reached 97.6 ms. The bar was not loosened. The controller ruled it met (P25): by pairs a date
-keystroke costs about 0.3 ms over a plain one, and about 4 ms less than a slash keystroke that changes its rows. The
-misses track the load: the control alone read 2.4 to 9.8 ms. **With the lists closed** a keystroke reads no date, builds
-no list and lays out nothing (counted). The `@` check's medians are 0.0001 to 0.0002 ms for `x`, 0.0008 to 0.0020 for
-`@` and 0.0010 to 0.0026 for `明天` ending a composition, against M10's 0.1. **M1 turn about passes** (nine pairs over
-three sittings): the mean of head minus main is +0.042 ms (SE 0.014) on 300 lines, +0.020 (0.010) on 10 lines and +0.069
-(0.038) on the chip line, none above 0.1. Every median is under its bar. A keystroke with the `@` list open measures
-only a row not yet shown (Ruling 7 fell, P18). The first `@` of a page costs 2.7 to 4.3 ms more than a measured one: it
-builds a measuring list for the four days (P20).*
+*As built (1f.3b), beside M4, M10 and M1 (plan 1f.3b, "Cost, measured", Tasks 4 and 8):* **M4's bar is one 120 Hz frame,
+8.33 ms absolute** (Debug, simulator), not "the head's M1 median plus 2 ms" (Correction 8, as 1f.2's R20 held M3). It is
+measured over the first 50 queries of `dates/reading.json`, each put in place of the last with the list open. **M4 is
+undetermined on this machine** (the controller's ruling P29). It was missed in most runs (6 of 10 in Task 8's record
+with the bar at 8.33 ms), and its first pass swung by about twice between runs at like loads (6.46 and 13.22 ms at load
+averages of 26 and 30), a swing larger than the bar. Nothing in the date list's path was shown to grow with keystrokes.
+Its own stages (`DateList.items`, the rows' apply, `rowsHeight`, the placement) cost 0.8 to 2.9 ms a keystroke, and the
+rows' apply, 0.6 to 2.3 ms, is the largest of them. A cost that grows with a line's length is not ruled out: a probe's
+line of 214 characters rose in both of its runs, by 2.5 ms in one under a climbing load and by 0.1 ms in the other.
+After Task 8's fix round one gated run passed, with M4's first pass at 5.4452 ms. The bar stays committed, not loosened,
+and "type a date after `@` on a device and watch for a dropped frame" is on the hand-check list. **With the lists
+closed** a keystroke reads no date, builds no list and lays out nothing (counted). M10 is met: the `@` check's medians
+are 0.0001 to 0.0002 ms for `x`, 0.0008 to 0.0020 for `@` and 0.0010 to 0.0026 for `明天` ending a composition, against a
+bar of 0.1. **M1 turn about passes** (nine pairs over three sittings): the mean of head minus main is +0.042 ms (SE
+0.014) on 300 lines, +0.020 (0.010) on 10 lines and +0.069 (0.038) on the chip line, none above 0.1. Every median is
+under its bar. A keystroke with the `@` list open measures only a row not yet shown (Ruling 7 fell, P18). The first `@`
+of a page costs 2.7 to 4.3 ms more than a measured one, because it builds a measuring list for the four days (P20).*
 
 ### 19.10 Shared cases
 

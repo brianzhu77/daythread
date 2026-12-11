@@ -244,13 +244,15 @@ final class ChipsUITests: XCTestCase, ChipsSeedTests, LinesSeedTests {
   /// The `@` list on the real screen, kept as screenshots for a person to judge (on request:
   /// `TEST_RUNNER_DAYTHREAD_DATE_LIST_LOOKS=1`; slice 1f.3b, Task 9), at the default and the largest text size (the
   /// app's launch argument), light and dark (`XCUIDevice`, put back to light in a synchronous teardown, pass or fail).
-  /// Each look is two fresh launches, the seed put back after each: `@` in a new line after `Review the notes` (the four
-  /// days from the seed's today, the first highlighted), then `tomorrow 3pm` typed (one row), then Return (the chip
-  /// made, the caret after it); and `@` in a new line after the page's last line, just over the keyboard (the panel
-  /// above it), then `Nov` typed (the hint). Where the panel lies is the placement's: each shot asserts the rows it shows
-  /// by their titles, with no badge (a phone is under the web's 900 points), at least one whole row in the panel, the
-  /// panel inside the window and at least 10 points clear of the keyboard and of the `@`'s line. At the largest size the
-  /// four days do not all fit in the panel's 380 points (ruled P23): the first two are asserted whole.
+  /// Each look is three fresh launches, the seed put back after each: `@` in a new line after `Review the notes` (the
+  /// four days from the seed's today, the first highlighted), then `tomorrow 3pm` typed (one row), then Return (the chip
+  /// made, the caret after it); `@` in a new line after the page's last line, just over the keyboard (the panel above
+  /// it), then `Nov` typed (the hint); and `@` in the seed's empty line under `Events`, high on the screen (the panel
+  /// below it, at both sizes). Where the panel lies is the placement's: each shot asserts the rows it shows by
+  /// their titles, with no badge (a phone is under the web's 900 points), the panel inside the window and at least 10
+  /// points clear of the keyboard and of the `@`'s line. All four days are asserted whole at the default size; at the
+  /// largest the panel is bounded by the room beside the line and the list scrolls, so at least the first two are
+  /// asserted whole (the floor; the iPhone 17 shows three and part of a fourth).
   @MainActor
   func testTheDateListLooks() async throws {
     guard ProcessInfo.processInfo.environment["DAYTHREAD_DATE_LIST_LOOKS"] == "1" else {
@@ -335,6 +337,33 @@ final class ChipsUITests: XCTestCase, ChipsSeedTests, LinesSeedTests {
     XCTAssertLessThan(above.panel.maxY, above.atLine.minY, "the panel above the `@`'s line, \(named)")
     app.focusedLine.typeText("Nov")
     lookAtTheHint(in: app, "nov-hint-\(named)")
+    try await putTheChipsSeedBack(seed, closing: app, named)
+
+    // The four days below an `@`: the seed's one empty line (under `Events`). With the page at its top that line sits
+    // low (the panel opens above it). So the caret goes first to the end of `Review the notes` and Return makes a new
+    // line there, which brings the keyboard up and scrolls the page to its end; the line under `Events` then stands
+    // high on the screen, and a tap puts the caret in it with the keyboard kept.
+    // The panel opens below it at both sizes (at the largest, two rows whole and the third cut by the panel's edge).
+    app = try launchForLooks(largest: largest)
+    XCTAssertTrue(app.buttons[dayHeader(today)].waitForExistence(timeout: 30), "today's title, \(named)")
+    let reviewAgain = line(endingWith: " Review the notes", in: app)
+    bringOnScreen(reviewAgain, in: app)
+    reviewAgain.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: largest ? 0.9 : 0.5)).tap()
+    XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard up and settled, \(named)")
+    app.useKeyboard(.english)
+    app.focusedLine.typeText("\n")
+    XCTAssertTrue(app.focusedLine.waitForValue("", timeout: 5), "a new line after Review the notes, \(named)")
+    // The new line has the caret; the other empty line is the one under `Events`.
+    let emptyLine = app.textViews.matching(
+      NSPredicate(format: "value == %@ AND hasKeyboardFocus == false", "")).firstMatch
+    bringOnScreen(emptyLine, in: app)
+    emptyLine.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard still up and settled, \(named)")
+    XCTAssertTrue(app.focusedLine.waitForValue("", timeout: 5), "the caret in the empty line under Events, \(named)")
+    app.focusedLine.typeText("@")
+    let below = lookAtTheDates(fourDays, largest: largest, in: app, "four-days-below-\(named)")
+    XCTAssertGreaterThanOrEqual(
+      below.panel.minY, below.atLine.maxY, "the panel \(below.panel) below the `@`'s line \(below.atLine), \(named)")
     try await putTheChipsSeedBack(seed, closing: app, named)
   }
 
