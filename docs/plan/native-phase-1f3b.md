@@ -1404,12 +1404,16 @@ to 150. Placement excludes `rowsHeight`. "Text" is the change minus the timed st
 | Line of 214, P2 | 3.50 / 3.55 / 3.61 | 1.28 / 1.28 / 1.31 | 0.02 / 0.02 / 0.03 | 0.61 / 0.62 / 0.63 | 0.00 / 0.00 / 0.00 | 0.17 / 0.17 / 0.17 | 0.27 / 0.27 / 0.28 | 1.11 / 1.12 / 1.14 |
 
 At every window's end the line's text storage held one attribute run and the same length (13, 12 with no `@`, 214).
-No accumulating drift is shown. No variant rises from its first 50 keystrokes to its last 50 in both runs. Where a
-window is slower, every stage is slower by about the same factor, the line's own work and the control's included
-(plain P1 window 1 against fresh screen P2 window 3: line 2.79 against 1.13, apply 2.33 against 0.63, layout 2.27
-against 0.78). That moves with the run and the moment, not with the number of replacements, the undo stack, the
-line's length or the screen. The slowest runs came as the load climbed (P1 10 → 46, P2 46 → 69). In the date list's
-own path, `DateList.items` is 0.02 to 0.08 ms, `rowsHeight` under 0.02, and placement 0.13 to 0.47. The apply is the
+No accumulating drift is shown. No variant rises from its first 50 keystrokes to its last 50 by more than the
+run-to-run noise in both runs. Only the line of 214 rose in both: by 2.5 ms in P1, as the load climbed from 10 to 46,
+and by 0.1 ms in P2. Its line's own work, apply and layout rose with it. A cost that grows with a line's length is
+therefore not ruled out by this probe, only not shown. Where a window is slower, every stage is slower by a like
+factor, the line's own work and the control's included. In one example, plain P1 window 1 against fresh screen P2
+window 3, the factor is between 2.5 and 3.7 times: the line's own work 2.79 against 1.13 (2.5 times), the apply 2.33
+against 0.63 (3.7 times), the layout 2.27 against 0.78 (2.9 times). The slowdowns follow the run and the moment. They
+do not follow the number of replacements, the undo stack, or the screen. The slowest runs came as the load climbed
+(P1 10 → 46, P2 46 → 69). In the date list's own path, `DateList.items` is 0.02 to 0.08 ms, `rowsHeight` at most
+0.02 ms, and placement 0.13 to 0.47. The apply is the
 largest at 0.6 to 2.3 ms, and it does not grow. The test is therefore not changed for fairness: nothing it does
 accumulates in a way a person's typing would not. The swing between M4's runs is the machine's, which the test cannot
 separate from the date list. What is shown is that the date list's part of a keystroke (`DateList.items`, apply,
