@@ -1,0 +1,525 @@
+[
+  {
+    "name": "alone",
+    "content": [
+      {
+        "type": "text",
+        "text": "@tomorrow",
+        "styles": {}
+      }
+    ],
+    "range": [
+      0,
+      9
+    ],
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 8
+    },
+    "eventId": "e1",
+    "pageDate": "2026-11-26",
+    "after": [
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      },
+      {
+        "type": "text",
+        "text": " ",
+        "styles": {}
+      }
+    ],
+    "caret": 2
+  },
+  {
+    "name": "after-words",
+    "content": [
+      {
+        "type": "text",
+        "text": "Call mom @tomorrow",
+        "styles": {}
+      }
+    ],
+    "range": [
+      9,
+      18
+    ],
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 8
+    },
+    "eventId": "e1",
+    "pageDate": "2026-11-26",
+    "after": [
+      {
+        "type": "text",
+        "text": "Call mom ",
+        "styles": {}
+      },
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      },
+      {
+        "type": "text",
+        "text": " ",
+        "styles": {}
+      }
+    ],
+    "caret": 11
+  },
+  {
+    "name": "before-a-space",
+    "content": [
+      {
+        "type": "text",
+        "text": "@fri then",
+        "styles": {}
+      }
+    ],
+    "range": [
+      0,
+      4
+    ],
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 3
+    },
+    "eventId": "e1",
+    "pageDate": "2026-11-26",
+    "after": [
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      },
+      {
+        "type": "text",
+        "text": " then",
+        "styles": {}
+      }
+    ],
+    "caret": 1
+  },
+  {
+    "name": "before-a-chip",
+    "content": [
+      {
+        "type": "text",
+        "text": "@fri",
+        "styles": {}
+      },
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e0",
+          "date": "2026-12-01",
+          "time": ""
+        }
+      }
+    ],
+    "range": [
+      0,
+      4
+    ],
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 3
+    },
+    "eventId": "e1",
+    "pageDate": "2026-11-26",
+    "after": [
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      },
+      {
+        "type": "text",
+        "text": " ",
+        "styles": {}
+      },
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e0",
+          "date": "2026-12-01",
+          "time": ""
+        }
+      }
+    ],
+    "caret": 2
+  },
+  {
+    "name": "with-a-time",
+    "content": [
+      {
+        "type": "text",
+        "text": "@tomorrow 3pm",
+        "styles": {}
+      }
+    ],
+    "range": [
+      0,
+      13
+    ],
+    "reading": {
+      "date": "2026-11-27",
+      "time": "15:00",
+      "used": 12
+    },
+    "eventId": "e1",
+    "pageDate": "2026-11-26",
+    "after": [
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": "15:00"
+        }
+      },
+      {
+        "type": "text",
+        "text": " ",
+        "styles": {}
+      }
+    ],
+    "caret": 2
+  },
+  {
+    "name": "the-rest-stays",
+    "content": [
+      {
+        "type": "text",
+        "text": "@明天3pm",
+        "styles": {}
+      }
+    ],
+    "range": [
+      0,
+      6
+    ],
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 2
+    },
+    "eventId": "e1",
+    "pageDate": "2026-11-26",
+    "after": [
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      },
+      {
+        "type": "text",
+        "text": " 3pm",
+        "styles": {}
+      }
+    ],
+    "caret": 5
+  },
+  {
+    "name": "a-rest-that-starts-with-a-space",
+    "content": [
+      {
+        "type": "text",
+        "text": "@tomorrow 3",
+        "styles": {}
+      }
+    ],
+    "range": [
+      0,
+      11
+    ],
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 8
+    },
+    "eventId": "e1",
+    "pageDate": "2026-11-26",
+    "after": [
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      },
+      {
+        "type": "text",
+        "text": " 3",
+        "styles": {}
+      }
+    ],
+    "caret": 3
+  },
+  {
+    "name": "in-bold-words",
+    "content": [
+      {
+        "type": "text",
+        "text": "Call @fri",
+        "styles": {
+          "bold": true
+        }
+      }
+    ],
+    "range": [
+      5,
+      9
+    ],
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 3
+    },
+    "eventId": "e1",
+    "pageDate": "2026-11-26",
+    "after": [
+      {
+        "type": "text",
+        "text": "Call ",
+        "styles": {
+          "bold": true
+        }
+      },
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      },
+      {
+        "type": "text",
+        "text": " ",
+        "styles": {}
+      }
+    ],
+    "caret": 7
+  },
+  {
+    "name": "space-joins-plain-words-after",
+    "content": [
+      {
+        "type": "text",
+        "text": "@fri",
+        "styles": {
+          "bold": true
+        }
+      },
+      {
+        "type": "text",
+        "text": "x",
+        "styles": {}
+      }
+    ],
+    "range": [
+      0,
+      4
+    ],
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 3
+    },
+    "eventId": "e1",
+    "pageDate": "2026-11-26",
+    "after": [
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      },
+      {
+        "type": "text",
+        "text": " x",
+        "styles": {}
+      }
+    ],
+    "caret": 2
+  },
+  {
+    "name": "space-before-styled-words",
+    "content": [
+      {
+        "type": "text",
+        "text": "@fri",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "next",
+        "styles": {
+          "italic": true
+        }
+      }
+    ],
+    "range": [
+      0,
+      4
+    ],
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 3
+    },
+    "eventId": "e1",
+    "pageDate": "2026-11-26",
+    "after": [
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      },
+      {
+        "type": "text",
+        "text": " ",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "next",
+        "styles": {
+          "italic": true
+        }
+      }
+    ],
+    "caret": 2
+  },
+  {
+    "name": "in-a-link",
+    "content": [
+      {
+        "type": "link",
+        "href": "https://example.com",
+        "content": [
+          {
+            "type": "text",
+            "text": "Call @fri more",
+            "styles": {}
+          }
+        ]
+      }
+    ],
+    "range": [
+      5,
+      9
+    ],
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 3
+    },
+    "eventId": "e1",
+    "pageDate": "2026-11-26",
+    "after": [
+      {
+        "type": "link",
+        "href": "https://example.com",
+        "content": [
+          {
+            "type": "text",
+            "text": "Call ",
+            "styles": {}
+          }
+        ]
+      },
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      },
+      {
+        "type": "link",
+        "href": "https://example.com",
+        "content": [
+          {
+            "type": "text",
+            "text": " more",
+            "styles": {}
+          }
+        ]
+      }
+    ],
+    "caret": 6
+  },
+  {
+    "name": "in-a-to-do-s-words",
+    "content": [
+      {
+        "type": "text",
+        "text": "Pay @fri",
+        "styles": {}
+      }
+    ],
+    "range": [
+      4,
+      8
+    ],
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 3
+    },
+    "eventId": "e1",
+    "pageDate": "2026-11-26",
+    "after": [
+      {
+        "type": "text",
+        "text": "Pay ",
+        "styles": {}
+      },
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      },
+      {
+        "type": "text",
+        "text": " ",
+        "styles": {}
+      }
+    ],
+    "caret": 6
+  }
+]
