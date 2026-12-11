@@ -1549,6 +1549,37 @@ skipped on request).
 
 ### Task 7
 
+**Built.** `openDateListIfTyped` announces, once at open, `choices(n)` counting the date rows (1f.2's words, which are
+the editor's `DocumentViewController.choices`, not the Core's: reused as they are), or `DateList.hintTitle` when it
+opens on the hint alone (Ruling 9). `CaretList`'s row cell reads a row with a `subtitle` (the hint) as `.staticText`
+only, its value the subtitle (Ruling 4). The line's list actions go through one `listActions(at:)` for both lists:
+`slashListActions(at:)` (unchanged, now private) or the new `dateListActions(at:)`, one action per date row named by
+its title, which calls `pickDate(index)` only while the list still shows the rows the action was made for (an index
+names a row of those alone; a pick while marked never comes from an action, since a marked query shows the hint
+alone, so Task 5's two open findings are not leaned on; `pickDate`'s body is unchanged). The actions are kept with
+their key (the list, its row, the rows shown) and answered again while the key holds; let go in `hideCaretList`
+(Ruling 15). No measuring (`rowsHeight`, `remember`, `MeasuringList`) and no placement changed. `CaretListAccessTests`'
+four cell helpers (`labels(in:)`, `rowCell`, `drawnRowsHeight`, `expectNoTitleCut`) lost `private` so the new suite
+reuses them; none of its tests changed.
+
+**Tests and bites (not committed; the tree put back from a saved copy, `git diff` clean of every mutation).** Red: 24
+tests in 3 suites, 7 issues, five tests failing (the two announcements, the hint's traits, the date actions, the actions
+made once). `the_actions_are_made_once_per_rows` failed at its first `#require` (no date actions), before its `/` half;
+that half asserts the slash actions are the same objects on a second read, which they were not before (made at every
+read). Three guard tests green at once, each bitten: `the_line_keeps_voiceover_s_focus` (a `.layoutChanged` with the
+host posted in `showCaretList`: `moved.isEmpty` failed); `at_regular_width_the_rows_carry_their_badge` (`secondary`
+always nil in `showDateRows`: 4 issues; and `wide` always true: the 390-wide half failed, 2 issues);
+`at_the_accessibility_sizes_the_date_rows_are_whole` (the placement's `accessibilitySizes` made false: the width 350
+check failed). Deviation: the brief's "after `t` typed (other rows) new ones" for `@` types `tod`: `@t` lists the hint
+alone (`reading.json`'s `t` case: no reading, `mayRead`), which offers no action to compare.
+
+**Measured (AX5, `.accessibilityExtraExtraExtraLarge`, 390×844, `@` on an empty line).** The panel 350×380 at
+(16, 89); the unit row 93.33; each date row 160.67 (`Thu, Nov 26` wraps to two lines in 350), the rows 642.67; room
+below 679; no blank under the rows (the panel 380 is the phone's cap, the list scrolls). Every title whole
+(`expectNoTitleCut`). The panel holds 2.37 date rows: 1f.2's floor is 2.5 one-line rows (233.3), met; 2.5 of these
+two-line rows (401.67) would fit under the phone's half height (422) but not its 380 cap. Recorded for the controller,
+not changed (placement is 1f.2's).
+
 ### Task 8
 
 ### Task 9

@@ -628,6 +628,16 @@
     /// Makes a chip's event id (tests set it).
     var makeEventID: () -> String = { UUID().uuidString.lowercased() }
 
+    /// What the line's list actions were made for: the list, its row and the rows it showed.
+    private struct ListActionsKey: Equatable {
+      let row: String
+      let dates: Bool
+      let rows: [CaretList.Row]
+    }
+
+    /// The line's list actions made last (Ruling 15); let go when the list hides.
+    private var listActionsMade: (key: ListActionsKey, actions: [UIAccessibilityCustomAction])?
+
     /// Everything the panel's frame is worked from, in the visible bounds' coordinates, with the offset that turns it
     /// into the list's content coordinates.
     private struct CaretListInputs: Equatable {
@@ -669,6 +679,7 @@
       caretList?.isHidden = true
       // A pick handed on after the list is gone would act on a query no longer there.
       caretList?.onPick = nil
+      listActionsMade = nil
       // Nothing is measured while no list shows: the measuring list is not kept for it.
       CaretList.dropMeasuringList()
     }
@@ -1364,7 +1375,7 @@
     }
 
     func lineTextViewListActions(_ line: LineTextView) -> [UIAccessibilityCustomAction] {
-      screen?.slashListActions(at: line) ?? []
+      screen?.listActions(at: line) ?? []
     }
 
     /// A tap on a date chip's pill asks for its day; any other text item (a page reference's token) does what it did.
@@ -2067,9 +2078,28 @@
     }
 
     /// The order VoiceOver reads the panel in is the system's, by frame (above the line it comes before the rows it
-    /// covers), so the line offers each row that can be picked as a custom action while the list shows rows there,
-    /// named by its title (R18). Performed, it picks that item if it is still listed and can be picked.
-    func slashListActions(at line: LineTextView) -> [UIAccessibilityCustomAction] {
+    /// covers), so the line offers each row of the open list that can be picked as a custom action while the list
+    /// shows rows there, named by its title (R18). VoiceOver asks for them at every read of the line: they are made
+    /// once per rows shown (Ruling 15), so the same rows answer the same objects.
+    func listActions(at line: LineTextView) -> [UIAccessibilityCustomAction] {
+      let dates: Bool
+      if slashListIsShown(at: line) {
+        dates = false
+      } else if dateListIsShown(at: line) {
+        dates = true
+      } else {
+        return []
+      }
+      guard let caretList, let row = line.rowID else { return [] }
+      let key = ListActionsKey(row: row, dates: dates, rows: caretList.rows)
+      if let made = listActionsMade, made.key == key { return made.actions }
+      let actions = dates ? dateListActions(at: line) : slashListActions(at: line)
+      listActionsMade = (key, actions)
+      return actions
+    }
+
+    /// The `/` list's actions: performed, one picks its item if it is still listed and can be picked.
+    private func slashListActions(at line: LineTextView) -> [UIAccessibilityCustomAction] {
       guard slashListIsShown(at: line), let opened = slash, let caretList, caretList.rows.count == opened.items.count
       else { return [] }
       return zip(opened.items, caretList.rows).filter { $0.1.pickable }.map { item, _ in
@@ -2219,6 +2249,10 @@
       let opened = DateListState(row: typed.row, trigger: trigger, query: query, items: items)
       dateList = opened
       showDateRows(opened, in: line, opening: true)
+      // VoiceOver hears the count of dates once, at open, or the hint's words when it opens on the hint alone (Ruling
+      // 9); its focus stays on the line.
+      let dates = items.count(where: { $0 != .hint })
+      announce(dates == 0 ? DateList.hintTitle : Self.choices(dates))
     }
 
     /// Where `read` opens the `@` list in `line` (the `@`'s offset), or nil; no side effect, no read of the page: the
@@ -2257,6 +2291,20 @@
     func moveDateList(_ direction: LineTextView.Direction) {
       guard dateList != nil else { return }
       caretList?.move(direction)
+    }
+
+    /// The `@` list's actions, one per date row (the hint is none, R18): performed, one picks its row
+    /// (`pickDate`) only while the list still shows the rows it was made for, since an index names a row of those
+    /// alone.
+    private func dateListActions(at line: LineTextView) -> [UIAccessibilityCustomAction] {
+      guard dateListIsShown(at: line), let opened = dateList, let caretList else { return [] }
+      let shownRows = caretList.rows
+      return shownRows.indices.filter { shownRows[$0].pickable }.map { index in
+        UIAccessibilityCustomAction(name: shownRows[index].title) { [weak self] _ in
+          guard let self, dateList?.row == opened.row, self.caretList?.rows == shownRows else { return false }
+          return pickDate(index)
+        }
+      }
     }
 
     /// Closes the `@` list and hides the host.
