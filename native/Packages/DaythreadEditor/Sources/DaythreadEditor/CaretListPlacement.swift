@@ -61,15 +61,9 @@ enum CaretListPlacement {
       y = below
     }
     // `bottom-start` (`top-start`), then shifted inside the bounds keeping `sideMargin` from either edge (R21, over the
-    // web's `shift()` with no padding); a panel too wide for that is centred. `panelWidth` leaves 20 each side, so the
-    // centring is a guard only.
+    // web's `shift()` with no padding).
     let start = rightToLeft ? anchor.maxX - panelWidth : anchor.minX
-    let x: CGFloat
-    if panelWidth <= bounds.width - 2 * sideMargin {
-      x = min(max(start, bounds.minX + sideMargin), bounds.maxX - sideMargin - panelWidth)
-    } else {
-      x = bounds.midX - panelWidth / 2
-    }
+    let x = min(max(start, bounds.minX + sideMargin), bounds.maxX - sideMargin - panelWidth)
     return CGRect(x: x, y: y, width: panelWidth, height: height)
   }
 }
