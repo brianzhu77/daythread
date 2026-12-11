@@ -57,10 +57,7 @@ public struct InlineContent: Hashable, Sendable {
   /// is a link left without words.
   public mutating func replace(_ range: Range<Int>, with text: String) {
     let units = Array(plain.utf16)
-    var lower = min(max(range.lowerBound, 0), units.count)
-    var upper = range.isEmpty ? lower : min(max(range.upperBound, lower), units.count)
-    lower = Self.snapDown(lower, in: units)
-    upper = range.isEmpty ? lower : Self.snapUp(upper, in: units)
+    let (lower, upper) = Self.wholeCharacters(range, in: units)
     if lower == upper && text.isEmpty { return }
 
     var next = items
@@ -178,6 +175,15 @@ extension InlineContent {
 
   private static func snapUp(_ offset: Int, in units: [UInt16]) -> Int {
     cutsPair(offset, in: units) ? offset + 1 : offset
+  }
+
+  /// `range` clamped to `units` and widened outward to whole characters; an empty range moves to the character's
+  /// start and stays empty.
+  private static func wholeCharacters(_ range: Range<Int>, in units: [UInt16]) -> (lower: Int, upper: Int) {
+    let lower = min(max(range.lowerBound, 0), units.count)
+    let upper = range.isEmpty ? lower : min(max(range.upperBound, lower), units.count)
+    let snappedLower = snapDown(lower, in: units)
+    return (snappedLower, range.isEmpty ? snappedLower : snapUp(upper, in: units))
   }
 
   private static func utf16Replace(_ text: String, at offset: Int, with inserted: String) -> String {
@@ -325,11 +331,7 @@ extension InlineContent {
   /// merged. The range is clamped and snapped to whole characters as `replace` does. Returns the UTF-16 offset after
   /// `text`.
   public mutating func insertToken(_ token: JSONValue, replacing range: Range<Int>, followedBy text: String) -> Int {
-    let units = Array(plain.utf16)
-    var lower = min(max(range.lowerBound, 0), units.count)
-    var upper = range.isEmpty ? lower : min(max(range.upperBound, lower), units.count)
-    lower = Self.snapDown(lower, in: units)
-    upper = range.isEmpty ? lower : Self.snapUp(upper, in: units)
+    let (lower, upper) = Self.wholeCharacters(range, in: Array(plain.utf16))
 
     let (before, rest) = Self.split(items, at: lower)
     var after = Self.split(rest, at: upper - lower).1
@@ -358,10 +360,13 @@ extension InlineContent {
     return insertToken(chip, replacing: range, followedBy: DateChip.tail(rest: rest, next: next))
   }
 
-  /// Whether `range` lies in the words and starts at `@` or `＠` (U+FF20).
+  /// Whether `range` lies in the words, starts at `@` or `＠` (U+FF20) and ends between two characters: a query that
+  /// ends inside a surrogate pair would leave half a character after the chip.
   func holdsAtQuery(_ range: Range<Int>) -> Bool {
     let units = Array(plain.utf16)
-    guard range.lowerBound >= 0, range.upperBound <= units.count, !range.isEmpty else { return false }
+    guard range.lowerBound >= 0, range.upperBound <= units.count, !range.isEmpty,
+      !Self.cutsPair(range.upperBound, in: units)
+    else { return false }
     return units[range.lowerBound] == 0x40 || units[range.lowerBound] == 0xFF20
   }
 
