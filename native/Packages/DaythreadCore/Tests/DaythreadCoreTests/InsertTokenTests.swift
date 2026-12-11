@@ -5,7 +5,9 @@ import Testing
 /// A token put in a line's words with plain words after it (`InlineContent.insertToken`), and the chip made only over
 /// `@query`.
 @Suite struct InsertTokenTests {
-  private static let token: JSONValue = .object(["type": .string("dateMention"), "props": .object(["eventId": .string("e1")])])
+  private static let token: JSONValue = .object([
+    "type": .string("dateMention"), "props": .object(["eventId": .string("e1")]),
+  ])
   private static let tokenJSON = #"{"type":"dateMention","props":{"eventId":"e1"}}"#
   private static let other = #"{"type":"pageMention","props":{"pageId":"p2"}}"#
 
@@ -63,6 +65,19 @@ import Testing
     let friday = DateReading(date: LocalDate("2026-11-27")!, time: nil, used: 1)
 
     let caret = line.makeDateChip(replacing: 5..<6, reading: friday, eventId: "e1")
+
+    #expect(caret == nil)
+    #expect(written(line) == original)
+  }
+
+  /// A query whose end cuts a character in two (half of `😀`) is no `@query` of his words: the reading's rest would be
+  /// half a character, while the token would take the whole of it.
+  @Test func a_range_ending_inside_a_surrogate_pair_makes_nothing() throws {
+    let original = "[\(run("@😀x"))]"
+    var line = try words(original)
+    let today = DateReading(date: LocalDate("2026-11-26")!, time: nil, used: 0)
+
+    let caret = line.makeDateChip(replacing: 0..<2, reading: today, eventId: "e1")
 
     #expect(caret == nil)
     #expect(written(line) == original)

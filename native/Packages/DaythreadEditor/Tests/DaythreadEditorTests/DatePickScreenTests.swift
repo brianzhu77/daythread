@@ -194,11 +194,13 @@
 
         #expect(try tap("Fri, Nov 27", on: screen))
 
+        // The pick leaves nothing open (measured: no undo group, nothing to undo, and the same after 0.2 s of turns).
         #expect(!undoing.canUndo)
-        _ = screen.wait(0.2) { false }
+        #expect(undoing.groupingLevel == 0)
         typedIn.insertText("x")
         #expect(screen.wait { undoing.canUndo }, "typing after the chip left nothing to undo")
-        _ = screen.wait(0.2) { false }
+        // The typing's undo group stays open until the run loop ends the event: undone then, it is `x` alone.
+        #expect(screen.wait { undoing.groupingLevel == 0 }, "the typing's undo group stayed open")
         undoing.undo()
         _ = screen.list
         #expect(try stored("p", on: screen) == "[\(chipJSON("e1", "2026-11-27")),\(plainSpace)]")
@@ -245,6 +247,28 @@
         #expect(!screen.controller.isComposing)
       }
 
+      /// Ruling 3: while text is marked nothing can be picked, though the commit leaves a date: the commit is made and
+      /// the list stays open on what it lists, for him to pick from.
+      @Test func a_pick_on_the_hint_while_marked_commits_and_picks_nothing_when_a_date_is_left() throws {
+        let screen = try editing()
+        let typedIn = try screen.focus(Row.p.rawValue)
+        type("@tomorro", in: typedIn)
+        var reports: [String] = []
+        screen.controller.onChange = { document, _ in reports.append(document) }
+        typedIn.setMarkedText("w", selectedRange: NSRange(location: 1, length: 0))
+        #expect(screen.controller.dateList?.items == [.hint], "while marked only the hint")
+
+        #expect(!screen.controller.pickDate(0))
+
+        #expect(reports.count == 1, "the commit's report alone")
+        #expect(try screen.words()[Row.p.rawValue] == "@tomorrow")
+        #expect(reports.allSatisfy { !$0.contains("dateMention") })
+        #expect(typedIn.markedTextRange == nil)
+        #expect(!screen.controller.isComposing)
+        #expect(screen.controller.caretList?.rows.map(\.title) == ["Fri, Nov 27"])
+        #expect(screen.controller.caretList?.isHidden == false)
+      }
+
       /// Ruling 6: the row picked is read again from the words in the line at the pick, never kept from before.
       @Test func a_pick_reads_the_row_as_shown() throws {
         let screen = try editing()
@@ -259,6 +283,60 @@
 
         #expect(screen.controller.document?.contains("dateMention") == false)
         #expect(isClosed(screen))
+      }
+
+      /// Ruling 6 (the fix wave): words waiting to go in (a paste cleaned of its line breaks, `replaceSoon`) go in
+      /// first, and when they change the row he picked, nothing is picked: the list stays open on the rows the words
+      /// now read, reported once (the words'), and his next pick is from what he sees. `pick` is one way in.
+      private func expectTheChangedRowRefused(
+        _ pick: (Screen, LineTextView) throws -> Void, sourceLocation: SourceLocation = #_sourceLocation
+      ) throws {
+        let screen = try editing()
+        let typedIn = try screen.focus(Row.p.rawValue)
+        typedIn.insertText("@")
+        let fourDays = ["Thu, Nov 26", "Fri, Nov 27", "Sat, Nov 28", "Sun, Nov 29"]
+        #expect(screen.controller.caretList?.rows.map(\.title) == fourDays, sourceLocation: sourceLocation)
+        var reports: [String] = []
+        screen.controller.onChange = { document, _ in reports.append(document) }
+
+        try pick(screen, typedIn)
+
+        #expect(typedIn.text == "@tomorrow", sourceLocation: sourceLocation)
+        #expect(screen.controller.document?.contains("dateMention") == false, sourceLocation: sourceLocation)
+        #expect(reports.count == 1, "the words' report alone", sourceLocation: sourceLocation)
+        #expect(screen.controller.dateList?.query == "tomorrow", sourceLocation: sourceLocation)
+        #expect(screen.controller.caretList?.rows.map(\.title) == ["Fri, Nov 27"], sourceLocation: sourceLocation)
+        #expect(screen.controller.caretList?.isHidden == false, sourceLocation: sourceLocation)
+        #expect(typedIn.isFirstResponder, sourceLocation: sourceLocation)
+      }
+
+      /// The words `tomorrow` waiting after the `@`, as a cleaned paste leaves them.
+      private func pasteTomorrowSoon(in line: LineTextView) {
+        line.replaceSoon(NSRange(location: 1, length: 0), with: "tomorrow")
+      }
+
+      @Test func a_tap_on_a_row_the_waiting_words_change_picks_nothing() throws {
+        try expectTheChangedRowRefused { screen, line throws in
+          pasteTomorrowSoon(in: line)
+          #expect(try tap(0, on: screen))
+        }
+      }
+
+      @Test func return_on_a_row_the_waiting_words_change_picks_nothing() throws {
+        try expectTheChangedRowRefused { screen, line throws in
+          #expect(screen.controller.caretList?.highlighted == 0)
+          pasteTomorrowSoon(in: line)
+          let lineDelegate = try #require(line.delegate as? LineTextViewDelegate)
+          #expect(lineDelegate.lineTextView(line, didPress: .returnKey), "Return went to the line")
+        }
+      }
+
+      @Test func an_action_on_a_row_the_waiting_words_change_picks_nothing() throws {
+        try expectTheChangedRowRefused { screen, line throws in
+          let thursdayAction = try #require(line.accessibilityCustomActions?.first { $0.name == "Thu, Nov 26" })
+          pasteTomorrowSoon(in: line)
+          #expect(thursdayAction.actionHandler?(thursdayAction) == false)
+        }
       }
 
       /// Nothing of the list is stored: no chip is written while he types the date, one once he picks it.

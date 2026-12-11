@@ -1693,6 +1693,11 @@ so a refused pick makes no id; `makeDateChip`; the list closed; `drawMadeChip(in
 The list's `onPick` calls it. `drawMadeChip` learns the row's words as `typed(in:caret:)` does, `redrawLine`, sizes
 the row, sets the caret and the typing attributes, and empties the line's undo.
 
+**As fixed in the fix wave:** the hint is refused whether or not the list was read while marked (Ruling 3 stands over
+the sentence above): asked for while marked, `pickDate` commits the composition and returns false, the list showing
+what the committed words list. And the row read again must be the row at that index of the rows he picked from, else
+nothing is picked and the list stays open on the new rows (the final review's Important 1; see `### Fix wave`).
+
 **Tests and bites (not committed, the tree put back byte for byte).** Red: the hosted suite did not compile (no
 `pickDate`); the UI test failed at the server's wait after the touch, every frame check before it passing. Green:
 `DatePickScreenTests` 12 of 12; `ChipsUITests` 8 (4 passed, the 4 looks skipped on request). Bites: the date list's
@@ -1875,3 +1880,78 @@ not changed (placement is 1f.2's).
   menus … absent" now names `[[` alone.
 
 ### Task 10
+
+### Fix wave
+
+The final review's list (`final-review.md`, "For the fix wave"), items 1 to 13, with the controller's rulings. Every
+run below was inside the simulator's lock with its watchdog, after the free-disk check (45 GB free at the start).
+
+1. **A pick reads the row he picked, or nothing (Important 1).** `pickDate` applies the words waiting (a cleaned
+   paste, `replaceSoon`), reads the list again, and now picks only when `shown.items[index] == opened.items[index]`;
+   otherwise it reports what was read, returns false, and the list stays open on the new rows. Red, three ways in
+   (`DatePickScreenTests`: a tap through the list's delegate, Return through `lineTextView(_:didPress:)`, the
+   `Thu, Nov 26` action): `@` open on the four days, `tomorrow` waiting, the pick of row 0 made a `Fri, Nov 27` chip
+   (each test failed on `typedIn.text == "@tomorrow"`, no `dateMention`, `dateList?.query == "tomorrow"`, the panel
+   shown; the action's handler also answered true). Green after the fix.
+2. **The hint never picks (Minor 2, Ruling 3 over Task 5's Decision).** `pickDate` on the hint returns false; asked
+   while marked it commits first. Its test (`@tomorro` + marked `w`, then `pickDate(0)`: false, one report, `@tomorrow`,
+   the list open on `Fri, Nov 27`) is a guard test: green at once on item 1's fix (the hint is no date, so the check of
+   item 1 refuses it), red on the slice's `pickDate` (item 1's check made `true`: a chip made, five issues). With item
+   2's rule in place and item 1's check made `true`, it stays green (each rule alone refuses it) and the three tests of
+   item 1 fail. The Decision under `### Task 5` has its "As fixed" line; `native-system.md`'s sentence is corrected.
+3. **`the_actions_are_made_once_per_rows` names the four days.** Bites (not committed): with the date list offering no
+   action the test already failed at its first `#require` (the line's actions are nil on an empty line, so the review's
+   "passes with `first` empty" was measured false); with the date list offering only its first row's action, the new
+   expectation `first.prefix(4).map(\.name) == fourDays` was the one failure.
+4. **The badges follow a live width change (Minor 3).** `viewDidLayoutSubviews` shows the date rows again when the
+   width has crossed 900 points since they were shown (`dateRowsShownWide`), the highlight kept. Red: narrowed from
+   1024 to 390 with nothing typed, the row kept `3:00 PM` (`secondary == [nil]` and the cell's value failed); the test
+   now also widens back and asserts the badge returns. Green after the fix.
+5. **`DayLineTests.a_line_gone_by_the_jump_says_couldnt_find_that_line`.** (a) Repeated: one build, then twenty
+   `test-without-building` runs of `DayLineTests` in one taking of the lock: 20 passed, 0 failed (load 40 to 94).
+   Perturbed (not committed): `day.drawn()` right after the tap, in the tap's job, so an update pass falls between it and
+   the state's job: 3 of 3 failed exactly as CI did (`soon` timed out at 10.6 s, `day.notice` nil). (b) A probe in
+   `takePendingJump` (not committed) logged the exit: unperturbed, `not found` at revision 2; perturbed, `found and
+   tinted` at revision 1. The update pass drew tomorrow on the state that still held the row, and the jump scrolled to
+   it and tinted it. That is the product's rule (the notice is for a line not drawn once its day is shown), so a person
+   is never misled: the line was there when the jump was taken. (c) The test now taps with the day screen out of its
+   window (a view controller pushed over it, `animated: false`), releases the kept state, waits for revision 2,
+   asserts nothing was said, and pops back: its first draw takes the jump on the state without the row. Chosen over
+   the model intake because no product code changes and nothing widens. It still proves that the tap is checked against
+   the state drawn (the jump is pending, `measure`) and that a row gone at the jump's draw says `Couldn't find that
+   line`. With the probe: `not found` at revision 2, three runs of the suite passed. Perturbed the same way (the
+   window's update and layout passes forced after the tap): 2 of 2 passed, `not found` at revision 2. Bite (not
+   committed): `takePendingJump`'s not-found branch made silent, it fails as CI did (`soon` timed out, `day.notice`
+   nil).
+6. **One `openList(at:) -> OpenList?`** (`.slash`, `.date`) answers which list is open at a line; the delegate's open,
+   move and close, the list actions (their key names the list) and Return in `line(_:didPress:)` switch over it.
+7. **The hint's Return through the line's own key** (`return_on_the_hint_through_the_line_s_key_closes_and_splits`):
+   a guard test, green at once. Bite (not committed): the hint's Return made `return true` in `line(_:didPress:)`, it
+   fails three ways (not closed, panel shown, no split), as does its `insertText` twin.
+8. **`drawMadeChip`'s first guard** fails an assertion and draws the page again with `restructure` (as a `/` pick
+   does), so the line never shows `@query` over a chip the page holds; the path of a correct pick is unchanged. Not
+   reachable by a test (the assertion stops a Debug run).
+9. **`DatePickScreenTests`' 0.2 s waits.** Measured with a probe (not committed): after the pick the undo group level
+   is 0 and nothing can be undone, the same after 0.2 s of turns; after `x` is typed the level is 1 (canUndo already
+   true) until the run loop ends the event. The first wait is gone, the state asserted (`groupingLevel == 0`); the
+   second waits for `groupingLevel == 0`. Bite: `removeAllActions` taken out of `drawMadeChip`, the test fails at
+   `!undoing.canUndo` and at the level (1), and the later undo raises inside the text storage (an `NSRangeException`
+   on the line's two characters): D97's reason, seen.
+10. **Core: `holdsAtQuery` refuses an upper bound inside a surrogate pair**; `replace` and `insertToken` share one
+    `wholeCharacters` (clamp, then the outward snap, as `replace` wrote it). Red: `@😀x` with the range `0..<2`
+    made a chip (caret 3). Green: the Core's 643 tests in 85 suites (642 before, all unchanged).
+11. **Bites recorded.** Ruling 15's `/` half: the actions' cache bypassed for `/` alone,
+    `the_actions_are_made_once_per_rows` fails at `zip(slashFirst, slashAgain).allSatisfy { $0 === $1 }`. Task 9's
+    no-badge assertion: the date rows given their badge at every width, the looks run (`TEST_RUNNER_DAYTHREAD_DATE_LIST_LOOKS=1`,
+    `-only-testing:DaythreadUITests/ChipsUITests/testTheDateListLooks`, 14:57 to 14:59 MST) failed at its first look:
+    `ChipsUITests.swift:415: … XCTAssertFalse failed - no badge under the web's 900 points,
+    four-days-after-review-default-light`.
+12. **`DateListAccessTests`' badge test**: the size-class overrides stay, with a comment (they key the measured heights;
+    the badge goes by the width). The `_ = screen.list` after the `@` was not a no-op (it lays the page out) but nothing
+    after it needed that layout: it is gone, and the suite passes.
+13. **Docs and formatting**: §19.9's note says every M10 and M1 median; `native-system.md`'s unindented line indented
+    (with item 4's sentence); the README's long line re-wrapped (its `TO FILL` line untouched); `DateList`'s four days
+    commented for 9999-12-31; `InsertTokenTests`' token wrapped.
+
+Runs while building: all of `DaythreadEditorTests` 702 tests in 50 suites (after item 4) and 703 (after items 6, 7 and
+12), each with the one known issue (`PillTests`); the Core 643 in 85 suites.

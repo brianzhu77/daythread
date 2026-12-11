@@ -562,6 +562,11 @@
     public override func viewDidLayoutSubviews() {
       super.viewDidLayoutSubviews()
       followKeyboard()
+      // The width crossed the badge's with the list open (an iPad turned, a Mac window resized): the rows say so now,
+      // not at the next keystroke.
+      if let state = dateList, isWideForBadges != dateRowsShownWide, let line = lineView(for: state.row) {
+        showDateRows(state, in: line, keepingHighlight: true)
+      }
       guard caretListAnchor != nil, let caretList else { return }
       // Hit-testing follows the subviews' order, not `zPosition`: cells the layout added go under the panel.
       if collectionView.subviews.last !== caretList { collectionView.bringSubviewToFront(caretList) }
@@ -623,6 +628,8 @@
 
     /// The `@` list open; nil while it is closed (it closes rather than hides when nothing could be a date).
     private(set) var dateList: DateListState?
+    /// Whether the date rows shown were made at the badge's width: a width that crosses it shows them again.
+    private var dateRowsShownWide = false
     /// Times `DateList.items` ran (tests).
     private(set) var dateReadRuns = 0
     /// Makes a chip's event id (tests set it).
@@ -631,7 +638,7 @@
     /// What the line's list actions were made for: the list, its row and the rows it showed.
     private struct ListActionsKey: Equatable {
       let row: String
-      let dates: Bool
+      let list: OpenList
       let rows: [CaretList.Row]
     }
 
@@ -1349,28 +1356,23 @@
       screen?.dayAsked(date)
     }
 
-    // Opening one list closes the other (Ruling 10): at most one of them answers.
-
     func lineTextViewListIsOpen(_ line: LineTextView) -> Bool {
-      guard let screen else { return false }
-      return screen.slashListIsShown(at: line) || screen.dateListIsShown(at: line)
+      screen?.openList(at: line) != nil
     }
 
     func lineTextView(_ line: LineTextView, movesList direction: LineTextView.Direction) {
-      guard let screen else { return }
-      if screen.slashListIsShown(at: line) {
-        screen.moveSlash(direction)
-      } else if screen.dateListIsShown(at: line) {
-        screen.moveDateList(direction)
+      switch screen?.openList(at: line) {
+      case .slash: screen?.moveSlash(direction)
+      case .date: screen?.moveDateList(direction)
+      case nil: break
       }
     }
 
     func lineTextViewClosesList(_ line: LineTextView) {
-      guard let screen else { return }
-      if screen.slashListIsShown(at: line) {
-        screen.closeSlash()
-      } else if screen.dateListIsShown(at: line) {
-        screen.closeDateList()
+      switch screen?.openList(at: line) {
+      case .slash: screen?.closeSlash()
+      case .date: screen?.closeDateList()
+      case nil: break
       }
     }
 
@@ -2025,6 +2027,22 @@
       if dateList != nil, line.text == line.syncedText { readDateList(in: line) }
     }
 
+    // MARK: the list open at a line
+
+    /// The list at the caret whose keys and actions are a line's: one at most, since opening one closes the other
+    /// (Ruling 10).
+    enum OpenList {
+      case slash, date
+    }
+
+    /// Which list is open at `line` with rows shown, if any: the `/` list while it lists something, the `@` list while
+    /// it is open.
+    func openList(at line: LineTextView) -> OpenList? {
+      if slashListIsShown(at: line) { return .slash }
+      if dateListIsShown(at: line) { return .date }
+      return nil
+    }
+
     // MARK: the `/` list
 
     /// After `read`, when no list is open: the change just read opens it when it was his typed `/`. Marked text
@@ -2082,18 +2100,14 @@
     /// shows rows there, named by its title (R18). VoiceOver asks for them at every read of the line: they are made
     /// once per rows shown (Ruling 15), so the same rows answer the same objects.
     func listActions(at line: LineTextView) -> [UIAccessibilityCustomAction] {
-      let dates: Bool
-      if slashListIsShown(at: line) {
-        dates = false
-      } else if dateListIsShown(at: line) {
-        dates = true
-      } else {
-        return []
-      }
-      guard let caretList, let row = line.rowID else { return [] }
-      let key = ListActionsKey(row: row, dates: dates, rows: caretList.rows)
+      guard let list = openList(at: line), let caretList, let row = line.rowID else { return [] }
+      let key = ListActionsKey(row: row, list: list, rows: caretList.rows)
       if let made = listActionsMade, made.key == key { return made.actions }
-      let actions = dates ? dateListActions(at: line) : slashListActions(at: line)
+      let actions =
+        switch list {
+        case .slash: slashListActions(at: line)
+        case .date: dateListActions(at: line)
+        }
       listActionsMade = (key, actions)
       return actions
     }
@@ -2307,6 +2321,9 @@
       }
     }
 
+    /// The web's wide figures, from which a date row shows its badge (Correction 10).
+    private var isWideForBadges: Bool { collectionView.bounds.width >= CaretListPlacement.wideFrom }
+
     /// Closes the `@` list and hides the host.
     func closeDateList() {
       dateList = nil
@@ -2319,7 +2336,8 @@
       _ state: DateListState, in line: LineTextView, keepingHighlight: Bool = false, opening: Bool = false
     ) {
       let caret = line.selectedRange.location
-      let wide = collectionView.bounds.width >= CaretListPlacement.wideFrom
+      let wide = isWideForBadges
+      dateRowsShownWide = wide
       let rows = state.items.map { item in
         switch item {
         case .date(let title, let badge, _):
@@ -2338,12 +2356,17 @@
     /// The row at `index` of the open `@` list picked (Ruling 6): his composition committed, the words read into the
     /// page, the list read again from the line, then `makeDateChip(in: row, replacing: trigger..<caret, reading:,
     /// eventId: makeEventID())`; the list closed, the line drawn again (Ruling 8), its undo emptied (D97), reported
-    /// once, `onTyped`. False, nothing changed, when the row is the hint, no longer listed, or the page refuses.
+    /// once, `onTyped`. False, no chip made, when the row is the hint, the words read list another row at `index`, or
+    /// the page refuses; what was committed or read is reported, and the list stays on what the words list.
     @discardableResult
     func pickDate(_ index: Int) -> Bool {
       guard let opened = dateList, opened.items.indices.contains(index) else { return false }
-      // While he composes the list shows only the hint, which stands for the rows his committed words will list.
-      if !opened.composing, case .hint = opened.items[index] { return false }
+      // The hint is no choice, and while he composes it is all the list shows: nothing can be picked then (Ruling 3).
+      // A pick asked for while marked still commits, so the list shows what his words list.
+      if case .hint = opened.items[index] {
+        if opened.composing { commitComposition() }
+        return false
+      }
       // Unconditionally, as `pickSlash`: it returns at once when nothing composes. Its read may close the list.
       commitComposition()
       guard let line = lineView(for: opened.row), line.isFirstResponder, line.markedTextRange == nil, line.isEditable,
@@ -2358,7 +2381,10 @@
       lastRead = nil
       // The reading picked is the one the list shows for the words in the line now, never one kept from before.
       readDateList(in: line)
+      // An index names a row of the rows he picked from: words that went in since (a paste waiting for the run loop)
+      // may list others, and then nothing is picked; the list stays open on them.
       guard let shown = dateList, shown.row == opened.row, shown.items.indices.contains(index),
+        shown.items[index] == opened.items[index],
         case .date(_, _, let reading) = shown.items[index], var page = editedPage
       else {
         if read { report() }
@@ -2384,7 +2410,15 @@
     /// after the chip and its words in the same turn (measured, Task 5 Step 1), and the text view's own undo emptied
     /// (D97): an undo would put `@query` back over a chip the page holds.
     private func drawMadeChip(in line: LineTextView, caret: EditablePage.Caret) {
-      guard let page = editedPage, let workspace, let id = line.rowID, let words = page.content(of: id) else { return }
+      guard let page = editedPage, let workspace, let id = line.rowID, let words = page.content(of: id) else {
+        // The page holds the chip but the line cannot be drawn from it alone: the page is drawn again, as a `/` pick
+        // draws it, rather than left showing `@query` over a chip.
+        assertionFailure("a chip made in a line the page cannot draw on its own")
+        if let workspace, let pageID = shownPageID {
+          restructure(from: line, caret: caret, selectionLength: 0, pageID: pageID, workspace: workspace)
+        }
+        return
+      }
       // The row learns its words, as `typed(in:caret:)` does when only a line's words changed.
       if let before = rowsByID[id],
         let row = BlockRows.rows(for: page.blocks, in: workspace, index: heldIndex(of: workspace)).first(where: {
@@ -2448,21 +2482,25 @@
     /// text, Tab does nothing. True when the key was taken; Return and Tab always are, so neither is typed. A key taken
     /// on a line he can type in is typing (`onTyped`); a Backspace not taken is told as the deletion it makes.
     fileprivate func line(_ line: LineTextView, didPress key: EditablePage.Key) -> Bool {
-      // Return with the list's rows shown and nothing marked picks the highlighted row, or nothing when every row is
-      // refused (Ruling 5): the line takes no Return under a list he is looking at. `pickSlash` tells his typing.
-      if key == .returnKey, line.markedTextRange == nil, slashListIsShown(at: line) {
-        if let highlighted = caretList?.highlighted { pickSlash(highlighted) }
-        return true
-      }
+      // Return with the `/` list's rows shown and nothing marked picks the highlighted row, or nothing when every row
+      // is refused (Ruling 5): the line takes no Return under a list he is looking at. `pickSlash` tells his typing.
       // At the `@` list, nothing marked (so `pickDate` commits nothing first): the highlighted date is picked and the
       // line takes no Return. The hint alone is never highlighted: the list closes and Return is the line's, splitting
       // the words as typed (Ruling 4, the web's `keepTyping`).
-      if key == .returnKey, line.markedTextRange == nil, dateListIsShown(at: line) {
-        if let highlighted = caretList?.highlighted {
-          pickDate(highlighted)
+      if key == .returnKey, line.markedTextRange == nil {
+        switch openList(at: line) {
+        case .slash:
+          if let highlighted = caretList?.highlighted { pickSlash(highlighted) }
           return true
+        case .date:
+          if let highlighted = caretList?.highlighted {
+            pickDate(highlighted)
+            return true
+          }
+          closeDateList()
+        case nil:
+          break
         }
-        closeDateList()
       }
       let typedIn = line.isEditable
       let taken = pageTakes(key, in: line)

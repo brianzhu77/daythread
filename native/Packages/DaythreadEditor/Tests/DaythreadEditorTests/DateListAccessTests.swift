@@ -138,6 +138,7 @@
         typedIn.insertText("@")
         let first = try #require(typedIn.accessibilityCustomActions)
         let again = try #require(typedIn.accessibilityCustomActions)
+        #expect(first.prefix(4).map(\.name) == fourDays, "the four days' actions, compared below")
         #expect(first.count == again.count)
         #expect(zip(first, again).allSatisfy { $0 === $1 }, "the same rows, the same actions")
 
@@ -191,12 +192,13 @@
 
       @Test func at_regular_width_the_rows_carry_their_badge() throws {
         let screen = try editing(width: 1024, height: 768)
+        // The size classes are an iPad's at these widths, for the measured heights they key; whether a row shows its
+        // badge goes by the width alone (`CaretListPlacement.wideFrom`).
         screen.window.traitOverrides.horizontalSizeClass = .regular
         #expect(screen.wait { screen.list.traitCollection.horizontalSizeClass == .regular })
         let typedIn = try screen.focus(Row.p.rawValue)
 
         typedIn.insertText("@")
-        _ = screen.list
         let shown = try panel(screen)
         let badges = ["Today", "Tomorrow", "in 2 days", "in 3 days"]
         #expect(shown.rows.map(\.secondary) == badges)
@@ -209,13 +211,21 @@
 
         screen.window.frame = CGRect(x: 0, y: 0, width: 390, height: 768)
         screen.window.traitOverrides.horizontalSizeClass = .compact
+        // The width changes with the list open and nothing typed (an iPad turned, a Mac window resized): the rows
+        // follow it in the layout that follows.
         #expect(screen.wait { screen.list.bounds.width == 390 })
-        typedIn.deleteBackward()
-        typedIn.insertText("m")
         #expect(screen.controller.dateList?.query == "tomorrow 3pm")
         #expect(shown.rows.map(\.title) == ["Fri, Nov 27"])
         #expect(shown.rows.map(\.secondary) == [nil], "no badge under 900 points")
         #expect(try rowCell(shown, 0).accessibilityValue == nil)
+        #expect(shown.highlighted == 0)
+
+        screen.window.frame = CGRect(x: 0, y: 0, width: 1024, height: 768)
+        screen.window.traitOverrides.horizontalSizeClass = .regular
+        #expect(screen.wait { screen.list.bounds.width == 1024 })
+        #expect(shown.rows.map(\.secondary) == ["3:00 PM"], "the badge back from 900 points")
+        #expect(try rowCell(shown, 0).accessibilityValue == "3:00 PM")
+        #expect(shown.highlighted == 0)
       }
 
       // MARK: the text sizes
