@@ -272,13 +272,14 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
     #expect(walk.becomeFirstResponder())
     walk.selectedRange = NSRange(location: 2, length: 0)
     day.drawn()
-    let before = walk.convert(walk.bounds, to: nil)
+    let before = walk.convert(walk.bounds, to: nil).minY
     try await settled(day)
     #expect(day.editor.hiddenLines == [slotId])
     #expect(Array(items(day).prefix(3)) == ["h0", "+i1", "+i2"], "\(items(day).prefix(3))")
     #expect(walk.isFirstResponder)
-    let after = walk.convert(walk.bounds, to: nil)
-    #expect(abs(after.minY - before.minY) <= 1, "the line was at \(before.minY), now \(after.minY)")
+    // The list keeps the line where it was once its rows are measured, which can take a turn after `settled`.
+    func after() -> CGFloat { walk.convert(walk.bounds, to: nil).minY }
+    try await soon { abs(after() - before) <= 1 }
     day.close()
   }
 
