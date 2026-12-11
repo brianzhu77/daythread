@@ -149,6 +149,17 @@
         }
       }
 
+      /// The system scrolls to the top at a tap on the status bar only when exactly one scroll view on screen asks for
+      /// it: with the panel shown that stays the page's list, never the panel's own.
+      @Test func a_status_bar_tap_stays_the_page_s_with_the_panel_shown() throws {
+        let screen = try Screen.editing(slashPage(more: 38))
+        try screen.focus(1, at: 1)
+        let panel = try showSlash(screen)
+        #expect(!panel.isHidden)
+        #expect(!panel.list.scrollsToTop, "the panel's list answers a tap on the status bar")
+        #expect(screen.list.scrollsToTop, "the page's list no longer answers it")
+      }
+
       @Test func the_list_stays_in_front_of_the_rows() throws {
         let screen = try Screen.editing(slashPage())
         try screen.focus(1, at: 1)

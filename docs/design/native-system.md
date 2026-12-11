@@ -307,7 +307,8 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   600 nor than the room it is given. At the accessibility sizes it is up to 360 wide and holds at least two and a half
   rows (on a phone still at most half the visible height). It is laid out in the list's content, so it moves with its
   line as the page scrolls, and is placed again at each scroll and each layout (a width or keyboard that changes); no
-  scroll closes it, and it changes no inset or offset of the page. When it opens with more rows than it shows, its
+  scroll closes it, and it changes no inset or offset of the page. Its own list never answers a tap on the status bar
+  (`scrollsToTop` off), so that tap still scrolls the page to its top while the panel shows. When it opens with more rows than it shows, its
   scroll indicators are flashed once, the system's hint that there is more (R22); never at a later keystroke, a
   redraw, or when every row shows. Look: the notice's material
   (`UIBlurEffect(style: .systemMaterial)`), a 13-point corner, a 1-pixel border in the separator colour, a shadow of
@@ -320,9 +321,11 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   a line left with no words becomes the picked kind in place, one with words keeps them and the picked kind is a new
   empty line right after it; a separator takes an empty line's place (or goes after a line with words) and the caret
   goes to the empty line after it. The list closes, the caret goes to the start of the line changed or made, the
-  keyboard stays up, the line's undo is emptied, and the page saves the change once, as a Return does. Keys, while it
+  keyboard stays up, the line's undo is emptied, and the page saves the pick once, as a Return does (with words being
+  composed, the commit is saved first and then the pick: two saves). Keys, while it
   shows rows and nothing is marked: Return picks the highlighted row as a tap does (with every row refused it does
-  nothing, and the list stays: no new line under a list he is looking at); ↑ and ↓ move the highlight to the next row
+  nothing, and the list stays: no new line under a list he is looking at), also with the `/`'s line scrolled out of
+  view, as the web's menu picks on Enter wherever the page is scrolled (R26); ↑ and ↓ move the highlight to the next row
   that can be picked, wrapping, the caret staying where it is; Escape closes the list and keeps his words (it is a key
   only while the list shows). While words are being composed the keys are the input method's (Return only commits).
   While the query lists nothing (the list hidden) and once it is closed, every key is the line's: Return splits it.

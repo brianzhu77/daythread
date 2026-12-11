@@ -2010,3 +2010,56 @@ order; milliseconds.
     `--part b` 1907 s (71 tests, 10 skipped), passed, `test_day_row_sheets_looks` among them with the app turned.
 
 ### Task 11
+
+### The fix wave
+
+The whole-branch review found no Critical and no Important issue, and five minors: Return with the `/` line scrolled
+out of view (F1), the panel's inner list answering a status-bar tap (F2), a test owed by Task 7 (F3), a dead centring
+branch in the placement (F4), and four places in the docs (F5). Built on `d95bbc83`, behaviour tests first.
+
+- **R26 (ruled with the fix wave):** Return with the list open picks the highlighted row whether or not the `/` line's
+  cell is on screen, as the web's menu picks on Enter wherever the page is scrolled; the pick acts on the line holding
+  the caret.
+- **F1, measured: the premise is false; no product change.** `return_picks_with_the_slash_line_scrolled_out_of_view`
+  (`SlashKeyTests`): 41 lines, `/h2` typed in the first, the page scrolled to its end (offset 1549 with a 62-point top
+  inset; the line's row at y 0 to 52, the visible bounds from 1611). The first form of the test asserted, as the brief
+  asked, that the line's index path had left `indexPathsForVisibleItems` and that `cellForItem` answered nil or a hidden
+  cell: both failed. Measured: UIKit keeps the cell of the line that holds the keyboard after it scrolls away, still in
+  `indexPathsForVisibleItems` (`[0, 29, …, 40]`), not hidden, at its frame, and still so after three seconds of
+  run-loop turns. So `shownCell(at:)` answers with it, `lineView(for:)` finds the line, and `pickSlash` picks. The test
+  now asserts the scroll by the row's frame against the visible bounds (and that the line keeps the keyboard and the list
+  stays shown): Return makes the row a level-2 heading with no words, splits nothing, closes the list, one report.
+  Green at once (`b631dbfd` says so); kept as R26's guard. The arrows and Escape in the same state
+  (`the_arrows_and_escape_work_with_the_slash_line_scrolled_out_of_view`): ↓ ↓ ↑ move the highlight 0, 2, 1, Escape
+  closes and keeps `/`; green at once, nothing swallowed.
+- **F2.** `a_status_bar_tap_stays_the_page_s_with_the_panel_shown` (`CaretListTests`), red at `7fff2fa8`:
+  `Expectation failed: !panel.list.scrollsToTop`. Green with `list.scrollsToTop = false` in `CaretList.init`
+  (`32ee8226`); the page's list keeps `true`.
+- **F3.** `after_escape_typing_on_keeps_it_closed_and_a_new_slash_opens_it` (`SlashKeyTests`): `/h`, Escape, `ead`
+  typed (`/head`, `slash == nil`, panel hidden), then ` /` opens nine rows. Green at once, as expected.
+- **F4.** `CaretListPlacement.frame`: the centring `else` and its comment removed; the side clamp is unconditional
+  (`97c55edf`). `CaretListPlacementTests` unchanged and green (`swift test`: 72 tests in 8 suites).
+- **F5.** `native-phase-1.md`, As built (1f.2): `changeIsPasted` is set for the length of a paste or a cleaned drop by
+  `whilePasting`, which puts it back, and the trigger check only reads it (the original sentence kept); R26 beside the
+  keys; F2 beside the regular-width placement. `native-system.md`: a pick while he composes saves twice, the commit
+  then the pick (Ruling 10; `a_tap_while_he_composes_commits_then_picks` expects 2); R26; F2. `native-parity.md`,
+  "Moving a line": no line drag on the Mac at all (§19.4's "No drag on the Mac", D76; `dragsLinesByDefault` turns
+  the list's drag off there), not only no grip (`5c41930c`).
+- **The runs** (each in the lock with its watchdog, alone):
+  - `swift test` in the editor package: 72 tests in 8 suites passed.
+  - All of `DaythreadEditorTests` hosted: 628 tests in 44 suites passed (1 known issue, `PillTests`, as before),
+    `** TEST SUCCEEDED **`, 258 s.
+  - The Mac Catalyst build: `** BUILD SUCCEEDED **`.
+  - `SlashUITests` alone: 3 tests, 1 skipped (the looks, on request only), 0 failures, `** TEST SUCCEEDED **`;
+    a first attempt stopped before building, at the seeded servers, for want of `node_modules` in the worktree (linked,
+    as the rules say, and run again).
+  - `SlashCostTests` with the budget on (the first run after the build): M10 median 0.0001 ms (none) and 0.0018 ms
+    (`/`) against 0.1; M2 15.21 ms against 16 (7 cells each, no measuring list built; opened again 7.10); M3 open
+    7.51 ms against 8.33, closed 3.81, difference 3.69 (R20's accepted miss); the scroll 1.05 open, 0.79 closed,
+    difference 0.27 against 1. 4 tests in 2 suites passed.
+- **Hand checks added for Task 11 (his):**
+  - On the Mac, a click on a row picks it and the caret stays in the new line.
+  - With VoiceOver, the actions rotor keeps its place while the list is open (the line's custom actions are made on
+    every read).
+  - A tap on the status bar with the panel shown scrolls the page to the top.
+  - Return with the `/` line scrolled out of view picks the highlighted row (R26).

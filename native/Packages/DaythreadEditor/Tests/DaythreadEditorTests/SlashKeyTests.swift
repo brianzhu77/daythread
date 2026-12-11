@@ -314,6 +314,100 @@
         #expect(try screen.line(Row.p.rawValue).isFirstResponder, "Up did not go to the row above")
       }
 
+      // MARK: the `/` line scrolled out of view (Correction 14, R26)
+
+      /// `p` `/`'s line at the top, then 40 lines of their own: long enough to scroll `p` out of view.
+      private func longPage() -> [Block] {
+        [block("p", "paragraph", text: nil)] + (0..<40).map { block("l\($0)", "paragraph", text: "Line \($0)") }
+      }
+
+      /// The page scrolled to its end, the `/`'s line (item 0) out of view and still holding the keyboard and the list.
+      ///
+      /// Measured (the fix wave, F1's premise): UIKit keeps the cell of the line that holds the keyboard after it
+      /// scrolls out of view, neither hidden nor out of `indexPathsForVisibleItems` (1549 points past it, three
+      /// seconds of turns after), so `shownCell(at:)` still answers with it. The test asserts the scroll by frame.
+      private func scrollTheSlashLineAway(_ screen: Screen, _ typedIn: LineTextView) throws {
+        let page = screen.list
+        page.setContentOffset(
+          CGPoint(x: 0, y: page.contentSize.height + page.adjustedContentInset.bottom - page.bounds.height),
+          animated: false)
+        _ = screen.list
+        let slashRow = try #require(page.layoutAttributesForItem(at: IndexPath(item: 0, section: 0))).frame
+        let visible = page.bounds.inset(by: page.adjustedContentInset)
+        try #require(!slashRow.intersects(visible), "the `/`'s line \(slashRow) is still in view \(visible)")
+        try #require(typedIn.isFirstResponder, "the scroll took the keyboard from the `/`'s line")
+        try #require(isShown(screen), "the scroll closed the list")
+      }
+
+      /// R26: Return with the list open picks the highlighted row wherever the page is scrolled, as the web's menu does.
+      @Test func return_picks_with_the_slash_line_scrolled_out_of_view() throws {
+        let screen = try Screen.editing(longPage())
+        let typedIn = try screen.focus(0)
+        type("/h2", in: typedIn)
+        #expect(screen.controller.caretList?.rows.map(\.title) == ["Heading 2"])
+        try scrollTheSlashLineAway(screen, typedIn)
+        let lines = try lineCount(screen)
+        var reports = 0
+        screen.controller.onChange = { _, _ in reports += 1 }
+
+        typedIn.insertText("\n")
+        _ = screen.list
+
+        let first = try screen.blocks()[0]
+        #expect(first.id == "p")
+        #expect(first.type == "heading", "Return did nothing with the line out of view")
+        #expect(first.props["level"]?.intValue == 2)
+        #expect(InlineContent(first.content).plain == "")
+        #expect(try lineCount(screen) == lines, "Return split the line")
+        #expect(screen.controller.slash == nil)
+        #expect(reports == 1)
+      }
+
+      /// The arrows and Escape in the same state: the highlight moves, Escape closes.
+      @Test func the_arrows_and_escape_work_with_the_slash_line_scrolled_out_of_view() throws {
+        let screen = try Screen.editing(longPage())
+        let typedIn = try screen.focus(0)
+        typedIn.insertText("/")
+        #expect(highlighted(screen) == 0)
+        try scrollTheSlashLineAway(screen, typedIn)
+
+        #expect(try screen.takesKey(typedIn, down))
+        try screen.press(typedIn, down)
+        try screen.press(typedIn, down)
+        #expect(highlighted(screen) == 2)
+        try screen.press(typedIn, up)
+        #expect(highlighted(screen) == 1)
+
+        #expect(takesEscape(typedIn))
+        try screen.press(typedIn, escape)
+        #expect(screen.controller.slash == nil)
+        #expect(screen.controller.caretList?.isHidden == true)
+        #expect(typedIn.text == "/")
+      }
+
+      // MARK: after Escape
+
+      /// Escape closed the list: typing on after the `/` keeps it closed; only a `/` typed anew opens it again.
+      @Test func after_escape_typing_on_keeps_it_closed_and_a_new_slash_opens_it() throws {
+        let screen = try Screen.editing(keyPage())
+        let typedIn = try screen.focus(Row.p.rawValue)
+        type("/h", in: typedIn)
+        #expect(isShown(screen))
+        try screen.press(typedIn, escape)
+        #expect(screen.controller.slash == nil)
+
+        type("ead", in: typedIn)
+        #expect(typedIn.text == "/head")
+        #expect(screen.controller.slash == nil, "a letter after the `/` opened it again")
+        #expect(screen.controller.caretList?.isHidden == true)
+
+        typedIn.insertText(" ")
+        typedIn.insertText("/")
+        #expect(screen.controller.slash != nil, "a new `/` did not open it")
+        #expect(isShown(screen))
+        #expect(screen.controller.caretList?.rows.count == 9)
+      }
+
       // MARK: the pick after a commit (Return calls `pickSlash` too)
 
       /// The system ended the marked text without telling the line: the pick still ends the composition, his words
