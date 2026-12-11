@@ -1488,6 +1488,71 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
 
 ### Task 7
 
+- **Step 1, measured (an uncommitted probe on 3750, `iPhone 17, OS=26.5`, the software keyboard up, English).** The
+  probe logged each `pressesBegan` key and each key command the line ran into its accessibility identifier, which the
+  UI test read. After `/sub` in the new line after `Long walk` (rows `Heading 2`, `Heading 3`; `Heading 2`'s cell
+  `isSelected` true, `Heading 3`'s false: XCUITest reads the list's highlight):
+  - `typeKey(.downArrow, modifierFlags: [])`: delivered as a hardware key, `pressesBegan` with key code 81
+    (`UIKeyInputDownArrow`), then the line's own key command (`caretToRowBelow`); with no Task 7 code that took the
+    caret to `Notes` and closed the list. `.upArrow`: code 82 and `caretToRowAbove`, back to the line. So the arrows
+    reach the line's key commands first, as the brief assumes; the UI test uses the arrow.
+  - `typeText("\n")`: the keyboard's Return through `shouldChangeTextIn` (Task 6's run already split a line by it).
+  - `typeKey(.escape, modifierFlags: [])` and `typeKey(.delete, modifierFlags: [])`: **not delivered at all** with the
+    software keyboard up: no `pressesBegan`, no key command (a probe Escape command that typed `!` typed nothing), the
+    line's words unchanged. The brief proves Escape hosted only (the line's command performed as the system performs
+    it), so nothing here rests on it; Escape on a hardware keyboard is his check (Task 11).
+  - Hosted, a key is the line's own command performed (`Screen.press`, asked first by `Screen.takesKey`); a hosted test
+    cannot make a `UIPressesEvent`.
+- **The keys.** `keyCommands` adds Escape (`closeList`, priority over the system) only while
+  `lineTextViewListIsOpen`, which is true while the `/` list is open in that line's row WITH rows (`slash.items` not
+  empty): hidden (Ruling 3) it answers false, so every key is the line's. `canPerformAction` takes ↑, ↓ and Escape for
+  the list only while nothing is marked (`listTakesKeys`); the arrows otherwise leave the row as before. With the list
+  closed a key costs `keyCommands` and `canPerformAction` one delegate call each (`slash == nil` answers at once);
+  nothing on the typing path changed (`a_keystroke_with_the_list_closed_builds_lays_out_and_filters_nothing` green).
+- **Return** at the top of `line(_:didPress:)`: Return, nothing marked, the list shown in that line's row:
+  `pickSlash(caretList.highlighted)`, and true. **A refused row under the highlight** (decided; the brief names only
+  "every row refused"): the highlight never rests on a refused row (it starts on the first pickable one and the arrows
+  skip refused ones), and a pick the page refuses at the moment of Return (the page changed under the rows) picks
+  nothing, the list stays, and the line takes no Return: no new paragraph under a list he is looking at. With no row
+  highlighted (every row refused) the same. While marked Return only commits (`insertText` and `shouldChangeTextIn`
+  never reach `line(_:didPress:)` then).
+- **`pickSlash`, fix (1):** `commitComposition()` is called unconditionally (it returns at once when nothing composes):
+  a composition whose marked text ended without the line being told (`composingRow` set, nothing marked; made in the
+  test as `commit_composition_ends_a_composition_the_system_ended_silently` makes it) was picked over with the page
+  still composing. `a_pick_ends_a_composition_the_system_ended_silently` failed first (`isComposing` still true, no
+  `done`), passes now.
+- **`pickSlash`, fix (2), measured, no code:** the premise (a pick from a stale offset after the commit) is false, so
+  nothing was changed for it. `SlashState.row` and `.trigger` are constants and the commit cannot open another list
+  (`committingFromOutside` gates `slashOpening`), so after the commit `slash` is either nil or the list with the same
+  row and `/` offset; and the page's `pick` refuses a range that does not start at a `/`
+  (`EditablePage+Kinds.swift:81-82`, `canPick`). Which states pick: the list still open after the commit, shown or
+  hidden (the kind he chose, his committed words removed with the query, Ruling 10); the list closed by the commit's
+  read because the query grew past the useful length plus 3, the `/` still at its offset in its row (the same);
+  **not**: the list closed by a redraw that found the `/` moved or gone (no `/` at the offset: the page refuses), the
+  row gone or the line not holding the keyboard (guards), the caret at or before the `/`. Pinned by
+  `a_commit_that_moved_the_slash_picks_nothing` (a merge puts `X/he` in the row: nothing picked, the list closed) and
+  `a_commit_past_the_useful_length_still_picks` (`/h` then `xyzw` composed: Heading 1 picked, the line emptied); both
+  passed before the change and after. A `/` the merge moved while another `/` lands at the old offset cannot be told
+  from the list's own (Ruling 8 reads the character at the offset); that stays as Ruling 8 has it.
+- **Red:** the hosted command failed to compile, `SlashKeyTests.swift:108:30: error: value of type 'any
+  LineTextViewDelegate' has no member 'lineTextViewListIsOpen'` (and `:229:31`, the same). Run without those two lines
+  (not committed), 7 of 13 failed (Return split, the arrows left the row, no Escape command, a refused list's Return
+  split, the silent composition not ended); the marked, backspaced, hidden and no-list cases and both fix (2) pins
+  passed (they hold as before). The UI test failed at `SlashUITests.swift:151` ("the down arrow moved the highlight to
+  Heading 3", after its checks before the key passed: `Heading 2` selected, `Heading 3` not, the server's line a bullet
+  `/sub`). **Bite** (not committed, put back by hand, `cmp` equal): the Return branch of `line(_:didPress:)` removed,
+  the UI test failed at `:156`: the server held `bulletListItem "/sub"` then `bulletListItem ""` after `Long walk` (the
+  line split), not a heading.
+- `InputMethodTests`' `RefusesOneResign` (a pass-through delegate) gains the three calls.
+- **Counts:** `SlashKeyTests` 13 tests; `KeyTests` (17 tests), `JumpTests` (20) and `InputMethodTests` (28) unchanged
+  and green, with `SlashOpenTests` and `SlashPickScreenTests` (105 tests in 7 suites in that run); all
+  `DaythreadEditorTests` 575 tests in 40 suites before, 588 in 41 after (1 known issue both times); the editor's
+  `swift test` 67 in 8 both times; the Mac Catalyst build succeeds; `SlashUITests` alone (`ui-test.sh
+  -only-testing:DaythreadUITests/SlashUITests`) 2 tests, passed (`ui-test.sh --part a -only-testing:…` runs the whole
+  part, since `--part` adds every class of it: that run was stopped by the builder and repeated as the class alone);
+  `-only-testing:DaythreadTests` at the head 914 Swift tests in 65 suites (1 known issue) and 39 XCTests (6 skipped),
+  passed.
+
 ### Task 8
 
 ### Task 9
