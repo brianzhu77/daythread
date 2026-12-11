@@ -1167,6 +1167,8 @@ nothing else.
   alternating `insertText("h")` and `deleteBackward()` after `/` (the list open throughout, the rows changing each
   time), and the same 50 in a line with no `/`; each to the list laid out; the median of each and their difference,
   bar 2 ms. Asserts `slash` was open through the first and nil through the second.
+  (As built: renamed a_keystroke_with_the_list_open_is_within_a_frame and held to 8.33 ms absolute; the 2 ms
+  difference missed and accepted, R20.)
 - **The count rule** (Task 5's test) quoted.
 - **A scroll with the list open** (Correction 14): the 300-line page, the list open, 60 `setContentOffset` steps of
   4 pt without animation, each to `layoutIfNeeded` returned; the median beside the same 60 with the list closed, bar 1
@@ -1289,6 +1291,170 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
   check. `slash` adds no check there (a hidden list, Ruling 3, has no anchor either).
 
 ### Task 9, M2, M3, M10, a scroll with the list open, M1 turn about
+
+All on `iPhone 17, OS=26.5`, `SlashCostTests` with `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`, each run alone inside the
+lock, the machine loaded by others (Spotlight's `mds_stores` at 200 % CPU and an editor's helpers; nothing of ours;
+the load averages read are under "The load, as read" below). Three runs of the whole suite (the third the bite run, its figures as valid), in
+order; milliseconds.
+
+| | run 1 | run 2 | run 3 | bar |
+|---|---|---|---|---|
+| M10, read `x`, median of 100 | 0.0000 | 0.0001 | 0.0000 | 0.1 |
+| M10, read `/`, median of 100 | 0.0007 | 0.0017 | 0.0007 | 0.1 |
+| M2, unmeasured first open | 49.13 | 39.96 | 31.07 | |
+| M2, median of 20 fresh screens | **19.22** | **18.78** | **18.82** | 16 |
+| M2, min / max of the 20 | 14.98 / 110.56 | 14.72 / 117.76 | 15.02 / 66.48 | |
+| M2 beside: opened again on the same screen, median | 5.61 | 5.82 | 5.27 | |
+| M3, open median of 50 | 7.57 | 7.02 | 7.11 | |
+| M3, closed median of 50 | 3.46 | 3.43 | 3.55 | |
+| M3, difference | **4.11** | **3.60** | **3.57** | 2 |
+| Scroll, open median of 60 | 1.03 | 1.18 | 1.37 | |
+| Scroll, closed median of 60 | 0.92 | 0.82 | 0.75 | |
+| Scroll, difference | 0.11 | 0.36 | 0.62 | 1 |
+| Scroll, placements over the 60 open | 60 | 60 | 60 | 60 |
+
+- **M10 passes** (both medians under a microsecond and a half). **The scroll passes**: one placement a step, none closed.
+- **M2 misses** (about 19 against 16). The 20 first opens fall from about 110 to 15 to 19 over the run (the first
+  eight high); the median sits at 18.8 to 19.2 in the three runs, and
+  at 18.47 in a fourth with the brief's change below (the host built at the first draw, measured and reverted). Cells made: 7 of the 9 rows in each (the panel on
+  the phone holds about seven of 52 points; every row in its bounds has its cell; the brief's "nine cells made" cannot
+  hold at this width, so the test asserts nine rows listed and a cell for each row inside the panel).
+  - **Where it goes (measured, an uncommitted probe, median of 20 fresh screens):** `CaretList()` and its `addSubview`
+    1.10; the first `show` (the apply) 0.25; `rowHeight`'s measuring list (one row) 3.42; `rowsHeight`'s (nine rows)
+    10.81; the panel's frame set and laid out (seven cells) 11.03; both heights again, cached, 0.002. The two measuring
+    lists are about 14 of the first show.
+  - **The measuring lists are built again on every fresh screen**: `rowHeights` and `laidOutHeights` are properties of
+    the `CaretList` instance, made per `DocumentViewController` (one per page shown), so the first `/` on each new
+    screen measures again; on the same screen they are not rebuilt (the reopen above, about 5.5).
+  - **The brief's one change, measured** (not committed): the host built hidden at the page's first draw (in
+    `edit(page:)` after `redraw`, `makeCaretList().isHidden = true`): the unmeasured first 114.98, median of 20
+    **18.47** (min 14.59, max 69.83), reopen 5.78. It saves about the host's 1 ms; M2 still misses. (It also fails
+    Ruling 14's `caretList == nil` before the first `/`, pinned by `SlashOpenTests` and Task 5's count test.) Reverted;
+    nothing further changed: the next step (measuring the heights at the host's build, or sharing the caches across
+    screens) is the controller's.
+- **M3 misses** (3.6 to 4.1 against 2). **Breakdown, measured (the probe, median of 50, the list's rows alternating
+  five and nine):** the filter `SlashList.items(query:)` 0.008; `rowsHeight` after a change of rows 0.021 (the cached
+  sum); the host's `show` (the diffable apply, the cells reconfigured, the highlight selected) with the panel's list
+  laid out 2.66; with the frame changed (260 and 358 points) and the page laid out 2.73. So the named suspects
+  `rowsHeight` and the filter are not it; the apply and the cells' reconfiguration and layout are about 2.7 of the
+  3.6 to 4.1; the rest (nine `canPick`, the placement's inputs, the anchor's selection rects) was not split. Nothing
+  was changed: a change beyond a cache is the controller's.
+- **The bars bite.** With every limit turned to 0.001 ms (not committed, the file put back, `cmp` equal): M2, M3 and
+  the scroll failed (`median(firstOpens) < 0.001`, `difference < 0.001` twice); **M10 did not**: its medians (0.0000
+  and 0.0007) are under 0.001 ms. With M10's two limits at 0.00001 ms (10 ns, not committed, put back) both failed
+  (`SlashCostTests.swift:84` and `:85`).
+- **The count rule** (Task 5's, quoted from `SlashOpenTests`): `a_keystroke_with_the_list_closed_builds_lays_out_and_filters_nothing`
+  types 20 characters (` and then and then a`) into `w` on a fresh screen and asserts `caretList == nil`,
+  `slashFilterRuns == 0`, `caretListPlacements == 0`; then a `/` typed and deleted, and 20 more: `applies`,
+  `caretListPlacements` and `slashFilterRuns` unchanged, `slash` nil.
+- **Round 1 (R19, the shared height cache, `c24b64c6`).** The table above is for the code at `9bae7a17` (each
+  `CaretList` with its own heights). With the heights one store for the process, three runs of `SlashCostTests`
+  (load average 46 to 56), ms:
+
+  | | run 1 | run 2 | run 3 | bar |
+  |---|---|---|---|---|
+  | M10, `x` / `/` medians | 0.0000 / 0.0007 | 0.0000 / 0.0007 | 0.0001 / 0.0007 | 0.1 |
+  | M2, median of 20 fresh screens | **10.06** | **14.24** | **11.05** | 16 |
+  | M2, unmeasured first open | 19.88 | 12.85 | 16.13 | |
+  | M2, min / max | 9.25 / 31.77 | 10.16 / 35.03 | 9.13 / 34.77 | |
+  | M2 beside: reopen on the same screen, median | 5.16 | 6.38 | 4.83 | |
+  | M3, open / closed medians | 7.00 / 3.34 | 7.30 / 3.47 | 7.37 / 3.44 | |
+  | M3, difference | **3.66** | **3.83** | **3.93** | 2 |
+  | Scroll, open / closed medians, difference | 1.44 / 0.76, 0.69 | 1.14 / 0.78, 0.36 | 1.20 / 0.83, 0.38 | 1 |
+  | Scroll, placements | 60 | 60 | 60 | 60 |
+
+  **M2 now passes.** Which open pays for the measuring depends on what ran before it in the process (Swift Testing
+  promises no order, and in a full run earlier suites warm the store): run alone, M2's dropped open pays, or an
+  earlier test of the suite does (the dropped open read 12.85 to 19.88 in round 1, 35.91 in round 2, 17.17 in round 3
+  where it built no measuring list). After R19 no figure exists for the process's first, measuring `/` beyond those
+  dropped opens and the pre-R19 first opens of 31 to 49 ms.
+- **Round 1, M3's bounded look** (an uncommitted instrumentation around each part, `DispatchTime`, 50 keystrokes
+  alternating `h` and a backspace after `/`, median of a call, load average 36 to 100 while measured, so every figure
+  is high against the runs above). Base code, three rounds:
+
+  | part (median call, ms) | round 1 | round 2 | round 3 |
+  |---|---|---|---|
+  | `readSlash`, all of it | 8.29 | 9.14 | 8.67 |
+  | its filter, `SlashList.items(query:)` | about 0.02 (a first probe: 0.017) | | |
+  | the nine `canPick` (in `showSlashRows`) | 1.22 | 1.50 | 1.11 |
+  | `host.show`, all of it | 6.52 | 6.70 | 6.90 |
+  | of it the diffable apply | 5.42 | 5.38 | 5.48 |
+  | of it `drawHighlight` (the selection redrawn) | 0.94 | 0.95 | 1.06 |
+  | of that its own `list.layoutIfNeeded()` | 0.82 | 0.88 | 1.01 |
+  | `caretListInputs()` | 0.49 | 0.53 | 0.50 |
+  | `place` | about 0.07 (first probe) | | |
+  | the page's `layoutIfNeeded` after the keystroke | 4.23 | 4.63 | 5.27 |
+
+  The largest part is the apply (the rows' cells reconfigured), then the nine `canPick`, then the highlight's layout.
+  - **(1) The apply's form.** It is already `apply(_:animatingDifferences: false)` (no animation; it diffs).
+    `applySnapshotUsingReloadData` tried (switched at run time, one build, alternated with base in one sitting): M3's
+    difference base / reload 8.82 / 11.62, 4.29 / 5.59, 3.34 / 6.08; the apply's median call unchanged (5.42, 5.09,
+    5.44). Dropped.
+  - **(2) The list laid out twice.** Yes, twice when the rows change: `drawHighlight` lays the panel's list out at its
+    old frame, then the placement changes the frame (five rows against nine) and the page's layout lays it out again.
+    `drawHighlight` without its `layoutIfNeeded` (its row's frame read from the layout's attributes): its median call
+    0.06, but the page's layout rose (4.73, 6.37, 7.23 against 4.23, 4.63, 5.27); M3's difference 18.20, 5.64, 3.95
+    against 8.82, 4.29, 3.34. No gain; dropped.
+  - **(3) The nine `canPick`.** Not cached: its inputs can change between query keystrokes without a redraw. It reads
+    the line's words with the `/`..caret range removed (`rest`), and for a heading the answer turns on `rest.isEmpty`
+    (empty: the line must hold a heading, `canHoldHeading`; not empty: top level only). The query is the words from
+    the `/` to the caret, so a caret moved back inside the query (`/h|ead`) leaves words after it, and a top-level line
+    with nested lines turns from refused to allowed for the headings with no change of structure. Nothing changed.
+  - **Kept: nothing.** M3 stays at 3.66, 3.83, 3.93 against 2 (the three runs of round 1 above); the bar's fate is the
+    controller's.
+- **M3: missed: 3.57 to 4.26 over eight runs (4.11, 3.60, 3.57 at `9bae7a17`; 3.66, 3.83, 3.93 at `c24b64c6`; 4.22
+  at `fa237b13`; 4.26 at `9f7cfa6b`), with the open medians 7.00 to 7.58; against 2 (Correction 6); ruled accepted,
+  R20; the bar kept by the test is 8.33 ms absolute.** The list-open medians in the same order: 7.57, 7.02, 7.11,
+  7.00, 7.30, 7.37, 7.58, 7.44. The test is now
+  `a_keystroke_with_the_list_open_is_within_a_frame`: the list-open median under 8.33 ms (one frame at 120 Hz); it
+  prints the closed median and the difference every run. Shown to bite once (the limit 0.001 ms, not committed, put
+  back, `cmp` equal): `median(open) < 0.001` failed at `SlashCostTests.swift:201`.
+- **Round 2, `SlashCostTests` once more** (the code at `c24b64c6` with the renamed test; load average 50), passed, ms:
+  M10 `x` 0.0001, `/` 0.0017 (bar 0.1); M2 median of 20 fresh screens 10.85 (bar 16), the unmeasured first 35.91, min
+  8.91, max 47.99, reopen 5.60; M3 open 7.58 (bar 8.33), closed 3.36, difference 4.22 (Correction 6's 2, accepted
+  missed: above the six before it); scroll open 1.12, closed 0.94, difference 0.18 (bar 1), 60 placements.
+- **Round 3, `SlashCostTests` once more** (the code at `9f7cfa6b`: the size class in the store's key, M2's new
+  assertion; load average 45.90 before, 55.23 after), passed, ms: M10 `x` 0.0001, `/` 0.0017 (bar 0.1); M2 median of
+  20 fresh screens 11.25 (bar 16), the dropped open 17.17, min 9.49, max 48.44, reopen 5.37, measuring lists built by
+  the dropped open 0 (an earlier test of the run had measured), by the 20 timed opens 0 (asserted); M3 open 7.44 (bar
+  8.33), closed 3.18, difference 4.26 (the eighth run above); scroll open 1.02, closed 0.79, difference 0.23 (bar 1),
+  60 placements.
+- **The load, as read** (one-minute load average from `uptime` or `sysctl vm.loadavg`, read by the builder's
+  commands; none was read during a run):
+  - The first three cost runs (23:29 to 23:35): run 1 had 6.05 read just before it; run 2, 29.24 before and 36.03
+    after; run 3 (the bite run, 23:34) had none read beside it: the nearest, 31.85, was at 23:33, after the run of
+    the brief's change. The probe between them read 18.59 before and 40.27 after.
+  - The turn about's sittings (read before each run and at each sitting's end): sitting 1, 10.07 to 33.26; sitting 2,
+    11.54 to 51.31 (51.31 before main's second run); sitting 3, 10.01 to 14.63.
+  - Round 1: the three cost runs read 45.91, 52.19 and 56.25 after each; the instrumentation's sitting 36.39 at its
+    start (00:46) and 37.73 to 100.88 before its nine runs.
+  - Round 2: the cost run 49.66 after it; none before.
+  - Round 3: the cost run 45.90 before and 55.23 after.
+- **M1, turn about** (the list closed): main at `f415a912` (Task 1's merge, `origin/main`) in a detached worktree in the
+  builder's scratch folder with its own derived data, the head at `9bae7a17` plus this task's test file (nothing of
+  the app changed), each built once (`build-for-testing`), then `test-without-building` with the budget variable and
+  the three typing tests, main then head, three pairs a sitting, three sittings (23:37 to 00:24, each one taking of the
+  lock, load average 10 to 51 from others). Medians in ms per keystroke, main / head (difference):
+
+  | sitting, pair | 300 lines (bar 10.56) | 10 lines (bar 4.0065) | 300 lines with a chip (no bar) |
+  |---|---|---|---|
+  | 1, 1 | 8.978 / 9.018 (+0.040) | 4.154 / 4.099 (-0.055) | 9.315 / 9.385 (+0.070) |
+  | 1, 2 | 9.072 / 9.027 (-0.045) | 4.187 / 4.130 (-0.057) | 9.261 / 9.277 (+0.016) |
+  | 1, 3 | 8.991 / 9.046 (+0.055) | 4.209 / 4.212 (+0.003) | 9.277 / 9.318 (+0.041) |
+  | 2, 1 | 8.988 / 9.027 (+0.039) | 4.122 / 4.140 (+0.018) | 9.371 / 9.290 (-0.081) |
+  | 2, 2 | 9.021 / 9.063 (+0.042) | 4.108 / 4.136 (+0.028) | 9.291 / 9.291 (+0.000) |
+  | 2, 3 | 9.131 / 9.020 (-0.111) | 4.150 / 4.191 (+0.041) | 9.278 / 9.287 (+0.009) |
+  | 3, 1 | 8.924 / 9.024 (+0.100) | 4.114 / 4.182 (+0.068) | 9.310 / 9.441 (+0.131) |
+  | 3, 2 | 9.019 / 9.075 (+0.056) | 4.143 / 4.110 (-0.033) | 9.402 / 9.372 (-0.030) |
+  | 3, 3 | 8.915 / 9.002 (+0.087) | 4.056 / 4.095 (+0.039) | 9.435 / 9.456 (+0.021) |
+  | mean head - main, SE | +0.0292, 0.0221 | +0.0058, 0.0149 | +0.0197, 0.0199 |
+  | signs (+ / -) | 7 / 2 | 6 / 3 | 6 / 2 (one 0) |
+
+  **Within noise**: no mean is above 0.1 ms, so no test meets the slice's miss rule. Every run of both sides failed the
+  10-line test's own bar (4.06 to 4.21 against 4.0065; main as often as the head, on this loaded machine), the only
+  failure in the 18 runs; the 300-line medians are all under 10.56. No run was ended by its watchdog and no app process
+  was replaced. The suspects (`absorb`'s `TypedRead`, `keyCommands`' delegate call) need no look. Main's worktree and
+  its derived data were removed afterwards.
 
 ## Decisions made while building
 
@@ -1633,6 +1799,78 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
   editor's `swift test` 68 in 8; the Mac Catalyst build succeeds. No UI test reads the line's custom actions: no UI run.
 
 ### Task 9
+
+- **`SlashCostTests`** (on request, the suite `.enabled(if: DAYTHREAD_FEEL_BUDGET == "1")`, as `LineMoveCostTests`
+  and `PillCostTests`: without it the four tests are skipped). Each measures from the call to the page's list laid
+  out (`layoutIfNeeded` returned), the caret at the end of `l150` (`Line 150`) of 300 paragraphs, scrolled to the
+  middle.
+- **M10** times `slashOpening(in:after:)` on a line that holds `Line 150/` with the caret after the `/` (his `/` typed,
+  then `closeSlash()`), so the read of `/` passes every gate and returns 8; the read of `x` is turned away by the first.
+- **M2's cells:** "its nine cells made" is false at the phone's width (seven rows in the panel); the test asserts nine
+  rows listed and one cell for each row whose frame lies in the panel's list. The reopen on the same screen is printed
+  beside it, unbudgeted, to tell the measuring lists from the rest.
+- **M3** asserts the list open and shown through the 50 (rows five then nine, 50 applies, 50 filter runs) and closed
+  through the second 50 (the `/` deleted, the same line).
+- **The scroll** asserts 60 placements with the list open and none closed, and that no scroll closed it.
+- **Misses, reported, not tuned around:** M2 (about 19 against 16; the one named change measured and reverted) and M3
+  (3.57 to 4.11 against 2 in this round's runs; all eight runs under "Cost, measured", R20); figures and breakdowns
+  under "Cost, measured". The M10 bar does not bite at 0.001 ms (the call costs under it); it was shown to bite at
+  0.00001 ms.
+- **Counts:** all `DaythreadEditorTests` without the budget variable 607 tests in 42 suites (1 known issue) before,
+  611 in 43 after (1 known issue): the suite and its four tests are counted and skipped ("only when asked"), as
+  `LineMoveCostTests` and `PillCostTests` are. The editor's `swift test` 68 in 8 before and after.
+- **Ruled (controller, round 1).** The measurements, the seven cells at the phone's width and M10's bite at 0.00001 ms
+  stand. **R19: the measured heights are one store for the process**, shared by every `CaretList`, keyed by the size
+  category, the legibility weight (Bold Text, missing from Task 8's key, a minor of its review, closed here), the width
+  and the row's title and secondary text; the same measuring code runs on a miss; Ruling 14 stands (no host before the
+  first `/`). **M3: a bounded look** (the split, then three named changes tried one at a time, kept only at 0.3 ms or
+  more off M3's difference with every hosted test green), then the controller rules on the bar.
+- **R19 as built.** `CaretList.laidOutHeights` is a `private static` dictionary keyed by `LaidOut` (`Traits`: category
+  and `legibilityWeight`; width; title; secondary); the one-word unit row (`rowHeight`) is a key of the same store at
+  `CaretListPlacement.width`. `shownRowsHeight` stays the instance's, keyed by the same `Traits`.
+  `measuringListsBuilt` (static, counted in `measure`) and `forgetMeasuredHeights()` (tests) are new.
+  `CaretListHeightTests` (5 tests) empty the store first. **Red:** the hosted command failed to compile (`type
+  'CaretList' has no member 'measuringListsBuilt'` / `'forgetMeasuredHeights'`). With the counter added and the caches
+  still each list's (not committed): `a_second_screen_at_the_same_size_and_width_measures_nothing` failed
+  (`second.built == 0`); the first-open, category, width and bold tests passed (each fresh screen measured anyway).
+  Shown to bite against the shared store with a key part removed (not committed, put back, `cmp` equal): the weight
+  out of the key failed `bold_text_measures_again`; the category and the width out failed
+  `another_size_category_measures_again` and `another_width_measures_again`. **A test fix in the green commit:** the
+  window's `traitOverrides.legibilityWeight` reaches its views only at a later turn (measured: the window bold, the
+  page's list and the host regular in the same turn), so the bold case waits for the page's list to be bold before
+  typing, and each open asserts the host's weight.
+- **M3's look, as done.** The split and the two changes were measured with an uncommitted instrumentation
+  (`DispatchTime` around each part; each candidate switched by a test-runner variable so one build alternated base and
+  candidate in one sitting). Nothing kept (numbers under "Cost, measured"); (3) not tried, its inputs can change.
+- **Counts (round 1):** all `DaythreadEditorTests` without the budget variable 611 tests in 43 suites (1 known issue)
+  before, 616 in 44 after (1 known issue; the 5 new `CaretListHeightTests`), run after the feat commit and again at the
+  end with the instrumentation removed; the editor's `swift test` 68 in 8; the Mac Catalyst build succeeds;
+  `SlashUITests` alone (`ui-test.sh -only-testing:DaythreadUITests/SlashUITests`, on 3750, from 01:00) 2 tests,
+  passed.
+- **Ruled (controller, R20).** Correction 6's bar (a keystroke with the list open within 2 ms of one without) is not
+  met: 3.57 to 4.26 over eight runs (4.11, 3.60, 3.57 at `9bae7a17`; 3.66, 3.83, 3.93 at `c24b64c6`; 4.22 at
+  `fa237b13`; 4.26 at `9f7cfa6b`), with the open medians 7.00 to 7.58. The cost is the system list applying a changed
+  set of rows and configuring their cells (the bounded look moved nothing); removing it means drawing the rows without
+  the system's list cells, which this slice does not do. What he feels is the whole keystroke with the list open, about 7.0 to 7.6 ms on a loaded
+  machine, under one frame at 120 Hz (8.33 ms). So the test is `a_keystroke_with_the_list_open_is_within_a_frame`,
+  its bar the list-open median under 8.33 ms; the closed median and the difference are still measured and printed
+  every run, and no longer fail it. *Cost if wrong:* on a slower device a keystroke in the list's query could drop a
+  frame at 120 Hz; the remedy is rows drawn without the system's list cells, a slice of its own.
+- **Counts (round 2):** all `DaythreadEditorTests` without the budget variable 616 tests in 44 suites (1 known issue)
+  before and after (the test renamed, none added); the editor's `swift test` 68 in 8.
+- **Fix round 3 (review).** **The horizontal size class is in the store's key** (a plain list cell's margins differ
+  between compact and regular width, and the measuring list takes the host's traits; on an iPad at an accessibility
+  size the panel is 360 wide in full screen and in a half split). Display scale stays out (under a point of rounding on
+  Catalyst). **Red:** `another_horizontal_size_class_measures_again` (two fresh screens at `accessibilityLarge`, 390
+  wide, the window's `traitOverrides.horizontalSizeClass` compact then regular, each waited for on the page's list; the
+  panels equally wide) failed against `3b36480a`'s parent at `regular.built > 0` alone (`CaretListHeightTests.swift:96`).
+  A hosted window takes another size class at the same width. **M2's test** now says what it times since R19 and
+  asserts its 20 timed opens build no measuring list. **The store is unbounded but small today** (categories ×
+  weights × size classes × widths × ten rows); a later list of his own words in `CaretList` must cap it (a comment
+  beside it says so).
+- **Counts (round 3):** all `DaythreadEditorTests` without the budget variable 616 tests in 44 suites (1 known issue)
+  before, 617 in 44 after (1 known issue); `CaretListHeightTests` 6 and `CaretListAccessTests` 16, passed; the
+  editor's `swift test` 68 in 8; the Mac Catalyst build succeeds.
 
 ### Task 10
 
