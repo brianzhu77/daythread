@@ -1421,6 +1421,27 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
 - **Counts:** the editor's `swift test` 61 tests in 7 suites before, 67 in 8 after. All `DaythreadEditorTests` 542 tests
   in 37 suites (1 known issue) before, 562 in 39 after (1 known issue; the parameterised test counts once). The Mac
   Catalyst build succeeds.
+- **The scroll departs from Global Constraints' "one `slash != nil` check per `scrollViewDidScroll`"**, by less: no
+  check of `slash` is added there; `pageDidScroll`'s `caretListAnchor != nil` check, already there from Task 4, is the
+  one check a scroll with the list closed (or hidden) costs.
+- **Fix round 1.**
+  - The cleaning path can deliver a lone `/`: `shouldChangeTextIn` with U+FFFC then `/` cleans to `/` and goes through
+    `replaceSoon`. The `wordsThatNeedCleaning` case now uses those words; with the `changeIsPasted` gate removed (not
+    committed) it failed (`slash` and `caretList` not nil), as did the `pasted` case. So `replace` reports its change
+    synchronously, inside `whilePasting`.
+  - Measured: an outside change to another line (`w`'s words changed by `replace`) and a redraw that reconfigures `w`
+    with the same words (made bold) both leave the list open with its nine rows; `redrawnRows` holds `w` in both. The
+    selection report feared from `LineTextView.show(_:)` does not close it; nothing changed for it.
+  - After the first gate `slashOpening` also requires `line.markedTextRange == nil` (the outer report of
+    `setMarkedText` runs with `isMarkingText` false and the text still marked) and refuses while the line's undo
+    manager is undoing or redoing. Measured: an undo of the deletion of a typed `/` puts it back SELECTED (`{0, 1}`), so
+    it opened nothing before; a redo of the typed `/` puts it back with the caret after it (`{1, 0}`) and opened the
+    list before the gate. `commitComposition`'s fallback `read` clears `lastRead` (no report follows it).
+  - A drop: `LineTextView` owns no drop hook of its own (only `UITextDragDelegate`), so nothing is added; a dropped
+    lone `/` opens the list (an accepted difference, the controller's).
+  - `the_caret_before_the_slash_closes_it` pins "the caret at or before the `/`" alone.
+  - Counts after the round: the editor's `swift test` 67 in 8; all `DaythreadEditorTests` 568 tests in 39 suites (1
+    known issue); the Mac Catalyst build succeeds.
 
 ### Task 6
 

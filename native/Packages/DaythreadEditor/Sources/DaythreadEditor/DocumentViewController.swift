@@ -851,7 +851,11 @@
       // The marked text can end without the line being told (an edit of its text outside the input system): the
       // composing row's line is read as a commit is. With no line to read, the composition ends with nothing read,
       // as in `finishEditing`. Either way the host never sends a change over a page still composing.
-      if let id = composingRow, let line = lineView(for: id), line.markedTextRange == nil { read(line) }
+      if let id = composingRow, let line = lineView(for: id), line.markedTextRange == nil {
+        read(line)
+        // No report of the line follows to take what it read: it opens no list later.
+        lastRead = nil
+      }
       if composingRow != nil {
         composingRow = nil
         // The page already is the latest from outside; drawn again, the row that was pinned is drawn from it.
@@ -1953,7 +1957,10 @@
     func slashOpening(in line: LineTextView, after read: TypedRead) -> Int? {
       guard read.endsComposition ? read.inserted.last == "/" : read.inserted == "/" else { return nil }
       guard !line.isMarkingText, !line.isGivingUpKeyboard, !leavingPage, !committingFromOutside, !line.changeIsPasted,
-        line.isFirstResponder, line.rowID == read.row, editableIDs.contains(read.row)
+        line.isFirstResponder, line.rowID == read.row, line.markedTextRange == nil,
+        // A redo puts a typed `/` back with the caret after it; only his typing opens the list (Correction 4).
+        line.undoManager.map({ !$0.isUndoing && !$0.isRedoing }) ?? true,
+        editableIDs.contains(read.row)
       else { return nil }
       // A to-do's line takes no other kind (`canPick`): nothing to list.
       guard let row = rowsByID[read.row] else { return nil }
