@@ -42,6 +42,7 @@ import { planOnAction, planOnNotice } from '../src/components/plan-on.ts'
 import { actionsLabel, emptySentences, listRowMenu, listRowThirdGroup, loadingWords, markDoneLabel, parentLine, rowThirdGroup, taskListSections, taskViews, upcomingLabel, viewLabels, type TaskView } from '../src/components/task-lists.ts'
 import { calendarDays, cardTitle, DAYS_SHOWN, fullWeekday, historyWords, loadingWords as calendarLoadingWords, monthDay } from '../src/components/calendar-days.ts'
 import { dayScreenState } from '../src/components/day-state.ts'
+import { slashItems } from '../src/domain/slash-items.ts'
 import type { Action, Command, Page, Task, WeekStart, Workspace } from '../src/domain/types.ts'
 
 // dates.ts words a date in the device's zone; the cases are the same wherever the script runs only if it is fixed.
@@ -640,6 +641,46 @@ function aTask(over: Partial<Task> = {}): Task {
   expect('dates/chip-labels: a page with no date always gets the year', at('a-page-with-no-date-this-year').mentionText, '@Dec 1, 2026')
   expect('dates/chip-labels: the cases', cases.length, 22)
   put('dates/chip-labels.json', cases)
+}
+
+// lists/slash.json: the `/` menu's items for a query (slashItems), as the app's list is held to them. The app lists nine of
+// them (Task, the two suggested library items and the rest of the library without Image and File), whatever a case's
+// `onTemplate`; each case is held to the app's nine it names, in order.
+{
+  const nine = ['Task', 'Bullet List', 'Heading 2', 'Heading 1', 'Heading 3', 'Quote', 'Numbered List', 'Body', 'Separator']
+  const rows: [name: string, query: string, onTemplate: boolean, want: string[]][] = [
+    ['everything', '', false, nine],
+    ['h', 'h', false, ['Heading 2', 'Heading 1', 'Heading 3', 'Body', 'Separator']],
+    ['head', 'head', false, ['Heading 2', 'Heading 1', 'Heading 3']],
+    ['h2', 'h2', false, ['Heading 2']],
+    ['heading-2-by-title', 'heading 2', false, ['Heading 2']],
+    ['li', 'li', false, ['Bullet List', 'Numbered List', 'Separator']],
+    ['list', 'list', false, ['Bullet List', 'Numbered List']],
+    ['to', 'to', false, ['Task', 'Separator']],
+    ['task-in-chinese', '任务', false, ['Task']],
+    ['task-upper-case', 'TASK', false, ['Task']],
+    ['separator-in-chinese', '分隔线', false, ['Separator']],
+    ['three-dashes', '---', false, ['Separator']],
+    ['hr', 'hr', false, ['Separator']],
+    ['body-in-chinese', '正文', false, ['Body']],
+    ['body-by-title', 'Body', false, ['Body']],
+    ['text', 'text', false, ['Body']],
+    ['q', 'q', false, ['Quote']],
+    ['sub', 'sub', false, ['Heading 2', 'Heading 3']],
+    ['p', 'p', false, ['Body', 'Separator']],
+    ['one', '1', false, ['Heading 1']],
+    ['a-space', ' ', false, ['Bullet List', 'Heading 2', 'Heading 1', 'Heading 3', 'Numbered List', 'Separator']],
+    ['nothing', 'xyz', false, []],
+    ['page', 'page', false, []],
+    ['template-p', 'p', true, ['Body', 'Separator']],
+  ]
+  const cases = rows.map(([name, query, onTemplate, want]) => {
+    const items = slashItems(query, { onTemplate, smartNotesOn: false }).map(item => ({ title: item.title, aliases: [...item.aliases] }))
+    expect(`lists/slash: ${name}`, items.map(item => item.title).filter(title => nine.includes(title)), want)
+    return { name, query, onTemplate, items }
+  })
+  expect('lists/slash: the cases', cases.length, 24)
+  put('lists/slash.json', cases)
 }
 
 // rows/menus.json and rows/another-day.json
@@ -3758,6 +3799,7 @@ The to-do row. The script runs in a fixed time zone and never reads the clock; e
 - \`dates/words.json\`: \`{ date, today, daysBetween, weekday, shortLabel, longLabel, near, sinceLabel, nextDayLabel }\`, a date worded the web's ways.
 - \`dates/tags.json\`: \`{ name, deadlineOn, attentionOn, today, pageDate, planned, text, passed }\`, \`taskDateTag\` and \`deadlinePassed\` for each shape of a to-do's dates on today's page, a past page and a future page, planned and not.
 - \`dates/chip-labels.json\`: \`{ name, date, time, today, pageDate, chipLabel, pickerLabel, relativeDay, mentionText }\`, the words of a date chip (\`chipLabel\`), of the picker's date (\`pickerLabel\`, with the year of \`pageDate\`, or of \`today\` when the page has none), of its relative word (\`relativeDay\`) and of the chip as stored text (\`mentionText\`); \`time\` is \`null\` or \`""\` for none.
+- \`lists/slash.json\`: \`{ name, query, onTemplate, items }\`, \`slashItems\` for \`query\` with smart notes off: the items the web's \`/\` menu lists, each \`{ title, aliases }\`, in order. The app lists nine of them (Task, Bullet List, Heading 2, Heading 1, Heading 3, Quote, Numbered List, Body, Separator) and asserts the subset of each case that names them, whatever its \`onTemplate\`; Page, Link to page, Database, Button, Synced block, Smart note, Image, File and CSV are the web's alone.
 - \`rows/menus.json\`: \`{ name, status, role, planned, pageDate, today, menu }\`, what \`rowMenu\` offers (\`null\` for nothing).
 - \`rows/another-day.json\`: \`{ today, options }\`, \`anotherDayOptions\` for a week of days.
 - \`rows/marks.json\`: \`{ name, workspace, pageId, blockId, today, planned, marks }\`, what \`rowMarks\` says of one row (its role and plan day are the block's props); \`planned\` is the \`plannedOn\` of every to-do of the workspace.

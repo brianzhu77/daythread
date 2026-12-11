@@ -1,0 +1,1321 @@
+# Native app, phase 1f.2 (the list at the caret, and `/`): implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
+> superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** On a day page, `/` typed in any line but a to-do opens the web's `/` list with the nine kinds the app makes
+(Task, Bullet List, Heading 2, Heading 1, Heading 3, Quote, Numbered List, Body, Separator), filtered by what he types
+after it with the web's aliases (`h2`, `todo`, `任务`, `---`, `正文`…). At every width it is the web's menu rebuilt with
+native parts: a panel at the `/`, below it unless cramped, clear of the keyboard, the web's phone figures on the phone
+and its desktop figures on iPad and the Mac. A tap on a row, or Return on the highlighted
+one, removes the `/` and the query and turns an empty line into that kind or puts a new line of it after a line with
+words; ↑ and ↓ move the highlight, Escape closes and keeps the text. A heading is refused (its rows drawn disabled)
+where it could not stand at the top level with no lines under it. The line keeps the keyboard and his Chinese
+composition throughout; nothing opens while text is marked or from pasted words. A keystroke with the list closed
+builds, lays out and filters nothing.
+
+**Architecture:** The web lifts the `/` items' words, order and filter into a pure `src/domain/slash-items.ts` and
+exports `lists/slash.json` (Task 1, its own pull request). The Core gets `SlashList` (the nine, their kinds, the filter;
+Task 2) and, in `EditablePage`, a public `setKind(_:of:)` lifted out of the shortcut with the web's `canHoldHeading`,
+and the pick itself (`canPick`, `pick`: the query removed, the line changed or a line inserted, Task, Separator; Task
+3). The editor gets `CaretList`, a view the document view controller owns inside its collection view, never first
+responder, placed at the `/` by the web's placement rules at every width and following its line as the page scrolls
+(Task 4); the trigger read from the change the page just took, the paste flag and the close rules (Task 5); the pick on
+a tap, with its real-touch test (Task 6); Return, ↑, ↓ and Escape, with theirs (Task 7); VoiceOver and the text sizes
+(Task 8). The cost is measured turn about and by counts (Task 9); the slice is looked at on the simulator and the whole
+run made in its three runs (Task 10); Task 11 is his.
+
+**Tech Stack:** As 1f.3a: Swift 6 language mode, UIKit (`UICollectionView` lists, `UIListContentConfiguration`,
+TextKit 2 text views, `UIKeyCommand`, `keyboardLayoutGuide`), Swift Testing, XCTest. TypeScript in Task 1 only
+(`src/domain/slash-items.ts`, `src/components/page-editor.tsx`, `scripts/export-core-fixtures.ts`,
+`tests/slash-items.test.ts`). No change to `src/` after Task 1; no new command; no word on screen that the web does not
+show, and one spoken sentence §19.5 names (`9 choices`).
+
+**Spec:** `docs/design/native-phase-1.md` §19 (19.5 in full; D77, D78, D79, D90, D91, D94, D97, D98; 19.9's M1, M2,
+M3, M10 and the note on judging M1; 19.10's `lists/slash.json`; 19.11's 1f.2 tests; 19.12; 19.13's 1f.2 list; 19.14;
+19.15; 19.16 blockers 3, 8 and 10 and the gaps "Which layout where", "Pasted text", "Composition"; D77's phone half
+and "The compact list" are overruled by the controller, Correction 13;
+every "As built" note overrules the sentence beside it), and `docs/plan/native-phase-1f-spike.md` (it measured nothing
+of the list; its items 8 and 10 bind: `keyboardWillHide` is posted at a drag's begin with no keyboard up, and
+`LineTextView.layoutSubviews` does not run on a scroll). `docs/plan/native-phase-1f3a.md`'s and
+`docs/plan/native-phase-1f1.md`'s Global Constraints, Decisions and fix waves bind here as copied and corrected below.
+Where any of these disagrees with the code, the code wins, and this plan says so under Corrections.
+
+**Branch:** this plan was written on `claude/native-1f2-plan`, cut from `780df7fe` (main after slices 1f.1 and 1f.3a).
+**Two pull requests**: Task 1 alone (it touches `src/` and deploys), then Tasks 2 to 11 on one branch cut from main
+once Task 1 is merged.
+
+**Status (2026-12-10):** planned; nothing built. Revised the same day: the list is the web's panel at the caret at
+every width (the controller's ruling on D77's phone half, Correction 13); the strip on the keyboard and its task are
+gone, and the tasks renumbered (eleven).
+
+## Global Constraints
+
+- **Behaviour tests first (Brian, 2026-11-25).** Each task commits its failing behaviour tests on their own, as
+  `test(native): … (red)`, after seeing them fail for the expected reason, and only then the commit that makes them
+  pass. The tests state what a person or a client of the code observes. **Exempt here, each named with its reason and
+  what stands in for the red:** Task 1 (the web: its tests are seen to fail before the code step and committed with it,
+  as 1f.3a's Task 1; the shared cases are generated); Task 9 (measurements: each new bar is shown to fail once with
+  its limit turned to 0.001 ms, not committed); Task 10's looks and docs (green at once; the looks test seen to fail
+  once against the rule it pins made dead, not committed, recorded); Task 11 (his checks). **The real-touch UI tests of
+  the tasks that build the row's tap (Task 6) and the keys (Task 7) are NOT exempt: each is part of its task's red
+  commit and fails there because the touch or the key does nothing yet.** **A red commit that does not compile is the
+  accepted form of red in the Swift packages here.**
+- **Every commit compiles, except a `test(native): … (red)` commit, which may fail to compile because it names what does
+  not exist yet; its `feat(native): …` follows before anything else is built on the branch.**
+- **Merging, not overwriting (Brian, 2026-11-26)** binds every task that touches a save. **Nothing of the save path
+  changes.** A pick is one change of the page, reported through `onChange` once, as a Return is; the list itself writes
+  nothing. A pick while he composes commits his composition first (reported as any commit is), then picks.
+- The app holds no TypeScript, no JavaScript engine and no web view. Apple frameworks only; no third-party packages.
+- Minimum iOS 26 and macOS 26; Swift 6 language mode with complete concurrency checking; no `@unchecked Sendable` or
+  `nonisolated(unsafe)`. Mac Catalyst must keep building.
+- `DaythreadCore` imports Foundation only. `DaythreadSync` never imports UIKit. **`CaretListPlacement` (CoreGraphics
+  only) and `SlashTrigger` (Foundation only) live in files of the editor package that import no UIKit, so `swift test`
+  (CI's, no simulator) runs their tests on the Mac.**
+- The server stays the authority. **No change under `src/` after Task 1**, and Task 1 changes no behaviour of the web.
+- **The keystroke path, exactly.** With 1f.2 and the list closed, a keystroke adds: in `absorb`, one store of the change
+  it read (`TypedRead`: the row's id, the UTF-16 start, the inserted words); in `lineTextDidChange`, `slashOpening`'s
+  gates in this order: `slash == nil`, the inserted words compared with `"/"` (or, for a read that ends a composition,
+  their last character), then the Bool flags (marking, giving up the keyboard, leaving the page, committing from
+  outside, `changeIsPasted`), then one dictionary read (`rowsByID[id]`, the row's kind) only when the words are a
+  trigger; in `lineSelectionDidChange`, one `slash != nil` check; in `LineTextView.keyCommands` and
+  `canPerformAction` (asked by the system at its own times), one delegate call answering a Bool. **Nothing else: no
+  list built, no host laid out, no filter run, no walk of the page** (Task 5's count test; `slashOpening` takes no
+  page). **A scroll with the list closed adds one `slash != nil` check per `scrollViewDidScroll`.** With the list open a
+  keystroke also runs `SlashList.items(query:)` over nine items, `canPick` per listed item (one path lookup each), at
+  most one diffable apply (none when the rows did not change) and one placement; a scroll frame one placement (the
+  web's `autoUpdate`). Judged by M1 turn about with the list closed and M3 with it open (Task 9).
+- **In the editor every lookup of a row's cell goes through `shownCell(at:)` (or `cell(for:)`).** `lines` and
+  `focusedLine` walk `collectionView.subviews` filtering `LineBlockCell`: the caret list is a subview and is skipped by
+  that filter; nothing else walks the subviews.
+- **A jump a third of the way down is made without animation; anything new that moves the day list's offset goes
+  through `setContentOffset(clamped:)`.** This slice moves no offset and no inset of its own: the panel floats over the
+  rows, as the web's menu does, and `followKeyboard` and `revealCaret` are unchanged.
+- **The simulator (`name=iPhone 17,OS=26.5`) is shared: every `xcodebuild` invocation (a build, a test, a
+  `ui-test.sh` part) runs between `until mkdir <lock> 2>/dev/null; do sleep 10; done` and `rmdir <lock>`**, the lock
+  being the directory
+  `/private/tmp/claude-501/-Users-dogrod-Developer-daythread--claude-worktrees-zealous-jones-f129d4/2613d5df-9c23-4c3a-8789-11b015fa9fe2/scratchpad/ctl/sim.lock`,
+  and is bounded by a watchdog (this Mac has no `timeout` command): **ten minutes for a suite, thirty for all of
+  `DaythreadTests` or for one `ui-test.sh` class alone, fifty for one `ui-test.sh` part**, a hundred for `ui-test.sh`
+  with no part (which no check of this plan uses). A failed async XCTest can hang holding the lock. A typing measurement
+  counts only from a run during which no other build ran. The lock's command is, in full:
+  `SIM_LOCK=/private/tmp/claude-501/-Users-dogrod-Developer-daythread--claude-worktrees-zealous-jones-f129d4/2613d5df-9c23-4c3a-8789-11b015fa9fe2/scratchpad/ctl/sim.lock;
+  mkdir -p "$(dirname "$SIM_LOCK")"; until mkdir "$SIM_LOCK" 2>/dev/null; do sleep 10; done`, then the `xcodebuild`,
+  then `rmdir "$SIM_LOCK"` (pass or fail). `-project` and `-derivedDataPath` are absolute paths.
+- **The whole run is three runs, each its own taking of the lock with its own watchdog**: the app's unit tests
+  (`-only-testing:DaythreadTests`, thirty minutes; about 13), `ui-test.sh --part a` and `ui-test.sh --part b` (fifty
+  minutes each; about 29 and 30 before this slice, part a about 6 more with `SlashUITests`). It passes when all three
+  pass; its counts are the three runs' counts summed, and its classes are every UI class (`ui-test.sh` refuses to start
+  a part while a class is in neither part or in both). No verification in this plan, the controller's included,
+  depends on one process longer than fifty minutes.
+- **Free disk is checked before every test phase**: `df -g /System/Volumes/Data | awk 'NR==2 {print $4}'`; under 20
+  (GB), the builder stops and reports before building. **NEW (disk at about 22 GB): every `xcodebuild` of this plan
+  builds into ONE derived data folder, `"$ROOT/native/DerivedData"`, and reuses it** (the editor scheme, the app, the
+  Catalyst build and the UI tests alike). The one exception is Task 9's main worktree, which needs its own; the
+  builder deletes it once Task 9's numbers are recorded.
+- **No seeded UI run starts between local 00:00 and 01:00** (the zone data's hour), nor runs into it: a builder who
+  would start one that cannot end by 00:00 waits for 01:00. This binds each part, each class run, each looks run.
+- **CI's compiler is Xcode 26.6 (local 27.2).** It rejects a constant named after a function its own initialiser calls
+  inside `#require` or `XCTUnwrap` (name the constant differently; `items`, `pick`, `slash`, `list`, `line`, `cell`,
+  `rows`, `kind` are types', helpers' or functions' names in this slice); it refuses a detached task that takes a value
+  bound by a loop's tuple pattern (bind through a function's parameter); it refuses a `Task.detached { … }.value`
+  written inside a test function: the detached call goes in a function of its own. The controller reads CI after every
+  merged task.
+- **The Native CI job takes 50 to 65 minutes of its 90-minute limit and stops at its first failing step. A new push
+  cancels the run in progress.** Push a head only when its own suites pass locally; do not push twice in a row to see a
+  later step. CI runs no UI test (`.github/workflows/native.yml:83`). If a push of this slice takes CI's job past 80
+  minutes, the builder reports it.
+- **Hosted package tests cannot run on Mac Catalyst**: the Mac is the Catalyst build plus his hand checks (Task 11).
+  **One simulator, an iPhone: the panel's regular-width figures and the hardware keys are proven only as far as a hosted test can
+  (a window given a regular horizontal size class by `traitOverrides`; the line's key commands performed as the system
+  performs them); iPad and the Mac are hand checks.** Each task says what is proven and what is his.
+- **Tests wait with `soon` / `eventually` (`native/Tests/DayScreenFixtures.swift`), which count the main actor's time;
+  never a fixed sleep or a fixed count of run-loop turns. A UI test waits for a thing to be on screen with a bounded
+  predicate expectation; it never reads a frame once right after `waitForExistence`, and it never times a window from
+  before a helper's own element queries.** `turns()` asserts an ABSENCE only, and only after a positive wait in the same
+  test. The editor's tests wait with `Screen.wait(_:until:)`.
+- **The tests' fake server (`TestServer`) hands its next scripted answer to WHICHEVER call arrives.** Script an answer
+  only after every earlier call was sent and answered, or is deliberately held.
+- **A hosted test cannot see a presentation or an appearance inside a synchronous `layoutIfNeeded`.** It waits turn by
+  turn for the screen's own flag, forces nothing, asserts in that turn, and is shown to bite with the rule turned off (a
+  change not committed, recorded under "Decisions made while building").
+- **A count of work proves a cost rule, never a time.** `DocumentViewController.slashFilterRuns` counts the filter's
+  runs, `caretListPlacements` the host's placements, `CaretList.applies` the list's snapshot applies, and
+  `caretList == nil` says the host was never made. Tests bound them.
+- **A menu's or action's item in a hosted test is run through `performWithSender(nil, target: nil)`, as
+  `RowActionsTests` do. A hosted test that means "a tap" on a row of the list calls the list's delegate
+  (`collectionView(_:shouldSelectItemAt:)`, then `collectionView(_:didSelectItemAt:)`); a hardware key is the line's
+  own key command performed (`Screen.press`), asked first whether the line takes it (`Screen.takesKey`).** Only the
+  real-touch tests prove the touch and the keys reach them.
+- **What UIKit does on screen is MEASURED on the simulator before it is fixed. A reviewer's or a brief's claim about a
+  frame, a pixel or what VoiceOver reads is measured before it is fixed (this plan's own claims included); a builder
+  who measures a premise false stops and reports the numbers**, changing nothing that rests on it. **NEW (1f.1, 1f.3a):
+  a premise about what a system gesture or a system component does is MEASURED in the task's FIRST step, before
+  anything is built on it** (1f.3a planned "a long press lifts the row" and measured a menu). This plan's premises,
+  each measured where named: a system list cell is 44 pt tall at the default size (Task 4, Step 1); the panel stays
+  at least 10 pt clear of the software keyboard's top and of the `/`'s line on the simulator (Task 6, Step 1); `typeKey(.downArrow, modifierFlags: [])` and
+  `typeText("\n")` reach the line's key commands and Return path with the software keyboard up (Task 7, Step 1);
+  `UITextView.paste(_:)` changes the text before it returns (a hand check: the shared pasteboard is not touched, Task
+  5).
+- **An on-request test that measures an element asserts which element it measured** (its value, its label, the rows it
+  shows).
+- **Every new control or gesture gets one real-touch UI test INSIDE the task that builds it** (Task 6: a tap on a row;
+  Task 7: Return and the arrow keys). It asserts the awaited state is NOT yet true before the touch, and is shown to
+  bite by making the touch or key dead once, a change never committed, recorded. **A coordinate tap is preceded by
+  bringing its row on screen by its frame; XCUITest cannot `reach` a label lying under a control; a row lying under a
+  bar or the panel is never asked `isHittable`; the panel can cover lines near the caret, so a test that taps a row of
+  the list first checks the panel and that row are on screen by their frames (inside the window, above the keyboard).** **With the keyboard coming up or going down the page moves under an
+  aimed touch: a test aims after the keyboard has settled and asserts that it has** (`waitForTheKeyboardToSettle`,
+  Task 6). Real-touch UI tests do not run in CI; the builder runs them on the shared simulator and records the run.
+- **A UI class added by a task is added to a part of `ui-test.sh` in that task's RED commit** (the class check refuses
+  to run any part otherwise). `SlashUITests` joins part `a`.
+- **A UI test's restore uses the throwing forms in `native/UITests/Launch.swift`** (`SeededServer.require`,
+  `requireSoon`, `requireSave`) and a seed-changed mark. **`SlashUITests` writes on the lines seed (3750)**: each test
+  reads the seed first (`seedDocument()`), registers `restoreTheSeedWhenDone(_:)`, and stops when a seed-changed mark is
+  found (`stopIfTheSeedChanged()`), as `LinesUITests` do. A UI test never types a date word.
+- **Nothing on the shared simulator's own settings is changed: no `simctl ui`, no keyboard setting, no language, no
+  date, no orientation, and the shared pasteboard is neither written nor read** (reading it asks for permission and
+  holds the test). A UI test may pass launch arguments to the app (`-UIPreferredContentSizeCategoryName …`) and set
+  `XCUIDevice.shared.appearance`, put back to `.light` in a synchronous teardown block, pass or fail. The software
+  keyboard is turned to English with the app's own `useKeyboard(.english)` (the globe key), as every typing test does.
+- **An async `@MainActor` teardown block in a UI test hangs the run when the test fails: end the app in a synchronous
+  block of its own and talk to the server from a nonisolated one (`endTheAppFirstWhenDone`'s pattern).**
+- **`SyncState.workspace` is the drawn workspace: a test waits for the state that ends the sequence.**
+- **The typing budget is judged turn about by paired differences (§19.9's note, 1f.1's fix wave).** Main (in a detached
+  worktree, `git worktree add --detach`, its own derived data) and the head are built once each, then run alternately,
+  main then head, each pair back to back, **at least nine pairs over at least three sittings** (a sitting is one taking
+  of the lock with nothing else running). For each test: the mean of head minus main, its standard error, and the count
+  of signs, every median printed beside its bar (300 lines 10.56 ms, 10 lines 4.0065 ms; the chip line has no bar).
+  **A miss is the slice's when, on any test, the mean difference is above 0.1 ms AND above twice its standard error.** A
+  slice's miss stops the plan. **A builder who meets a missed bar anywhere runs main's control BEFORE it stops**, and
+  reports both.
+- **No model is ever called from a test: `ui-test.sh` removes `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` and
+  `OPENROUTER_BASE_URL` from every server, and that stays. Never port 3000; never `.daythread-local/`.** Screenshots are
+  of seeded data only. Everything here runs against the tests' fake server and the seeded local servers (3750 is this
+  slice's); nothing runs against production. The checks on his real pages are his (Task 11).
+- **A builder told to merge another task's work is given a COMMIT ID, never a branch name.**
+- **Two tasks built side by side never append to the same place in this plan**: each builder writes under its own
+  heading in "Decisions made while building" and "Cost, measured", already present and empty below, and nowhere else in
+  this file.
+- **A builder writes its report at its own worktree's root** (`REPORT-task-<n>.md`, not committed), and hands back its
+  path with the summary.
+- **Commit messages end with the Co-Authored-By line the builder's own session instructions give; the plan names no
+  model.** `feat(native): …`, `test(native): …`, `docs(native): …`, English only.
+- **A second report from a resumed builder is sent with SendMessage to "main"; a builder gets one hand-back per run.**
+- **A task whose proof is "the existing tests pass unchanged" records the suites' counts before and after, quoted.**
+- **A render or screenshot a builder returns is looked at by the builder AND described plainly; at the accessibility
+  sizes a test compares what is DRAWN, not only frames the code computed.** Every new thing on screen (the panel with
+  nine rows below the `/`, the panel above it near the keyboard, the panel filtered, a disabled heading row, the
+  highlighted row) is
+  looked at on the real screen at the default and the largest text size, light and dark.
+- "Today" is the app's today (`AppModel.today`, the list's `today`), never the device's clock. A Task picked on a day
+  page takes that page's date as its plan date (`NewBlock.make(.todo, …, pageDate:)`).
+- Every on-screen and spoken string is one that exists, verbatim (the table below). `docs/design/native-system.md` gains,
+  in the task that first shows each, only the paragraph it names.
+- Use the system component with its default appearance; configure, never restyle (`native-app.md` §9). **The native UI
+  mirrors the web's PHONE layout, rebuilt with native components; controls are quiet; no layout is invented** (where
+  §19's D77 departs from the web's phone menu, Ruling 1 says so and why). **Real-screen screenshots: default and
+  largest size, light and dark, compact width, of the seeded world only; iPad and the Mac are not shown (one simulator
+  only) and each such task says so plainly.**
+- `SchemaV2` of the local store does not change. Nothing of the list is stored.
+- **Ids are compared by UTF-16 code units everywhere in this slice** (1e.1's rule); so are the filter's substrings and
+  every offset into a line's words.
+- **A web pull request that extends a shared fixture runs the Core's `swift test` before it is pushed** (1e.3a).
+- **Carried from 1f.3a, standing:** if `DraftUITests.swift:400` or `:1167` flakes in any run of this slice, it takes
+  1f.3a Task 2's ordering (recorded under that task's Decisions) in the task whose run met it.
+
+### The commands every task's verification names
+
+With `ROOT="$(git rev-parse --show-toplevel)"` (an absolute path), and each `xcodebuild` and `ui-test.sh` run inside the
+simulator's lock, after the free-disk check. **Every `-derivedDataPath` is `"$ROOT/native/DerivedData"`.**
+
+- **The web:** `npm test` (pass: `# fail 0`); `npm run typecheck` (exit 0, no output after the command line);
+  `npm run fixtures`; **fixtures unchanged:** `node scripts/export-core-fixtures.ts --check`, also as CI runs it:
+  `TZ=America/Vancouver FUTURE_DAYS_CONTRACT=1 node scripts/export-core-fixtures.ts --check` (exit 0, no file listed as
+  changed). **The web's look:** a dev server from this checkout started as `ui-test.sh`'s `start` does, on port 3761.
+- **Core:** `cd "$ROOT/native/Packages/DaythreadCore" && swift test`. This slice's suites: `SlashCaseCountTests` (Task
+  1), `SlashListCaseTests` (2), `SetKindTests` and `SlashPickTests` (3); `ShortcutTests` stays green unchanged (3).
+- **Editor (on the simulator):** `cd "$ROOT/native/Packages/DaythreadEditor" && xcodebuild test -scheme
+  DaythreadEditor -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' -derivedDataPath
+  "$ROOT/native/DerivedData" -only-testing:DaythreadEditorTests/OnScreen/<Suite>`; `-only-testing:DaythreadEditorTests`
+  for all of them. This slice's suites: `CaretListTests` (Task 4), `SlashOpenTests` (5), `SlashPickScreenTests` (6),
+  `SlashKeyTests` (7), `CaretListAccessTests` (8), `SlashCostTests` (9, on request).
+  **Editor (as CI also runs it):** `cd "$ROOT/native/Packages/DaythreadEditor" && swift test` (no simulator;
+  `CaretListPlacementTests`, Task 4, and `SlashTriggerTests`, Task 5, run here).
+- **App unit tests:** `xcodebuild test -project "$ROOT/native/Daythread.xcodeproj" -scheme Daythread -destination
+  'platform=iOS Simulator,name=iPhone 17,OS=26.5' -derivedDataPath "$ROOT/native/DerivedData"
+  -only-testing:DaythreadTests/<Suite>`; `-only-testing:DaythreadTests` for all of them (watchdog 30). This slice
+  touches `DraftSuggestionTests` (Task 4, the carried wait).
+- **Mac Catalyst:** `xcodebuild build -project "$ROOT/native/Daythread.xcodeproj" -scheme Daythread -destination
+  'platform=macOS,variant=Mac Catalyst' -derivedDataPath "$ROOT/native/DerivedData" CODE_SIGNING_ALLOWED=NO`.
+- **UI tests:** one class: `"$ROOT/native/scripts/ui-test.sh" -only-testing:DaythreadUITests/<Class>[/<test>]` (watchdog
+  30); a part: `"$ROOT/native/scripts/ui-test.sh" --part a` or `--part b` (watchdog 50); the parts listed, no server, no
+  simulator: `"$ROOT/native/scripts/ui-test.sh" --list-parts`. This slice's class `SlashUITests` (part a). (`ui-test.sh`
+  builds with its own derived data inside the script; that stays.)
+- **The whole run:** the app unit tests (all), then `--part a`, then `--part b`, each its own taking of the lock.
+- **The typing budget:** `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1` with the app unit test command and
+  `-only-testing:DaythreadTests/TypingFeelTests/test_typing_into_the_150th_line_of_300
+  -only-testing:DaythreadTests/TypingFeelTests/test_typing_into_the_5th_line_of_10
+  -only-testing:DaythreadTests/TypingFeelTests/test_typing_into_a_150th_line_of_300_holding_a_chip`, always turn about.
+  **This slice's bars (on request):** `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1` with the editor command and
+  `-only-testing:DaythreadEditorTests/OnScreen/SlashCostTests`.
+
+Pass means: `** TEST SUCCEEDED **` (or `** BUILD SUCCEEDED **`) and, for `swift test`, `Test run with N tests in M suites
+passed after …` with no `failed`; for `--check`, exit 0 with no file listed; for `npm test`, `# fail 0`; for the budget,
+the paired rule above; for `SlashCostTests`, each printed median under its bar.
+
+### The strings this slice shows
+
+| Where | Words | Source |
+|---|---|---|
+| A row of the `/` list, in this order | `Task`, `Bullet List`, `Heading 2`, `Heading 1`, `Heading 3`, `Quote`, `Numbered List`, `Body`, `Separator` | the web's `/` menu: `Task` (`page-editor.tsx:3026`), BlockNote 0.56's `en.slash_menu` titles with the app's `Body` and `Separator` (`page-editor.tsx:187-190`), lifted into `slash-items.ts` in Task 1 |
+| Spoken when the list opens (VoiceOver's announcement) | `9 choices` (the count of rows listed, refused ones included; `1 choice` for one) | §19.5, VoiceOver |
+| Not shown | the web's group labels (`Suggested`, `Headings`, `Basic blocks`), its icons, BlockNote's `No items found` | Rulings 2 and 3 |
+| Kept | every string of 1c's to 1f.3a's tables, unchanged | |
+
+## Corrections to the spec made by this plan
+
+Each with what it costs if it is wrong.
+
+1. **§19.5 and §19.16 blocker 3: "a role heading" does not exist.** The web's `isRoleHeading` is `() => false`
+   (`page-editor.tsx:2304`): no heading is refused for a role. `setKind` refuses a to-do turned into anything, the kind
+   the line has, a divider, and a heading where `canHoldHeading` fails (`page-editor.tsx:2306`, `!parent &&
+   !children.length`), and nothing for a role. *Cost if wrong:* none now; a role is one more guard.
+2. **§19.5's `SlashList.items(query:onDayPage:)` is `SlashList.items(query:)`.** The web's list differs by page only in
+   items the app does not make (`Page`, `CSV` and `Smart note` are left out on a template, `page-editor.tsx:3071`), and
+   the app edits no template. The shared cases carry `onTemplate` and the app asserts its subset of every case,
+   whatever its `onTemplate` (Task 2). *Cost if wrong:* one parameter, when the app edits a template.
+3. **§19.13's order: the pick (Task 6) comes before the key routing (Task 7)**, because Return picks: a key routing
+   built first would route Return to nothing. With one placement at every width (Correction 13) the panel, its
+   regular-width figures and its trait change are Task 4's; §19.13's "regular placement and its close on his scroll"
+   is no task of its own. VoiceOver and sizes follow the keys (Task 8). The Core's pick (`canPick`, `pick`) is in Task
+   3 with `setKind`: the editor's list needs `canPick` to draw refused rows from its first show (Task 5). *Cost if wrong:* none.
+4. **§19.9's "the trigger check (the two characters before the caret…)" and §19.5's "opens on `/` typed at any
+   position".** The web opens its menu from ProseMirror's `handleTextInput` when the input is exactly the trigger
+   (BlockNote's `SuggestionMenu.ts`), not from the characters before the caret. The app reads the change `absorb` just
+   gave the page: it opens when the words inserted are exactly `/`, or when a composition ends with words whose last
+   character is `/`, the caret right after it either way (`SlashTrigger`, Task 5). Two characters before the caret are
+   never read. *Cost if wrong:* a word autocorrected in the same change as a typed `/` opens no list (Ruling 7).
+5. **§19.5's paste flag "set by `replaceSoon` and `flatten`" misses the plain paste.** `LineTextView.paste(_:)` passes
+   words that need no cleaning to `super.paste` (`LineTextView.swift:224-231`), which goes through neither. The flag is
+   set around `super.paste`, `replacePending` and `flatten` (Task 5). With Correction 4 only a pasted lone `/` could
+   open the list at all, so the flag guards that one case. Whether `super.paste` changes the text before it returns is
+   not measurable here (the shared pasteboard is not touched): his hand check (Task 11). *Cost if wrong:* pasting a lone
+   `/` opens the list.
+6. **§19.9's M3 "turn about as M1" cannot be measured by M1's test.** `measureTyping` types the fixed words ` and then`;
+   after `/` that query lists nothing from its second character and the list closes at its fifth (BlockNote's "more than
+   3 past the last useful query"). M3 is measured in the editor (`SlashCostTests`, Task 9): the median of 50 keystrokes
+   with the list open against the same keystrokes with it closed, in the same run, bar 2 ms between them; M1's three
+   tests, run turn about, judge the keystroke with the list closed. *Cost if wrong:* the day screen's own work per
+   keystroke is in neither side of M3, but it is the same with the list open or closed.
+7. **§19.5's panel "at the caret's rect … follows the caret's rect after each keystroke".** BlockNote places
+   its menu against the query's decoration, from the trigger to the caret (`bottom-start` of that rect): its left edge
+   stays at the `/` while he types, and only its height follows a query that wraps. The panel is placed against the
+   union of the selection rects from the `/` to the caret, at every width (Task 4). *Cost if wrong:* a panel that
+   slides right with each letter typed.
+8. **D94's "the item is drawn disabled" covers a pick that inserts too.** A pick after a line with words inserts the new
+   line as the line's next sibling, so a heading inserted after a nested line would be nested. A heading row is refused
+   when the line it would replace has a parent or children, or the line it would follow has a parent (`canPick`, Task
+   3). *Cost if wrong:* none; the web makes a nested heading here too, which D94 refuses.
+9. **§19.5's "rows of the system's height (44 pt at the default size)"** is a premise: Task 4's first step measures a
+   system list cell's height with one line of the body style at `.large`. If it is not 44, the builder stops and
+   reports; the placement uses the measured height, never 44 written in.
+10. **§19.11's `testSlashListPicksByReturn` "(the simulator's hardware keyboard)".** The UI tests run with the
+    simulator's software keyboard up (`useKeyboard` taps its globe key; `ChipsUITests` sends `typeKey(.rightArrow,
+    modifierFlags: [])` with it up). XCUITest's `typeText("\n")` reaches `shouldChangeTextIn` as the keyboard's Return,
+    and `typeKey(.downArrow, modifierFlags: [])` is sent as a hardware key event; Task 7 measures that it reaches the
+    line's key command first. Nothing about the simulator's keyboard setting changes. If the arrow is not delivered,
+    the test picks by Return alone (`/h2`, the one row) and the arrows are hosted tests plus his hand check.
+11. **Line numbers §19.5 cites that have moved** (read at `780df7fe`): `loadView` is `DocumentViewController.swift:518`
+    (§19 says `:473`), `line(_:shouldReplace:with:)` `:1740` (`:1309-1314`), `lineTextDidChange` `:1754` (`:1323`),
+    `followKeyboard` `:2296` (`:1865`), `revealCaret` `:2310` (`:1879`), `flatten` `:2105` (`:1674`);
+    `LineTextView.replaceSoon` `:160` (`:125`), `insertText` `:198` (`:163`), `keyCommands` `:331-343` (`:296-308`);
+    the web's `/` controller `page-editor.tsx:3020-3071` (`:3021-3073`). What they say holds.
+12. **§19.5's VoiceOver "its badge as the value"**: a `/` row has no badge (titles only, the web's phone hides the
+    badge). The row's `secondary` text is kept in `CaretList.Row` for `@` (1f.3b) and is nil for every `/` row.
+13. **D77's phone half is overruled by the controller (2026-12-10), and §19.5's "Horizontally compact" and §19.16's
+    gap "The compact list" with it.** The user's standing rule for this app: the native UI keeps the web phone app's
+    arrangement, rebuilt with native components; "native wins" decides how a control looks and behaves, not where it
+    goes. The web's phone menu is a panel at the `/`, not a strip on the keyboard, so the app's is too, at every width:
+    one placement, the web's (`suggestion-menu-placement.ts`), with the web's phone figures at compact width and its
+    desktop figures at regular width (Correction 15). D77's other half stands: a view the document owns, never first
+    responder; the line keeps the keyboard and its marked text. Nothing joins the bottom inset; `followKeyboard` and
+    `revealCaret` are unchanged. *Cost if wrong:* the strip is one placement branch and its share of the bottom inset,
+    about one task, to add later.
+14. **§19.5's "closes only on a scroll he makes (`scrollViewWillBeginDragging`)" is overruled the same way.** The web's
+    menu is positioned by floating-ui's `autoUpdate` (BlockNote's `useUIElementPositioning`) and is closed by no
+    scroll, his or the page's: it moves with its query and is placed again on each scroll. The panel is laid out in the
+    list's content coordinates, so it moves with its line, and is placed again (below or above, its height, clamped
+    inside) at each `scrollViewDidScroll` while open, at every width (Task 4). *Cost if wrong:* a panel that rides off
+    the top of the screen with its line where §19.5 closed it; one call in `scrollViewWillBeginDragging`.
+15. **§19.5's sizes ("at most 8 rows", "the phone shows 2.5 rows", "iPad's list grows to 360 pt") give way to the web's
+    figures, by width as the web's differ** (`styles.css:217`, `:232-236`, its phone below 900 px): at compact width
+    `min(280, width - 40)` wide and at most `min(380, half the visible height)` tall; at regular width 280 wide and at
+    most 420 tall; at both, at most the room the web's placement leaves (`MAX_HEIGHT` 600, the padding of 10 on every
+    side, the keyboard below). Rows are the system list cell's height at both widths (the web's desktop rows are 34 px
+    for a pointer; the app's iPad is touched). **At the accessibility sizes** (the web has none) the width is
+    `min(360, width - 40)` and the height cap is at least 2.5 rows (`max(cap, 2.5 × row)`), still within half the
+    visible height at compact width and within the room. *Cost if wrong:* a constant each.
+
+## Rulings (where §19 is silent; the controller may overrule any)
+
+1. **The placement is pinned by hand-written cases from the web's constants, not by shared cases exported from the
+   web.** `suggestionMenuMiddleware` is not a pure function: it is floating-ui middleware that measures overflow
+   through the browser's platform (`platform.detectOverflow`, the clipping rect of the DOM). Exporting cases would mean
+   running it in node against a fake platform written for the export, which tests the fake, not the browser; and Task
+   1's pull request would grow by a fake DOM. `CaretListPlacement.frame` is ported from the middleware's rules and
+   constants (`OFFSET` 10, `PADDING` 10, `MIN_HEIGHT` 300, `MAX_HEIGHT` 600, `bottom-start`, `shift()` with no
+   padding, `size()`'s room) and from `styles.css`' widths and caps, each case's numbers worked by hand in Task 4.
+   *Cost if wrong:* a difference from the web's placement in an edge (the shift, the flip) goes unseen until his hand
+   check.
+2. **Titles only**: no icons and no group labels. §19.5 says "titles only"; the web draws an icon per row and
+   BlockNote's group labels. *Cost if wrong:* nine SF Symbols as the cells' images, and section headers.
+3. **When the query lists nothing the list is hidden, not closed, and Return is the line's.** BlockNote shows `No items
+   found` and eats Enter with no items; an empty panel saying nothing is the app's word to invent or a fault to see,
+   and a dead Return with nothing on screen is worse. The list closes by BlockNote's rule (more than 3 characters typed past the last query
+   that listed an item). *Cost if wrong:* `/xyz` then Return splits the line, keeping `/xyz`, where the web does nothing.
+4. **Picking the kind an empty line already has removes the query and changes nothing else** (the web's `updateBlock`
+   with the same type). `setKind` refuses the same kind, as Aa needs; the pick does not call it then. *Cost if wrong:*
+   none.
+5. **A refused row** (Correction 8) is drawn with the system's disabled cell state, is not highlighted by ↑ and ↓
+   (they skip it, wrapping), takes no tap, and its VoiceOver traits hold `.notEnabled`. With every listed row refused,
+   Return does nothing and the list stays. *Cost if wrong:* a dimmed row he cannot pick, on a nested line only.
+6. **The highlight** is the system list cell's selected look. It starts on the first row that can be picked and goes
+   back there at every change of the query (BlockNote resets its index to 0 on each query). ↑ and ↓ wrap, as
+   BlockNote's do. *Cost if wrong:* none.
+7. **Only a typed `/` opens the list** (Correction 4): one change whose words are exactly `/`, or a composition ending
+   in `/`. A full-width `／` does not open it (the web's trigger is `/` only). *Cost if wrong:* he retypes `/`.
+8. **A composition merged with a change held from outside opens no list** (`commitHeld`'s path), and an open list is
+   read again after every redraw of the page; it closes when its `/` is no longer at its offset in its row. *Cost if
+   wrong:* a `/` committed by pinyin just as the server changed the same line opens nothing.
+9. **Close rules** (D78, BlockNote's): the line's selection not empty; the caret before the character after the `/`; the
+   `/` gone from its offset; the caret in another row; the line ending editing; more than 3 characters past the last
+   query that listed an item; Escape; another page shown or edited. **No scroll closes it**, his or the page's: it
+   moves with its line (Correction 14). **A tap inside the query keeps the list**, read again up to the caret; the web
+   closes its menu on any pointer transaction. *Cost if wrong:* a tap that should have closed the list leaves it open
+   until he types on.
+10. **A tap on a row while he composes** commits his composition first (`commitComposition`), then picks that row,
+    removing everything from the `/` to the caret, his committed words included (BlockNote's `clearQuery` runs after the
+    composition ends). Return while he composes only commits (D78); the list stays. ↑, ↓ and Escape while he composes
+    are the input method's. *Cost if wrong:* a tapped kind made from a query he had not finished.
+11. **The visible bounds the panel is placed in** are the collection view's frame less its `adjustedContentInset.top`
+    (under the navigation bar), down to the frame's bottom; the keyboard's top (the keyboard guide's `minY`) limits
+    the room below as the web's `bottomRoom` does (there is no bar yet, 1f.4, so nothing is added to it). "Half the
+    visible height" (the web's `50vh`) is half of those bounds. The panel may cover the lines near the `/`, as the web's
+    does; it never covers the `/`'s own line, by the 10-point offset. *Cost if wrong:* a constant or an inset.
+12. **The look, one at every width** (the web's menu: `--bg`, `--shadow-float`, a 1 px `--line-soft` border, radius
+    `--radius-block`): the panel on `UIBlurEffect(style: .systemMaterial)` (the notice's material,
+    `NoticeView.swift:47`), corner radius 13, a 1-pixel border in `.separator`, the shadow `UIColor.black` at opacity
+    0.15, radius 12, offset (0, 4). Rows: `UIListContentConfiguration.cell()`, the system list's plain appearance, no
+    separators (the web's menu has none), clear background. *Cost if wrong:* a constant each.
+13. **The list's collection view has the accessibility identifier `caretList`**, the app's first identifier, never
+    spoken, so the UI tests find its rows apart from the page's list. *Cost if wrong:* none.
+14. **The host is made at the first `/`, not at the page's first draw** (§19.9's M2 names building it hidden as the
+    fallback if M2 misses 16 ms). *Cost if wrong:* the first list of a session a frame late.
+15. **VoiceOver hears the count once, at open** (`announce`, the existing injectable). The line keeps VoiceOver's focus:
+    no screen or layout change is posted with the list. *Cost if wrong:* no count while he filters.
+16. **The UI tests write on the lines seed (3750) and put it back**, a class of their own in part `a` (`LinesUITests`
+    and `LinesSeedUITests`, the other writers there, are in part `b`, so no two writers of 3750 share a part). *Cost if
+    wrong:* none; a seed of its own is one more server.
+17. **iPad and the Mac:** the same panel with the regular-width figures (Correction 15) by the window's size class
+    (a trait change places it again), the hardware keys, a click on a row picks it. Proven: hosted tests with a regular
+    size class override, and the Catalyst build. His: everything else (Task 11).
+
+## Review Focus
+
+The five input classes or failure modes §19 implies that the tasks' main tests would not otherwise exercise, the most
+likely to bite a person first. Each is pinned by the named test, added to the task that owns the code.
+
+1. **A list that takes a key it should leave.** With pinyin marked, ↑ ↓ and Return belong to the input method; once the
+   `/` is deleted, Return must split the line again. A stale list eating his Return is the first thing he would hit.
+   Pinned by `while_marked_the_arrows_escape_and_return_are_the_input_method_s` and
+   `backspacing_the_slash_closes_the_list_and_return_splits_again` (Task 7).
+2. **A pick that loses his words or changes the wrong line.** `Call /h2` must keep `Call ` and put a heading after it;
+   a tap while composing must commit first. Pinned by `a_pick_in_a_line_with_words_keeps_them_and_puts_the_line_after`
+   and `a_tap_while_he_composes_commits_then_picks` (Task 6).
+3. **The panel covering the `/`'s own line, or running under the keyboard**, near the keyboard, on a narrow screen
+   or at the accessibility sizes. Pinned by `the_panel_never_covers_the_slash_s_line_or_the_keyboard` (Task 4, on
+   screen, at the top, the middle and the bottom of the room) and the pure cases `above_it_near_the_keyboard` and
+   `the_accessibility_sizes_hold_two_and_a_half_rows` (Task 4).
+4. **A list opening where nothing was typed**: pasted words, a change from outside, marked text, a to-do row, a
+   composition merged with a held change. Pinned by `nothing_but_his_typed_slash_opens_the_list` (Task 5, one case per
+   way in).
+5. **Typing that pays for the list when it is closed.** Pinned by
+   `a_keystroke_with_the_list_closed_builds_lays_out_and_filters_nothing` (Task 5), and M1 turn about (Task 9).
+
+---
+
+## Tasks
+
+### Task 1: The web: the `/` items lifted into `slash-items.ts`; `lists/slash.json`
+
+Its own pull request: it touches `src/` and deploys. The web behaves exactly as before. No red commit (Global
+Constraints): the tests are seen to fail in Step 2 and committed with the code.
+
+**Files:**
+- Create: `src/domain/slash-items.ts`
+- Modify: `src/components/page-editor.tsx` (the `dictionary`'s `slash_menu` is `slashMenuWords`, `:187-190`; the `/`
+  controller's `getItems`, `:3020-3071`, maps `slashItems(query, { onTemplate, smartNotesOn })` to its items by `key`;
+  the app items' titles, aliases and groups come from `appSlashWords`; icons and `onItemClick`s stay in the file)
+- Modify: `scripts/export-core-fixtures.ts` (a `lists/slash.json` block and one README line)
+- Create: `tests/slash-items.test.ts`
+- Create (generated): `fixtures/core/lists/slash.json`; regenerated: `fixtures/core/README.md`
+- Create (Swift, test only): `native/Packages/DaythreadCore/Tests/DaythreadCoreTests/SlashCaseCountTests.swift`
+  (`the_slash_cases_are_twenty_four`), and in `Fixtures.swift` `slashCases()` (`cases("lists/slash.json")`)
+
+**Interfaces:**
+
+```ts
+// src/domain/slash-items.ts
+import { filterSuggestionItems } from '@blocknote/core'
+import { en } from '@blocknote/core/locales'
+
+export type SlashKey =
+  | 'task' | 'page' | 'link' | 'database' | 'button' | 'synced' | 'smart' | 'csv'
+  | 'heading' | 'heading_2' | 'heading_3' | 'quote' | 'numbered_list' | 'bullet_list' | 'paragraph' | 'divider'
+  | 'image' | 'file'
+export type SlashItem = { key: SlashKey; title: string; aliases: readonly string[]; group: string }
+
+/** BlockNote's slash words with the app's own (B4): a plain line is "Body", the divider "Separator". */
+export const slashMenuWords: typeof en.slash_menu
+/** The BlockNote 0.56 items the `/` menu keeps, in `getDefaultSlashMenuItems`' order. */
+export const slashLibraryKeys: readonly ['heading', 'heading_2', 'heading_3', 'quote', 'numbered_list', 'bullet_list',
+  'paragraph', 'divider', 'image', 'file']
+/** The items Brian uses most, first, in this order. */
+export const suggestedSlashKeys: readonly ['bullet_list', 'heading_2']
+/** The app's own items' words (title, aliases, group), moved from `page-editor.tsx:3026-3069` character for character. */
+export const appSlashWords: Record<'task' | 'page' | 'link' | 'database' | 'button' | 'synced' | 'smart' | 'csv',
+  { title: string; aliases: readonly string[]; group: string }>
+/** The `/` menu's items for `query`: the web's order (`page-editor.tsx:3071`), filtered by BlockNote's
+ *  `filterSuggestionItems`. */
+export function slashItems(query: string, options: { onTemplate: boolean; smartNotesOn: boolean }): SlashItem[]
+```
+
+**Rules:** `slashItems` builds `[task, ...(onTemplate ? [] : [page]), link, database, button, synced, ...(smartNotesOn &&
+!onTemplate ? [smart] : []), ...suggested, ...rest, ...(onTemplate ? [] : [csv])]`, where `suggested` is
+`suggestedSlashKeys` (group `Suggested`) and `rest` the other `slashLibraryKeys` in order (their own group), each
+library item's `title`, `aliases`, `group` from `slashMenuWords[key]`; then `filterSuggestionItems(items, query)`
+(BlockNote's own, imported: it and `en` load under `node --test`, measured in Step 1). **`page-editor.tsx`'s
+`getItems` returns `slashItems(...).map(entry => itemOf[entry.key])`**, `itemOf: Record<SlashKey, …>` holding the app's
+items as today (icon, `onItemClick`) and the library's from `getDefaultReactSlashMenuItems(editor)` found by `key`,
+with `subtext: undefined`, the icon from `slashIcons`, group `Suggested` for the suggested two, and the Separator's
+`insertSeparator` override, all as today. `Record<SlashKey, …>` makes the typecheck refuse a key without an item.
+
+**The cases** (`lists/slash.json`): `{ name, query, onTemplate, items: [{ title, aliases }] }`, `slashItems(query, {
+onTemplate, smartNotesOn: false })`. Twenty-four; the script asserts the count and, for each case, the titles among the
+app's nine (in order) against this literal:
+
+| name | query | onTemplate | the app's nine that remain |
+|---|---|---|---|
+| `everything` | `""` | false | Task, Bullet List, Heading 2, Heading 1, Heading 3, Quote, Numbered List, Body, Separator |
+| `h` | `h` | false | Heading 2, Heading 1, Heading 3, Body, Separator |
+| `head` | `head` | false | Heading 2, Heading 1, Heading 3 |
+| `h2` | `h2` | false | Heading 2 |
+| `heading-2-by-title` | `heading 2` | false | Heading 2 |
+| `li` | `li` | false | Bullet List, Numbered List, Separator |
+| `list` | `list` | false | Bullet List, Numbered List |
+| `to` | `to` | false | Task, Separator |
+| `task-in-chinese` | `任务` | false | Task |
+| `task-upper-case` | `TASK` | false | Task |
+| `separator-in-chinese` | `分隔线` | false | Separator |
+| `three-dashes` | `---` | false | Separator |
+| `hr` | `hr` | false | Separator |
+| `body-in-chinese` | `正文` | false | Body |
+| `body-by-title` | `Body` | false | Body |
+| `text` | `text` | false | Body |
+| `q` | `q` | false | Quote |
+| `sub` | `sub` | false | Heading 2, Heading 3 |
+| `p` | `p` | false | Body, Separator |
+| `one` | `1` | false | Heading 1 |
+| `a-space` | `" "` | false | Bullet List, Heading 2, Heading 1, Heading 3, Numbered List, Separator |
+| `nothing` | `xyz` | false | (none) |
+| `page` (the web's alone) | `page` | false | (none) |
+| `template-p` | `p` | true | Body, Separator |
+
+- [ ] **Step 1: Measure:** `node --input-type=module -e "import { filterSuggestionItems } from '@blocknote/core';
+  import { en } from '@blocknote/core/locales'; console.log(typeof filterSuggestionItems, en.slash_menu.heading_2.title)"`
+  prints `function Heading 2`. If either import fails under node, stop and report (the fallback, a port of the
+  six-line filter, changes what "the web's own function" means and is the controller's call).
+- [ ] **Step 2:** `tests/slash-items.test.ts`: the `everything` order for `onTemplate` false and true and
+  `smartNotesOn` true and false (titles: `Task, Page, Link to page, Database, Button, Synced block, Bullet List,
+  Heading 2, Heading 1, Heading 3, Quote, Numbered List, Body, Separator, Image, File, CSV` with both false; `Page` and
+  `CSV` gone on a template; `Smart note` after `Synced block` only with smart notes on and not on a template);
+  `slashMenuWords.paragraph` is `Body` with `body`, `text`, `正文` after BlockNote's; the filter's `h2` and `任务`.
+  `npm test`: fails (the module does not exist).
+- [ ] **Step 3:** The module; `page-editor.tsx` uses it. `npm test`, `npm run typecheck`. Expected: `# fail 0`, every
+  existing test unchanged (counts quoted before and after).
+- [ ] **Step 4:** The fixture block. `npm run fixtures`, both `--check` commands, `npm test`, `npm run typecheck`.
+  Expected: all pass; `git status --short -uall fixtures/` lists only `?? fixtures/core/lists/slash.json` and
+  ` M fixtures/core/README.md`.
+- [ ] **Step 5:** The Core's count test, then the Core's `swift test`. Expected: passed, N one more than before.
+- [ ] **Step 6: Look**: on port 3761 at 390 wide, `/` on a day page: the same rows in the same order as before the
+  change, with their icons and groups; `/h2` lists `Heading 2` alone. Reported in the pull request.
+- [ ] **Step 7: Commit** `feat(native): the slash items as pure functions, with their shared cases`.
+
+**Order:** first; its own pull request, merged before Task 2 starts.
+
+### Task 2: Core: `SlashList`
+
+**Files:**
+- Create: `native/Packages/DaythreadCore/Sources/DaythreadCore/SlashList.swift`
+- Create (tests): `native/Packages/DaythreadCore/Tests/DaythreadCoreTests/SlashListCaseTests.swift`
+
+**Interfaces:**
+
+Consumes: `NewBlock.Kind`; Task 1's `Fixtures.slashCases()`.
+
+```swift
+/// The `/` list's items the app makes (D79), in the web's order with its words (`src/domain/slash-items.ts`).
+public enum SlashList {
+  public struct Item: Hashable, Sendable {
+    public let title: String
+    public let aliases: [String]
+    /// What a pick makes: `.todo` for Task, `.numbered(start: nil)`, `.divider` for Separator.
+    public let kind: NewBlock.Kind
+  }
+  /// The nine, in order.
+  public static let all: [Item]
+  /// BlockNote's `filterSuggestionItems`: every item whose title or any alias, lowercased, holds `query` lowercased,
+  /// compared by UTF-16 code units; all nine for `""`.
+  public static func items(query: String) -> [Item]
+}
+```
+
+**Values** (`all`, in order; aliases verbatim): Task `[todo, task, 任务]` .todo; Bullet List `[ul, li, list,
+bulletlist, bullet list]` .bullet; Heading 2 `[h2, heading2, subheading]` .heading(level: 2); Heading 1 `[h, heading1,
+h1]` .heading(level: 1); Heading 3 `[h3, heading3, subheading]` .heading(level: 3); Quote `[quotation, blockquote, bq]`
+.quote; Numbered List `[ol, li, list, numberedlist, numbered list]` .numbered(start: nil); Body `[p, paragraph, body,
+text, 正文]` .paragraph; Separator `[divider, hr, line, horizontal rule, separator, ---, 分隔线]` .divider.
+
+**Tests** (Swift Testing):
+- `every_slash_case_lists_the_web_s_items_the_app_makes` (`@Test(arguments:)` over `slashCases()`): `items(query:)`'s
+  titles equal the case's titles filtered to the nine's, in order; each such item's aliases equal the case's.
+- `the_nine_are_the_web_s_with_their_aliases`: `all` equals the `everything` case's subset, titles and aliases.
+- `each_item_makes_its_kind`: the kinds above, in order.
+- `the_query_is_not_trimmed`: `items(query: " ")` titles are the `a-space` row of Task 1's table.
+
+- [ ] **Step 1:** The tests. `swift test`: fails to compile. **Commit** `test(native): the slash list, from the web's
+  cases (red)`.
+- [ ] **Step 2:** The code. `swift test`: passed. **Commit** `feat(native): the slash list in the Core`.
+
+### Task 3: Core: `setKind` with `canHoldHeading`, and the pick
+
+**Files:**
+- Create: `native/Packages/DaythreadCore/Sources/DaythreadCore/EditablePage+Kinds.swift`
+- Modify: `native/Packages/DaythreadCore/Sources/DaythreadCore/EditablePage+Shortcuts.swift` (the kind change at
+  `:26-37` becomes a call to `changeKind(at:to:)`; `makeDivider(of:at:)` gains `replacing:`, internal)
+- Create (tests): `native/Packages/DaythreadCore/Tests/DaythreadCoreTests/SetKindTests.swift`, `SlashPickTests.swift`
+
+**Interfaces:**
+
+Consumes: `NewBlock.make`, `InlineContent.replace`, `EditablePage.editablePath(of:)`, `modifySiblings`, `makeID`.
+
+```swift
+extension EditablePage {
+  /// A line's kind changed in place (the shortcut, `/` and Aa, §19.5): its id, words and nested lines kept, its colours
+  /// and alignment kept where the new kind has them, `taskId` `editor-task:<id>` and the page's role and plan date for a
+  /// to-do. Nil, the page unchanged, when refused: the page unreadable, the block not a line of the page, a to-do (D90),
+  /// the kind it has (a heading by level, a numbered line whatever its start), `.divider`, or a heading where
+  /// `canHoldHeading` fails (the line has a parent or nested lines, D94).
+  @discardableResult public mutating func setKind(_ kind: NewBlock.Kind, of block: String) -> Block?
+
+  /// Whether picking `kind` from the `/` list in `block` is allowed once `range` (the `/` and the query) is removed:
+  /// false for a to-do, a range that does not start at a `/`, and a heading that would have a parent or nested lines
+  /// (replacing: the line's; inserting: the line's parent).
+  public func canPick(_ kind: NewBlock.Kind, in block: String, removing range: Range<Int>) -> Bool
+
+  /// A `/` item picked (BlockNote's `clearQuery`, then `insertOrUpdateBlockForSlashMenu` or `insertSeparator`): `range`
+  /// removed from the line; then, when the line holds no words, it becomes `kind` (the same kind: nothing more),
+  /// otherwise a new empty line of `kind` goes right after it, as its next sibling; a divider replaces an empty line
+  /// keeping its nested lines, or goes after a line with words, and the caret goes to the next line when that is an
+  /// empty paragraph with nothing nested, else to a new paragraph after the divider. Returns the caret (offset 0 of the
+  /// line changed or made); nil, the page unchanged, when `canPick` says no.
+  public mutating func pick(_ kind: NewBlock.Kind, in block: String, removing range: Range<Int>) -> Caret?
+
+  /// The web's Aa rule: a heading only at the top level, with no lines under it.
+  func canHoldHeading(at path: Path) -> Bool
+  /// The kind change itself, unchecked (the typed shortcut keeps the web's input rule, which does not check).
+  mutating func changeKind(at path: Path, to kind: NewBlock.Kind)
+}
+```
+
+**Rules:** "holds no words" is `InlineContent(content).isEmpty` (a chip counts as words, as BlockNote's content length
+does). A new line's id is `makeID()`, its content `[]`, made by `NewBlock.make(kind, id:, content: .array([]),
+pageDate:)`. Every pick sets `changed`, clears `lastShortcut`. The `/` is UTF-16 unit `0x2F` at `range.lowerBound`.
+
+**Tests** (`SetKindTests`; a day page on 2026-11-26 unless named; `p` a paragraph `Plan` with `textColor` red and a
+nested `c`; `n` a bullet nested under `b`; `t` a to-do; `h` a heading of level 2):
+- `a_line_becomes_each_kind_keeping_its_words_colours_and_nested_lines`: `p` to `.bullet`, `.numbered(start: nil)`,
+  `.quote`, `.paragraph` (from `.bullet`): type changed, words `Plan`, `textColor` red, children `[c]`, id `p`.
+- `a_line_made_a_to_do_gets_the_editor_s_task_id`: `p` to `.todo`: `taskId` `editor-task:p`, `role` `plan`,
+  `planDate` `2026-11-26`; on a page with no date, `role` `reference`, `planDate` `""`.
+- `a_to_do_turns_into_nothing`: `t` to each other kind: nil, `document` unchanged.
+- `the_kind_a_line_has_is_refused`: `p` to `.paragraph`, `h` to `.heading(level: 2)`, a numbered line with `start` 3 to
+  `.numbered(start: nil)`: nil; `h` to `.heading(level: 1)`: a heading of level 1.
+- `a_heading_needs_the_top_level_and_no_nested_lines`: `n` to `.heading(level: 2)`: nil; `b` (has `n`): nil; a
+  top-level bullet with none: a heading.
+- `a_divider_is_no_kind_to_set`: `p` to `.divider`: nil.
+- `the_typed_shortcut_still_makes_a_nested_heading` (the web's input rule): `## ` typed in a nested paragraph: a heading
+  of level 2, nested.
+- `an_unreadable_page_or_an_unknown_line_changes_nothing`.
+
+**Tests** (`SlashPickTests`; `makeID` answering `n1`, `n2`, …; `a` a paragraph `/h2`; `b` a paragraph `Call /h2`; `g`
+a bullet `Garden` with a nested bullet `d` `/h1` and a nested bullet `s` `Basil /h1`; `e` an empty paragraph after `b`;
+`k` a top-level bullet `/h1` with a nested line; `t` a to-do `/h2`):
+- `picking_in_a_line_of_only_the_query_changes_the_line`: `pick(.heading(level: 2), in: "a", removing: 0..<3)`: `a` a
+  heading of level 2, content `[]`; caret `(a, 0)`.
+- `a_pick_in_a_line_with_words_keeps_them_and_puts_the_line_after` (Review Focus 2): `pick(.heading(level: 2), in: "b",
+  removing: 5..<8)`: `b` a paragraph `Call ` (its space kept); `n1` a heading of level 2, content `[]`, right after `b`;
+  caret `(n1, 0)`.
+- `a_task_replaces_an_empty_line_keeping_its_id`: `.todo` in `a`: `a` a to-do, `taskId` `editor-task:a`, `role` `plan`,
+  `planDate` `2026-11-26`; caret `(a, 0)`.
+- `a_task_after_words_is_a_new_to_do`: `.todo` in `b`: `n1` a to-do, `taskId` `editor-task:n1`; `b` `Call `.
+- `the_kind_the_line_has_only_removes_the_query`: `a` holding `/p`, `.paragraph`, `0..<2`: `a` an empty paragraph,
+  the document changed; caret `(a, 0)`.
+- `a_separator_replaces_an_empty_line_and_the_caret_goes_below`: `a` holding `/sep`, `.divider`, `0..<4`: `n1` a
+  divider in `a`'s place; `b` holds words, so `n2` a new empty paragraph after it; caret `(n2, 0)`. With `a` followed
+  by an empty paragraph: no new paragraph; caret on that one.
+- `a_separator_after_words_goes_after_the_line`: `b` holding `Call /---`, `5..<9`: `b` `Call `, `n1` a divider, then
+  `e` (empty) takes the caret `(e, 0)`.
+- `a_heading_is_refused_in_a_nested_line`: `d`, `.heading(level: 1)`, `0..<3`: `canPick` false; `pick` nil, document
+  unchanged. `canPick(.quote, …)` true.
+- `a_heading_after_words_in_a_nested_line_is_refused`: `s`, `.heading(level: 1)`, `6..<9`: false.
+- `a_heading_replacing_a_line_with_nested_lines_is_refused_and_after_words_it_is_not`: `k`, `0..<3`: false; a
+  top-level `Garden /h1` with nested lines, `7..<10`: true, the heading put after it at the top level.
+- `the_range_must_start_at_a_slash`: `b`, `4..<8`: nil.
+- `a_to_do_takes_no_pick`: `t`: `canPick` false for every kind; `pick` nil.
+- `a_chip_counts_as_words`: a line of a date chip then `/q`: `.quote` inserts after it.
+- `a_numbered_line_starts_at_one`: the new numbered line has no `start`.
+
+- [ ] **Step 1:** The tests. `swift test`: fails to compile. **Commit** `test(native): a line's kind set, and the slash
+  pick (red)`.
+- [ ] **Step 2:** The code. `swift test`: passed; `ShortcutTests` unchanged (counts quoted before and after).
+  **Commit** `feat(native): setKind with canHoldHeading, and the slash pick, in the Core`.
+
+### Task 4: Editor: `CaretList`, its host in the collection view, the panel at the `/` by the web's placement
+
+Proven here: the host, the panel's frame by the web's rules at a phone's and a wide window's width, against the keyboard
+layout guide (whatever the hosted window's keyboard), its following the line as the page scrolls, the highlight, a
+row's tap by the delegate. Not here: a real keyboard (Task 6's UI test), iPad and the Mac (Task 11).
+
+**Files:**
+- Create: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/CaretListPlacement.swift` (CoreGraphics only)
+- Create: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/CaretList.swift`
+- Modify: `DocumentViewController.swift` (`caretList`, `showCaretList(_:anchor:in:onPick:)`, `hideCaretList()`,
+  `caretListPlacements`; `placeCaretList()` called at a show, in `viewDidLayoutSubviews` and from `ListTouches`' new
+  `scrollViewDidScroll` while the list is shown; the host kept the collection view's last subview)
+- Modify: `native/Tests/DraftSuggestionTests.swift` (carried from 1f.3a, the list's delegate being touched here: in
+  `the_slot_he_is_in_stays_and_the_suggestion_follows_it`, the read after the fixed `settled` becomes `try await soon {
+  abs(after() - before) <= 1 }`)
+- Modify: `docs/design/native-system.md` ("Views built because the system has none" gains **The list at the caret**:
+  the web's menu as a panel at the `/` at every width, its placement and figures, its material and rows, never first
+  responder, moving with its line)
+- Create (tests): `Tests/DaythreadEditorTests/CaretListPlacementTests.swift` (pure), `Tests/DaythreadEditorTests/
+  CaretListTests.swift` (on screen)
+
+**Interfaces:**
+
+```swift
+// CaretListPlacement.swift: import CoreGraphics only.
+/// The web's `/` menu placement (`suggestion-menu-placement.ts`) and sizes (`styles.css:217`, `:232-236`), ported
+/// (Ruling 1, Correction 15).
+enum CaretListPlacement {
+  /// The web's phone layout below this width (`@media (max-width: 899px)`).
+  static let wideFrom: CGFloat = 900
+  static let width: CGFloat = 280
+  static let widthAtAccessibilitySizes: CGFloat = 360
+  /// `calc(100vw - 40px)`.
+  static let sideRoom: CGFloat = 40
+  /// `max-height: min(380px, 50vh)` under 900; `420px` from it.
+  static let phoneMaxHeight: CGFloat = 380
+  static let wideMaxHeight: CGFloat = 420
+  static let rowsAtAccessibilitySizes: CGFloat = 2.5
+  /// `OFFSET`, `PADDING`, `MIN_HEIGHT`, `MAX_HEIGHT`.
+  static let offset: CGFloat = 10
+  static let padding: CGFloat = 10
+  static let roomWanted: CGFloat = 300
+  static let maxHeight: CGFloat = 600
+  /// The panel's frame in the visible bounds' coordinates. `anchor` is the union of the line's rects from the `/` to
+  /// the caret; `bounds` the visible bounds (Ruling 11); `keyboardTop` the keyboard guide's top in the same coordinates.
+  static func frame(
+    rows: Int, rowHeight: CGFloat, accessibilitySizes: Bool, anchor: CGRect, bounds: CGRect, keyboardTop: CGFloat,
+    rightToLeft: Bool) -> CGRect
+}
+
+// CaretList.swift
+/// The list at the caret: a view the document owns, never first responder (D77's standing half). A system list of rows,
+/// the highlighted one drawn selected, on a panel.
+@MainActor final class CaretList: UIView {
+  struct Row: Hashable, Sendable {
+    let title: String
+    /// The trailing text of a row (`@`'s badge, 1f.3b); nil for every `/` row.
+    let secondary: String?
+    let pickable: Bool
+  }
+  /// The list's own collection view; accessibility identifier `caretList` (Ruling 13).
+  let list: UICollectionView
+  /// A tap on a row that can be picked: its index in `rows`.
+  var onPick: ((Int) -> Void)?
+  private(set) var rows: [Row]
+  /// The highlighted row's index in `rows`; nil when no row can be picked.
+  private(set) var highlighted: Int?
+  /// Snapshot applies (tests).
+  private(set) var applies: Int
+  /// Shows `rows`, applying a snapshot only when they changed; the highlight goes to the first row that can be picked.
+  func show(_ rows: [Row])
+  /// The next row that can be picked that way, wrapping; the row scrolled into view as little as it can.
+  func move(_ direction: LineTextView.Direction)
+  /// One row's height at the current traits: a system list cell holding one line, measured, cached per size category.
+  var rowHeight: CGFloat { get }
+}
+
+// DocumentViewController
+/// The list at the caret, made at its first show (Ruling 14); nil until then.
+private(set) var caretList: CaretList?
+/// How many times the list was placed (tests bound it).
+private(set) var caretListPlacements: Int
+/// Shows `rows` at `anchor` (UTF-16, from the `/` to the caret) of `line`; no rows hides the view, which stays made.
+func showCaretList(_ rows: [CaretList.Row], anchor: NSRange, in line: LineTextView, onPick: @escaping (Int) -> Void)
+func hideCaretList()
+```
+
+**Rules of `frame`** (the web's middleware and CSS): `wide = bounds.width >= 900`; width `min(accessibilitySizes ? 360 :
+280, bounds.width - 40)`; cap `wide ? 420 : min(380, bounds.height / 2)`, at the accessibility sizes `max(cap, 2.5 ×
+rowHeight)` and, under 900, still at most `bounds.height / 2`; `h = min(rows × rowHeight, cap, 600)`. Below: `y =
+anchor.maxY + 10`; `roomBelow = min(bounds.maxY, keyboardTop) - 10 - y`; `roomAbove = anchor.minY - 10 - (bounds.minY
++ 10)`. When `roomBelow < 300` and `roomAbove > roomBelow`: above, height `min(h, roomAbove)`, `y = anchor.minY - 10 -
+height`; else height `min(h, max(0, roomBelow))`. `x = rightToLeft ? anchor.maxX - width : anchor.minX`, clamped to
+`[bounds.minX, bounds.maxX - width]` (`shift()` with no padding). No rows: `.zero`.
+
+**Rules of the host:** a subview of `collectionView` placed by its `frame` (no constraints), in the collection view's
+bounds coordinates: `frame(...)` offset by `contentOffset`, so it moves with its line between placements.
+`placeCaretList()` (counts `caretListPlacements`): the anchor is the union of `line.selectionRects(for:)` over `anchor`,
+converted to the collection view and then to the visible bounds; `bounds` the collection view's bounds less
+`adjustedContentInset.top` at the top, in the same coordinates; `keyboardTop` the keyboard guide's `layoutFrame.minY` in
+them; `accessibilitySizes` the content size category's `isAccessibilityCategory`; `rightToLeft` the line's
+`effectiveUserInterfaceLayoutDirection`. It runs at a show, in `viewDidLayoutSubviews` and in `scrollViewDidScroll`, the
+latter two only while the list is shown (one `slash`/shown check otherwise). In `viewDidLayoutSubviews`,
+`bringSubviewToFront` when the host is not the last subview (hit-testing follows the subviews' order, not `zPosition`).
+**No inset, no offset:** `followKeyboard` and `revealCaret` are not touched. Rows: `UIListContentConfiguration.cell()`
+with `text` (and `.valueCell()` with `secondaryText` when `secondary` is set); `UIBackgroundConfiguration
+.listPlainCell()` with a clear colour; a refused row's configuration updated for a state with `isDisabled` true; the
+list's layout a plain list with no separators; `shouldSelectItemAt` true only for a row that can be picked;
+`didSelectItemAt` calls `onPick` and deselects. The list never becomes first responder (`allowsFocus` false,
+`selectionFollowsFocus` false). The look is Ruling 12's.
+
+- [ ] **Step 1: Measure first** (Correction 9; an uncommitted hosted probe): a `UICollectionViewListCell` with
+  `UIListContentConfiguration.cell()` text `Heading 2` at `.large` in a 280-wide list, its `systemLayoutSizeFitting`
+  height; and at `.accessibilityExtraExtraExtraLarge` in a 350-wide list. Recorded. Not 44 at `.large`: stop and
+  report.
+
+**Tests** (`CaretListPlacementTests`, pure; row height 44 and rows 9 unless named; worked from the rules above):
+- At a phone's width, bounds (0, 100, 390, 744), keyboardTop 508:
+  - `below_the_slash`: anchor (16, 200, 30, 22): (16, 232, 280, 266) (cap 372, room below 266, more than above).
+  - `above_it_near_the_keyboard` (Review Focus 3): anchor (16, 450, 30, 22): (16, 110, 280, 330).
+  - `shifted_inside_at_the_right_edge`: anchor (300, 200, 30, 22): x 110.
+  - `a_narrow_screen_keeps_twenty_points_each_side`: bounds width 300: width 260.
+  - `two_rows_are_two`: rows 2: height 88.
+  - `the_accessibility_sizes_hold_two_and_a_half_rows` (Review Focus 3): row height 100, accessibility sizes: (16, 232,
+    350, 266); with keyboardTop 844 (no keyboard): height 372, at least 2.5 rows and at most half the bounds.
+- At a wide window's, bounds (0, 50, 1024, 718), keyboardTop 768:
+  - `wide_below_the_slash`: anchor (100, 200, 2, 22): (100, 232, 280, 396).
+  - `wide_above_it_near_the_bottom`: anchor (100, 600, 2, 22): (100, 194, 280, 396).
+  - `wide_shifted_inside`: anchor (900, 200, 2, 22): x 744.
+  - `right_to_left_ends_at_the_slash`: anchor (500, 200, 2, 22): x 222.
+  - `a_docked_keyboard_leaves_it_below_with_less_room`: keyboardTop 400: (100, 232, 280, 158).
+  - `wide_at_the_accessibility_sizes`: row height 100: (100, 232, 360, 420).
+- `an_ipad_in_portrait_takes_the_phone_s_figures`: bounds (0, 50, 820, 1130), keyboardTop 1180, anchor (100, 200, 2,
+  22): (100, 232, 280, 380) (under 900: the 380 cap).
+- `no_rows_no_frame`: rows 0: `.zero`.
+
+**Tests** (`CaretListTests`, on screen; `Screen.editing` 390×844 unless named, rows `a` `Walk`, `b` `/`, focus `b` at
+1; the nine rows from `SlashList.all`'s titles, all pickable unless named; shown with anchor (0, 1) of `b`):
+- `the_list_is_made_at_its_first_show_and_never_takes_the_keyboard`: `caretList` nil; shown: not nil, its superview
+  the collection view, `b`'s line still first responder, neither the host nor its list first responder.
+- `the_panel_is_placed_by_the_web_s_rule`: its frame less `contentOffset`, in the visible bounds' coordinates, equals
+  `CaretListPlacement.frame(...)` from the inputs read off the screen (within 0.5); width 280; `rowHeight` the Step 1
+  figure.
+- `the_panel_never_covers_the_slash_s_line_or_the_keyboard` (Review Focus 3): a page of 40 lines, `b` the line shown
+  at the top, the middle and the bottom of the visible bounds in turn (scrolled there without animation): each time the
+  panel is wholly below `b`'s anchor rect plus 10 or wholly above it less 10 (within 0.5), and its `maxY` at most the
+  keyboard guide's top less 10.
+- `the_list_stays_in_front_of_the_rows`: shown; Return in `a` three times (new rows); after layout the host is the
+  collection view's last subview.
+- `it_moves_with_its_line_as_the_page_scrolls` (Correction 14): with 40 lines, `setContentOffset` by 40 without
+  animation: after the scroll's `scrollViewDidScroll`, the frame is `frame(...)` again for the new bounds; the list
+  still shown; the page's `scrollViewWillBeginDragging` (`ListTouches`) closes nothing.
+- `it_stays_at_the_slash_as_the_query_grows`: `head` typed after `/` and shown again with anchor (0, 5): `minX`
+  unchanged.
+- `a_wide_window_takes_the_desktop_figures_and_a_narrower_one_the_phone_s`: 1024×768: height `min(396, 420, room)`;
+  the window made 390 wide while shown: after layout, placed again with the phone's figures.
+- `nothing_moves_the_page_s_inset`: `contentInset.bottom` the same before the show, while shown and after the hide.
+- `hiding_hides_it`: the host hidden; a scroll then places nothing (`caretListPlacements` unchanged).
+- `a_scroll_with_no_list_places_nothing`: on a fresh screen, a scroll: `caretList` nil, `caretListPlacements` 0.
+- `the_highlight_starts_on_the_first_row_it_can_and_wraps`: rows A (refused), B, C: `highlighted` 1; `move(.down)` 2;
+  `move(.down)` 1; `move(.up)` 2.
+- `the_same_rows_apply_nothing`: shown twice with the same rows: `applies` unchanged; with other rows: one more.
+- `a_tap_hands_the_row_s_index_and_a_refused_row_takes_none`: the delegate's select at item 1: `onPick` got 1; at a
+  refused row `shouldSelectItemAt` false.
+- `a_refused_row_is_drawn_disabled`: the refused row's cell's content configuration equals the system's `.cell()`
+  updated for a disabled state, with its title.
+
+- [ ] **Step 2:** The tests. The editor's `swift test` and the hosted command fail to compile. **Commit**
+  `test(native): the list at the caret, placed as the web places it (red)`.
+- [ ] **Step 3:** The code. `CaretListPlacementTests` (`swift test`), `CaretListTests`, all `DaythreadEditorTests`
+  (counts quoted), `DraftSuggestionTests` and `-only-testing:DaythreadTests` (counts quoted), the Catalyst build.
+  **Commit** `feat(native): the list at the caret, a panel at the slash`.
+
+### Task 5: Editor: `/` opens the list, the paste flag, and the close rules
+
+**Files:**
+- Create: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/SlashTrigger.swift` (Foundation only)
+- Modify: `DocumentViewController.swift` (`TypedRead`, `lastRead` stored by `absorb` and marked by `read` when it ends
+  a composition; `SlashState`, `slash`, `slashOpening(in:after:)`, the open, `readSlash(in:)` on each change and
+  selection change and after each redraw, `closeSlash()`, `slashFilterRuns`; `lineDidEndEditing`, `edit(page:…)`,
+  `show(page:…)` close it)
+- Modify: `Cells/LineTextView.swift` (`changeIsPasted`; `whilePasting(_:)` around `super.paste`, around
+  `replacePending`'s `replace`; `flatten` sets it through `whilePasting` too)
+- Create (tests): `Tests/DaythreadEditorTests/SlashTriggerTests.swift` (pure), `Tests/DaythreadEditorTests/
+  SlashOpenTests.swift` (on screen)
+
+**Interfaces:**
+
+Consumes: Task 2's `SlashList`; Task 3's `canPick`; Task 4's `showCaretList`, `hideCaretList`.
+
+```swift
+// SlashTrigger.swift: import Foundation only.
+/// Where a change he made opens the `/` list (Correction 4).
+enum SlashTrigger {
+  /// The UTF-16 offset of the `/` in `words` (the line's words after the change), or nil. `inserted` went in at
+  /// `start`; `caret` is the selection after it. Typed: `inserted` is exactly "/". Ending a composition: `inserted`'s
+  /// last character is "/". Either way `caret` is empty and right after `inserted`, and `words` holds "/" just before it.
+  static func trigger(inserted: String, at start: Int, endsComposition: Bool, words: String, caret: NSRange) -> Int?
+}
+
+// DocumentViewController
+/// The last change `absorb` gave the page from a line, for the `/` check, which consumes it.
+struct TypedRead: Equatable { let row: String; let start: Int; let inserted: String; var endsComposition: Bool }
+/// The `/` list open in a row: its `/`'s offset, the query read last, the UTF-16 length of the last query that listed
+/// an item, and the items listed.
+struct SlashState: Equatable {
+  let row: String; let trigger: Int; var query: String; var usefulLength: Int; var items: [SlashList.Item]
+}
+private(set) var slash: SlashState?
+/// Times the filter ran (tests).
+private(set) var slashFilterRuns: Int
+/// Where `read` opens the list in `line` (the `/`'s offset), or nil; no side effect, and no read of the page: the gates
+/// of Global Constraints' "keystroke path", in that order.
+func slashOpening(in line: LineTextView, after read: TypedRead) -> Int?
+/// Closes the list and hides the host (Ruling 9's rules call it).
+func closeSlash()
+
+// LineTextView
+/// True while words come in by a paste or a drop's cleaning: no list opens from them.
+private(set) var changeIsPasted: Bool
+/// Runs `body` with `changeIsPasted` set.
+func whilePasting(_ body: () -> Void)
+```
+
+**Rules:** `lineTextDidChange`: after `read(line)`, when `slash` is nil, `lastRead` is taken (set to nil) and, if
+`slashOpening` answers an offset, the list opens: `slash` made with the empty query, `announce` is Task 8's,
+`showCaretList(rows, anchor: trigger..<caret, in: line)` with every item and `pickable` from `canPick(item.kind, in: row, removing: trigger..<caret)`.
+When `slash` is set: `readSlash(in:)` (Ruling 9): closes on any rule; else the query is the words from `trigger + 1` to
+the caret, read only while nothing is marked (while marked, the rows stay as they are, Ruling 10); `SlashList.items`
+(count `slashFilterRuns`); when it lists something, `usefulLength` is the query's UTF-16 length, else the list closes
+once the query is more than 3 longer than `usefulLength`, and is hidden until then (Ruling 3). `slashOpening`'s gates:
+`!line.isMarkingText`, `!line.isGivingUpKeyboard`, `!leavingPage`, `!committingFromOutside`, `!line.changeIsPasted`,
+`line.isFirstResponder`, `editableIDs.contains(row)`, the row's kind not `.todo` (`rowsByID`), then
+`SlashTrigger.trigger`. A composition ending through `commitHeld` stores no `TypedRead` (Ruling 8).
+
+**Tests** (`SlashTriggerTests`, pure; `caret` empty unless named):
+- `a_typed_slash_at_the_start`: inserted `/` at 0 in `/`, caret 1: 0.
+- `a_typed_slash_after_words`: at 5 in `Call /`, caret 6: 5.
+- `a_typed_slash_inside_a_word`: at 1 in `a/b`, caret 2: 1.
+- `other_words_open_nothing`: `a`; `//`; `x/` not ending a composition (an autocorrected word, Ruling 7); full-width
+  `／`: nil.
+- `a_composition_ending_in_a_slash`: `你/` at 0, ending a composition, caret 2: 1; `你` ending one: nil.
+- `a_selection_or_a_caret_elsewhere_opens_nothing`: caret length 1; caret 0 after `/` at 0: nil.
+
+**Tests** (`SlashOpenTests`, on screen; rows `p` empty paragraph, `w` paragraph `Call`, `t` a to-do `Pay`, `g` a bullet
+`Garden` with nested `n` `Basil`):
+- `typing_a_slash_opens_the_nine`: `/` typed (`insertText`) in `p`: `slash?.trigger` 0, the host shown, its rows' titles
+  the nine in order, all pickable.
+- `the_query_filters_the_rows`: then `h`: `Heading 2, Heading 1, Heading 3, Body, Separator`; then `ead`: the three
+  headings.
+- `in_a_nested_line_the_headings_are_refused`: `/` at `n`'s end (`Basil/`): the three heading rows not pickable, the
+  rest pickable; the highlight on `Task`.
+- `nothing_but_his_typed_slash_opens_the_list` (Review Focus 4; one `@Test(arguments:)` case each, `slash` nil and
+  `caretList` nil after): `/` typed in `t`; `setMarkedText("/")` in `p` (no list while marked); words `a\n/` given by
+  the delegate's `shouldChangeTextIn` (they need cleaning, so `replaceSoon`), once `Screen.wait` sees them in;
+  `whilePasting { insertText("/") }`; `replace(document:in:)` giving `p` the words `/` with the caret in `p`; a
+  composition in `p` ending in `/` while a `replace` was held (`commitHeld`).
+- `a_pinyin_commit_ending_in_a_slash_opens_it`: `setMarkedText("你/")`, then `unmarkText()`: open, `trigger` 1.
+- `a_composition_in_the_query_keeps_the_rows_until_it_commits`: `/h` open; `setMarkedText("e")`: rows unchanged;
+  `unmarkText()`: rows for `he` (the three headings).
+- `deleting_the_slash_closes_it`: `/h`, two `deleteBackward()`: `slash` nil, host hidden.
+- `a_selection_closes_it`: `/h`, `selectedRange` (0, 2): closed.
+- `the_caret_in_another_line_closes_it`: `/` in `p`, focus `w`: closed.
+- `a_tap_inside_the_query_reads_it_again` (Ruling 9): `/head`, caret to 2: open, rows for `h`.
+- `four_past_the_last_useful_query_closes_it` (Ruling 3): `/h2` then `xyz`: hidden, open; then `w` (4 past): closed;
+  `slash` nil.
+- `ending_editing_closes_it`: `/`, the line resigns: closed.
+- `an_outside_change_that_moves_the_slash_closes_it`: `/` in `p` open; `replace(document:in:)` giving `p` the words
+  `x/` with no caret change: closed (the `/` not at 0).
+- `a_keystroke_with_the_list_closed_builds_lays_out_and_filters_nothing` (Review Focus 5; the count rule): 20
+  characters `and then` typed in `w` on a fresh screen: `caretList` nil, `slashFilterRuns` 0, `caretListPlacements` 0.
+  Then a list opened and closed: 20 more: `applies`, `caretListPlacements`, `slashFilterRuns` unchanged.
+
+- [ ] **Step 1:** The tests. Both commands fail to compile. **Commit** `test(native): slash opens the list, and closes
+  it by BlockNote's rules (red)`.
+- [ ] **Step 2:** The code. `SlashTriggerTests` (`swift test`), `SlashOpenTests`, all `DaythreadEditorTests` (counts
+  quoted), the Catalyst build. **Commit** `feat(native): slash opens the list at the caret`.
+
+### Task 6: Editor and app: a row picked, and its real-touch test
+
+**Files:**
+- Modify: `DocumentViewController.swift` (`pickSlash(_:)`: the list's `onPick`)
+- Modify: `native/UITests/Launch.swift` (`XCUIApplication.waitForTheKeyboardToSettle(timeout:) -> Bool`)
+- Create: `native/UITests/SlashUITests.swift` (`SlashUITests: XCTestCase, LinesSeedTests`,
+  `testSlashListPicksHeadingByTouch`)
+- Modify: `native/scripts/ui-test.sh` (`SlashUITests` in `part_a`, in the RED commit); `native/README.md` (carried from
+  1f.3a: one line saying `--part a -only-testing:…` runs the part's classes AND the named ones, so it widens the run)
+- Create (tests): `Tests/DaythreadEditorTests/SlashPickScreenTests.swift`
+- Modify: `docs/design/native-system.md` (**The list at the caret**: a tap picks; what a pick does)
+
+**Interfaces:**
+
+Consumes: Task 3's `pick`; Task 5's `slash`, `closeSlash`; Task 4's `onPick`.
+
+```swift
+// DocumentViewController
+/// The row at `index` of the open list picked: his composition committed first (Ruling 10), the words waiting and on
+/// screen read into the page (as `pageTakes` does), then `pick(item.kind, in: row, removing: trigger..<caret)`; the
+/// list closed, the page drawn again with the caret where the pick put it (`restructure`, which clears the line's undo,
+/// D97), reported once, `onTyped`. Nothing when the page refuses it, the list stays.
+func pickSlash(_ index: Int)
+
+// Launch.swift
+/// Waits until the keyboard is up and its frame is the same on two reads in a row: an aimed touch lands where it was
+/// aimed (the page moves under a keyboard coming up).
+func waitForTheKeyboardToSettle(timeout: TimeInterval = 10) -> Bool
+```
+
+**Tests** (`SlashPickScreenTests`, on screen; `onChange` reports collected; the page a day page with `today` 2026-11-26;
+the pick made by the delegate's select on the row):
+- `a_tap_on_heading_2_turns_an_empty_line`: `/` in an empty paragraph `p`, tap `Heading 2`: `p` a heading of level 2,
+  its words empty; the caret in `p` at 0, `p`'s line first responder; the list closed; one report.
+- `a_pick_in_a_line_with_words_keeps_them_and_puts_the_line_after` (Review Focus 2): `Call /h2`, tap `Heading 2`: words
+  `["Call ", ""]`, the second a heading, the caret in it, the keyboard kept (`KeyboardWatch`: none dropped).
+- `a_task_picked_makes_a_to_do_of_the_day`: `/` in `p`, tap `Task`: `p` a to-do row, `taskId` `editor-task:p`,
+  `planDate` `2026-11-26`, the caret in it.
+- `a_separator_picked_puts_the_caret_below`: `/` in `p` before `w`, tap `Separator`: a separator row, then a new empty
+  paragraph holding the caret, then `w`.
+- `a_tap_while_he_composes_commits_then_picks` (Review Focus 2): `/h` with `e` marked, tap `Heading 1`: two reports,
+  the first with `p`'s words `/he` (the commit), the second with `p` a heading of level 1 and no words (the pick, `/he`
+  removed whole); no marked text left; the caret in `p` at 0.
+- `a_refused_row_picks_nothing`: nested `Basil/`, the delegate asked to select `Heading 2`: `shouldSelectItemAt` false;
+  `pickSlash` at its index: page unchanged, list open.
+- `the_line_s_undo_is_cleared_after_a_pick` (D97): `undoManager?.canUndo` false on the caret's line.
+
+**UI test** (`SlashUITests`, on 3750; writes, restores): `testSlashListPicksHeadingByTouch`: launch; `seedDocument()`,
+`restoreTheSeedWhenDone`; tap the end of `Long walk`; `waitForTheKeyboardToSettle()` (asserted); `useKeyboard(.english)`;
+`typeText("\n")` (a new bullet after `Long walk`), `typeText("/")`; the list's `Heading 2` row
+(`app.collectionViews["caretList"].cells.staticTexts["Heading 2"]`) exists within 5 s; **before the touch** the server's
+line after `Long walk` is a `bulletListItem` (`waitForLines`); **the list brought on screen by its frame**: the
+panel's frame (`app.collectionViews["caretList"].frame`) inside the window, its `maxY` at most
+`app.keyboards.firstMatch.frame.minY - 10` and its `minY` at least the focused line's `maxY + 10` or its `maxY` at most
+the focused line's `minY - 10` (Step 1's premise; the panel may cover other lines), and the `Heading 2` cell's frame
+wholly inside the panel's (else the panel's list is swiped up from its own middle until it is); tap the row by its
+cell's frame centre; within 10 s the server holds a `heading` with no words right after `Long walk` (and its `level` 2, read once from
+`document(of:)`); `app.keyboards.count` 1; the list's row gone. Shown to bite with `didSelectItemAt` doing nothing (not
+committed): the server never holds the heading.
+
+- [ ] **Step 1: Measure first** (an uncommitted probe in `SlashUITests`, after Task 5's head): the panel's frame
+  against `app.keyboards.firstMatch.frame.minY` with the software keyboard up, and against the focused line's frame, the
+  `/` typed in a line near the top and in one near the keyboard. Recorded. The panel less than 10 pt clear of the
+  keyboard or over the `/`'s line (more than 1 pt off): stop and report the numbers.
+- [ ] **Step 2:** The tests; `SlashUITests` added to `part_a`. The hosted command fails to compile; `--list-parts`
+  lists it in `a`; the UI class fails (no pick yet). **Commit** `test(native): a row of the slash list picked by a tap
+  (red)`.
+- [ ] **Step 3:** The code. `SlashPickScreenTests`, all `DaythreadEditorTests` (counts quoted), the Catalyst build,
+  `ui-test.sh -only-testing:DaythreadUITests/SlashUITests` (watchdog 30). **Commit** `feat(native): a tap on a row of
+  the slash list picks it`.
+
+### Task 7: Editor: Return, ↑, ↓ and Escape, and their real-touch test
+
+Proven here: the line's key commands as the system performs them (hosted); a Return and an arrow key sent by XCUITest
+with the software keyboard up (Step 1 decides the arrow). His: an iPad's and a Mac's hardware keyboard (Task 11).
+
+**Files:**
+- Modify: `Cells/LineTextView.swift` (`LineTextViewDelegate` gains `lineTextViewListIsOpen(_:)`,
+  `lineTextView(_:movesList:)`, `lineTextViewClosesList(_:)`; `keyCommands` adds Escape while the list is open;
+  `canPerformAction` takes ↑ and ↓ for the list while it is open and nothing is marked, Escape only then)
+- Modify: `DocumentViewController.swift` (the top of `line(_:didPress:)`; `LineInput` answers the three calls;
+  `moveSlash(_:)`)
+- Modify: `native/UITests/SlashUITests.swift` (`testSlashListPicksByReturn`)
+- Create (tests): `Tests/DaythreadEditorTests/SlashKeyTests.swift`
+
+**Interfaces:**
+
+```swift
+// LineTextViewDelegate
+/// Whether a list is open at this line's caret: ↑ and ↓ go to it (nothing marked), and Escape is a key.
+func lineTextViewListIsOpen(_ line: LineTextView) -> Bool
+/// ↑ or ↓ with the list open and nothing marked.
+func lineTextView(_ line: LineTextView, movesList direction: LineTextView.Direction)
+/// Escape with the list open and nothing marked: it closes, the text kept.
+func lineTextViewClosesList(_ line: LineTextView)
+
+// DocumentViewController
+/// The highlight moved (`CaretList.move`).
+func moveSlash(_ direction: LineTextView.Direction)
+```
+
+**Rules:** `line(_:didPress:)` begins: when `key == .returnKey`, `slash?.row == line.rowID`, nothing is marked and the
+list shows rows: `pickSlash(highlighted)` when there is a highlighted row, nothing otherwise (Ruling 5), and answers
+true. With the list hidden (no rows, Ruling 3) Return goes on as today. The Escape command:
+`UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(closeList))`,
+`wantsPriorityOverSystemBehavior` true, in `keyCommands` only while `lineTextViewListIsOpen`. `caretToRowAbove` and
+`caretToRowBelow` call `movesList` instead of `moveCaret` while the list is open and nothing is marked.
+
+**Tests** (`SlashKeyTests`, on screen; `p` empty, `w` `Call`, `g` `Garden` with nested `n` `Basil`):
+- `return_picks_the_highlighted_row_by_both_ways_in`: `/h2` in `p`, `insertText("\n")`: `p` a heading of level 2,
+  the page's count of lines unchanged (no split); again with `/h3` typed in a new empty paragraph and `"\n"` given by
+  the delegate's `shouldChangeTextIn`: that line a heading of level 3, no split.
+- `the_arrows_move_the_highlight_and_wrap`: `/` in `p`: highlighted 0; `press(↓)` twice: 2 (`Heading 2`); `press(↑)`
+  three times: 8 (`Separator`); Return: a separator.
+- `the_arrows_skip_refused_rows`: `/h` at `n`'s end: highlighted 3 (`Body`); ↓: 4; ↓: 3.
+- `escape_closes_and_keeps_the_text`: `/h`, `press(Escape)`: `slash` nil, `p`'s words `/h`; Return then splits the
+  line (two lines `/h`, ``).
+- `escape_is_a_key_only_while_the_list_is_open`: no Escape command before `/`; one after; none after it closes.
+- `while_marked_the_arrows_escape_and_return_are_the_input_method_s` (Review Focus 1): `/` open,
+  `setMarkedText("h")`: `takesKey(↓)` false, `takesKey(↑)` false, no Escape taken; `insertText("\n")`: the
+  composition committed (`/h`), the page's kind unchanged, the list open with `h`'s rows.
+- `backspacing_the_slash_closes_the_list_and_return_splits_again` (Review Focus 1): `/` then `deleteBackward()`:
+  closed; Return: two lines.
+- `with_no_rows_return_is_the_line_s` (Ruling 3): `/xyz` in `w`'s end (`Call/xyz`): hidden; Return: two lines,
+  `Call/xyz` and ``.
+- `with_every_row_refused_return_does_nothing` (Ruling 5): `/head` at `n`'s end: Return: the page unchanged, the list
+  open.
+- `the_arrows_leave_the_row_as_before_with_no_list`: on `w`'s first visual line, `takesKey(↑)` as before (true with a
+  row above): `KeyTests`' and `JumpTests`' counts unchanged, quoted.
+
+**UI test** (`SlashUITests`): `testSlashListPicksByReturn`: as Task 6's to the new bullet after `Long walk`;
+`typeText("/sub")`; the rows `Heading 2`, `Heading 3`; **before the key** the `Heading 2` cell `isSelected` and the
+server's line a bullet; `typeKey(.downArrow, modifierFlags: [])`: within 5 s the `Heading 3` cell `isSelected`;
+`typeText("\n")`: within 10 s the server holds a `heading` with no words after `Long walk`, its `level` 3. Shown to
+bite with the Return branch of `line(_:didPress:)` removed (not committed): the server's line is split, not a heading.
+
+- [ ] **Step 1: Measure first** (an uncommitted probe after Task 6's head): with the software keyboard up, `typeKey(
+  .downArrow, modifierFlags: [])` moves the highlight (the `isSelected` of the second row), and `typeText("\n")` picks.
+  Recorded. If the arrow is not delivered: the UI test types `/h2` and Return (one row) and the arrows are the hosted
+  tests plus Task 11's hand check, recorded.
+- [ ] **Step 2:** The tests. The hosted command fails to compile; the UI test fails (Return splits). **Commit**
+  `test(native): Return, the arrows and Escape at the slash list (red)`.
+- [ ] **Step 3:** The code. `SlashKeyTests`, `KeyTests`, `JumpTests`, `InputMethodTests`, all `DaythreadEditorTests`
+  (counts quoted), the Catalyst build, `SlashUITests` (watchdog 30). **Commit** `feat(native): Return picks, the
+  arrows move, Escape closes the slash list`.
+
+### Task 8: Editor: VoiceOver and the text sizes
+
+Proven here: the announcement's words, the rows' labels and traits, no focus moved, the sizes' frames. His: VoiceOver
+moving from the line to the rows in order, a double-tap picking (Task 11).
+
+**Files:**
+- Modify: `CaretList.swift` (each cell's `accessibilityTraits`: `.button`, `.notEnabled` when refused, `.selected` when
+  highlighted; the row height measured again on a content size change), `DocumentViewController.swift` (`announce` at
+  open; the existing content size registration places the list again; `isAccessibilityCategory` into the placement)
+- Create (tests): `Tests/DaythreadEditorTests/CaretListAccessTests.swift`
+- Modify: `docs/design/native-system.md` (**The list at the caret**: VoiceOver and sizes; the strings table's rows)
+
+**Tests** (`CaretListAccessTests`, on screen; `announce` and `postsAccessibilityNotification` collected):
+- `opening_says_how_many_choices`: `/` in an empty paragraph: announced `["9 choices"]`; typing `h` announces nothing
+  more.
+- `the_line_keeps_voiceover_s_focus`: no `.screenChanged` or `.layoutChanged` posted with the host or its list.
+- `each_row_reads_its_title_and_a_refused_one_is_not_enabled`: the cells' `accessibilityLabel`s the nine titles; at a
+  nested line the heading cells' traits hold `.notEnabled`, the others `.button`.
+- `the_highlighted_row_is_selected`: `Task`'s traits hold `.selected`; after ↓, `Bullet List`'s, not `Task`'s.
+- `at_the_accessibility_sizes_the_panel_holds_two_and_a_half_rows` (Correction 15): `category:
+  .accessibilityExtraExtraExtraLarge`, 390×844, no keyboard: `rowHeight` above Task 4 Step 1's `.large` figure; the
+  panel `min(360, 350) = 350` wide and its height `frame(… accessibilitySizes: true …)`'s, at least `min(9, 2.5) ×
+  rowHeight` where the room allows; each drawn cell's title label not truncated (its `intrinsicContentSize` height
+  within its cell).
+- `at_the_accessibility_sizes_a_wide_window_s_panel_is_360_wide`: 1024×768, the same category: width 360.
+- `a_text_size_change_while_open_places_it_again`: open at `.large`, the window's category set to `.extraExtraLarge`:
+  once `Screen.wait` sees the change, `rowHeight` larger and the panel's frame `frame(...)`'s from it.
+
+- [ ] **Step 1:** The tests. The hosted command fails. **Commit** `test(native): the slash list for VoiceOver and the
+  text sizes (red)`.
+- [ ] **Step 2:** The code. `CaretListAccessTests`, all `DaythreadEditorTests` (counts quoted), the Catalyst build.
+  **Commit** `feat(native): the slash list for VoiceOver and the text sizes`.
+
+### Task 9: The cost: M2, M3, M10, M1 turn about (exempt)
+
+**Exempt** (measurements): each new bar shown to fail once with its limit turned to 0.001 ms (not committed).
+
+**Files:** `Tests/DaythreadEditorTests/SlashCostTests.swift` (on request, `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`);
+nothing else.
+
+- **M10** (`the_slash_check_costs_under_a_tenth_of_a_millisecond`): the 300-line page, the caret in line 150; the
+  median of 100 calls of `slashOpening(in:after:)` with a `TypedRead` of `x`, and of 100 with one of `/`; bar 0.1 ms
+  each. Asserts the line measured holds line 150's words.
+- **M2** (`the_list_s_first_show_is_under_a_frame`): 20 fresh screens of the 300-line page, warm (one unmeasured
+  first); each from `insertText("/")` to the host laid out (`collectionView.layoutIfNeeded()` returned with the host
+  shown and its nine cells made); the median, bar 16 ms. Missed: the host built hidden at the page's first draw
+  (§19.9), one change, measured again.
+- **M3** (`a_keystroke_with_the_list_open_is_within_two_milliseconds`, Correction 6): the 300-line page; 50 keystrokes
+  alternating `insertText("h")` and `deleteBackward()` after `/` (the list open throughout, the rows changing each
+  time), and the same 50 in a line with no `/`; each to the list laid out; the median of each and their difference,
+  bar 2 ms. Asserts `slash` was open through the first and nil through the second.
+- **The count rule** (Task 5's test) quoted.
+- **A scroll with the list open** (Correction 14): the 300-line page, the list open, 60 `setContentOffset` steps of
+  4 pt without animation, each to `layoutIfNeeded` returned; the median beside the same 60 with the list closed, bar 1
+  ms between them; `caretListPlacements` 60 more.
+- **M1, turn about** (Global Constraints' procedure): main at Task 1's merge in a detached worktree with its own derived
+  data (free disk checked first), the head; the three typing tests; nine pairs over three sittings at least. Per test:
+  the mean of head minus main, its standard error, the signs, every median beside its bar. **Expected:** within noise;
+  the suspects on a miss are `absorb`'s `TypedRead` (a struct of a `String`) and `keyCommands`' delegate call.
+
+- [ ] **Step 1:** The bars shown to bite; M10, M2, M3; the turn about. Every number under "Cost, measured, Task 9".
+  The main worktree and its derived data removed.
+- [ ] **Step 2: Commit** `test(native): the cost of the slash list`.
+
+### Task 10: On the simulator against 3750: the looks, the whole run in its parts, the record (exempt)
+
+**Exempt** (Global Constraints): green at once; the looks test seen to fail once against the rule it pins made dead
+(not committed), recorded.
+
+**Files:** `native/UITests/SlashUITests.swift` (`testTheSlashListLooks`, on request,
+`TEST_RUNNER_DAYTHREAD_SLASH_LOOKS=1`), `tests/evidence/native-phase-1f2/` (screenshots), `docs/plan/native-parity.md`
+(`:100`: `/` built, 1f.2; `@`, `[[`, the bar and styles as they are), `docs/design/native-phase-1.md` (§19.5, §19.9,
+§19.11, §19.13: an "As built (1f.2)" note beside each sentence a Correction overrules, naming it; no original sentence
+rewritten), `native/README.md` (the parts' measured times), `native/scripts/ui-test.sh` (the parts rebalanced, if Step 2
+says so).
+
+**Looks** (real screen, iPhone 17, default and largest size by launch argument, light and dark by
+`XCUIDevice.shared.appearance` put back to `.light` in a synchronous teardown; iPad and the Mac not shown; each
+screenshot described plainly; on 3750, the seed put back): the panel with nine rows below a new line after `Long
+walk` (the highlight on `Task`); the panel filtered by `h`; the panel above a `/` typed in a line just over the
+keyboard; `/` at `Basil`'s end (nested: the three headings drawn disabled); at the largest size the panel at least 2.5
+rows, its rows' titles whole. **Asserts** the rows it photographs (titles) and, in each, that the panel's frame is
+inside the window, at least 10 pt clear of the keyboard and of the `/`'s line. Shown to bite with the flip above made
+dead (not committed): the panel near the keyboard is cut to under a row or runs under it.
+
+- [ ] **Step 1:** The looks; screenshots under `tests/evidence/native-phase-1f2/` (seeded data only).
+- [ ] **Step 2:** The whole run (Global Constraints): the app's unit tests, `--part a`, `--part b`, each its own taking
+  of the lock and watchdog; each one's time and counts. If the parts differ by more than ten minutes, the lists are
+  rebalanced (one commit) and the moved classes run again in their new part.
+- [ ] **Step 3:** The docs. **Commit** `docs(native): slice 1f.2 seen on the simulator`; `Status` updated.
+
+### Task 11: On his data
+
+Rulings a person would notice, each his to overrule:
+- **Correction 13 (D77's phone half, overruled by the controller)**: on the phone the list is the web's panel at the
+  `/`, which can cover the lines around it, not a strip on the keyboard; the page does not move when it opens.
+- **Correction 14**: a scroll does not close it; it moves with its line, as on the web.
+- **Rulings 2 and 3**: titles only (no icons, no group labels); `/xyz` hides the list and Return splits the line.
+- **D94, Correction 8**: in a nested line the heading rows are dimmed and cannot be picked.
+- **Ruling 9**: a tap inside the query keeps the list (the web closes it).
+- **Ruling 7**: only a typed `/` opens it (a full-width `／` does not).
+
+Hand checks, each one line:
+- On his iPhone: `/` in a line with words, then `Heading 2` (inserted after); `/todo` and Return at the bottom of a long
+  page (the panel above the `/`); in landscape; at the largest text size; a scroll with it open.
+- Pinyin: `/` typed while composing, and a pick tapped while composing.
+- A paste of a lone `/` into a line: no list (Correction 5).
+- VoiceOver: `9 choices` heard; swipe from the line to the rows in order; a double-tap on a row picks; the line keeps
+  the focus.
+- On an iPad: the panel at the `/` (the phone's figures in portrait, the desktop's from 900 wide), ↑ ↓ Return Escape
+  on a hardware keyboard, the floating keyboard, Slide Over, a scroll with it open.
+- On the Mac: the panel, the keys, a click on a row.
+
+## Order and independence
+
+- **Task 1** first, alone, its own pull request; merged before Task 2. No simulator (`npm`, the Core's `swift test`,
+  about 5 minutes).
+- **Task 3** may start at once from `780df7fe` beside Task 1 (Core only; it takes `NewBlock.Kind`, not `SlashList`). No
+  simulator.
+- **Task 4** may start at once from `780df7fe` beside Tasks 1 and 3 (editor only; the panel at every width, the work of
+  the old Tasks 4 and 8). The simulator: the editor suites (about 15 minutes), the app's unit tests (about 13), the
+  Catalyst build (10).
+- **Task 2** on main after Task 1's merge (the controller gives the commit). No simulator.
+- **Task 5** on the merge of Tasks 2, 3 and 4 (a commit id). The simulator: the editor suites (15), the Catalyst build
+  (10).
+- **Task 6** on Task 5's `feat` commit. The simulator: the probe (10), the editor suites (15), the Catalyst build (10),
+  one `SlashUITests` run (10).
+- **Task 7** on Task 6's `feat` commit. The simulator: the probe (10), the editor suites (15), the Catalyst build (10),
+  one `SlashUITests` run (10).
+- **Task 8** on Task 7's `feat` commit. The simulator: the editor suites (15), the Catalyst build (10).
+- **Task 9** after 8: three sittings, each one taking of the lock with nothing else running (about 90 minutes in all).
+- **Task 10** after 9: the looks (about 30 minutes) and the whole run in its three runs (about 80 minutes); never across
+  00:00 to 01:00.
+- **Task 11** is his, after the pull request merges.
+- **Beside slice 1f.3b's Core work** (`DateReading`, its web pull request), which touches none of these files. 1f.3b's
+  `@` list reuses `CaretList` and `showCaretList` (Task 4) and the key routing (Task 7) as they are.
+
+## Not in 1f.2, one line each
+
+- `@` and the date list, `DateReading`, making a chip (1f.3b); the host's `secondary` text is its hook.
+- The formatting bar, Aa and `+` (1f.4); `setKind` is Aa's hook, `canHoldHeading` its rule.
+- Items the app does not make: Page, Link to page, Database, Button, Synced block, Smart note, Image, File, CSV (D79).
+- The web's icons and group labels in the list (Ruling 2); `No items found` (Ruling 3).
+- A to-do turned into another kind (D90, B42).
+- `、` opening `/` (not built on the web either, 19.14's Correction 6).
+- One undo step back from a pick (D97: the line's undo is cleared).
+
+## Carried to later slices
+
+From 1f.3a's list, those this slice's tasks do not touch, carried on unchanged:
+- The keyboard-up case of a row's move from a pill is covered by measurement only.
+- `heldForLift` has no sheet check (1f.1's).
+- The four per-seed restore helpers (lines, repeats, calendar, chips) fold into one (`SlashUITests` uses the lines
+  seed's own, unchanged).
+- `testPressingAPillMovesItsLine`'s first "moved" check is weak (`ChipsUITests`, not touched here).
+- 1f.3a's "No action (recorded)" and "Not this slice's" lists stand as written there.
+
+Taken into this slice: `DraftSuggestionTests`' wait (Task 4); the README line on `--part a -only-testing:…` (Task 6);
+the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constraints, standing).
+
+## Cost, measured
+
+### Task 5, the count rule
+
+### Task 9, M2, M3, M10, a scroll with the list open, M1 turn about
+
+## Decisions made while building
+
+### Task 1
+
+- **The fixture's "nine" is the app's subset, asserted by the script.** `lists/slash.json` carries every item the web lists
+  (with smart notes off); the script holds each case's titles among the app's nine (Task, Bullet List, Heading 2,
+  Heading 1, Heading 3, Quote, Numbered List, Body, Separator) to the brief's table and the count to 24.
+- **`page-editor.tsx` keeps icons and `onItemClick`s only.** `slashIcons` is now keyed by BlockNote's own item `key`
+  (not by title), the library's items are found by `key` (BlockNote 0.56 sets it at runtime; its types do not declare it,
+  so one cast in `getItems` says so), and `getItems` returns `slashItems(...)` mapped by `key` through `itemOf:
+  Record<SlashKey, MenuEntry>`, so the typecheck refuses a key with no item. Title, aliases and group of every row come
+  from `slash-items.ts`. A library item no longer carries BlockNote's `key` or `subtext` into the menu (the menu reads
+  neither; `subtext` was `undefined` before too).
+- **Step 6 (the look on port 3761) is the controller's**, not run here: the same rows, order, icons and groups, and `/h2`
+  listing `Heading 2` alone, are asserted in `tests/slash-items.test.ts` and the fixture, not looked at in a browser.
+- **Counts:** `npm test` 1535 tests, 1521 pass, 14 skipped, 0 fail before; 1541 tests, 1527 pass, 14 skipped, 0 fail
+  after. The Core's `swift test` 590 tests in 75 suites before, 591 in 76 after.
+
+### Task 2
+
+### Task 3
+
+### Task 4
+
+### Task 5
+
+### Task 6
+
+### Task 7
+
+### Task 8
+
+### Task 9
+
+### Task 10
+
+### Task 11

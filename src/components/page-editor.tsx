@@ -8,7 +8,8 @@ import { type ComponentProps, type ReactElement, createContext, useCallback, use
 import { createPortal } from 'react-dom'
 import type { EditorView } from '@tiptap/pm/view'
 import { closeHistory, isHistoryTransaction, undo as historyUndo, redo as historyRedo } from '@tiptap/pm/history'
-import { type BlockNoteEditor, BlockNoteSchema, blockToNode, defaultBlockSpecs, defaultInlineContentSpecs, docToBlocks, editorHasBlockWithType, filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core'
+import { type BlockNoteEditor, BlockNoteSchema, blockToNode, defaultBlockSpecs, defaultInlineContentSpecs, docToBlocks, editorHasBlockWithType, insertOrUpdateBlockForSlashMenu } from '@blocknote/core'
+import { appSlashWords, libraryMenuItem, slashItems, slashLibraryKeys, slashMenuWords, type SlashKey } from '../domain/slash-items'
 import { SideMenuExtension, SuggestionMenu } from '@blocknote/core/extensions'
 import { en } from '@blocknote/core/locales'
 import { Button, toast } from '@heroui/react'
@@ -180,14 +181,13 @@ const dateMention = createReactInlineContentSpec({ type: 'dateMention', propSche
 const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, image: bodyImageSpec(), file: bodyFileSpec(), task, sourceChecklist, pageLink, database, button, [syncedBlockType]: syncedBlock, [smartNoteBlockType]: smartNote }, inlineContentSpecs: { ...defaultInlineContentSpecs, pageRef, dateMention } })
 // B4 (F13): a plain line is "Body" and the divider is "Separator", in the / menu and the toolbar's line-type menu alike.
 /** The blocks the `/` menu offers from BlockNote's list, each with this app's icon. */
-const slashIcons: Record<string, ReactElement> = {
-  'Heading 1': <HeadingIcon level={1} />, 'Heading 2': <HeadingIcon level={2} />, 'Heading 3': <HeadingIcon level={3} />,
-  Image: <ImageIcon />, File: <PaperclipIcon />, Body: <BodyIcon />, 'Bullet List': <BulletListIcon />, 'Numbered List': <NumberedListIcon />, Quote: <QuoteIcon />, Separator: <SeparatorIcon />,
+/** What a `/` item keeps besides its words (slash-items.ts's): the icon and what a pick does; a library item keeps all BlockNote gave it. */
+type MenuEntry = { icon: ReactElement; onItemClick: () => void; badge?: string }
+const slashIcons: Record<(typeof slashLibraryKeys)[number], ReactElement> = {
+  heading: <HeadingIcon level={1} />, heading_2: <HeadingIcon level={2} />, heading_3: <HeadingIcon level={3} />,
+  image: <ImageIcon />, file: <PaperclipIcon />, paragraph: <BodyIcon />, bullet_list: <BulletListIcon />, numbered_list: <NumberedListIcon />, quote: <QuoteIcon />, divider: <SeparatorIcon />,
 }
-const dictionary = { ...en, file_panel: { ...en.file_panel, embed: { ...en.file_panel.embed, title: 'Paste a link' } }, slash_menu: { ...en.slash_menu,
-  paragraph: { ...en.slash_menu.paragraph, title: 'Body', aliases: [...en.slash_menu.paragraph.aliases, 'body', 'text', '正文'] },
-  divider: { ...en.slash_menu.divider, title: 'Separator', aliases: [...en.slash_menu.divider.aliases, 'separator', '---', '分隔线'] },
-} }
+const dictionary = { ...en, file_panel: { ...en.file_panel, embed: { ...en.file_panel.embed, title: 'Paste a link' } }, slash_menu: slashMenuWords }
 /** Lines a `[[` link can live in (plan §1): never a task row. */
 const linkableLines = new Set(['paragraph', 'bulletListItem', 'numberedListItem', 'heading', 'quote'])
 // B5 Aa (F16): the styles a line can take from the phone toolbar, in the order the panel shows them.
@@ -3018,12 +3018,14 @@ export function PageEditor({ page, workspace }: { page: Page; workspace: Workspa
       {/* Trimmed to what a day note uses (Jazz, #6): no alignment, indent or colour buttons. */}
       {!compact && !selectionLabel && !onDatabase && <FormattingToolbarController formattingToolbar={Toolbar} />}
       <SuggestionMenuController triggerCharacter="/" floatingUIOptions={menuOptions} shouldOpen={() => !composing.current && editor.getTextCursorPosition().block.type !== 'task'} getItems={async query => {
-        // The items Brian uses most come first. Titles only, no second line (Brian 1ac6784b: no descriptions).
-        const suggested = ['Bullet List', 'Heading 2']
-        const library = getDefaultReactSlashMenuItems(editor).filter(item => item.title in slashIcons).map(item => ({ ...item, subtext: undefined, icon: slashIcons[item.title] }))
-        const first = suggested.map(title => library.find(item => item.title === title)!).map(item => ({ ...item, group: 'Suggested' }))
-        const rest = library.filter(item => !suggested.includes(item.title)).map(item => item.title === 'Separator' ? { ...item, onItemClick: () => { const line = editor.getTextCursorPosition().block; insertSeparator(editor, line, !inlineText(line.content) || inlineText(line.content) === '/') } } : item)
-        const taskItem = { title: 'Task', icon: <CheckboxIcon />, aliases: ['todo', 'task', '任务'], group: 'Suggested', onItemClick: () => {
+        // Titles only, no second line (Brian 1ac6784b: no descriptions). Their order, words and groups are slash-items.ts's.
+        // BlockNote 0.56 gives each default item its `key`, which its types do not declare.
+        const defaults = getDefaultReactSlashMenuItems(editor) as (ReturnType<typeof getDefaultReactSlashMenuItems>[number] & { key: string })[]
+        const libraryItem = (key: (typeof slashLibraryKeys)[number]) => {
+          const item = libraryMenuItem(defaults, key, slashIcons[key])
+          return key === 'divider' ? { ...item, onItemClick: () => { const line = editor.getTextCursorPosition().block; insertSeparator(editor, line, !inlineText(line.content) || inlineText(line.content) === '/') } } : item
+        }
+        const taskItem = { ...appSlashWords.task, icon: <CheckboxIcon />, onItemClick: () => {
           const currentBlock = editor.getTextCursorPosition().block
           const currentId = currentBlock.id
           const replaceCurrent = !inlineText(currentBlock.content) || inlineText(currentBlock.content) === '/'
@@ -3042,33 +3044,36 @@ export function PageEditor({ page, workspace }: { page: Page; workspace: Workspa
           if (line.type === 'paragraph' && bare && !line.children.length) editor.replaceBlocks([lineId], [made])
           else editor.insertBlocks([made], lineId, 'after')
         }
-        const buttonItem = { title: 'Button', icon: <ButtonIcon />, aliases: ['button', '按钮'], group: 'Suggested', onItemClick: () => {
+        const buttonItem = { ...appSlashWords.button, icon: <ButtonIcon />, onItemClick: () => {
           // A new button with no finished step leaves no block (Jazz), so it goes in at Done.
           const lineId = editor.getTextCursorPosition().block.id
           openButtonEditor({ pageId: page.id, initial: { label: '', steps: '' }, anchor: document.querySelector(`[data-id="${CSS.escape(lineId)}"]`), onDone: draft => putAtLine(lineId, { type: buttonBlockType, props: draft } as never) })
         } }
-        const syncedItem = { title: 'Synced block', icon: <SyncedIcon />, aliases: ['synced', 'sync', '同步'], group: 'Suggested', onItemClick: () => {
+        const syncedItem = { ...appSlashWords.synced, icon: <SyncedIcon />, onItemClick: () => {
           const lineId = crypto.randomUUID()
           insertOrUpdateBlockForSlashMenu(editor, { type: syncedBlockType, props: { syncId: crypto.randomUUID(), rev: 0, key: '', roles: '' }, children: [{ id: lineId, type: 'paragraph' }] } as never)
           editor.setTextCursorPosition(lineId, 'start')
         } }
-        const smartItem = { title: 'Smart note', icon: <SmartNoteIcon />, aliases: ['smart', 'ai', 'summary', 'digest', '智能', '总结'], group: 'Suggested', onItemClick: () => {
+        const smartItem = { ...appSlashWords.smart, icon: <SmartNoteIcon />, onItemClick: () => {
           const lineId = editor.getTextCursorPosition().block.id
           openSmartNoteSetup({ anchor: document.querySelector(`[data-id="${CSS.escape(lineId)}"]`), onPlaced: noteId => putAtLine(lineId, { type: smartNoteBlockType, props: { noteId } } as never) })
         } }
-        const pageItem = { title: 'Page', icon: <PagesIcon />, aliases: ['page', 'subpage', '页面'], group: 'Suggested', onItemClick: () => void createSubpage() }
+        const pageItem = { ...appSlashWords.page, icon: <PagesIcon />, onItemClick: () => void createSubpage() }
         // Pick the file, see the preview, and only then does a block appear (R4-8).
-        const csvItem = { title: 'CSV', icon: <ImportIcon />, aliases: ['csv', 'import', 'tsv', '导入'], group: 'Other', onItemClick: () => chooseCsv({ kind: 'new', parentId: homeForNew().id, place: placeImportedDatabase }) }
-        const databaseItem = { title: 'Database', icon: <DatabaseIcon />, aliases: ['database', 'table', 'db', 'chart', 'dashboard', '数据库', '表格', '图表', '仪表盘'], group: 'Suggested', onItemClick: chooseDatabase }
+        const csvItem = { ...appSlashWords.csv, icon: <ImportIcon />, onItemClick: () => chooseCsv({ kind: 'new', parentId: homeForNew().id, place: placeImportedDatabase }) }
+        const databaseItem = { ...appSlashWords.database, icon: <DatabaseIcon />, onItemClick: chooseDatabase }
         // A9a §3: the phone's way to `[[` (v0.3's toolbar button), through the same + menu.
-        const linkItem = { title: 'Link to page', icon: <LineLinkIcon />, aliases: ['link', '[[', '链接', '引用'], group: 'Suggested', onItemClick: () => {
+        const linkItem = { ...appSlashWords.link, icon: <LineLinkIcon />, onItemClick: () => {
           if (!linkableLines.has(editor.getTextCursorPosition().block.type)) return
           setTimeout(() => editor.getExtension(SuggestionMenu)?.openSuggestionMenu('[[', { deleteTriggerCharacter: true }), 0)
         } }
         // Every item stays in the list; the menu scrolls past about 8 rows (F13). A cut hid Quote until its name was typed.
         // Database sits after Page and Link to page (design §3.1). In a template, only a linked view can be made, so it
         // needs a database to show (§9.4).
-        return filterSuggestionItems([taskItem, ...(onTemplate ? [] : [pageItem]), linkItem, databaseItem, buttonItem, syncedItem, ...(smartNotesOn && !onTemplate ? [smartItem] : []), ...first, ...rest, ...(onTemplate ? [] : [csvItem])], query)
+        const itemOf: Record<SlashKey, MenuEntry> = { task: taskItem, page: pageItem, link: linkItem, database: databaseItem, button: buttonItem, synced: syncedItem, smart: smartItem, csv: csvItem,
+          heading: libraryItem('heading'), heading_2: libraryItem('heading_2'), heading_3: libraryItem('heading_3'), quote: libraryItem('quote'), numbered_list: libraryItem('numbered_list'),
+          bullet_list: libraryItem('bullet_list'), paragraph: libraryItem('paragraph'), divider: libraryItem('divider'), image: libraryItem('image'), file: libraryItem('file')}
+        return slashItems(query, { onTemplate, smartNotesOn }).map(({ key, title, aliases, group }) => ({ ...itemOf[key], title, aliases: [...aliases], group }))
       }} />
       {/* BlockNote would open these by itself on typed `[[` and skip §3's rules (task rows, paste, composition); only
           maybeOpenLinkList opens them (programmatic opening doesn't consult shouldOpen). */}

@@ -179,6 +179,9 @@ extension Fixtures {
   /// The shared cases of a date chip's words (`dates/chip-labels.json`).
   static func chipLabelCases() throws -> [JSONObject] { try cases("dates/chip-labels.json") }
 
+  /// The shared cases of the `/` menu's items (`lists/slash.json`).
+  static func slashCases() throws -> [JSONObject] { try cases("lists/slash.json") }
+
   /// A shared case file that is one object (`events/rows.json`: its `cases` and its `times`).
   static func object(_ path: String) throws -> JSONObject {
     try #require(try json(path).objectValue)
