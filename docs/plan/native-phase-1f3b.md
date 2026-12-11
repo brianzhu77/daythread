@@ -1246,6 +1246,102 @@ Task 8. Counts of work, not times; the bars are Task 8's.
 
 ### Task 8, M4, M10, M1 turn about
 
+`DateListCostTests` (on request, `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`; hosted, iPhone 17 on iOS 26.5, `.large`, Debug;
+today `2026-11-26` on the controller, the 300-line page that day's page, the caret in line 150). Load averages
+(`sysctl -n vm.loadavg`, 1, 5 and 15 minutes) before and after each run; the load is the user's own apps, 2026-12-11.
+
+**M10, the check with the lists closed** (`dateListOpening(in:after:)`, 100 calls each; bar 0.1 ms each): **met.**
+
+| Run | Load before → after | `x` | `@` (opens at 9) | `明天` ending a composition (reopens at 9) |
+|---|---|---|---|---|
+| 1 | 10.75 13.36 21.28 → 40.50 27.97 26.33 | 0.0001 ms | 0.0008 ms | 0.0010 ms |
+| 2 (with `SlashCostTests`) | 56.05 57.12 41.16 → 30.99 50.63 40.32 | 0.0002 ms | 0.0008 ms | 0.0010 ms |
+
+**M4, a keystroke with the `@` list open** (the first 50 queries of `dates/reading.json` in order, each put in place
+of the query before it as one `replace`, to the page's list laid out; bar 8.33 ms on the first pass's median):
+**missed in five runs of six, under loads of 10 to 105.** Seven cases close the list (`words-after-a-date`,
+`a-leading-space`, `no-thirteen-pm`, `sunny`, `mayor`, `xia-zhou-yi`, `full-width-digits`; asserted equal to the
+cases' `mayRead`), and the `@` is typed again untimed after each. The control is the same 50 changes after
+`Line 150 ` (no `@`), emptied where the list closed. "Paired" is the median of first-pass minus control keystroke by
+keystroke (same change, same index); the passes run one after the other in the same run, not interleaved (a second
+line would take the keyboard and close the list).
+
+| Run | Load before → after | First pass (bar 8.33) | Again, all measured | Control, no `@` | Paired | Medians' difference |
+|---|---|---|---|---|---|---|
+| 1 (whole suite) | 10.75 13.36 21.28 → 40.50 27.97 26.33 | **8.4004** (min 2.73, max 23.49) | 5.0025 | 3.8656 | 4.9982 | 4.5348 |
+| 2 (M4 alone) | 31.52 26.74 25.93 → 96.54 43.11 31.91 | **13.8437** (max 84.97) | 8.1366 | 2.4392 | 11.4413 | 11.4045 |
+| 3 (M4 alone) | 96.54 43.11 31.91 → 105.31 53.25 36.20 | **10.2805** (max 110.41) | 12.9383 | 4.0030 | 6.7345 | 6.2775 |
+| 4 (M4 alone) | 105.31 53.25 36.20 → 98.61 60.14 39.69 | **9.3611** (max 41.17) | 13.3006 | 9.7805 | -1.3633 | -0.4193 |
+| 5 (the bite run, M4 bar at 0.001) | 72.30 56.63 38.91 → 69.17 58.26 40.34 | 7.4288 (max 19.94) | n/a | n/a | -0.7601 | -0.9072 |
+| 6 (with `SlashCostTests`) | 56.05 57.12 41.16 → 30.99 50.63 40.32 | **9.8322** (max 35.31) | 15.7144 | 8.3943 | 2.0115 | 1.4379 |
+
+The bar is committed as the brief sets it (8.33 ms); not loosened, not retried to pass. Under this load the medians
+move by more than the bar between runs (the control alone ran from 2.44 to 9.78 ms), and the second pass, which
+measures nothing, read above the first in three runs of five: unreadable against an absolute bar. For the controller.
+
+The counts, identical in all six runs (asserted): the first pass ran 7 measures for exactly the 7 keystrokes that
+showed a row not yet measured, and built 3 measuring lists, exactly the first new row after a close (the close drops the
+kept list, `hideCaretList`; the opening and the untimed priming built and kept the first); 50 `DateList.items` runs.
+The second pass: 0 measures, 0 lists built. The control: 0 measures, 0 lists built, 0 date reads, no list open.
+
+**The first `@` of a page** (21 pairs on fresh screens of the 300 lines, order alternating, the first pair dropped;
+not yet measured: `forgetMeasuredHeights()` first; no bar): each not-yet-measured `@` built 1 list and ran 1 measure,
+each measured one 0 and 0 (asserted).
+
+| Run | Width | Not yet measured | Measured | Difference, median of pairs |
+|---|---|---|---|---|
+| 1 (load as above) | 390 | 12.5301 ms | 9.0620 ms | 3.9006 ms |
+| 1 | 1024 (badges) | 14.0850 ms | 9.8239 ms | 4.3356 ms |
+| 6 | 390 | 10.0695 ms | 6.6043 ms | 2.9015 ms |
+| 6 | 1024 (badges) | 10.2355 ms | 6.7304 ms | 3.4939 ms |
+
+Task 4 measured 3.74 ms (1024 wide); these agree. The first opening pays one list build, as the first `/` does.
+
+**Each bar shown to bite** (uncommitted, the file put back byte for byte afterwards): with M10's three limits and M4's
+at 0.001 ms (load 72.30 → 69.17): `DateListCostTests.swift:127: Expectation failed: median(mingtianRuns.times) <
+0.001` and `:270: Expectation failed: median(first.times) < 0.001`; the `x` (0.0001) and `@` (0.0008) medians are
+under 0.001, so those two were turned to 0 (load 59.69 → 64.68): `:125: Expectation failed: median(xRuns.times) < 0`,
+`:126: Expectation failed: median(atRuns.times) < 0`.
+
+**`SlashCostTests` with the gate, same run as row 6 above: passed** (M10 `x` 0.0000, `/` 0.0007 ms; M2 9.3082 ms,
+bar 16; M3 open 5.6610 ms, bar 8.33, closed 2.8800; scroll difference -0.4038 ms, bar 1). The run ended
+`Test run with 7 tests in 3 suites failed … with 1 issue`: M4's bar only.
+
+**The count rule** (Task 4's, in the whole editor run below): `a_keystroke_with_the_lists_closed_reads_no_date()
+passed`, `typing_dates_measures_no_row_twice() passed`, `the_measured_heights_are_capped() passed`.
+
+**All of `DaythreadEditorTests`, no gate** (load 30.99 50.63 40.32 → 11.11 28.03 33.39): `Test run with 696 tests in
+50 suites passed after 277.663 seconds with 1 known issue` (`PillTests`' known issue, before this task too);
+`** TEST SUCCEEDED **`. Before: 693 tests in 49 suites; the 3 tests and 1 suite added are `DateListCostTests`, skipped
+("only when asked") and counted as `SlashCostTests`' are.
+
+**M1, turn about** (`TypingFeelTests`, the three typing tests, ms per keystroke to the list laid out; main `546ea952`
+in a detached worktree in the scratch folder with its own derived data, the head `189ad640` plus this task's test
+file; each built once, then three sittings of three pairs, main then head, each sitting one taking of the lock; every
+run `TEST EXECUTE SUCCEEDED`, each log naming only its own worktree; no restart):
+
+| Test (bar) | Pairs | Mean head − main | SE | Signs + / − | Miss rule (> 0.1 AND > 2 SE) |
+|---|---|---|---|---|---|
+| 300 lines, line 150 (10.56) | 9 | +0.042 ms | 0.014 | 8 / 1 | no (0.042 ≤ 0.1) |
+| 10 lines, line 5 (4.0065) | 9 | +0.020 ms | 0.010 | 7 / 2 | no |
+| 300 lines with a chip (none) | 9 | +0.069 ms | 0.038 | 6 / 3 | no |
+
+| Sitting-pair | 300 main / head | 10 main / head | chip main / head | Load before main → after head |
+|---|---|---|---|---|
+| s1-p1 | 8.130 / 8.180 | 3.659 / 3.619 | 8.789 / 8.902 | 19.13 26.07 32.05 → 54.30 37.02 35.41 |
+| s1-p2 | 8.146 / 8.156 | 3.601 / 3.628 | 8.437 / 8.625 | 54.30 37.02 35.41 → 17.07 32.40 34.29 |
+| s1-p3 | 8.188 / 8.233 | 3.559 / 3.623 | 8.593 / 8.505 | 17.07 32.40 34.29 → 14.48 27.46 32.14 |
+| s2-p1 | 8.134 / 8.205 | 3.707 / 3.729 | 8.478 / 8.454 | 14.48 27.46 32.14 → 10.63 23.98 30.07 |
+| s2-p2 | 8.233 / 8.256 | 3.638 / 3.634 | 8.465 / 8.640 | 10.63 23.98 30.07 → 13.75 24.46 29.37 |
+| s2-p3 | 8.225 / 8.256 | 3.602 / 3.616 | 8.520 / 8.530 | 13.75 24.46 29.37 → 12.41 23.27 28.15 |
+| s3-p1 | 8.166 / 8.128 | 3.588 / 3.615 | 8.411 / 8.366 | 12.41 23.27 28.15 → 40.09 26.99 28.45 |
+| s3-p2 | 8.109 / 8.199 | 3.582 / 3.603 | 8.388 / 8.624 | 40.09 26.99 28.45 → 13.01 23.23 26.79 |
+| s3-p3 | 8.144 / 8.240 | 3.598 / 3.646 | 8.587 / 8.639 | 13.01 23.23 26.79 → 13.31 22.10 25.72 |
+
+Every median is under its bar. Within noise by the plan's rule; the 300-line mean (+0.042, 3 SE, 8 of 9 positive) is
+a small consistent difference below the rule's 0.1 ms floor. The main worktree and its derived data were removed
+(`git worktree remove`) once these were recorded.
+
 ## Decisions made while building
 
 ### Task 1
@@ -1577,6 +1673,22 @@ two-line rows (401.67) would fit under the phone's half height (422) but not its
 not changed (placement is 1f.2's).
 
 ### Task 8
+
+- **M4's last assertion, after Ruling 7 fell (P18, P19).** The brief's "`measuringListsBuilt` unchanged" cannot hold:
+  a date row is measured as itself. Asserted exactly instead: the first pass's measures equal the keystrokes that
+  showed a row not yet shown since `forgetMeasuredHeights()` (a set of the rows shown, kept by the test), and its lists
+  built equal the first such keystroke after each close. The controller's "at most one" assumed no close; the
+  shared cases close the list seven times, and each close drops the kept list, so the count is 3, not 1. The second
+  pass and the control: 0 and 0.
+- **Each pass starts from the last case's query** (`nov 2`, put in untimed after the `@`), so the first case,
+  `nothing` (the empty query), is a change; replacing the empty query at the `@` by the empty query would be none.
+  The second pass then makes the same 50 changes as the first.
+- **A case that closes the list** (its `mayRead` false): the `@` and the query are deleted and the `@` typed again,
+  untimed, so every timed keystroke starts at an open list; the control empties its words at the same points.
+- **The control's pairing** is by keystroke (same change, same index), the passes one after the other in one run. A
+  control interleaved keystroke by keystroke needs a second line, which takes the keyboard and closes the list.
+- **Read from the shared file with `EditorFixtures.core`** and the Core's `JSON.parse`; no new reader beside it.
+- **The first `@`** is measured at 390 and 1024 wide, as Task 4's probe was at 1024.
 
 ### Task 9
 
