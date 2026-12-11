@@ -1,0 +1,558 @@
+[
+  {
+    "name": "nothing",
+    "anchor": "2026-11-26",
+    "query": "",
+    "reading": null,
+    "mayRead": true
+  },
+  {
+    "name": "t",
+    "anchor": "2026-11-26",
+    "query": "t",
+    "reading": null,
+    "mayRead": true
+  },
+  {
+    "name": "today",
+    "anchor": "2026-11-26",
+    "query": "today",
+    "reading": {
+      "date": "2026-11-26",
+      "time": null,
+      "used": 5
+    },
+    "mayRead": true
+  },
+  {
+    "name": "tod",
+    "anchor": "2026-11-26",
+    "query": "tod",
+    "reading": {
+      "date": "2026-11-26",
+      "time": null,
+      "used": 3
+    },
+    "mayRead": true
+  },
+  {
+    "name": "toda",
+    "anchor": "2026-11-26",
+    "query": "toda",
+    "reading": null,
+    "mayRead": true
+  },
+  {
+    "name": "today-upper-case",
+    "anchor": "2026-11-26",
+    "query": "TODAY",
+    "reading": {
+      "date": "2026-11-26",
+      "time": null,
+      "used": 5
+    },
+    "mayRead": true
+  },
+  {
+    "name": "tomorrow",
+    "anchor": "2026-11-26",
+    "query": "tomorrow",
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 8
+    },
+    "mayRead": true
+  },
+  {
+    "name": "tmr",
+    "anchor": "2026-11-26",
+    "query": "tmr",
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 3
+    },
+    "mayRead": true
+  },
+  {
+    "name": "tmrw-across-the-year",
+    "anchor": "2026-12-31",
+    "query": "tmrw",
+    "reading": {
+      "date": "2027-01-01",
+      "time": null,
+      "used": 4
+    },
+    "mayRead": true
+  },
+  {
+    "name": "tomorrow-3pm",
+    "anchor": "2026-11-26",
+    "query": "tomorrow 3pm",
+    "reading": {
+      "date": "2026-11-27",
+      "time": "15:00",
+      "used": 12
+    },
+    "mayRead": true
+  },
+  {
+    "name": "tomorrow-comma-3-30pm",
+    "anchor": "2026-11-26",
+    "query": "tomorrow, 3:30pm",
+    "reading": {
+      "date": "2026-11-27",
+      "time": "15:30",
+      "used": 16
+    },
+    "mayRead": true
+  },
+  {
+    "name": "tomorrow-15-00",
+    "anchor": "2026-11-26",
+    "query": "tomorrow 15:00",
+    "reading": {
+      "date": "2026-11-27",
+      "time": "15:00",
+      "used": 14
+    },
+    "mayRead": true
+  },
+  {
+    "name": "tomorrow-and-a-space",
+    "anchor": "2026-11-26",
+    "query": "tomorrow ",
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 8
+    },
+    "mayRead": true
+  },
+  {
+    "name": "tomorrow-3",
+    "anchor": "2026-11-26",
+    "query": "tomorrow 3",
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 8
+    },
+    "mayRead": true
+  },
+  {
+    "name": "words-after-a-date",
+    "anchor": "2026-11-26",
+    "query": "tomorrow and",
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 8
+    },
+    "mayRead": false
+  },
+  {
+    "name": "a-leading-space",
+    "anchor": "2026-11-26",
+    "query": " tomorrow",
+    "reading": null,
+    "mayRead": false
+  },
+  {
+    "name": "a-time-alone",
+    "anchor": "2026-11-26",
+    "query": "3pm",
+    "reading": {
+      "date": "2026-11-26",
+      "time": "15:00",
+      "used": 3
+    },
+    "mayRead": true
+  },
+  {
+    "name": "half-past-nine",
+    "anchor": "2026-11-26",
+    "query": "9:30am",
+    "reading": {
+      "date": "2026-11-26",
+      "time": "09:30",
+      "used": 6
+    },
+    "mayRead": true
+  },
+  {
+    "name": "noon",
+    "anchor": "2026-11-26",
+    "query": "12pm",
+    "reading": {
+      "date": "2026-11-26",
+      "time": "12:00",
+      "used": 4
+    },
+    "mayRead": true
+  },
+  {
+    "name": "midnight",
+    "anchor": "2026-11-26",
+    "query": "12am",
+    "reading": {
+      "date": "2026-11-26",
+      "time": "00:00",
+      "used": 4
+    },
+    "mayRead": true
+  },
+  {
+    "name": "p-dot-m-dot",
+    "anchor": "2026-11-26",
+    "query": "3 p.m.",
+    "reading": {
+      "date": "2026-11-26",
+      "time": "15:00",
+      "used": 6
+    },
+    "mayRead": true
+  },
+  {
+    "name": "a-24-hour-time",
+    "anchor": "2026-11-26",
+    "query": "15:00",
+    "reading": {
+      "date": "2026-11-26",
+      "time": "15:00",
+      "used": 5
+    },
+    "mayRead": true
+  },
+  {
+    "name": "no-thirteen-pm",
+    "anchor": "2026-11-26",
+    "query": "13pm",
+    "reading": null,
+    "mayRead": false
+  },
+  {
+    "name": "fri",
+    "anchor": "2026-11-26",
+    "query": "fri",
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 3
+    },
+    "mayRead": true
+  },
+  {
+    "name": "the-weekday-it-is",
+    "anchor": "2026-11-26",
+    "query": "thu",
+    "reading": {
+      "date": "2026-11-26",
+      "time": null,
+      "used": 3
+    },
+    "mayRead": true
+  },
+  {
+    "name": "thursday",
+    "anchor": "2026-11-26",
+    "query": "thursday",
+    "reading": {
+      "date": "2026-11-26",
+      "time": null,
+      "used": 8
+    },
+    "mayRead": true
+  },
+  {
+    "name": "monday",
+    "anchor": "2026-11-26",
+    "query": "monday",
+    "reading": {
+      "date": "2026-11-30",
+      "time": null,
+      "used": 6
+    },
+    "mayRead": true
+  },
+  {
+    "name": "sunny",
+    "anchor": "2026-11-26",
+    "query": "sunny",
+    "reading": null,
+    "mayRead": false
+  },
+  {
+    "name": "mayor",
+    "anchor": "2026-11-26",
+    "query": "mayor",
+    "reading": null,
+    "mayRead": false
+  },
+  {
+    "name": "jintian",
+    "anchor": "2026-11-26",
+    "query": "今天",
+    "reading": {
+      "date": "2026-11-26",
+      "time": null,
+      "used": 2
+    },
+    "mayRead": true
+  },
+  {
+    "name": "mingtian",
+    "anchor": "2026-11-26",
+    "query": "明天",
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 2
+    },
+    "mayRead": true
+  },
+  {
+    "name": "mingtian-3pm",
+    "anchor": "2026-11-26",
+    "query": "明天 3pm",
+    "reading": {
+      "date": "2026-11-27",
+      "time": "15:00",
+      "used": 6
+    },
+    "mayRead": true
+  },
+  {
+    "name": "mingtian-then-3pm",
+    "anchor": "2026-11-26",
+    "query": "明天3pm",
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 2
+    },
+    "mayRead": true
+  },
+  {
+    "name": "zhou-wu",
+    "anchor": "2026-11-26",
+    "query": "周五",
+    "reading": {
+      "date": "2026-11-27",
+      "time": null,
+      "used": 2
+    },
+    "mayRead": true
+  },
+  {
+    "name": "zhou-ri",
+    "anchor": "2026-11-26",
+    "query": "周日",
+    "reading": {
+      "date": "2026-11-29",
+      "time": null,
+      "used": 2
+    },
+    "mayRead": true
+  },
+  {
+    "name": "zhou-alone",
+    "anchor": "2026-11-26",
+    "query": "周",
+    "reading": null,
+    "mayRead": true
+  },
+  {
+    "name": "xia-zhou-yi",
+    "anchor": "2026-11-26",
+    "query": "下周一",
+    "reading": null,
+    "mayRead": false
+  },
+  {
+    "name": "december-25th-in-chinese",
+    "anchor": "2026-11-26",
+    "query": "12月25日",
+    "reading": {
+      "date": "2026-12-25",
+      "time": null,
+      "used": 6
+    },
+    "mayRead": true
+  },
+  {
+    "name": "november-20th-in-chinese-is-next-year",
+    "anchor": "2026-11-26",
+    "query": "11月20号",
+    "reading": {
+      "date": "2027-11-20",
+      "time": null,
+      "used": 6
+    },
+    "mayRead": true
+  },
+  {
+    "name": "twelve-yue",
+    "anchor": "2026-11-26",
+    "query": "12月",
+    "reading": null,
+    "mayRead": true
+  },
+  {
+    "name": "full-width-digits",
+    "anchor": "2026-11-26",
+    "query": "１２月２５日",
+    "reading": null,
+    "mayRead": false
+  },
+  {
+    "name": "iso",
+    "anchor": "2026-11-26",
+    "query": "2026-12-03",
+    "reading": {
+      "date": "2026-12-03",
+      "time": null,
+      "used": 10
+    },
+    "mayRead": true
+  },
+  {
+    "name": "an-impossible-iso-day",
+    "anchor": "2026-11-26",
+    "query": "2026-02-30",
+    "reading": null,
+    "mayRead": true
+  },
+  {
+    "name": "m-slash-d",
+    "anchor": "2026-11-26",
+    "query": "12/25",
+    "reading": {
+      "date": "2026-12-25",
+      "time": null,
+      "used": 5
+    },
+    "mayRead": true
+  },
+  {
+    "name": "m-slash-d-gone-by",
+    "anchor": "2026-11-26",
+    "query": "1/5",
+    "reading": {
+      "date": "2027-01-05",
+      "time": null,
+      "used": 3
+    },
+    "mayRead": true
+  },
+  {
+    "name": "m-slash-d-slash-y",
+    "anchor": "2026-11-26",
+    "query": "11/20/2027",
+    "reading": {
+      "date": "2027-11-20",
+      "time": null,
+      "used": 10
+    },
+    "mayRead": true
+  },
+  {
+    "name": "a-leap-day-ahead",
+    "anchor": "2026-11-26",
+    "query": "2/29",
+    "reading": {
+      "date": "2028-02-29",
+      "time": null,
+      "used": 4
+    },
+    "mayRead": true
+  },
+  {
+    "name": "on-its-way-m-slash",
+    "anchor": "2026-11-26",
+    "query": "11/",
+    "reading": null,
+    "mayRead": true
+  },
+  {
+    "name": "nov-20",
+    "anchor": "2026-11-26",
+    "query": "Nov 20",
+    "reading": {
+      "date": "2027-11-20",
+      "time": null,
+      "used": 6
+    },
+    "mayRead": true
+  },
+  {
+    "name": "nov-2",
+    "anchor": "2026-11-26",
+    "query": "nov 2",
+    "reading": {
+      "date": "2027-11-02",
+      "time": null,
+      "used": 5
+    },
+    "mayRead": true
+  },
+  {
+    "name": "november-20th",
+    "anchor": "2026-11-26",
+    "query": "november 20th",
+    "reading": {
+      "date": "2027-11-20",
+      "time": null,
+      "used": 13
+    },
+    "mayRead": true
+  },
+  {
+    "name": "dec-25-2027",
+    "anchor": "2026-11-26",
+    "query": "Dec 25, 2027",
+    "reading": {
+      "date": "2027-12-25",
+      "time": null,
+      "used": 12
+    },
+    "mayRead": true
+  },
+  {
+    "name": "dec-alone",
+    "anchor": "2026-11-26",
+    "query": "Dec",
+    "reading": null,
+    "mayRead": true
+  },
+  {
+    "name": "nov-and-a-space",
+    "anchor": "2026-11-26",
+    "query": "nov ",
+    "reading": null,
+    "mayRead": true
+  },
+  {
+    "name": "20-nov",
+    "anchor": "2026-11-26",
+    "query": "20 Nov",
+    "reading": {
+      "date": "2027-11-20",
+      "time": null,
+      "used": 6
+    },
+    "mayRead": true
+  },
+  {
+    "name": "nov-20-3pm",
+    "anchor": "2026-11-26",
+    "query": "Nov 20 3pm",
+    "reading": {
+      "date": "2027-11-20",
+      "time": "15:00",
+      "used": 10
+    },
+    "mayRead": true
+  }
+]

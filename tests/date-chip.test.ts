@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mayRead, readDate } from '../src/domain/date-reading.ts'
-import { mentionText, readMention } from '../src/domain/date-chip.ts'
+import { chipTail, mentionText, readMention, withDateChip } from '../src/domain/date-chip.ts'
 
 // B27 plan §3: the `@` picker's reading, anchored on the page's date. Oct 22 2026 is a Thursday.
 const anchor = '2026-10-22'
@@ -93,4 +93,50 @@ test('a malformed chip is not a chip', () => {
   assert.equal(readMention({ type: 'dateMention', props: { eventId: '', date: '2026-02-03' } }), null)
   assert.deepEqual(readMention({ type: 'dateMention', props: { eventId: 'e', date: '2026-02-03', time: '25:00' } }), { eventId: 'e', date: '2026-02-03', time: null })
   assert.equal(readMention({ type: 'pageRef', props: {} }), null)
+})
+
+// The chip made from `@query`, as the web's editor saves it (measured in the web editor, docs/plan/native-phase-1f3b.md,
+// Task 1's Decisions). The native app is held to the same cases (fixtures/core/chips/made.json).
+test('chipTail: the words the reading did not use after a space, else a space unless white space follows', () => {
+  assert.equal(chipTail(' then', ''), ' then', 'words that start with a space keep it')
+  assert.equal(chipTail('3pm', ' '), ' 3pm', 'words that do not get one')
+  assert.equal(chipTail('', ' '), '', 'white space already follows')
+  assert.equal(chipTail('', 'x'), ' ')
+  assert.equal(chipTail('', '\ufffc'), ' ', 'a chip or link follows')
+  assert.equal(chipTail('', ''), ' ', 'the line ends')
+})
+
+const plain = (text: string) => ({ type: 'text', text, styles: {} })
+const styledRun = (text: string, styles: Record<string, boolean>) => ({ type: 'text', text, styles })
+const chipOf = (eventId: string, date: string, time = '') => ({ type: 'dateMention', props: { eventId, date, time } })
+const linked = (text: string) => ({ type: 'link', href: 'https://example.com', content: [plain(text)] })
+const pageDate = '2026-11-26'
+const made = (content: unknown[], range: [number, number], query: string) => withDateChip(content, range, readDate(query, pageDate)!, 'e1')
+
+test('withDateChip: the chip and a space, alone, after words and in a to-do\'s words', () => {
+  assert.deepEqual(made([plain('@tomorrow')], [0, 9], 'tomorrow'), { content: [chipOf('e1', '2026-11-27'), plain(' ')], caret: 2 })
+  assert.deepEqual(made([plain('Call mom @tomorrow')], [9, 18], 'tomorrow'), { content: [plain('Call mom '), chipOf('e1', '2026-11-27'), plain(' ')], caret: 11 })
+  assert.deepEqual(made([plain('Pay @fri')], [4, 8], 'fri'), { content: [plain('Pay '), chipOf('e1', '2026-11-27'), plain(' ')], caret: 6 })
+})
+
+test('withDateChip: no space before a space; a space before a chip', () => {
+  assert.deepEqual(made([plain('@fri then')], [0, 4], 'fri'), { content: [chipOf('e1', '2026-11-27'), plain(' then')], caret: 1 })
+  const before = chipOf('e0', '2026-12-01')
+  assert.deepEqual(made([plain('@fri'), before], [0, 4], 'fri'), { content: [chipOf('e1', '2026-11-27'), plain(' '), before], caret: 2 })
+})
+
+test('withDateChip: the time, and the words the reading did not use', () => {
+  assert.deepEqual(made([plain('@tomorrow 3pm')], [0, 13], 'tomorrow 3pm'), { content: [chipOf('e1', '2026-11-27', '15:00'), plain(' ')], caret: 2 })
+  assert.deepEqual(made([plain('@明天3pm')], [0, 6], '明天3pm'), { content: [chipOf('e1', '2026-11-27'), plain(' 3pm')], caret: 5 })
+  assert.deepEqual(made([plain('@tomorrow 3')], [0, 11], 'tomorrow 3'), { content: [chipOf('e1', '2026-11-27'), plain(' 3')], caret: 3 })
+})
+
+test('withDateChip: styled words keep their styles; the added words are plain and join only plain words', () => {
+  assert.deepEqual(made([styledRun('Call @fri', { bold: true })], [5, 9], 'fri'), { content: [styledRun('Call ', { bold: true }), chipOf('e1', '2026-11-27'), plain(' ')], caret: 7 })
+  assert.deepEqual(made([styledRun('@fri', { bold: true }), plain('x')], [0, 4], 'fri'), { content: [chipOf('e1', '2026-11-27'), plain(' x')], caret: 2 })
+  assert.deepEqual(made([plain('@fri'), styledRun('next', { italic: true })], [0, 4], 'fri'), { content: [chipOf('e1', '2026-11-27'), plain(' '), styledRun('next', { italic: true })], caret: 2 })
+})
+
+test('withDateChip: a link around the `@` is split in two around the chip', () => {
+  assert.deepEqual(made([linked('Call @fri more')], [5, 9], 'fri'), { content: [linked('Call '), chipOf('e1', '2026-11-27'), linked(' more')], caret: 6 })
 })

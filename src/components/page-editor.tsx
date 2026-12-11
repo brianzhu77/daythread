@@ -80,10 +80,11 @@ import { openedByMove } from './new-build'
 import { fixedOffset, seenArea } from './fixed-coords'
 import { LineRefChip } from './line-ref-chip'
 import { DraftBands, bandGroups, draftBands, fillAnchors, refreshDraftBands, useBandHosts, useDayDraft, useDraftReveal } from './day-draft'
-import { ChipPageDate, DateChipInPage, DateMenu, dateChipPaste, type DateMenuItem, EventRows, eventRows, eventsAnchor, pickerLabel, refreshEventRows, relativeDay, rowTime, rowsFor, type RowsAnchor } from './event-rows'
+import { ChipPageDate, DateChipInPage, DateMenu, dateChipPaste, type DateMenuItem, EventRows, eventRows, eventsAnchor, refreshEventRows, rowsFor, type RowsAnchor } from './event-rows'
+import { dateItems as dateRows, keepTypingSubtext, keepTypingTitle } from './date-items'
 import { dayEvents } from '../domain/chip-events'
 import { mayRead, readDate, type Reading } from '../domain/date-reading'
-import { mentionText } from '../domain/date-chip'
+import { chipTail, mentionText } from '../domain/date-chip'
 import { RowActionsContext, menuGroups, rowMenu, useRowActions, type RowActions, type RowIntent } from './row-actions'
 import { rowAction } from './row-menu-model'
 
@@ -1773,26 +1774,18 @@ export function PageEditor({ page, workspace }: { page: Page; workspace: Workspa
   }
   /** B27 (plan §3, Jazz b27-at-date-states §1): the `@` list. It reads against the page's date (today on a document page). */
   function dateItems(query: string, trigger: string): DateMenuItem[] {
-    const menu = editor.getExtension(SuggestionMenu)
-    const anchor = page.type === 'daily' && page.date ? page.date : todayIso()
-    // Mid-composition the query is pinyin on its way to 明天 or 周五: keep the list open until the word is committed.
-    if (editor.prosemirrorView?.composing) return [keepTyping(trigger, query)]
+    const pageDate = page.type === 'daily' && page.date ? page.date : null
+    const items = dateRows(query, { today: todayIso(), pageDate, composing: !!editor.prosemirrorView?.composing })
     // Nothing he could still be typing toward a date (`@brian`): the list closes and the text stays (Jazz §1).
-    if (!mayRead(query, anchor)) { queueMicrotask(() => menu?.closeMenu()); return [] }
-    const today = todayIso(), pageDate = page.type === 'daily' ? page.date ?? null : null
-    const item = (reading: Reading, badge: string) => ({ title: pickerLabel(reading.date, pageDate ?? today), badge, onItemClick: () => chooseDate(trigger, query, reading) })
-    const reading = query ? readDate(query, anchor) : null
-    if (reading) return [item(reading, reading.time ? rowTime(reading.time) : 'All day')]
-    if (!query) return [0, 1, 2, 3].map(i => addDays(anchor, i)).map(date => item({ date, time: null, used: 0 }, relativeDay(date, today)))
-    // On its way to a date (`Nov`, `11/`): a quiet row, since BlockNote closes a list left empty for a few keys.
-    return [keepTyping(trigger, query)]
+    if (!items) { queueMicrotask(() => editor.getExtension(SuggestionMenu)?.closeMenu()); return [] }
+    return items.map(item => item.kind === 'hint' ? keepTyping(trigger, query) : { title: item.title, badge: item.badge, onItemClick: () => chooseDate(trigger, query, item.reading) })
   }
   /**
    * The "Keep typing a date" row. Return on it is an ordinary Return (Bumblebee 37b2c238): the list closes, the text
    * stays as typed, and the line splits as if no list had been open.
    */
   function keepTyping(trigger: string, query: string): DateMenuItem {
-    return { title: 'Keep typing a date', subtext: 'Nov 20 · Fri · 3pm', hint: true, onItemClick: () => {
+    return { title: keepTypingTitle, subtext: keepTypingSubtext, hint: true, onItemClick: () => {
       editor.getExtension(SuggestionMenu)?.closeMenu()
       // The menu clears what was typed after the trigger before this runs; put it back exactly.
       const view0 = editor.prosemirrorView, { $from } = view0.state.selection
@@ -1820,7 +1813,7 @@ export function PageEditor({ page, workspace }: { page: Page; workspace: Workspa
     const next = view.state.doc.textBetween(to, Math.min(to + 1, view.state.selection.$from.end()), undefined, '\ufffc')
     // The rest he typed comes back after the chip when the menu had already cleared it; a space follows the chip.
     const tail = typed === trigger.length + query.length ? rest : ''
-    const after = tail ? (/^\s/.test(tail) ? tail : ` ${tail}`) : next && /\s/.test(next) ? '' : ' '
+    const after = tail ? chipTail(tail, '') : chipTail('', next)
     const tr = closeHistory(view.state.tr).replaceWith(to - typed, to, after ? [node, schema.text(after)] : node)
     const caret = to - typed + node.nodeSize + (tail ? after.length : after ? 1 : 0)
     view.dispatch(tr.setSelection(TextSelection.create(tr.doc, caret)).scrollIntoView())

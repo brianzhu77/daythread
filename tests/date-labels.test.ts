@@ -26,11 +26,16 @@ test('noon, midnight and an empty time', () => {
   assert.equal(chipLabel('2026-11-28', '12:00', today, today), 'Sat, Nov 28 · 12 PM')
   assert.equal(chipLabel('2026-11-28', '00:15', today, today), 'Sat, Nov 28 · 12:15 AM')
   assert.equal(chipLabel('2026-11-28', '', today, today), 'Sat, Nov 28')
+  assert.equal(chipLabel('2026-11-28', '23:59', today, today), 'Sat, Nov 28 · 11:59 PM')
+  assert.equal(chipLabel('2026-11-28', '12:30', today, today), 'Sat, Nov 28 · 12:30 PM')
 })
 
 test("the picker's date has the year when it is not the page's", () => {
   assert.equal(pickerLabel('2026-11-20', today), 'Fri, Nov 20')
   assert.equal(pickerLabel('2027-01-05', today), 'Tue, Jan 5, 2027')
+  assert.equal(pickerLabel('2027-01-01', '2026-12-31'), 'Fri, Jan 1, 2027', 'across the year')
+  assert.equal(pickerLabel('2027-01-05', '2027-01-04'), 'Tue, Jan 5', "next year's date on next year's page")
+  assert.equal(pickerLabel('2026-12-01', '2027-01-04'), 'Tue, Dec 1, 2026', "last year's date on next year's page")
 })
 
 test("the picker's relative word", () => {

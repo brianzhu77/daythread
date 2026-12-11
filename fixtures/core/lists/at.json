@@ -1,0 +1,438 @@
+[
+  {
+    "name": "nothing-typed",
+    "query": "",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": false,
+    "items": [
+      {
+        "kind": "date",
+        "title": "Thu, Nov 26",
+        "badge": "Today",
+        "reading": {
+          "date": "2026-11-26",
+          "time": null,
+          "used": 0
+        }
+      },
+      {
+        "kind": "date",
+        "title": "Fri, Nov 27",
+        "badge": "Tomorrow",
+        "reading": {
+          "date": "2026-11-27",
+          "time": null,
+          "used": 0
+        }
+      },
+      {
+        "kind": "date",
+        "title": "Sat, Nov 28",
+        "badge": "in 2 days",
+        "reading": {
+          "date": "2026-11-28",
+          "time": null,
+          "used": 0
+        }
+      },
+      {
+        "kind": "date",
+        "title": "Sun, Nov 29",
+        "badge": "in 3 days",
+        "reading": {
+          "date": "2026-11-29",
+          "time": null,
+          "used": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "tomorrow",
+    "query": "tomorrow",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": false,
+    "items": [
+      {
+        "kind": "date",
+        "title": "Fri, Nov 27",
+        "badge": "All day",
+        "reading": {
+          "date": "2026-11-27",
+          "time": null,
+          "used": 8
+        }
+      }
+    ]
+  },
+  {
+    "name": "tomorrow-3pm",
+    "query": "tomorrow 3pm",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": false,
+    "items": [
+      {
+        "kind": "date",
+        "title": "Fri, Nov 27",
+        "badge": "3:00 PM",
+        "reading": {
+          "date": "2026-11-27",
+          "time": "15:00",
+          "used": 12
+        }
+      }
+    ]
+  },
+  {
+    "name": "a-time-alone",
+    "query": "9:30am",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": false,
+    "items": [
+      {
+        "kind": "date",
+        "title": "Thu, Nov 26",
+        "badge": "9:30 AM",
+        "reading": {
+          "date": "2026-11-26",
+          "time": "09:30",
+          "used": 6
+        }
+      }
+    ]
+  },
+  {
+    "name": "on-its-way",
+    "query": "Nov",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": false,
+    "items": [
+      {
+        "kind": "hint",
+        "title": "Keep typing a date",
+        "subtext": "Nov 20 · Fri · 3pm"
+      }
+    ]
+  },
+  {
+    "name": "nothing-it-could-be",
+    "query": "brian",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": false,
+    "items": null
+  },
+  {
+    "name": "composing",
+    "query": "mingt",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": true,
+    "items": [
+      {
+        "kind": "hint",
+        "title": "Keep typing a date",
+        "subtext": "Nov 20 · Fri · 3pm"
+      }
+    ]
+  },
+  {
+    "name": "composing-anything",
+    "query": "brian",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": true,
+    "items": [
+      {
+        "kind": "hint",
+        "title": "Keep typing a date",
+        "subtext": "Nov 20 · Fri · 3pm"
+      }
+    ]
+  },
+  {
+    "name": "mingtian",
+    "query": "明天",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": false,
+    "items": [
+      {
+        "kind": "date",
+        "title": "Fri, Nov 27",
+        "badge": "All day",
+        "reading": {
+          "date": "2026-11-27",
+          "time": null,
+          "used": 2
+        }
+      }
+    ]
+  },
+  {
+    "name": "zhou-wu-3pm",
+    "query": "周五 3pm",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": false,
+    "items": [
+      {
+        "kind": "date",
+        "title": "Fri, Nov 27",
+        "badge": "3:00 PM",
+        "reading": {
+          "date": "2026-11-27",
+          "time": "15:00",
+          "used": 6
+        }
+      }
+    ]
+  },
+  {
+    "name": "xia-zhou-yi",
+    "query": "下周一",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": false,
+    "items": null
+  },
+  {
+    "name": "next-year",
+    "query": "jan 5",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": false,
+    "items": [
+      {
+        "kind": "date",
+        "title": "Tue, Jan 5, 2027",
+        "badge": "All day",
+        "reading": {
+          "date": "2027-01-05",
+          "time": null,
+          "used": 5
+        }
+      }
+    ]
+  },
+  {
+    "name": "a-past-page",
+    "query": "",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-20",
+    "composing": false,
+    "items": [
+      {
+        "kind": "date",
+        "title": "Fri, Nov 20",
+        "badge": "6 days ago",
+        "reading": {
+          "date": "2026-11-20",
+          "time": null,
+          "used": 0
+        }
+      },
+      {
+        "kind": "date",
+        "title": "Sat, Nov 21",
+        "badge": "5 days ago",
+        "reading": {
+          "date": "2026-11-21",
+          "time": null,
+          "used": 0
+        }
+      },
+      {
+        "kind": "date",
+        "title": "Sun, Nov 22",
+        "badge": "4 days ago",
+        "reading": {
+          "date": "2026-11-22",
+          "time": null,
+          "used": 0
+        }
+      },
+      {
+        "kind": "date",
+        "title": "Mon, Nov 23",
+        "badge": "3 days ago",
+        "reading": {
+          "date": "2026-11-23",
+          "time": null,
+          "used": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "tomorrow-on-a-past-page",
+    "query": "tomorrow",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-20",
+    "composing": false,
+    "items": [
+      {
+        "kind": "date",
+        "title": "Sat, Nov 21",
+        "badge": "All day",
+        "reading": {
+          "date": "2026-11-21",
+          "time": null,
+          "used": 8
+        }
+      }
+    ]
+  },
+  {
+    "name": "a-page-with-no-date",
+    "query": "",
+    "today": "2026-11-26",
+    "pageDate": null,
+    "composing": false,
+    "items": [
+      {
+        "kind": "date",
+        "title": "Thu, Nov 26",
+        "badge": "Today",
+        "reading": {
+          "date": "2026-11-26",
+          "time": null,
+          "used": 0
+        }
+      },
+      {
+        "kind": "date",
+        "title": "Fri, Nov 27",
+        "badge": "Tomorrow",
+        "reading": {
+          "date": "2026-11-27",
+          "time": null,
+          "used": 0
+        }
+      },
+      {
+        "kind": "date",
+        "title": "Sat, Nov 28",
+        "badge": "in 2 days",
+        "reading": {
+          "date": "2026-11-28",
+          "time": null,
+          "used": 0
+        }
+      },
+      {
+        "kind": "date",
+        "title": "Sun, Nov 29",
+        "badge": "in 3 days",
+        "reading": {
+          "date": "2026-11-29",
+          "time": null,
+          "used": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "across-the-year",
+    "query": "",
+    "today": "2026-12-31",
+    "pageDate": "2026-12-31",
+    "composing": false,
+    "items": [
+      {
+        "kind": "date",
+        "title": "Thu, Dec 31",
+        "badge": "Today",
+        "reading": {
+          "date": "2026-12-31",
+          "time": null,
+          "used": 0
+        }
+      },
+      {
+        "kind": "date",
+        "title": "Fri, Jan 1, 2027",
+        "badge": "Tomorrow",
+        "reading": {
+          "date": "2027-01-01",
+          "time": null,
+          "used": 0
+        }
+      },
+      {
+        "kind": "date",
+        "title": "Sat, Jan 2, 2027",
+        "badge": "in 2 days",
+        "reading": {
+          "date": "2027-01-02",
+          "time": null,
+          "used": 0
+        }
+      },
+      {
+        "kind": "date",
+        "title": "Sun, Jan 3, 2027",
+        "badge": "in 3 days",
+        "reading": {
+          "date": "2027-01-03",
+          "time": null,
+          "used": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "words-after-a-date",
+    "query": "tomorrow and",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": false,
+    "items": null
+  },
+  {
+    "name": "half-typed-time",
+    "query": "tomorrow 3",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": false,
+    "items": [
+      {
+        "kind": "date",
+        "title": "Fri, Nov 27",
+        "badge": "All day",
+        "reading": {
+          "date": "2026-11-27",
+          "time": null,
+          "used": 8
+        }
+      }
+    ]
+  },
+  {
+    "name": "an-impossible-date",
+    "query": "2026-02-30",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": false,
+    "items": [
+      {
+        "kind": "hint",
+        "title": "Keep typing a date",
+        "subtext": "Nov 20 · Fri · 3pm"
+      }
+    ]
+  },
+  {
+    "name": "a-leading-space",
+    "query": " tomorrow",
+    "today": "2026-11-26",
+    "pageDate": "2026-11-26",
+    "composing": false,
+    "items": null
+  }
+]
