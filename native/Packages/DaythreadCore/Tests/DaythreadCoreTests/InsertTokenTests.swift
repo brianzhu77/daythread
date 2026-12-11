@@ -68,6 +68,19 @@ import Testing
     #expect(written(line) == original)
   }
 
+  /// A query whose end cuts a character in two (half of `😀`) is no `@query` of his words: the reading's rest would be
+  /// half a character, while the token would take the whole of it.
+  @Test func a_range_ending_inside_a_surrogate_pair_makes_nothing() throws {
+    let original = "[\(run("@😀x"))]"
+    var line = try words(original)
+    let today = DateReading(date: LocalDate("2026-11-26")!, time: nil, used: 0)
+
+    let caret = line.makeDateChip(replacing: 0..<2, reading: today, eventId: "e1")
+
+    #expect(caret == nil)
+    #expect(written(line) == original)
+  }
+
   @Test func a_full_width_at_makes_a_chip() throws {
     var line = try words("[\(run("＠明天"))]")
     let tomorrow = DateReading(date: LocalDate("2026-11-27")!, time: nil, used: 2)
