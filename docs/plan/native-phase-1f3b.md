@@ -1342,6 +1342,39 @@ Every median is under its bar. Within noise by the plan's rule; the 300-line mea
 a small consistent difference below the rule's 0.1 ms floor. The main worktree and its derived data were removed
 (`git worktree remove`) once these were recorded.
 
+**The quieter round (the controller's, 2026-12-11 12:48 to 12:52 MST; nothing else of ours running).** Three runs of
+`DateListCostTests` back to back, then the new turn about twice.
+
+| Run | Load before → after | M4 first pass (bar 8.33) | Again, all measured | Control | Paired | Medians' difference |
+|---|---|---|---|---|---|---|
+| Q1 | 5.05 15.11 22.27 → 26.02 20.18 23.72 | 6.4625 (max 21.03), met | 11.6858 | 5.4493 | 0.3593 | 1.0132 |
+| Q2 | 26.02 20.18 23.72 → 29.48 22.67 24.50 | 6.0607 (max 32.20), met | 9.4338 | 7.2376 | 0.2908 | -1.1769 |
+| Q3 | 29.48 22.67 24.50 → 29.53 25.60 25.57 | **13.2166** (max 97.61), missed | 9.6490 | 2.7264 | 9.0475 | 10.4902 |
+
+The counts in all three are as before (7 measures for 7 new rows, 3 lists built, 50 date reads; the second pass and
+the control 0). M10 in the same runs: `x` 0.0002 / 0.0001 / 0.0002, `@` 0.0020 / 0.0008 / 0.0020, `明天` 0.0010 /
+0.0010 / 0.0026 ms, all met. The first `@`, not yet measured against measured, median of pairs: 390 wide 2.78 /
+2.73 / 2.74 ms, 1024 wide 3.32 / 3.48 / 3.35 ms.
+
+**A date keystroke beside a slash keystroke**
+(`a_date_keystroke_beside_a_slash_keystroke_is_printed`, no bar): the 300-line page, line 150, turn about in one run.
+Each pair is a date keystroke (the open `@` list's query `1/1` replaced by `1/2`, or the reverse, one date row
+becoming another) and then a slash keystroke (the open `/` list's filter `` replaced by `h`, or the reverse, nine rows
+becoming five or five nine). Each list is opened untimed before its keystroke, and each keystroke is timed to the
+page's list laid out. 26 pairs, the first dropped. Every row was measured first. Asserted: each list was open and its
+rows changed on every timed keystroke, and `measuresRun` was unchanged (0 measures in both runs).
+
+| Run | Load before → after | Date, median | Slash, median | Date minus slash, median of pairs |
+|---|---|---|---|---|
+| D1 | 24.53 24.69 25.25 → 44.47 28.97 26.75 | 5.5103 ms | 13.0025 ms | -4.3459 ms |
+| D2 | 44.47 28.97 26.75 → 55.82 32.57 28.09 | 8.3233 ms | 11.9465 ms | -3.7414 ms |
+
+M4 was met in two of the three quieter runs (6.46 and 6.06 ms) and missed in the third (13.22 ms, with one keystroke
+at 97.6 ms). Taken turn about, a date keystroke costs about 4 ms less than a slash keystroke that changes its rows
+(-4.35 and -3.74 ms). The slash keystroke here changes between nine rows and five, the date keystroke one row for one.
+Each comes right after its list was opened. Why the slash keystroke reads 12 to 13 ms here, against M3's 5.66 ms with
+the list kept open, was not measured.
+
 ## Decisions made while building
 
 ### Task 1

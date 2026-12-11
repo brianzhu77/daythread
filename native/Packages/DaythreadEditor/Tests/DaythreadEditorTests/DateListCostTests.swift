@@ -270,6 +270,79 @@
         #expect(median(first.times) < 8.33, "ms, a keystroke with the date list open, one frame at 120 Hz")
       }
 
+      /// A keystroke that changes the open `@` list's rows beside one that changes the open `/` list's rows, taken turn
+      /// about on the 300-line page in line 150 (date, slash; 26 pairs, the first dropped), each from the change to the
+      /// page's list laid out as M4 times it; printed, no bar. Load moves both sides of a pair alike, so the median of
+      /// the pairs' differences says what the date list costs beyond the `/` list's keystroke (1f.2's M3, held to a
+      /// frame). Every row is measured before the first pair: no measure runs.
+      @Test func a_date_keystroke_beside_a_slash_keystroke_is_printed() throws {
+        let screen = try longPage()
+        let controller = screen.controller
+        let typedIn = try caretInLine150(of: screen)
+        let pageList = screen.list
+        let clock = ContinuousClock()
+        // `Line 150 ` and then the `@` or the `/` at 9, its query from 10.
+        let triggerOffset = 9
+        typedIn.insertText(" ")
+
+        /// The trigger typed after `Line 150 `, then `query` put in untimed: the list open on it.
+        func open(_ trigger: String, at query: String) throws -> CaretList {
+          typedIn.replace(try wordsAfter(triggerOffset, in: typedIn), withText: "")
+          typedIn.insertText(trigger)
+          if !query.isEmpty { typedIn.replace(try wordsAfter(triggerOffset + 1, in: typedIn), withText: query) }
+          pageList.layoutIfNeeded()
+          #expect(typedIn.text == "Line 150 " + trigger + query)
+          return try #require(controller.caretList)
+        }
+        /// The query replaced by `query` as one change, timed to the page's list laid out; whether the rows changed.
+        func keystroke(to query: String, in panel: CaretList) throws -> (time: Double, changed: Bool) {
+          let range = try wordsAfter(triggerOffset + 1, in: typedIn)
+          let before = panel.rows
+          let time =
+            clock.measure {
+              typedIn.replace(range, withText: query)
+              pageList.layoutIfNeeded()
+            } / .milliseconds(1)
+          return (time, panel.rows != before)
+        }
+
+        // Every row of both lists measured first: the dates `1/1` and `1/2`, the `/` list's nine rows and `/h`'s five.
+        for (trigger, from, to) in [("@", "1/1", "1/2"), ("/", "", "h")] {
+          let panel = try open(trigger, at: from)
+          _ = try keystroke(to: to, in: panel)
+          _ = try keystroke(to: from, in: panel)
+        }
+        let measures = CaretList.measuresRun
+        var dates: [Double] = []
+        var slashes: [Double] = []
+        var everyKeystrokeChangedItsOpenList = true
+        for pair in 0..<26 {
+          // Each side alternates its direction, so neither always grows or always shrinks its rows.
+          let forward = pair.isMultiple(of: 2)
+          let datePanel = try open("@", at: forward ? "1/1" : "1/2")
+          let date = try keystroke(to: forward ? "1/2" : "1/1", in: datePanel)
+          let dateOpen = controller.dateList != nil && !datePanel.isHidden
+          #expect(datePanel.rows.map(\.title) == [forward ? "Sat, Jan 2, 2027" : "Fri, Jan 1, 2027"])
+          let slashPanel = try open("/", at: forward ? "" : "h")
+          let slash = try keystroke(to: forward ? "h" : "", in: slashPanel)
+          let slashOpen = controller.slash != nil && !slashPanel.isHidden
+          #expect(slashPanel.rows.count == (forward ? 5 : 9))
+          everyKeystrokeChangedItsOpenList =
+            everyKeystrokeChangedItsOpenList && date.changed && dateOpen && slash.changed && slashOpen
+          guard pair > 0 else { continue }
+          dates.append(date.time)
+          slashes.append(slash.time)
+        }
+        #expect(everyKeystrokeChangedItsOpenList, "each list was open and its rows changed on every timed keystroke")
+        #expect(CaretList.measuresRun == measures, "every row was measured before: no measure ran")
+        let pairs = zip(dates, slashes).map { $0 - $1 }
+        print(
+          "Date beside slash: 25 pairs turn about on 300 lines in line 150, to the list laid out: a date keystroke"
+            + " (1/1 <-> 1/2) runs \(milliseconds(dates)), median \(shown(median(dates))) ms; a slash keystroke"
+            + " (/ <-> /h) runs \(milliseconds(slashes)), median \(shown(median(slashes))) ms; date minus slash,"
+            + " median of pairs \(shown(median(pairs))) ms (no bar); measures \(CaretList.measuresRun - measures)")
+      }
+
       /// The first `@` of a page (P19, printed, no bar): on fresh screens of the 300-line page, the `@` that opens four
       /// days not yet measured (one measuring list built) against one that opens four days measured (none), in pairs
       /// whose order alternates; the first pair dropped. At the phone's width, and at 1024 (the badges shown).
