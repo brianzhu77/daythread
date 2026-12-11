@@ -5222,7 +5222,8 @@ added while a list is open.
 *As built (1f.2): Return picks, ↑ and ↓ move the highlight, Escape closes; while text is marked those keys are the
 input method's and the Escape command is not offered at all. With nothing listed the list is hidden, not closed, and
 Return and the arrows are the line's (plan 1f.2, Ruling 3). A redraw with the same query keeps the highlight he arrowed
-to; a new query puts it back on the first row he can pick (Ruling 6).*
+to; a new query puts it back on the first row he can pick (Ruling 6). Return picks also with the `/`'s line scrolled
+out of view, as the web's menu picks on Enter wherever the page is scrolled (R26, the fix wave).*
 
 *Triggers.* A trigger is looked for after a change the line reports as typed (`lineTextDidChange`, `:1323`) and
 never after a paste, a drop or a commit made from outside: `LineTextView.replaceSoon` (`:125`, paste) and `flatten`
@@ -5236,7 +5237,9 @@ caret is the trigger; the web's `composing` gate, `:3021`, `:1704`); a list alre
 the words inserted are exactly `/`, or a composition ends with `/` (plan 1f.2, Correction 4, Ruling 7). Only his typed
 `/` opens the list: not a paste (the flag is set around the plain `super.paste` too, Correction 5), a cleaned drop,
 marked text, an undo or a redo. A dropped lone `/` that needs no cleaning does open it (no hook exists around the
-system's drop): an accepted difference. The line numbers above had moved (Correction 11).*
+system's drop): an accepted difference. The line numbers above had moved (Correction 11). `changeIsPasted` is not
+cleared by the trigger check: it is set for the length of a paste or a cleaned drop (`whilePasting`), which puts it back
+as it found it, and the trigger check only reads it (the fix wave).*
 
 - **Horizontally compact (the phone, and iPad in Slide Over or a narrow split).** The list sits on the keyboard: pinned
   to `keyboardLayoutGuide`'s top (the bar is part of the keyboard's frame once 1f.4 adds it, so the list is above it),
@@ -5262,7 +5265,8 @@ system's drop): an accepted difference. The line numbers above had moved (Correc
   Correction 15). It is placed against the words from the `/` to the caret, not the caret, so it does not slide with
   each letter (Correction 7); no scroll closes it, his or the page's (Correction 14). It keeps 10 pt from the window's
   left and right edges whenever it fits (R21), and flashes its scroll indicators once when it opens with rows hidden
-  (R22). iPad and the Mac are his hand checks.*
+  (R22). Its own list never answers a tap on the status bar, so that tap still scrolls the page to its top while the
+  panel shows (the fix wave). iPad and the Mac are his hand checks.*
 - **Which form where.** The list follows the size class (a trait change while it is open moves it); the bar follows the
   device (§19.7): an iPhone has the accessory bar, an iPad the shortcuts bar in every size class.
   *As built (1f.2): one placement, the web's, at every width; the size class changes only its figures, and a trait
