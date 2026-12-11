@@ -26,13 +26,18 @@
           screen.window.endEditing(true)
           screen.window.isHidden = true
         }
-        if bold { screen.window.traitOverrides.legibilityWeight = .bold }
+        if bold {
+          // The window's override reaches its views at a later turn.
+          screen.window.traitOverrides.legibilityWeight = .bold
+          #expect(screen.wait { screen.list.traitCollection.legibilityWeight == .bold })
+        }
         _ = screen.list
         let typedIn = try screen.focus(0)
         let before = CaretList.measuringListsBuilt
         typedIn.insertText("/")
         _ = screen.list
         let panel = try #require(screen.controller.caretList)
+        #expect(panel.traitCollection.legibilityWeight == (bold ? .bold : .regular))
         #expect(!panel.isHidden)
         #expect(panel.rows.count == 9)
         return (CaretList.measuringListsBuilt - before, panel.frame)

@@ -30,21 +30,39 @@
     private(set) var highlighted: Int?
     /// Snapshot applies (tests).
     private(set) var applies = 0
+    /// Measuring lists built in the process (tests).
+    private(set) static var measuringListsBuilt = 0
 
     private let material = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
     private var dataSource: UICollectionViewDiffableDataSource<Int, Item>!
-    /// One row's height by size category, measured once each.
-    private var rowHeights: [UIContentSizeCategory: CGFloat] = [:]
-    /// Each row's height as laid out, by size category, width and words, measured once each.
-    private var laidOutHeights: [LaidOut: CGFloat] = [:]
-    /// The shown rows' height as laid out, for the size category and width it was summed at; nil when the rows change.
-    private var shownRowsHeight: (category: UIContentSizeCategory, width: CGFloat, height: CGFloat)?
+    /// The shown rows' height as laid out, for the traits and width it was summed at; nil when the rows change.
+    private var shownRowsHeight: (traits: Traits, width: CGFloat, height: CGFloat)?
+
+    /// What a row's measured height depends on besides its width and words.
+    private struct Traits: Hashable {
+      let category: UIContentSizeCategory
+      let legibilityWeight: UILegibilityWeight
+    }
 
     private struct LaidOut: Hashable {
-      let category: UIContentSizeCategory
+      let traits: Traits
       let width: CGFloat
       let title: String
       let secondary: String?
+    }
+
+    /// Each row's height as laid out, measured once for the process: every screen's list shares them (R19), so a
+    /// new screen's first `/` builds no measuring list for a size, weight and width already measured.
+    private static var laidOutHeights: [LaidOut: CGFloat] = [:]
+
+    /// Empties the shared heights (tests that count the measuring lists).
+    static func forgetMeasuredHeights() {
+      laidOutHeights = [:]
+    }
+
+    private var traits: Traits {
+      Traits(
+        category: traitCollection.preferredContentSizeCategory, legibilityWeight: traitCollection.legibilityWeight)
     }
 
     private static var listConfiguration: UICollectionLayoutListConfiguration {
@@ -213,13 +231,14 @@
       if abs(offset - list.contentOffset.y) > 0.5 { list.setContentOffset(CGPoint(x: 0, y: offset), animated: false) }
     }
 
-    /// One row's height at the current traits: a system list cell holding one short word, measured, cached per size
-    /// category. The unit of the caps (two and a half rows at the accessibility sizes).
+    /// One row's height at the current traits: a system list cell holding one short word, measured once per size
+    /// category and weight for the process. The unit of the caps (two and a half rows at the accessibility sizes).
     var rowHeight: CGFloat {
-      let category = traitCollection.preferredContentSizeCategory
-      if let known = rowHeights[category] { return known }
+      let unit = LaidOut(
+        traits: traits, width: CaretListPlacement.width, title: Self.unitRow.title, secondary: Self.unitRow.secondary)
+      if let known = Self.laidOutHeights[unit] { return known }
       let measured = measure([Self.unitRow], width: CaretListPlacement.width).first ?? 0
-      if measured > 0 { rowHeights[category] = measured }
+      if measured > 0 { Self.laidOutHeights[unit] = measured }
       return measured
     }
 
@@ -227,23 +246,24 @@
 
     /// The shown rows' height laid out `width` wide at the current traits: at the accessibility sizes a title can wrap
     /// (`Numbered List` measured two lines from the third of them in 280 points) and make its row taller than
-    /// `rowHeight`. Each row is measured once per size category and width; the sum is kept while the rows stay.
+    /// `rowHeight`. Each row is measured once per size category, weight and width for the process; the sum is kept
+    /// while the rows stay.
     func rowsHeight(width: CGFloat) -> CGFloat {
-      let category = traitCollection.preferredContentSizeCategory
-      if let shown = shownRowsHeight, shown.category == category, shown.width == width { return shown.height }
+      let traits = traits
+      if let shown = shownRowsHeight, shown.traits == traits, shown.width == width { return shown.height }
       func key(_ row: Row) -> LaidOut {
-        LaidOut(category: category, width: width, title: row.title, secondary: row.secondary)
+        LaidOut(traits: traits, width: width, title: row.title, secondary: row.secondary)
       }
       var missing: [Row] = []
-      for row in rows where laidOutHeights[key(row)] == nil && !missing.contains(where: { key($0) == key(row) }) {
+      for row in rows where Self.laidOutHeights[key(row)] == nil && !missing.contains(where: { key($0) == key(row) }) {
         missing.append(row)
       }
       if !missing.isEmpty {
         let heights = measure(missing, width: width)
-        for (row, height) in zip(missing, heights) where height > 0 { laidOutHeights[key(row)] = height }
+        for (row, height) in zip(missing, heights) where height > 0 { Self.laidOutHeights[key(row)] = height }
       }
-      let height = rows.reduce(0) { $0 + (laidOutHeights[key($1)] ?? rowHeight) }
-      shownRowsHeight = (category, width, height)
+      let height = rows.reduce(0) { $0 + (Self.laidOutHeights[key($1)] ?? rowHeight) }
+      shownRowsHeight = (traits, width, height)
       return height
     }
 
@@ -253,6 +273,7 @@
       let sizer = UICollectionView(
         frame: CGRect(x: 0, y: 0, width: width, height: CGFloat(rows.count) * 1000),
         collectionViewLayout: UICollectionViewCompositionalLayout.list(using: Self.listConfiguration))
+      Self.measuringListsBuilt += 1
       sizer.alpha = 0
       sizer.isUserInteractionEnabled = false
       sizer.accessibilityElementsHidden = true
