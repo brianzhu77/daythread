@@ -8,9 +8,6 @@ public enum DateList {
 
   public static let hintTitle = "Keep typing a date"
   public static let hintSubtext = "Nov 20 · Fri · 3pm"
-  /// The words a date row is measured as (Ruling 7), and its badge when one is shown.
-  public static let sizingTitle = "Wed, Sep 30, 2026"
-  public static let sizingBadge = "365 days ago"
 
   /// The rows for `query`, or nil when the list closes. Anchored on `pageDate ?? today`; the titles carry the year
   /// that is not the anchor's, the badges are worded from `today`.

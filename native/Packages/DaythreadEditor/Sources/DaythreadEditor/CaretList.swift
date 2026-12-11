@@ -13,6 +13,8 @@
       /// The trailing text of a row (`@`'s badge, 1f.3b); nil for every `/` row.
       let secondary: String?
       let pickable: Bool
+      /// The line under the title (the hint row's); drawn as the system's subtitle cell, read as the row's value.
+      var subtitle: String? = nil
     }
 
     /// A row where it stands, so two rows alike are two items.
@@ -36,6 +38,40 @@
     private var flashWanted = false
     /// Measuring lists built in the process (tests).
     private(set) static var measuringListsBuilt = 0
+    /// Measures run in the process, in a list built for them or kept from before (tests).
+    private(set) static var measuresRun = 0
+
+    /// The measuring list kept between measures, for the traits and width it was built at: building one is most of a
+    /// measure's cost, and a date he types is measured on its keystroke (P18, P19).
+    @MainActor
+    private final class MeasuringList {
+      let list: UICollectionView
+      let source: UICollectionViewDiffableDataSource<Int, Item>
+      let traits: Traits
+      let width: CGFloat
+
+      init(traits: Traits, width: CGFloat) {
+        list = UICollectionView(
+          frame: CGRect(x: 0, y: 0, width: width, height: 1000),
+          collectionViewLayout: UICollectionViewCompositionalLayout.list(using: CaretList.listConfiguration))
+        list.alpha = 0
+        list.isUserInteractionEnabled = false
+        list.accessibilityElementsHidden = true
+        let registration = CaretList.makeRegistration()
+        source = UICollectionViewDiffableDataSource<Int, Item>(collectionView: list) { view, indexPath, item in
+          view.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: item.row)
+        }
+        self.traits = traits
+        self.width = width
+      }
+    }
+
+    private static var keptMeasuringList: MeasuringList?
+
+    /// Lets the kept measuring list go: no list at the caret is shown, or the heights were forgotten.
+    static func dropMeasuringList() {
+      keptMeasuringList = nil
+    }
 
     private let material = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
     private var dataSource: UICollectionViewDiffableDataSource<Int, Item>!
@@ -43,11 +79,12 @@
     private var shownRowsHeight: (traits: Traits, width: CGFloat, height: CGFloat)?
 
     /// What a row's measured height depends on besides its width and words (a list cell's margins differ by
-    /// horizontal size class).
+    /// horizontal size class; a height is rounded to the display's pixels).
     private struct Traits: Hashable {
       let category: UIContentSizeCategory
       let legibilityWeight: UILegibilityWeight
       let horizontalSizeClass: UIUserInterfaceSizeClass
+      let displayScale: CGFloat
     }
 
     private struct LaidOut: Hashable {
@@ -55,23 +92,41 @@
       let width: CGFloat
       let title: String
       let secondary: String?
+      let subtitle: String?
     }
 
     /// Each row's height as laid out, measured once for the process: every screen's list shares them (R19), so a
-    /// new screen's first `/` builds no measuring list for a size, weight, size class and width already measured.
-    /// Unbounded but small (categories × weights × size classes × widths × ten rows); a later list of his own words
-    /// in `CaretList` must cap it.
+    /// new screen's first `/` builds no measuring list for a size, weight, size class, scale and width already
+    /// measured, and a date he typed before builds none when it shows again. Every row is measured as itself (P18:
+    /// no sizing row's wrap matches every real row's), so the `@` list's dates would grow it without end: it is
+    /// capped at `measuredHeightsCap` (`remember`).
     private static var laidOutHeights: [LaidOut: CGFloat] = [:]
+
+    /// The most heights kept. Far above what one size's `/` list and a day's dates need (ten rows and the unit, a
+    /// few dozen dates), and a dictionary that size costs nothing to keep or to drop.
+    static let measuredHeightsCap = 256
+
+    /// The measured heights kept for the process (tests).
+    static var measuredHeightsCount: Int { laidOutHeights.count }
+
+    /// Keeps `heights`: when they would take the store past its cap, the whole store is forgotten first and only
+    /// `heights` kept (the shown rows and the unit; other rows shown again are measured again, once).
+    private static func remember(_ heights: [LaidOut: CGFloat]) {
+      let added = heights.keys.filter { laidOutHeights[$0] == nil }.count
+      if laidOutHeights.count + added > measuredHeightsCap { laidOutHeights = [:] }
+      laidOutHeights.merge(heights) { _, new in new }
+    }
 
     /// Empties the shared heights (tests that count the measuring lists).
     static func forgetMeasuredHeights() {
       laidOutHeights = [:]
+      keptMeasuringList = nil
     }
 
     private var traits: Traits {
       Traits(
         category: traitCollection.preferredContentSizeCategory, legibilityWeight: traitCollection.legibilityWeight,
-        horizontalSizeClass: traitCollection.horizontalSizeClass)
+        horizontalSizeClass: traitCollection.horizontalSizeClass, displayScale: traitCollection.displayScale)
     }
 
     private static var listConfiguration: UICollectionLayoutListConfiguration {
@@ -93,7 +148,7 @@
       }
 
       override var accessibilityValue: String? {
-        get { row?.secondary }
+        get { row?.secondary ?? row?.subtitle }
         set {}
       }
 
@@ -126,9 +181,16 @@
       var drawnState = state
       // A refused row is drawn as the system draws a disabled one (Ruling 5).
       if !row.pickable { drawnState.isDisabled = true }
-      var content = row.secondary == nil ? UIListContentConfiguration.cell() : UIListContentConfiguration.valueCell()
+      var content: UIListContentConfiguration
+      if let subtitle = row.subtitle {
+        // The hint (Ruling 4): the system's subtitle cell, drawn disabled as a row that cannot be picked is.
+        content = .subtitleCell()
+        content.secondaryText = subtitle
+      } else {
+        content = row.secondary == nil ? .cell() : .valueCell()
+        content.secondaryText = row.secondary
+      }
       content.text = row.title
-      content.secondaryText = row.secondary
       cell.contentConfiguration = content.updated(for: drawnState)
       // Clear on the panel's material, but the system's selected look for the highlighted row (Ruling 6).
       var background = UIBackgroundConfiguration.listPlainCell().updated(for: drawnState)
@@ -220,7 +282,10 @@
     }
 
     private static func sameWords(_ one: [Row], _ other: [Row]) -> Bool {
-      one.count == other.count && zip(one, other).allSatisfy { $0.title == $1.title && $0.secondary == $1.secondary }
+      one.count == other.count
+        && zip(one, other).allSatisfy {
+          $0.title == $1.title && $0.secondary == $1.secondary && $0.subtitle == $1.subtitle
+        }
     }
 
     /// The next row that can be picked that way, wrapping; the row scrolled into view as little as it can.
@@ -259,63 +324,82 @@
     /// One row's height at the current traits: a system list cell holding one short word, measured once per size
     /// category and weight for the process. The unit of the caps (two and a half rows at the accessibility sizes).
     var rowHeight: CGFloat {
-      let unit = LaidOut(
-        traits: traits, width: CaretListPlacement.width, title: Self.unitRow.title, secondary: Self.unitRow.secondary)
+      let unit = unitKey
       if let known = Self.laidOutHeights[unit] { return known }
       let measured = measure([Self.unitRow], width: CaretListPlacement.width).first ?? 0
-      if measured > 0 { Self.laidOutHeights[unit] = measured }
+      if measured > 0 { Self.remember([unit: measured]) }
       return measured
     }
 
     private static let unitRow = Row(title: "Task", secondary: nil, pickable: true)
 
+    private var unitKey: LaidOut {
+      LaidOut(
+        traits: traits, width: CaretListPlacement.width, title: Self.unitRow.title, secondary: Self.unitRow.secondary,
+        subtitle: nil)
+    }
+
     /// The shown rows' height laid out `width` wide at the current traits: at the accessibility sizes a title can wrap
     /// (`Numbered List` measured two lines from the third of them in 280 points) and make its row taller than
-    /// `rowHeight`. Each row is measured once per size category, weight and width for the process; the sum is kept
-    /// while the rows stay.
+    /// `rowHeight`. Each row is measured once per size category, weight, scale and width for the process (while the
+    /// store keeps it); the sum is kept while the rows stay.
     func rowsHeight(width: CGFloat) -> CGFloat {
       let traits = traits
       if let shown = shownRowsHeight, shown.traits == traits, shown.width == width { return shown.height }
       func key(_ row: Row) -> LaidOut {
-        LaidOut(traits: traits, width: width, title: row.title, secondary: row.secondary)
+        LaidOut(traits: traits, width: width, title: row.title, secondary: row.secondary, subtitle: row.subtitle)
       }
       var missing: [Row] = []
-      for row in rows where Self.laidOutHeights[key(row)] == nil && !missing.contains(where: { key($0) == key(row) }) {
+      for row in rows
+      where Self.laidOutHeights[key(row)] == nil && !missing.contains(where: { key($0) == key(row) }) {
         missing.append(row)
       }
-      if !missing.isEmpty {
-        let heights = measure(missing, width: width)
-        for (row, height) in zip(missing, heights) where height > 0 { Self.laidOutHeights[key(row)] = height }
+      // The unit row is measured 280 wide: at that width, with rows to measure anyway, in the same list (a new size or
+      // scale builds one measuring list, not two).
+      if !missing.isEmpty, width == CaretListPlacement.width, Self.laidOutHeights[unitKey] == nil,
+        !missing.contains(where: { key($0) == unitKey })
+      {
+        missing.append(Self.unitRow)
       }
-      let height = rows.reduce(0) { $0 + (Self.laidOutHeights[key($1)] ?? rowHeight) }
+      // The shown rows' heights, those stored and those measured now, are read before the batch is kept and kept with
+      // it: past the cap the store is forgotten, and these rows must be neither lost nor summed at the unit's height.
+      var heights: [LaidOut: CGFloat] = [:]
+      for row in rows { heights[key(row)] = Self.laidOutHeights[key(row)] }
+      if !missing.isEmpty {
+        if let unit = Self.laidOutHeights[unitKey] { heights[unitKey] = unit }
+        for (row, height) in zip(missing, measure(missing, width: width)) where height > 0 { heights[key(row)] = height }
+        Self.remember(heights)
+      }
+      let height = rows.reduce(0) { $0 + (heights[key($1)] ?? rowHeight) }
       shownRowsHeight = (traits, width, height)
       return height
     }
 
     /// `rows` laid out by the system in a list of their own `width` wide (a lone cell fits to a meaningless height),
-    /// tall enough that every row is laid out rather than estimated.
+    /// tall enough that every row is laid out rather than estimated. The list is kept for the next measure at the same
+    /// traits and width, and its rows are loaded afresh each time, so no height is carried from the rows before.
     private func measure(_ rows: [Row], width: CGFloat) -> [CGFloat] {
-      let sizer = UICollectionView(
-        frame: CGRect(x: 0, y: 0, width: width, height: CGFloat(rows.count) * 1000),
-        collectionViewLayout: UICollectionViewCompositionalLayout.list(using: Self.listConfiguration))
-      Self.measuringListsBuilt += 1
-      sizer.alpha = 0
-      sizer.isUserInteractionEnabled = false
-      sizer.accessibilityElementsHidden = true
-      let registration = Self.makeRegistration()
-      let source = UICollectionViewDiffableDataSource<Int, Item>(collectionView: sizer) { view, indexPath, item in
-        view.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: item.row)
+      let traits = traits
+      let sizer: MeasuringList
+      if let kept = Self.keptMeasuringList, kept.traits == traits, kept.width == width {
+        sizer = kept
+      } else {
+        sizer = MeasuringList(traits: traits, width: width)
+        Self.keptMeasuringList = sizer
+        Self.measuringListsBuilt += 1
       }
+      Self.measuresRun += 1
+      sizer.list.frame = CGRect(x: 0, y: 0, width: width, height: CGFloat(rows.count) * 1000)
       var snapshot = NSDiffableDataSourceSnapshot<Int, Item>()
       snapshot.appendSections([0])
       snapshot.appendItems(rows.enumerated().map { index, row in Item(index: index, row: row) })
-      source.apply(snapshot, animatingDifferences: false)
-      insertSubview(sizer, at: 0)
-      sizer.layoutIfNeeded()
+      sizer.source.applySnapshotUsingReloadData(snapshot)
+      insertSubview(sizer.list, at: 0)
+      sizer.list.layoutIfNeeded()
       let heights = rows.indices.map { index in
-        sizer.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame.height ?? 0
+        sizer.list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame.height ?? 0
       }
-      sizer.removeFromSuperview()
+      sizer.list.removeFromSuperview()
       return heights
     }
 
