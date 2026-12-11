@@ -285,8 +285,9 @@
         #expect(screen.controller.lineDrag.collectionView(screen.list, itemsForBeginning: press, at: under).count == 1)
       }
 
-      /// The rows are clipped to the panel's rounded shape by a view inside it, while the panel itself stays unclipped
-      /// so its shadow draws: a row cut by the panel's bottom draws nothing past it.
+      /// The structure that clips the rows to the panel's rounded shape: a view inside the panel masks to its bounds with
+      /// the panel's corner and fills it, while the panel itself stays unclipped so its shadow draws. The drawn look is
+      /// the screenshots'.
       @Test func the_rows_are_clipped_to_the_rounded_panel_and_its_shadow_is_not() throws {
         let screen = try Screen.editing(slashPage())
         try screen.focus(1, at: 1)
@@ -301,26 +302,10 @@
         #expect(clipping.layer.cornerCurve == .continuous)
         let clipped = clipping.convert(clipping.bounds, to: panel)
         #expect(near(clipped, panel.bounds), "the clipping view \(clipped) is the panel \(panel.bounds)")
+        let listFrame = panel.list.convert(panel.list.bounds, to: panel)
+        #expect(near(listFrame, panel.bounds), "the list \(listFrame) fills the panel \(panel.bounds)")
         #expect(!panel.clipsToBounds && !panel.layer.masksToBounds, "the panel itself is not clipped")
         #expect(panel.layer.shadowOpacity > 0 && panel.layer.shadowPath != nil, "the panel draws the shadow")
-
-        // The nine rows are taller than the panel: a row lies across its bottom.
-        let bottom = clipping.bounds.maxY
-        let cut = try #require(
-          panel.list.visibleCells.first { cell in
-            let frame = cell.convert(cell.bounds, to: clipping)
-            return frame.minY < bottom && frame.maxY > bottom
-          }, "a row across the panel's bottom \(bottom)")
-        // What of it draws: its frame cut by every view between it and the clipping view that clips.
-        var drawn = cut.convert(cut.bounds, to: clipping)
-        for holder in sequence(first: cut.superview, next: { $0?.superview }).prefix(while: { $0 !== clipping }) {
-          guard let holder, holder.clipsToBounds else { continue }
-          drawn = drawn.intersection(holder.convert(holder.bounds, to: clipping))
-        }
-        if clipping.clipsToBounds { drawn = drawn.intersection(clipping.bounds) }
-        #expect(
-          clipping.bounds.insetBy(dx: -0.5, dy: -0.5).contains(drawn),
-          "the cut row draws \(drawn), past the clipping view \(clipping.bounds)")
       }
 
       /// R22: the indicators flashed once when the list opens with rows it does not show (nine rows of 52 in a panel
