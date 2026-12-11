@@ -157,6 +157,8 @@
       // The line keeps the keyboard and its marked text: nothing here takes focus.
       list.allowsFocus = false
       list.selectionFollowsFocus = false
+      // A tap on the status bar scrolls only when one scroll view on screen asks for it: the page's, never the panel's.
+      list.scrollsToTop = false
       list.delegate = self
       material.contentView.addSubview(list)
       let registration = Self.makeRegistration()
