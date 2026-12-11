@@ -251,9 +251,9 @@ classes are split in two named parts, `--part a` and `--part b`, each starting e
 classes (the lists are `part_a` and `part_b` at the top of the script; each part takes about 30 minutes, bound it by a
 watchdog of 50 minutes: measured in slice 1f.3a, `a` 29.0 minutes and `b` 30.1; in slice 1f.2, with `SlashUITests` in
 `a`, `a` 29.1 and `b` 26.3, with the build and the seeds; in slice 1f.3b, with `ChipsUITests`' two date tests in `b`:
-TO FILL, measured on the final head: see the pull request
+`a` 29.5 and `b` 32.3
 ). "The whole run" is three runs, each with its own watchdog: the app's unit tests (`-only-testing:DaythreadTests`, 30
-minutes; measured 12.8, and 13.9 in slice 1f.2), `--part a` and `--part b`. The looks of a class run only on request,
+minutes; measured 12.8, 13.9 in slice 1f.2 and 13.4 in slice 1f.3b), `--part a` and `--part b`. The looks of a class run only on request,
 each by its own variable (`TEST_RUNNER_DAYTHREAD_LINES_LOOKS`, `TEST_RUNNER_DAYTHREAD_CHIPS_LOOKS`,
 `TEST_RUNNER_DAYTHREAD_SLASH_LOOKS`, `TEST_RUNNER_DAYTHREAD_DATE_LIST_LOOKS` set to `1` in the environment of
 `ui-test.sh`); `SlashUITests/testTheSlashListLooks` alone takes about 9 minutes with the build, and
