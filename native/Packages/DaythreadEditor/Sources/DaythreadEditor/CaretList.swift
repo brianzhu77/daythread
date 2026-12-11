@@ -38,10 +38,12 @@
     /// The shown rows' height as laid out, for the traits and width it was summed at; nil when the rows change.
     private var shownRowsHeight: (traits: Traits, width: CGFloat, height: CGFloat)?
 
-    /// What a row's measured height depends on besides its width and words.
+    /// What a row's measured height depends on besides its width and words (a list cell's margins differ by
+    /// horizontal size class).
     private struct Traits: Hashable {
       let category: UIContentSizeCategory
       let legibilityWeight: UILegibilityWeight
+      let horizontalSizeClass: UIUserInterfaceSizeClass
     }
 
     private struct LaidOut: Hashable {
@@ -52,7 +54,9 @@
     }
 
     /// Each row's height as laid out, measured once for the process: every screen's list shares them (R19), so a
-    /// new screen's first `/` builds no measuring list for a size, weight and width already measured.
+    /// new screen's first `/` builds no measuring list for a size, weight, size class and width already measured.
+    /// Unbounded but small (categories × weights × size classes × widths × ten rows); a later list of his own words
+    /// in `CaretList` must cap it.
     private static var laidOutHeights: [LaidOut: CGFloat] = [:]
 
     /// Empties the shared heights (tests that count the measuring lists).
@@ -62,7 +66,8 @@
 
     private var traits: Traits {
       Traits(
-        category: traitCollection.preferredContentSizeCategory, legibilityWeight: traitCollection.legibilityWeight)
+        category: traitCollection.preferredContentSizeCategory, legibilityWeight: traitCollection.legibilityWeight,
+        horizontalSizeClass: traitCollection.horizontalSizeClass)
     }
 
     private static var listConfiguration: UICollectionLayoutListConfiguration {
