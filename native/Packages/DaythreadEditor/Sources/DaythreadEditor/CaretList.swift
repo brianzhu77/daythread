@@ -109,8 +109,8 @@
     /// The measured heights kept for the process (tests).
     static var measuredHeightsCount: Int { laidOutHeights.count }
 
-    /// Keeps `heights`: when they would take the store past its cap, the whole store is forgotten first (the rows
-    /// shown again are measured again, once).
+    /// Keeps `heights`: when they would take the store past its cap, the whole store is forgotten first and only
+    /// `heights` kept (the shown rows and the unit; other rows shown again are measured again, once).
     private static func remember(_ heights: [LaidOut: CGFloat]) {
       let added = heights.keys.filter { laidOutHeights[$0] == nil }.count
       if laidOutHeights.count + added > measuredHeightsCap { laidOutHeights = [:] }
@@ -361,13 +361,16 @@
       {
         missing.append(Self.unitRow)
       }
-      var measured: [LaidOut: CGFloat] = [:]
+      // The shown rows' heights, those stored and those measured now, are read before the batch is kept and kept with
+      // it: past the cap the store is forgotten, and these rows must be neither lost nor summed at the unit's height.
+      var heights: [LaidOut: CGFloat] = [:]
+      for row in rows { heights[key(row)] = Self.laidOutHeights[key(row)] }
       if !missing.isEmpty {
-        for (row, height) in zip(missing, measure(missing, width: width)) where height > 0 { measured[key(row)] = height }
-        Self.remember(measured)
+        if let unit = Self.laidOutHeights[unitKey] { heights[unitKey] = unit }
+        for (row, height) in zip(missing, measure(missing, width: width)) where height > 0 { heights[key(row)] = height }
+        Self.remember(heights)
       }
-      // Read from what was just measured too: keeping it may have forgotten the rest of the store.
-      let height = rows.reduce(0) { $0 + (measured[key($1)] ?? Self.laidOutHeights[key($1)] ?? rowHeight) }
+      let height = rows.reduce(0) { $0 + (heights[key($1)] ?? rowHeight) }
       shownRowsHeight = (traits, width, height)
       return height
     }

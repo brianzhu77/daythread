@@ -1431,6 +1431,10 @@ Built (the builder's notes):
   panel. Green at once (a guard), and shown to bite: the kept list loaded only when built (later measures answer the
   first rows' heights) failed it at both sizes (`kept == fresh`, `keptReversed == fresh`) and the no-blank test's
   year row. No slash test's number changed: `SlashCostTests`' first `/` builds one list on a fresh screen either way.
+- **The cap crossing (fix round 2):** `rowsHeight` reads the shown rows' stored heights before keeping a batch and
+  keeps them with it (and the unit's), so a batch that forgets the store neither sums the panel's stored rows at the
+  unit's height nor loses them (`a_panel_shown_across_the_cap_is_still_as_tall_as_its_rows`: on 2b901de6 claimed
+  208.0 against 253.33 laid out, and the four measured again; green after).
 - **Minor 3:** a reopening after a composition needs no list open (`slash == nil` on that branch only; the web's
   `menu.shown()`); a typed `@` still closes the `/` list. **Minor 4:** a read after a redraw runs `DateList.items`
   again though the query is the same, so a new today words the badges anew; no count assertion changed.
