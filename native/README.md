@@ -250,11 +250,12 @@ where nothing listens. A run with no `--part` takes about 71 minutes (bound it b
 classes are split in two named parts, `--part a` and `--part b`, each starting every server and seed and running only its
 classes (the lists are `part_a` and `part_b` at the top of the script; each part takes about 30 minutes, bound it by a
 watchdog of 50 minutes: measured in slice 1f.3a, `a` 29.0 minutes and `b` 30.1; in slice 1f.2, with `SlashUITests` in
-`a`, `a` 29.1 and `b` 26.3, with the build and the seeds). "The whole run" is three runs, each with its own watchdog:
+`a`, `a` 29.1 and `b` 26.3, with the build and the seeds; in slice 1f.3b, with `ChipsUITests`' two date tests in `b`:
+TO FILL, measured on the final head: see the pull request). "The whole run" is three runs, each with its own watchdog:
 the app's unit tests (`-only-testing:DaythreadTests`, 30 minutes; measured 12.8, and 13.9 in slice 1f.2), `--part a`
 and `--part b`. The looks of a class run only on request, each by its own variable (`TEST_RUNNER_DAYTHREAD_LINES_LOOKS`,
-`TEST_RUNNER_DAYTHREAD_CHIPS_LOOKS`, `TEST_RUNNER_DAYTHREAD_SLASH_LOOKS` set to `1` in the environment of
-`ui-test.sh`); `SlashUITests/testTheSlashListLooks` alone takes about 9 minutes with the build. Before anything starts (`--serve` and a run with
+`TEST_RUNNER_DAYTHREAD_CHIPS_LOOKS`, `TEST_RUNNER_DAYTHREAD_SLASH_LOOKS`, `TEST_RUNNER_DAYTHREAD_DATE_LIST_LOOKS` set to
+`1` in the environment of `ui-test.sh`); `SlashUITests/testTheSlashListLooks` alone takes about 9 minutes with the build. `ChipsUITests/testTheDateListLooks` alone takes about 6 minutes with the build (measured in slice 1f.3b: 374 s). Before anything starts (`--serve` and a run with
 no part included) the script checks that every `XCTestCase` subclass under `native/UITests` is in exactly one part and
 exits 1, naming the class, when one is in neither or both, so a new class cannot be left out of the whole run.
 `-only-testing:` runs one class or one test. With `--part a` (or `b`) an `-only-testing:` argument does not narrow the
