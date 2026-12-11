@@ -1259,7 +1259,7 @@ today `2026-11-26` on the controller, the 300-line page that day's page, the car
 
 **M4, a keystroke with the `@` list open** (the first 50 queries of `dates/reading.json` in order, each put in place
 of the query before it as one `replace`, to the page's list laid out; bar 8.33 ms on the first pass's median):
-**missed in five runs of six, under loads of 10 to 105.** Seven cases close the list (`words-after-a-date`,
+**undetermined: missed in most runs, with a run-to-run swing larger than the bar** (see the probe below). Seven cases close the list (`words-after-a-date`,
 `a-leading-space`, `no-thirteen-pm`, `sunny`, `mayor`, `xia-zhou-yi`, `full-width-digits`; asserted equal to the
 cases' `mayRead`), and the `@` is typed again untimed after each. The control is the same 50 changes after
 `Line 150 ` (no `@`), emptied where the list closed. "Paired" is the median of first-pass minus control keystroke by
@@ -1275,9 +1275,9 @@ line would take the keyboard and close the list).
 | 5 (the bite run, M4 bar at 0.001) | 72.30 56.63 38.91 → 69.17 58.26 40.34 | 7.4288 (max 19.94) | n/a | n/a | -0.7601 | -0.9072 |
 | 6 (with `SlashCostTests`) | 56.05 57.12 41.16 → 30.99 50.63 40.32 | **9.8322** (max 35.31) | 15.7144 | 8.3943 | 2.0115 | 1.4379 |
 
-The bar is committed as the brief sets it (8.33 ms); not loosened, not retried to pass. Under this load the medians
-move by more than the bar between runs (the control alone ran from 2.44 to 9.78 ms), and the second pass, which
-measures nothing, read above the first in three runs of five: unreadable against an absolute bar. For the controller.
+The bar is committed as the brief sets it (8.33 ms); not loosened, not retried to pass. The medians move by more than
+the bar between runs (the control alone ran from 2.44 to 9.78 ms), and the second pass, which measures nothing, read
+above the first in five runs of nine.
 
 The counts, identical in all six runs (asserted): the first pass ran 7 measures for exactly the 7 keystrokes that
 showed a row not yet measured, and built 3 measuring lists, exactly the first new row after a close (the close drops the
@@ -1369,11 +1369,56 @@ rows changed on every timed keystroke, and `measuresRun` was unchanged (0 measur
 | D1 | 24.53 24.69 25.25 → 44.47 28.97 26.75 | 5.5103 ms | 13.0025 ms | -4.3459 ms |
 | D2 | 44.47 28.97 26.75 → 55.82 32.57 28.09 | 8.3233 ms | 11.9465 ms | -3.7414 ms |
 
-M4 was met in two of the three quieter runs (6.46 and 6.06 ms) and missed in the third (13.22 ms, with one keystroke
-at 97.6 ms). Taken turn about, a date keystroke costs about 4 ms less than a slash keystroke that changes its rows
-(-4.35 and -3.74 ms). The slash keystroke here changes between nine rows and five, the date keystroke one row for one.
-Each comes right after its list was opened. Why the slash keystroke reads 12 to 13 ms here, against M3's 5.66 ms with
-the list kept open, was not measured.
+M4 is undetermined: it was missed in most runs (6 of 10 with the bar at 8.33), and its first pass swung by about
+twice between runs at the same load (Q1 6.46, Q3 13.22 ms, loads 26 and 30). One keystroke of 97.6 ms cannot move a
+median of 50, so in Q3 the whole first pass was slow. In this setup a date keystroke was no costlier than a slash
+keystroke that changes its rows. This is not a matched control: the date keystroke changes one row for one, the slash
+keystroke nine rows for five, and each comes right after its list was opened. Why the slash keystroke read 12 to 13
+ms in D1 and D2, against M3's 5.66 ms with the list kept open, was not measured.
+
+**Fix round 1: what drifts (an uncommitted probe; product source put back byte for byte, `shasum` checked).** The
+probe timed one keystroke's stages with temporary timers in the product code. The timers wrapped: the line's own work
+(`read` and the cell's `lineTextDidChange`), `DateList.items`, the list's apply (`CaretList.show`), `rowsHeight`, and
+the placement. It ran 150 keystrokes in line 150 of the 300-line page, the query alternating `1/1` and `1/2` (both
+measured first, so no measure ran; asserted), each to the page's list laid out. The same was run with five
+variations, each on its own screen: the same changes with no `@` (control); the undo stack emptied before every
+keystroke; a fresh line per window of 50; a fresh screen per window; a line 214 characters long. The probe ran twice,
+back to back, each its own taking of the lock (no other builder's run came between): P1 load 10.28 14.06 20.21 →
+45.88 22.31 22.88, P2 45.88 22.31 22.88 → 68.77 29.97 25.65. Medians in ms for keystrokes 1 to 50, 51 to 100 and 101
+to 150. Placement excludes `rowsHeight`. "Text" is the change minus the timed stages. "Layout" is the page's
+`layoutIfNeeded` after the change; no placement ran inside it.
+
+| Variant, run | Whole | Line's own | `DateList.items` | Apply | `rowsHeight` | Placement | Text | Layout |
+|---|---|---|---|---|---|---|---|---|
+| Plain, P1 | 8.05 / 5.45 / 6.22 | 2.79 / 1.91 / 1.68 | 0.08 / 0.04 / 0.04 | 2.33 / 1.37 / 1.46 | 0.02 / 0.01 / 0.01 | 0.47 / 0.23 / 0.25 | 0.57 / 0.34 / 0.35 | 2.27 / 1.15 / 1.23 |
+| Plain, P2 | 5.87 / 4.55 / 5.84 | 1.77 / 1.48 / 1.96 | 0.04 / 0.04 / 0.04 | 1.31 / 1.12 / 1.24 | 0.01 / 0.01 / 0.01 | 0.22 / 0.20 / 0.20 | 0.36 / 0.31 / 0.34 | 1.20 / 1.12 / 1.28 |
+| No `@`, P1 | 3.74 / 4.86 / 4.85 | 1.61 / 2.12 / 2.14 | – | – | – | – | 0.40 / 0.66 / 0.70 | 1.23 / 1.93 / 2.05 |
+| No `@`, P2 | 6.78 / 3.40 / 2.40 | 3.14 / 1.63 / 1.24 | – | – | – | – | 0.83 / 0.37 / 0.30 | 2.57 / 1.13 / 0.88 |
+| Undo emptied, P1 | 8.48 / 6.52 / 7.51 | 2.75 / 2.03 / 2.32 | 0.05 / 0.04 / 0.05 | 2.18 / 1.87 / 2.27 | 0.02 / 0.01 / 0.02 | 0.42 / 0.30 / 0.29 | 0.57 / 0.47 / 0.46 | 2.60 / 1.70 / 1.77 |
+| Undo emptied, P2 | 6.44 / 3.52 / 3.45 | 2.11 / 1.27 / 1.27 | 0.04 / 0.04 / 0.03 | 1.35 / 0.87 / 0.85 | 0.01 / 0.01 / 0.01 | 0.22 / 0.15 / 0.15 | 0.34 / 0.25 / 0.24 | 1.20 / 0.93 / 0.92 |
+| Fresh line a window, P1 | 5.95 / 4.64 / 4.79 | 1.72 / 1.51 / 1.51 | 0.05 / 0.04 / 0.04 | 1.44 / 1.10 / 1.10 | 0.01 / 0.01 / 0.01 | 0.25 / 0.18 / 0.17 | 0.42 / 0.30 / 0.29 | 1.51 / 1.07 / 1.13 |
+| Fresh line a window, P2 | 5.66 / 2.83 / 2.86 | 1.91 / 1.10 / 1.12 | 0.04 / 0.02 / 0.02 | 1.41 / 0.62 / 0.63 | 0.01 / 0.00 / 0.00 | 0.19 / 0.13 / 0.13 | 0.29 / 0.19 / 0.20 | 1.26 / 0.75 / 0.77 |
+| Fresh screen a window, P1 | 4.64 / 4.82 / 4.51 | 1.43 / 1.51 / 1.43 | 0.04 / 0.04 / 0.04 | 1.09 / 1.11 / 1.09 | 0.01 / 0.01 / 0.01 | 0.18 / 0.17 / 0.17 | 0.29 / 0.29 / 0.29 | 1.12 / 1.11 / 1.13 |
+| Fresh screen a window, P2 | 3.30 / 2.89 / 2.89 | 1.19 / 1.12 / 1.13 | 0.03 / 0.03 / 0.03 | 0.76 / 0.64 / 0.63 | 0.01 / 0.00 / 0.00 | 0.14 / 0.13 / 0.13 | 0.22 / 0.20 / 0.20 | 0.86 / 0.77 / 0.78 |
+| Line of 214, P1 | 5.52 / 5.30 / 8.04 | 1.57 / 1.62 / 2.50 | 0.04 / 0.04 / 0.05 | 1.08 / 1.07 / 2.10 | 0.01 / 0.01 / 0.01 | 0.24 / 0.22 / 0.30 | 0.38 / 0.38 / 0.50 | 1.54 / 1.54 / 1.99 |
+| Line of 214, P2 | 3.50 / 3.55 / 3.61 | 1.28 / 1.28 / 1.31 | 0.02 / 0.02 / 0.03 | 0.61 / 0.62 / 0.63 | 0.00 / 0.00 / 0.00 | 0.17 / 0.17 / 0.17 | 0.27 / 0.27 / 0.28 | 1.11 / 1.12 / 1.14 |
+
+At every window's end the line's text storage held one attribute run and the same length (13, 12 with no `@`, 214).
+No accumulating drift is shown. No variant rises from its first 50 keystrokes to its last 50 in both runs. Where a
+window is slower, every stage is slower by about the same factor, the line's own work and the control's included
+(plain P1 window 1 against fresh screen P2 window 3: line 2.79 against 1.13, apply 2.33 against 0.63, layout 2.27
+against 0.78). That moves with the run and the moment, not with the number of replacements, the undo stack, the
+line's length or the screen. The slowest runs came as the load climbed (P1 10 → 46, P2 46 → 69). In the date list's
+own path, `DateList.items` is 0.02 to 0.08 ms, `rowsHeight` under 0.02, and placement 0.13 to 0.47. The apply is the
+largest at 0.6 to 2.3 ms, and it does not grow. The test is therefore not changed for fairness: nothing it does
+accumulates in a way a person's typing would not. The swing between M4's runs is the machine's, which the test cannot
+separate from the date list. What is shown is that the date list's part of a keystroke (`DateList.items`, apply,
+`rowsHeight`, placement) was 0.8 to 2.9 ms in these windows, against a whole keystroke of 2.8 to 8.5 ms.
+
+After the fix round's test changes, one gated run of `DateListCostTests` (load 24.68 29.96 26.58 → 37.69 34.12 28.47)
+passed: M4 first pass 5.4452 ms (max 14.04), again 4.3345, control 5.1564, paired 1.0391; M10 0.0001 / 0.0018 /
+0.0010 ms; date beside slash 3.4274 against 5.9463 ms, median of pairs -2.1472 ms; the first `@` 2.64 ms (390 wide)
+and 3.39 ms (1024 wide).
 
 ## Decisions made while building
 
@@ -1722,6 +1767,16 @@ not changed (placement is 1f.2's).
   control interleaved keystroke by keystroke needs a second line, which takes the keyboard and closes the list.
 - **Read from the shared file with `EditorFixtures.core`** and the Core's `JSON.parse`; no new reader beside it.
 - **The first `@`** is measured at 390 and 1024 wide, as Task 4's probe was at 1024.
+- **Fix round 1.**
+  - M4 asserts its counts keystroke by keystroke: a measure ran exactly on the keystrokes that showed a row not yet
+    measured. It also asserts `showedANewRow > 0`, and that the rows follow the query on every keystroke the list
+    stayed open: the four days for the empty query; for a case read against this page's day, the date read, titled by
+    `DateLabels.pickerLabel`; the hint where nothing reads; one row for the one case read against another day.
+  - `dateReads == 50` is asserted for both passes.
+  - The date-beside-slash test alternates which keystroke goes first each pair, and each side's direction every two
+    pairs.
+  - Every test ends with `CaretList.forgetMeasuredHeights()` in a `defer`.
+  - No change for fairness: the probe found nothing in the test that accumulates.
 
 ### Task 9
 

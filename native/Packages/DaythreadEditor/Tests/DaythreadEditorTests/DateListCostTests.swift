@@ -26,6 +26,9 @@
         let name: String
         let query: String
         let mayRead: Bool
+        /// The date the query reads as against `anchor`; nil when it reads none.
+        let date: String?
+        let anchor: String
       }
 
       /// The first 50 cases of `fixtures/core/dates/reading.json`, in order.
@@ -37,7 +40,9 @@
           let fields = try #require(entry.objectValue)
           return ReadingCase(
             name: try #require(fields["name"]?.stringValue), query: try #require(fields["query"]?.stringValue),
-            mayRead: try #require(fields["mayRead"]?.boolValue))
+            mayRead: try #require(fields["mayRead"]?.boolValue),
+            date: fields["reading"]?.objectValue?["date"]?.stringValue,
+            anchor: try #require(fields["anchor"]?.stringValue))
         }
       }
 
@@ -78,6 +83,7 @@
       /// 100 with a read of `@` (every gate passed, the trigger found) and of 100 with a read of `明天` that ends a
       /// composition (every gate passed, the reopening's match found); bar 0.1 ms each.
       @Test func the_at_check_costs_under_a_tenth_of_a_millisecond() throws {
+        defer { CaretList.forgetMeasuredHeights() }
         let screen = try longPage()
         let controller = screen.controller
         let measured = try caretInLine150(of: screen)
@@ -139,6 +145,11 @@
         /// Of those, the ones with no measuring list kept (the first after a close): each builds one.
         var builtAfterAClose = 0
         var dateReads = 0
+        /// Per keystroke: whether a measure ran, and whether it showed a row not shown before.
+        var measuredAt: [Bool] = []
+        var newRowAt: [Bool] = []
+        /// Per keystroke the list stayed open on: whether its rows were the ones the case's query reads as.
+        var rowsFollowedTheQuery: [String] = []
       }
 
       /// M4 (Correction 8): on the 300-line page, `@` open in line 150; 50 keystrokes, each the query of a shared case
@@ -155,11 +166,13 @@
         let cases = try firstFiftyCases()
         #expect(cases.count == 50)
         CaretList.forgetMeasuredHeights()
+        defer { CaretList.forgetMeasuredHeights() }
         let screen = try longPage()
         let controller = screen.controller
         let typedIn = try caretInLine150(of: screen)
         let pageList = screen.list
         let clock = ContinuousClock()
+        let today = try #require(LocalDate(thursday))
         // `Line 150 ` and then the `@` at 9, the query from 10; the control's words from 9.
         let atOffset = 9
 
@@ -176,6 +189,19 @@
         #expect(controller.dateList?.query == lastCase.query)
         seen.formUnion(panel.rows)
 
+        /// The rows shown are the ones the case's query reads as: the four days for the empty query, the date read
+        /// (titled as the web titles it) when the case was read against this page's day, the hint when nothing reads.
+        func rowsFollow(_ readingCase: ReadingCase, _ rows: [CaretList.Row]) -> Bool {
+          if readingCase.query.isEmpty {
+            return rows.map(\.title) == ["Thu, Nov 26", "Fri, Nov 27", "Sat, Nov 28", "Sun, Nov 29"]
+          }
+          guard readingCase.anchor == thursday else { return rows.count == 1 }
+          guard let read = readingCase.date.flatMap(LocalDate.init) else {
+            return rows.map(\.title) == [DateList.hintTitle]
+          }
+          return rows.map(\.title) == [DateLabels.pickerLabel(read, yearOf: today)]
+        }
+
         func passWithTheList() throws -> Pass {
           var pass = Pass()
           var keptList = true
@@ -190,13 +216,17 @@
                 pageList.layoutIfNeeded()
               } / .milliseconds(1))
             pass.measures += CaretList.measuresRun - measures
+            pass.measuredAt.append(CaretList.measuresRun > measures)
             pass.listsBuilt += CaretList.measuringListsBuilt - built
             pass.dateReads += controller.dateReadRuns - dateReads
             #expect(typedIn.text == "Line 150 @" + readingCase.query, "\(readingCase.name)")
             let open = controller.dateList != nil && !panel.isHidden
             pass.openAfter.append(open)
+            let showsANewRow = open && panel.rows.contains(where: { !seen.contains($0) })
+            pass.newRowAt.append(showsANewRow)
             if open {
-              if panel.rows.contains(where: { !seen.contains($0) }) {
+              if !rowsFollow(readingCase, panel.rows) { pass.rowsFollowedTheQuery.append(readingCase.name) }
+              if showsANewRow {
                 pass.showedANewRow += 1
                 if !keptList { pass.builtAfterAClose += 1 }
                 keptList = true
@@ -260,22 +290,32 @@
         #expect(first.openAfter == cases.map(\.mayRead), "open through the first pass, but where a case closed it")
         #expect(second.openAfter == cases.map(\.mayRead), "open through the second pass, but where a case closed it")
         #expect(control.openAfter.allSatisfy { !$0 }, "no list through the control")
+        #expect(first.showedANewRow > 0, "the first pass showed rows not yet measured")
+        #expect(
+          first.measuredAt == first.newRowAt,
+          "a measure ran on a keystroke exactly when it showed a row not yet measured")
         #expect(first.measures == first.showedANewRow, "one measure for each keystroke that showed a new row")
+        #expect(first.rowsFollowedTheQuery.isEmpty, "rows not the query's: \(first.rowsFollowedTheQuery)")
+        #expect(second.rowsFollowedTheQuery.isEmpty, "rows not the query's: \(second.rowsFollowedTheQuery)")
+        #expect(first.dateReads == 50 && second.dateReads == 50, "one date read a keystroke")
         #expect(
           first.listsBuilt == first.builtAfterAClose,
           "a measuring list built only for the first new row after a close: the one kept while the list shows")
         #expect(second.measures == 0, "every row measured: the second pass measures nothing")
+        #expect(second.measuredAt.allSatisfy { !$0 })
         #expect(second.listsBuilt == 0)
         #expect(control.measures == 0 && control.listsBuilt == 0 && control.dateReads == 0)
         #expect(median(first.times) < 8.33, "ms, a keystroke with the date list open, one frame at 120 Hz")
       }
 
       /// A keystroke that changes the open `@` list's rows beside one that changes the open `/` list's rows, taken turn
-      /// about on the 300-line page in line 150 (date, slash; 26 pairs, the first dropped), each from the change to the
-      /// page's list laid out as M4 times it; printed, no bar. Load moves both sides of a pair alike, so the median of
-      /// the pairs' differences says what the date list costs beyond the `/` list's keystroke (1f.2's M3, held to a
-      /// frame). Every row is measured before the first pair: no measure runs.
+      /// about on the 300-line page in line 150 (26 pairs, the first dropped, the order inside a pair alternating), each
+      /// from the change to the page's list laid out as M4 times it; printed, no bar. Load moves both sides of a pair
+      /// alike. Not a matched control: the date keystroke changes one row for another, the `/` one nine rows for five
+      /// (or back), and each list is opened just before its keystroke. Every row is measured before the first pair:
+      /// no measure runs.
       @Test func a_date_keystroke_beside_a_slash_keystroke_is_printed() throws {
+        defer { CaretList.forgetMeasuredHeights() }
         let screen = try longPage()
         let controller = screen.controller
         let typedIn = try caretInLine150(of: screen)
@@ -317,16 +357,27 @@
         var slashes: [Double] = []
         var everyKeystrokeChangedItsOpenList = true
         for pair in 0..<26 {
-          // Each side alternates its direction, so neither always grows or always shrinks its rows.
-          let forward = pair.isMultiple(of: 2)
-          let datePanel = try open("@", at: forward ? "1/1" : "1/2")
-          let date = try keystroke(to: forward ? "1/2" : "1/1", in: datePanel)
-          let dateOpen = controller.dateList != nil && !datePanel.isHidden
-          #expect(datePanel.rows.map(\.title) == [forward ? "Sat, Jan 2, 2027" : "Fri, Jan 1, 2027"])
-          let slashPanel = try open("/", at: forward ? "" : "h")
-          let slash = try keystroke(to: forward ? "h" : "", in: slashPanel)
-          let slashOpen = controller.slash != nil && !slashPanel.isHidden
-          #expect(slashPanel.rows.count == (forward ? 5 : 9))
+          // Which goes first alternates every pair, and each side's direction every two pairs, so neither side always
+          // runs first nor always grows or always shrinks its rows.
+          let dateFirst = pair.isMultiple(of: 2)
+          let forward = (pair / 2).isMultiple(of: 2)
+          var date: (time: Double, changed: Bool) = (0, false)
+          var slash: (time: Double, changed: Bool) = (0, false)
+          var dateOpen = false
+          var slashOpen = false
+          for side in dateFirst ? ["@", "/"] : ["/", "@"] {
+            if side == "@" {
+              let datePanel = try open("@", at: forward ? "1/1" : "1/2")
+              date = try keystroke(to: forward ? "1/2" : "1/1", in: datePanel)
+              dateOpen = controller.dateList != nil && !datePanel.isHidden
+              #expect(datePanel.rows.map(\.title) == [forward ? "Sat, Jan 2, 2027" : "Fri, Jan 1, 2027"])
+            } else {
+              let slashPanel = try open("/", at: forward ? "" : "h")
+              slash = try keystroke(to: forward ? "h" : "", in: slashPanel)
+              slashOpen = controller.slash != nil && !slashPanel.isHidden
+              #expect(slashPanel.rows.count == (forward ? 5 : 9))
+            }
+          }
           everyKeystrokeChangedItsOpenList =
             everyKeystrokeChangedItsOpenList && date.changed && dateOpen && slash.changed && slashOpen
           guard pair > 0 else { continue }
@@ -348,6 +399,7 @@
       /// whose order alternates; the first pair dropped. At the phone's width, and at 1024 (the badges shown).
       @Test(arguments: [CGFloat(390), 1024])
       func the_first_at_with_its_days_not_yet_measured_is_printed(width: CGFloat) throws {
+        defer { CaretList.forgetMeasuredHeights() }
         let clock = ContinuousClock()
         let titles = ["Thu, Nov 26", "Fri, Nov 27", "Sat, Nov 28", "Sun, Nov 29"]
         func firstAt(measured: Bool) throws -> (time: Double, built: Int, measures: Int) {
