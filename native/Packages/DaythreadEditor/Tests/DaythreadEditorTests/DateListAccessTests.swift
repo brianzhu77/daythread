@@ -192,12 +192,13 @@
 
       @Test func at_regular_width_the_rows_carry_their_badge() throws {
         let screen = try editing(width: 1024, height: 768)
+        // The size classes are an iPad's at these widths, for the measured heights they key; whether a row shows its
+        // badge goes by the width alone (`CaretListPlacement.wideFrom`).
         screen.window.traitOverrides.horizontalSizeClass = .regular
         #expect(screen.wait { screen.list.traitCollection.horizontalSizeClass == .regular })
         let typedIn = try screen.focus(Row.p.rawValue)
 
         typedIn.insertText("@")
-        _ = screen.list
         let shown = try panel(screen)
         let badges = ["Today", "Tomorrow", "in 2 days", "in 3 days"]
         #expect(shown.rows.map(\.secondary) == badges)
