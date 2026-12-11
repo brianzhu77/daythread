@@ -310,7 +310,12 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   `UIListContentConfiguration.cell()` with the item's title only (no icon, no group label), the system list cell's
   height (52 points at the default size, measured: not the web's 44), a row that cannot be picked drawn in the
   system's disabled state, the highlighted row in the system's selected look. It never becomes first responder: the
-  line keeps the keyboard and its marked text.
+  line keeps the keyboard and its marked text. A tap on a row that can be picked picks it (a refused row takes no
+  tap): words being composed are committed first, then the `/` and everything after it up to the caret are removed;
+  a line left with no words becomes the picked kind in place, one with words keeps them and the picked kind is a new
+  empty line right after it; a separator takes an empty line's place (or goes after a line with words) and the caret
+  goes to the empty line after it. The list closes, the caret goes to the start of the line changed or made, the
+  keyboard stays up, the line's undo is emptied, and the page saves the change once, as a Return does.
 - **Separator:** one hairline in the system's separator colour.
 - **Placeholder:** a `rectangle.dashed` symbol and the block's name in secondary colour.
 - **Guest row** (slice 1d.2a; today's draft's suggestions): a list cell that is no line of the page. The system's
