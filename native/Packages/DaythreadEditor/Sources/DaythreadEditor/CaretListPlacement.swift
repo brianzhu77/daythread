@@ -18,6 +18,8 @@ enum CaretListPlacement {
   static let padding: CGFloat = 10
   static let roomWanted: CGFloat = 300
   static let maxHeight: CGFloat = 600
+  /// Kept from the bounds' left and right edges whenever the panel fits (R21).
+  static let sideMargin: CGFloat = 10
 
   /// The panel's width in `bounds` (the visible bounds).
   static func panelWidth(accessibilitySizes: Bool, in bounds: CGRect) -> CGFloat {
@@ -58,9 +60,16 @@ enum CaretListPlacement {
       height = min(wanted, max(0, roomBelow))
       y = below
     }
-    // `bottom-start` (`top-start`), then `shift()` with no padding: kept inside the bounds across.
+    // `bottom-start` (`top-start`), then shifted inside the bounds keeping `sideMargin` from either edge (R21, over the
+    // web's `shift()` with no padding); a panel too wide for that is centred. `panelWidth` leaves 20 each side, so the
+    // centring is a guard only.
     let start = rightToLeft ? anchor.maxX - panelWidth : anchor.minX
-    let x = min(max(start, bounds.minX), bounds.maxX - panelWidth)
+    let x: CGFloat
+    if panelWidth <= bounds.width - 2 * sideMargin {
+      x = min(max(start, bounds.minX + sideMargin), bounds.maxX - sideMargin - panelWidth)
+    } else {
+      x = bounds.midX - panelWidth / 2
+    }
     return CGRect(x: x, y: y, width: panelWidth, height: height)
   }
 }

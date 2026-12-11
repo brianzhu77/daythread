@@ -285,6 +285,63 @@
         #expect(screen.controller.lineDrag.collectionView(screen.list, itemsForBeginning: press, at: under).count == 1)
       }
 
+      /// The structure that clips the rows to the panel's rounded shape: a view inside the panel masks to its bounds with
+      /// the panel's corner and fills it, while the panel itself stays unclipped so its shadow draws. The drawn look is
+      /// the screenshots'.
+      @Test func the_rows_are_clipped_to_the_rounded_panel_and_its_shadow_is_not() throws {
+        let screen = try Screen.editing(slashPage())
+        try screen.focus(1, at: 1)
+        let panel = try showSlash(screen)
+        panel.layoutIfNeeded()
+        panel.list.layoutIfNeeded()
+        let holders = sequence(first: panel.list as UIView, next: \.superview).dropFirst().prefix { $0 !== panel }
+        let clipping = try #require(
+          holders.first { $0.clipsToBounds && $0.layer.cornerRadius > 0 }, "a view holding the list clips it, rounded")
+        #expect(clipping.layer.masksToBounds)
+        #expect(clipping.layer.cornerRadius == 13)
+        #expect(clipping.layer.cornerCurve == .continuous)
+        let clipped = clipping.convert(clipping.bounds, to: panel)
+        #expect(near(clipped, panel.bounds), "the clipping view \(clipped) is the panel \(panel.bounds)")
+        let listFrame = panel.list.convert(panel.list.bounds, to: panel)
+        #expect(near(listFrame, panel.bounds), "the list \(listFrame) fills the panel \(panel.bounds)")
+        #expect(!panel.clipsToBounds && !panel.layer.masksToBounds, "the panel itself is not clipped")
+        #expect(panel.layer.shadowOpacity > 0 && panel.layer.shadowPath != nil, "the panel draws the shadow")
+      }
+
+      /// R22: the indicators flashed once when the list opens with rows it does not show (nine rows of 52 in a panel
+      /// held to 380), never at a filter keystroke, never when every row shows, nothing while the list is closed.
+      @Test func the_indicators_flash_once_at_an_open_with_rows_hidden() throws {
+        let screen = try Screen.editing([block("a", "paragraph", text: "Walk"), block("b", "paragraph", text: nil)])
+        let typedIn = try screen.focus(1)
+        typedIn.insertText("a")
+        _ = screen.list
+        #expect(screen.controller.caretList == nil, "a keystroke with the list closed makes nothing")
+        typedIn.insertText("/")
+        _ = screen.list
+        let panel = try #require(screen.controller.caretList)
+        #expect(panel.rowsHeight(width: panel.bounds.width) > panel.bounds.height + 0.5, "rows hidden")
+        #expect(panel.indicatorFlashes == 1)
+        typedIn.insertText("h")
+        _ = screen.list
+        #expect(panel.rows.count == 5)
+        #expect(panel.indicatorFlashes == 1, "a filter keystroke flashes nothing")
+        screen.controller.showCaretList(
+          panel.rows, anchor: NSRange(location: 1, length: 2), in: typedIn, keepingHighlight: true, onPick: { _ in })
+        _ = screen.list
+        #expect(panel.indicatorFlashes == 1, "a redraw flashes nothing")
+      }
+
+      @Test func an_open_with_every_row_shown_flashes_nothing() throws {
+        let screen = try Screen.editing(slashPage(), height: 1200)
+        let slashLine = try screen.focus(1, at: 1)
+        let twoRows = Array(slashRows().prefix(2))
+        screen.controller.showCaretList(twoRows, anchor: slashRange, in: slashLine, opening: true, onPick: { _ in })
+        _ = screen.list
+        let panel = try #require(screen.controller.caretList)
+        #expect(abs(panel.rowsHeight(width: panel.bounds.width) - panel.bounds.height) <= 0.5, "every row shown")
+        #expect(panel.indicatorFlashes == 0)
+      }
+
       @Test func the_highlight_starts_on_the_first_row_it_can_and_wraps() throws {
         let screen = try Screen.editing(slashPage())
         try screen.focus(1, at: 1)

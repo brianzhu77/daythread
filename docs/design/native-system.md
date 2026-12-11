@@ -299,14 +299,17 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
 - **The list at the caret** (slice 1f.2, D77 with the plan's Corrections 13 to 15; the web's `/` menu): a panel the
   page owns, laid over the rows at the `/`, at every width (on the phone too; never a strip on the keyboard). It is
   placed as the web places its menu (`suggestion-menu-placement.ts`): 10 points under the words from the `/` to the
-  caret, its leading edge at the `/` (its trailing edge, right to left), shifted across to stay inside the screen; above
+  caret, its leading edge at the `/` (its trailing edge, right to left), shifted across to stay inside the screen and
+  10 points clear of its left and right edges whenever it fits (R21; the web's `shift()` keeps no padding); above
   them instead when less than 300 points are left below (down to the keyboard's top, 10 points short of it) and more
   are left above. Under a width of 900 points it takes the web's phone figures, `min(280, width - 40)` wide and at most
   `min(380, half the visible height)` tall; from 900 the desktop's, 280 wide and at most 420 tall; never taller than
   600 nor than the room it is given. At the accessibility sizes it is up to 360 wide and holds at least two and a half
   rows (on a phone still at most half the visible height). It is laid out in the list's content, so it moves with its
   line as the page scrolls, and is placed again at each scroll and each layout (a width or keyboard that changes); no
-  scroll closes it, and it changes no inset or offset of the page. Look: the notice's material
+  scroll closes it, and it changes no inset or offset of the page. When it opens with more rows than it shows, its
+  scroll indicators are flashed once, the system's hint that there is more (R22); never at a later keystroke, a
+  redraw, or when every row shows. Look: the notice's material
   (`UIBlurEffect(style: .systemMaterial)`), a 13-point corner, a 1-pixel border in the separator colour, a shadow of
   black at 0.15, radius 12, 4 points down. Rows: a system list (plain, no separators, clear), each row
   `UIListContentConfiguration.cell()` with the item's title only (no icon, no group label), the system list cell's

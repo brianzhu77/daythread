@@ -49,6 +49,11 @@ once Task 1 is merged.
 every width (the controller's ruling on D77's phone half, Correction 13); the strip on the keyboard and its task are
 gone, and the tasks renumbered (eleven).
 
+**Status (2026-12-11):** Tasks 1 to 10 built: the `/` list at the caret, seen on the simulator against 3750 at the
+default and the largest size, light and dark (`tests/evidence/native-phase-1f2/`), and the whole run made in its three
+runs (Task 10's record). M2 passes since R19; M3's 2 ms bar was missed and the miss ruled accepted (R20). Left: Task
+11, his checks on his own data, with the hand checks added while building (under Task 10's Decisions).
+
 ## Global Constraints
 
 - **Behaviour tests first (Brian, 2026-11-25).** Each task commits its failing behaviour tests on their own, as
@@ -1332,12 +1337,12 @@ order; milliseconds.
     Ruling 14's `caretList == nil` before the first `/`, pinned by `SlashOpenTests` and Task 5's count test.) Reverted;
     nothing further changed: the next step (measuring the heights at the host's build, or sharing the caches across
     screens) is the controller's.
-- **M3 misses** (3.6 to 4.1 against 2). **Breakdown, measured (the probe, median of 50, the list's rows alternating
+- **M3 misses** (3.6 to 4.1 (the first round's three runs; all eight: 3.57 to 4.26) against 2). **Breakdown, measured (the probe, median of 50, the list's rows alternating
   five and nine):** the filter `SlashList.items(query:)` 0.008; `rowsHeight` after a change of rows 0.021 (the cached
   sum); the host's `show` (the diffable apply, the cells reconfigured, the highlight selected) with the panel's list
   laid out 2.66; with the frame changed (260 and 358 points) and the page laid out 2.73. So the named suspects
   `rowsHeight` and the filter are not it; the apply and the cells' reconfiguration and layout are about 2.7 of the
-  3.6 to 4.1; the rest (nine `canPick`, the placement's inputs, the anchor's selection rects) was not split. Nothing
+  3.6 to 4.1 (the first round's three runs; all eight: 3.57 to 4.26); the rest (nine `canPick`, the placement's inputs, the anchor's selection rects) was not split. Nothing
   was changed: a change beyond a cache is the controller's.
 - **The bars bite.** With every limit turned to 0.001 ms (not committed, the file put back, `cmp` equal): M2, M3 and
   the scroll failed (`median(firstOpens) < 0.001`, `difference < 0.001` twice); **M10 did not**: its medians (0.0000
@@ -1873,5 +1878,135 @@ order; milliseconds.
   editor's `swift test` 68 in 8; the Mac Catalyst build succeeds.
 
 ### Task 10
+
+- **The looks** (`SlashUITests.testTheSlashListLooks`, on request, `TEST_RUNNER_DAYTHREAD_SLASH_LOOKS=1`; one run from
+  01:28, 525 s with the build, the test 406 s, passed; `iPhone 17, OS=26.5`, on 3750, the seed put back after each
+  look): four looks at the default and the largest size (`-UIPreferredContentSizeCategoryName
+  UICTContentSizeCategoryAccessibilityXXXL`), light and dark (`XCUIDevice.shared.appearance`, put back to `.light` in a
+  synchronous teardown block), each a fresh launch, sixteen screenshots in `tests/evidence/native-phase-1f2/`. The
+  placement is the rule's, not forced: a new line after `Long walk` lands right above the keyboard and the panel opens
+  ABOVE it (as Task 6 measured); the panel BELOW its line is the new line after `Slept well` near the top of the
+  screen. Frames in points (window 402 by 874, the keyboard's top 583 in every look) (round 0; superseded by Round 1
+  below: x 32 and 112; the panel does clip):
+
+  | look | default | largest |
+  |---|---|---|
+  | `after-long-walk-*`: `/` in a new line after `Long walk`, nine rows, `Task` highlighted | panel (57, 147, 280, 379) above the line at y 537; 7 rows shown whole | panel (42, 126, 360, 357) above the line at y 494; 3 rows whole (rows 93.33) |
+  | `filtered-h-*`: then `h` | (57, 266, 280, 260), the five rows `Heading 2`, `Heading 1`, `Heading 3`, `Body`, `Separator`, `Heading 2` highlighted | (42, 126, 360, 357), 3 rows whole |
+  | `after-slept-well-*`: `/` in a new line after `Slept well` | panel (57, 313.67, 280, 242.33) below the line at y 282.67; 4 rows whole | (42, 317.67, 360, 238.33) below the line at y 243.67; 2 rows whole |
+  | `nested-basil-*`: `/` at `Basil`'s end | (112.67, 147, 280, 379) above `Basil/` at y 537; the three headings dimmed | (42, 126, 360, 357) above it at y 494; `Heading 2` dimmed |
+
+  Each asserts the rows shown wholly inside the panel (top to bottom, the list's first ones, two at least) by their
+  titles, the highlighted row selected, the panel inside the window and at least 10 points clear of the keyboard and
+  of the `/`'s line; in `nested-basil` each shown heading row not enabled and the others enabled; at the largest size
+  the panel at least 2.5 of its shortest row tall (357 and 238.33 against 233.33) and each shown row's title inside
+  its row.
+- **Seen, each file read** (round 0; superseded by Round 1 below: x 32 and 112; the panel does clip): light and dark alike, the panel is a rounded card with a soft shadow on the material, the
+  highlighted row in the system's grey selection, titles only in the body style; the page's lines show beside it and
+  around it, and the `/`'s line and its caret are never under it. In `nested-basil` the three heading rows are drawn
+  in the tertiary grey, `Task`, `Bullet List`, `Quote` and `Numbered List` in the label colour. At the largest size the
+  titles are large and whole (one line each; `Numbered List` is not among the rows shown), the panel 360 wide from
+  x 42 to the window's right edge (the web's `shift()` with no padding). **Two things a person may notice:** (1) where
+  the panel's last row is cut by its bottom edge (`after-slept-well-*`, the `filtered-h-largest-*` and
+  `after-long-walk-largest-*` shots), that row's title is drawn past the panel's rounded bottom edge (the descenders
+  of `Heading 3` at the default size, of `Heading 2`, `Heading 1` and `Body` at the largest), and in `after-slept-well`
+  it meets the page's line just under the panel (`Cherry tomatoes`, `Garden`): the panel's list does not clip its rows
+  to the panel's shape. Seen on the screenshots only, not measured; nothing was changed (product code, not this
+  task's). (2) The panel at the largest size touches the window's right edge.
+- **The bite** (not committed; `CaretListPlacement.swift` put back, `cmp` equal): the flip above made dead
+  (`if false, roomBelow < roomWanted, …`): the first look's panel is placed below the line after `Long walk` with 6
+  points of room, and the test failed at `SlashUITests.swift:300`, "the list's first row Task,
+  after-long-walk-default-light": no row of the list could be shown.
+- **`bringNearTheTop`** drags the page until the line is within 40 points under the navigation bar; at the default size
+  `Slept well` stood at the frames Task 6 measured (the new line at 282.67).
+- **The whole run** (Global Constraints), each run its own taking of the lock and its own watchdog, at
+  `83ed025b` (the looks test committed; nothing of the app changed after it):
+  - The app's unit tests (`-only-testing:DaythreadTests`, watchdog 30 minutes; 01:40 to 01:54): **13.9 minutes**
+    (834 s), passed: 914 Swift tests in 65 suites (1 known issue) and 39 XCTests (6 skipped), as before. The known
+    flake `DayLineTests.a_line_gone_by_the_jump_says_couldnt_find_that_line` did not fail.
+  - `ui-test.sh --part a` (watchdog 50; 01:54 to 02:23): **29.1 minutes** (1748 s), passed: 72 tests, 1 skipped
+    (`testTheSlashListLooks`, on request), 0 failures; `SlashUITests` 3 tests, 1 skipped, 42.0 s.
+  - `ui-test.sh --part b` (watchdog 50; 02:24 to 02:50): **26.3 minutes** (1575 s), **failed**: 71 test cases, 60
+    passed, 10 skipped (on request), **1 failed**: `DayRowSheetsUITests.test_day_row_sheets_looks` at
+    `DayRowSheetsUITests.swift:378`, "upright" (the test runner restarted after it, as after any failure there, and
+    ran the rest of the part: every other test passed).
+  - **The failure, read** (the result bundle's log and screenshots): in `afterARotation` the app turned to landscape
+    (`ROTATION: the app turned`, `Stop repeating`'s line 678 wide against 330 upright); `touchBothControls` then
+    tapped `Sand the door`'s line, which jumps the page to `Fix the door`'s line (the screenshot `the line touched,
+    landscape`: `Mount the mirror`, `Fix the door`, `Sand the door`, `Plan the trip` on screen, `Stop repeating`
+    scrolled off above); back in portrait the test waits 15 s for `Stop repeating`'s line to exist at its upright
+    width without bringing it on screen, and the list holds no row scrolled off, so `stop.exists` stays false (the
+    log polls it 15 times, each "Checking existence"). Nothing of the `/` list is on that path (no `/` typed, no host
+    made). **Run again alone** (`ui-test.sh -only-testing:DaythreadUITests/DayRowSheetsUITests`, 02:50 to 02:57,
+    424 s): the same test failed the same way at `:378`; the class's other 7 tests passed. **On main** (`f415a912`, a
+    detached worktree in the scratch folder with its own derived data, the test alone, 02:58 to 03:03, 308 s): the
+    same failure at `:378`, the same `ROTATION` line. So it is not this slice's: the test fails on the base today
+    (Friday, Dec 11, the seed's today); 1f.3a's whole run passed it. Nothing was changed for it (the test is not this
+    task's, and the rule forbids changing the app to make a UI test pass). Main's worktree was removed afterwards.
+  - The parts differ by 2.8 minutes (29.1 against 26.3): no rebalancing. The whole run's counts: 914 Swift tests and
+    39 XCTests (6 skipped) in the unit run, and 143 UI test cases (72 + 71; 11 skipped, 1 failed).
+- **Hand checks added while building** (for the controller to carry into Task 11):
+  - A tap on a row of the list on a page of two lines: only the pick happens, no line added at the end.
+  - Escape, the arrows and Return on a hardware keyboard, with and without a Chinese composition open over the list
+    (Escape cancels the composition, the candidates take the arrows and Return).
+  - A lone `/` dragged into a line opens the list (accepted).
+  - VoiceOver: `9 choices` heard whole after the typed `/`, the rows where the panel sits, the line's custom actions
+    picking.
+  - Whether a paste of a lone `/` opens nothing on a device.
+  - At the largest text size the panel 10 pt clear of the screen's right edge (R21).
+  - The scroll indicators flashed once when the nine rows open (R22), not again as he types the query.
+  - A cut last row above a page line (R24): does it read as one line?
+- **The controller's rulings, round 1:**
+  - **R21:** the panel keeps 10 pt from the bounds' left and right edges whenever it fits, in both writing directions
+    (over the port of the web's `shift()` with no padding).
+  - **R22:** when the list opens with rows taller than the panel, its scroll indicators are flashed once; at open only.
+  - **R23:** `DayRowSheetsUITests.test_day_row_sheets_looks` fixed on this branch, test code only.
+  - **R24:** the part-shown last row stays as the system list draws it, cut at the panel's edge; the panel's height is
+    not snapped to whole rows (the web's menu cuts its last row the same way; the remedy if wrong is a height snapped to
+    whole rows and a half, one function in `CaretListPlacement`).
+  - **R25:** `c706f0a2` keeps its `fix(native):` prefix (main carries 76 `fix(native):` commits; history is not
+    rewritten).
+  - The two parentheses in Task 9's M3 bullet were authorised by the controller (Task 9's deferred minor, carried to
+    this task), and now read "the first round's three runs".
+- **Round 1, as built:**
+  - **The cut row (concern 1) was not a clipping fault.** The panel's material clips (`clipsToBounds`, a 13 pt
+    continuous corner) and so does the list inside it (read off the views in a hosted probe). Read pixel by pixel at
+    3x, round 0's `after-slept-well-default-light` and `-largest-light` show `Heading 3`'s (and `Heading 2`'s) glyphs
+    cut flat at the panel's bottom edge, with the page's `Cherry tomatoes` (`Garden`) cut flat just under it: the
+    two halves meet at the faint border and read as one line drawn past the panel. Nothing changed for it; a hosted
+    guard was added (`CaretListTests.the_rows_are_clipped_to_the_rounded_panel_and_its_shadow_is_not`), green from its
+    first run: it proves the structure that clips (a view holding the list masks to its bounds with a 13 pt continuous
+    corner and is the panel's bounds; the panel itself unclipped, drawing the shadow), not the drawn look, which the
+    retaken screenshots show. The looks test can assert
+    nothing more of it without pixels: the retaken screenshots are the proof.
+  - **R21** in `CaretListPlacement.frame` (`sideMargin` 10). Cases changed: `shifted_inside_at_the_right_edge` 110 to
+    100, `wide_shifted_inside` 744 to 734; added: the 360-wide panel in a 402 window anchored at 42 sits at 32, a panel
+    that fits is unmoved (57; right to left 22), a `/` near the left edge pulled to 10 and no further (both directions,
+    and 30 in bounds starting at 20), right to left at the right edge 100. Before, a panel wider than the bounds was
+    pushed flush with the right edge; the panel's width leaves 20 each side, so the centring is a guard only, and it
+    has no test: `frame` works the width out itself (at most the bounds' width less 40), so no input reaches it. The looks
+    test asserts the panel at least 10 pt inside the window's sides.
+  - **R22:** `showCaretList(opening:)`, passed by the typed `/`'s open only; when the rows as laid out are taller than
+    the placed panel, `CaretList.flashIndicators()` flashes at the next layout (`indicatorFlashes` counts). Hosted:
+    1 after `/` in 390x844, still 1 after `h` and after a redraw, nothing made by a keystroke with the list closed; 0
+    for two rows opened in a 390x1200 window (nine rows never fit: every cap is 420 or less against 468).
+  - **R23, the cause:** the rotation branch runs only when the simulator turns the app. In every recorded run before
+    this slice it did not (1f.3a's whole run: `DraftUITests` landscape skipped in part a, "two landscape tests" in
+    part b; 1e.3c: "the simulator did not turn the app"), so the `upright` wait was never reached. In this slice's
+    runs the same simulator (`iPhone 17`, iOS 26.5, the only one of that name on 26.5) turns the app: `DraftUITests`
+    and `RowUITests` landscape passed, only `MorningUITests`' skipped. Turned, the landscape touches open `Fix the
+    door`'s line (the page's designed jump), `Stop repeating`'s row leaves the screen and is not kept, and back upright
+    the wait never sees it. Not the seed (3749's dates change a tag's weekday word, no row), not the jump (1e.3c's
+    rule), not a merged slice. Why the simulator turns now is not established. The test now waits for the window
+    upright, scrolls to the top and `reach`es the row before reading its width; alone: passed, 520 s.
+  - **Runs at `54e9478b`**, each inside the lock with its watchdog, the clock between 03:16 and 04:56, free disk 63 GB
+    or more: all `DaythreadEditorTests` 624 tests in 44 suites passed (1 known issue, `PillTests`), 275 s; `swift
+    test` 72 in 8 suites; the Catalyst build succeeded. `SlashCostTests` with the budget on: M10 median 0.0000 ms
+    (none) and 0.0007 ms (`/`) against 0.1; M2 11.95 ms against 16 (no measuring list built, 7 cells each); M3 open
+    7.06 ms against 8.33 (closed 3.37, difference 3.68, R20); the scroll 1.23 open, 0.89 closed, difference 0.34 against
+    1. The looks again: passed, 471 s with the build; the default panel at x 57 (`nested-basil` 112, was 112.67), the
+    largest at x 32 to 392; the sixteen screenshots replaced. The whole run: app unit tests 836 s (914 Swift tests in
+    65 suites, 1 known issue; 39 XCTests, 6 skipped), passed; `--part a` 1751 s (72 tests, 1 skipped), passed;
+    `--part b` 1907 s (71 tests, 10 skipped), passed, `test_day_row_sheets_looks` among them with the app turned.
 
 ### Task 11

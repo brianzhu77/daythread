@@ -30,6 +30,10 @@
     private(set) var highlighted: Int?
     /// Snapshot applies (tests).
     private(set) var applies = 0
+    /// Times the scroll indicators were flashed (tests).
+    private(set) var indicatorFlashes = 0
+    /// A flash asked for, made at the next layout, once the list has its frame and its rows.
+    private var flashWanted = false
     /// Measuring lists built in the process (tests).
     private(set) static var measuringListsBuilt = 0
 
@@ -179,6 +183,20 @@
     override func layoutSubviews() {
       super.layoutSubviews()
       layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: 13).cgPath
+      if flashWanted {
+        flashWanted = false
+        guard !isHidden else { return }
+        list.layoutIfNeeded()
+        list.flashScrollIndicators()
+        indicatorFlashes += 1
+      }
+    }
+
+    /// The scroll indicators flashed once at the next layout (R22): the system's hint that the list holds rows it
+    /// does not show.
+    func flashIndicators() {
+      flashWanted = true
+      setNeedsLayout()
     }
 
     /// Shows `rows`, applying a snapshot only when they changed; the highlight goes to the first row that can be
