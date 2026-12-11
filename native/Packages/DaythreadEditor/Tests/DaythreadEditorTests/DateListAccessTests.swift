@@ -138,6 +138,7 @@
         typedIn.insertText("@")
         let first = try #require(typedIn.accessibilityCustomActions)
         let again = try #require(typedIn.accessibilityCustomActions)
+        #expect(first.prefix(4).map(\.name) == fourDays, "the four days' actions, compared below")
         #expect(first.count == again.count)
         #expect(zip(first, again).allSatisfy { $0 === $1 }, "the same rows, the same actions")
 
