@@ -1483,6 +1483,44 @@ Built (the builder's notes):
 
 ### Task 5
 
+**Step 1, measured (2026-12-11, uncommitted probes, each run inside the lock).**
+
+- *On the simulator* (`ChipsUITests`, seeded 3751, its today 2026-12-11; the caret at the end of ` Review the notes`,
+  `useKeyboard(.english)`, `typeText("\n")`): `typeText("@")` reaches the new line as typed (its value `@`), the list
+  showing `Fri, Dec 11`, `Sat, Dec 12`, `Sun, Dec 13`, `Mon, Dec 14`; then `typeText("tomorrow")` leaves the value
+  `@tomorrow` (not autocorrected), the list's one row `Sat, Dec 12`, no badge. Window 402 x 874; the keyboard's top 583;
+  the focused line (57, 537, 329 x 20.33). Four days: the panel (57, 318, 280 x 208), four cells of 52, its bottom 11 pt
+  above the line and 57 above the keyboard (placed above the line: less than 300 pt left below). One row: the panel
+  (57, 474, 280 x 52), 11 pt above the line, 57 above the keyboard. Both premises hold; no stop.
+- *Hosted* (a probe in the controller, reverted): the chip made by the Core, the row's words learnt, `redrawLine`, then
+  `selectedRange` set after the chip: in the same turn `(2, 0)`, the line's text U+FFFC and a space; after half a
+  second of run-loop turns still `(2, 0)`, the line first responder, `syncedText` equal to its text. Ruling 8's way
+  stands; no fallback to `restructure`.
+- *The brief's `updateConfigurationIfNeeded()`* is no member of a `UICollectionViewCell` (the probe's first build
+  failed on it); `redrawLine`'s `redrawWords` already applies the configuration in the same turn
+  (`updateConfiguration(using: configurationState)`), which is what the step needed. `drawMadeChip` calls the cell's
+  `lineTextDidChange()` after it so the row is sized again for the pill.
+
+**Built.** `pickDate(_:)` follows `pickSlash`: the hint refused at once unless the list was read while marked (then
+the hint stands for what the commit will list, so the commit is made and the row read again); `commitComposition`;
+the waiting words read; `readDateList` reads the row again from the line; `canMakeDateChip` before `makeEventID()`,
+so a refused pick makes no id; `makeDateChip`; the list closed; `drawMadeChip(in:caret:)`; one report; `onTyped`.
+The list's `onPick` calls it. `drawMadeChip` learns the row's words as `typed(in:caret:)` does, `redrawLine`, sizes
+the row, sets the caret and the typing attributes, and empties the line's undo.
+
+**Tests and bites (not committed, the tree put back byte for byte).** Red: the hosted suite did not compile (no
+`pickDate`); the UI test failed at the server's wait after the touch, every frame check before it passing. Green:
+`DatePickScreenTests` 12 of 12; `ChipsUITests` 8 (4 passed, the 4 looks skipped on request). Bites: the date list's
+`onPick` made `{ _ in }` again: `testAtTomorrowMakesAChip` fails ("the server does not hold tomorrow's chip and a
+space after Review the notes after 10.0 s"). `commitComposition()` taken out of `pickDate`:
+`a_pick_while_marked_commits_and_picks_nothing_when_the_commit_closed_it` fails five ways (`reports.count == 1`,
+`@frix`, closed, nothing marked, not composing). The line's `removeAllActions()` taken out: the red commit's
+`the_line_s_undo_is_cleared_after_a_chip` stayed GREEN (the typed `@fri` was not shown to be undoable before the
+pick); the test now first waits for `canUndo` after typing, and with the mutation fails at `!undoing.canUndo`.
+Guards, green against any `pickDate` that refuses: `the_hint_row_picks_nothing` (its tap is refused by the row's
+`pickable`, Task 4's) and `a_pick_reads_the_row_as_shown` (the outside change closes the list, Task 4's
+`readDateListAfterRedraw`, so the pick meets no list); recorded as such, not made to bite.
+
 ### Task 6
 
 ### Task 7
