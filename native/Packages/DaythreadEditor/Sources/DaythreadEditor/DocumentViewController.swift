@@ -549,6 +549,11 @@
     }
 
     @objc private func revealCaretAfterTextSizeChange() {
+      // The list at the caret: its rows measured again at the new size, and placed again by them.
+      if caretListAnchor != nil {
+        collectionView.layoutIfNeeded()
+        placeCaretList()
+      }
       guard let line = focusedLine else { return }
       collectionView.layoutIfNeeded()
       revealCaret(of: line, animated: false)
@@ -557,6 +562,168 @@
     public override func viewDidLayoutSubviews() {
       super.viewDidLayoutSubviews()
       followKeyboard()
+      guard caretListAnchor != nil, let caretList else { return }
+      // Hit-testing follows the subviews' order, not `zPosition`: cells the layout added go under the panel.
+      if collectionView.subviews.last !== caretList { collectionView.bringSubviewToFront(caretList) }
+      // A scroll lays the list out after its `scrollViewDidScroll` placed the panel: one placement a frame, so the
+      // layout places it only when something it is placed by changed (rows added above the line, the width, the
+      // keyboard, the text size).
+      guard let inputs = caretListInputs(), inputs != placedWith else { return }
+      place(caretList, by: inputs)
+    }
+
+    // MARK: the list at the caret
+
+    /// The list at the caret, made at its first show (Ruling 14); nil until then.
+    private(set) var caretList: CaretList?
+    /// How many times the list was placed (tests bound it).
+    private(set) var caretListPlacements = 0
+    /// What the shown list is placed against: the line and its words from the `/` to the caret (UTF-16). Nil while the
+    /// list is hidden.
+    private var caretListAnchor: (line: LineTextView, range: NSRange)?
+    /// What the list was last placed by.
+    private var placedWith: CaretListInputs?
+
+    /// The last change `absorb` gave the page from a line, for the `/` check, which consumes it.
+    struct TypedRead: Equatable {
+      let row: String
+      /// UTF-16, in the line's words before the change.
+      let start: Int
+      let inserted: String
+      var endsComposition: Bool
+    }
+
+    /// The `/` list open in a row: its `/`'s offset, the query read last, the UTF-16 length of the last query that
+    /// listed an item, and the items listed.
+    struct SlashState: Equatable {
+      let row: String
+      let trigger: Int
+      var query: String
+      var usefulLength: Int
+      var items: [SlashList.Item]
+    }
+
+    /// The `/` list open, shown or hidden (Ruling 3); nil while it is closed.
+    private(set) var slash: SlashState?
+    /// Times the filter ran (tests).
+    private(set) var slashFilterRuns = 0
+    /// Set by `absorb`, taken by `lineTextDidChange`.
+    private var lastRead: TypedRead?
+
+    /// Everything the panel's frame is worked from, in the visible bounds' coordinates, with the offset that turns it
+    /// into the list's content coordinates.
+    private struct CaretListInputs: Equatable {
+      let rows: Int
+      let rowHeight: CGFloat
+      /// The rows as laid out at the panel's width.
+      let rowsHeight: CGFloat
+      let accessibilitySizes: Bool
+      let anchor: CGRect
+      let bounds: CGRect
+      let keyboardTop: CGFloat
+      let rightToLeft: Bool
+      let offset: CGPoint
+    }
+
+    /// Shows `rows` at `anchor` (UTF-16, from the `/` to the caret) of `line`; no rows hides the view, which stays made.
+    /// `keepingHighlight`: the same query shown again (`CaretList.show`). `opening`: the list just opened; its scroll
+    /// indicators are flashed when its rows are taller than the panel (R22), never at a later show.
+    func showCaretList(
+      _ rows: [CaretList.Row], anchor: NSRange, in line: LineTextView, keepingHighlight: Bool = false,
+      opening: Bool = false, onPick: @escaping (Int) -> Void
+    ) {
+      guard !rows.isEmpty else {
+        hideCaretList()
+        return
+      }
+      let host = caretList ?? makeCaretList()
+      host.onPick = onPick
+      host.show(rows, keepingHighlight: keepingHighlight)
+      host.isHidden = false
+      caretListAnchor = (line, anchor)
+      placeCaretList()
+      if opening, let placed = placedWith, placed.rowsHeight > host.bounds.height + 0.5 { host.flashIndicators() }
+    }
+
+    func hideCaretList() {
+      caretListAnchor = nil
+      placedWith = nil
+      caretList?.isHidden = true
+      // A pick handed on after the list is gone would act on a query no longer there.
+      caretList?.onPick = nil
+    }
+
+    private func makeCaretList() -> CaretList {
+      let host = CaretList()
+      collectionView.addSubview(host)
+      caretList = host
+      return host
+    }
+
+    /// Whether `point` (the page list's coordinates) lies on the shown list at the caret: a touch there is the panel's,
+    /// never the page's (no tap under the last line, no lift of the row under it).
+    func caretListHolds(_ point: CGPoint) -> Bool {
+      guard caretListAnchor != nil, let caretList else { return false }
+      return caretList.frame.contains(point)
+    }
+
+    /// A scroll of the page: the panel, laid out in its content, moved with its line; it is placed again (below or
+    /// above, its height) as the web's `autoUpdate` does. No scroll closes it (Correction 14).
+    fileprivate func pageDidScroll() {
+      guard caretListAnchor != nil else { return }
+      placeCaretList()
+    }
+
+    private func placeCaretList() {
+      guard let caretList, let inputs = caretListInputs() else { return }
+      place(caretList, by: inputs)
+    }
+
+    /// The web's placement (`CaretListPlacement`) in the visible bounds: the collection view's frame under its top
+    /// inset (Ruling 11), the origin at the frame's top. The panel is a subview in the list's content coordinates, so
+    /// the frame is offset by `contentOffset` and moves with its line between placements. No inset or offset of the
+    /// page changes: the panel floats over the rows, as the web's menu does.
+    private func place(_ caretList: CaretList, by inputs: CaretListInputs) {
+      caretListPlacements += 1
+      placedWith = inputs
+      let placed = CaretListPlacement.frame(
+        rows: inputs.rows, rowHeight: inputs.rowHeight, rowsHeight: inputs.rowsHeight,
+        accessibilitySizes: inputs.accessibilitySizes,
+        anchor: inputs.anchor, bounds: inputs.bounds, keyboardTop: inputs.keyboardTop, rightToLeft: inputs.rightToLeft)
+      caretList.frame = placed.offsetBy(dx: inputs.offset.x, dy: inputs.offset.y)
+    }
+
+    /// The shown list's inputs read off the screen now; nil while it is hidden.
+    private func caretListInputs() -> CaretListInputs? {
+      guard let caretList, let shownAt = caretListAnchor else { return nil }
+      let line = shownAt.line
+      let list = collectionView
+      let offset = list.contentOffset
+      let top = list.adjustedContentInset.top
+      let accessibilitySizes = list.traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+      let bounds = CGRect(x: 0, y: top, width: list.bounds.width, height: list.bounds.height - top)
+      let width = CaretListPlacement.panelWidth(accessibilitySizes: accessibilitySizes, in: bounds)
+      // The guide's frame is in the list's bounds, which move with the offset at once (measured, Task 4).
+      return CaretListInputs(
+        rows: caretList.rows.count, rowHeight: caretList.rowHeight, rowsHeight: caretList.rowsHeight(width: width),
+        accessibilitySizes: accessibilitySizes,
+        anchor: line.convert(rect(of: shownAt.range, in: line), to: list).offsetBy(dx: -offset.x, dy: -offset.y),
+        bounds: bounds,
+        keyboardTop: list.keyboardLayoutGuide.layoutFrame.minY - offset.y,
+        rightToLeft: line.effectiveUserInterfaceLayoutDirection == .rightToLeft, offset: offset)
+    }
+
+    /// The union of `range`'s rects in `line` (the caret's rect when it has none).
+    private func rect(of range: NSRange, in line: LineTextView) -> CGRect {
+      let length = (line.text as NSString).length
+      let location = min(range.location, length)
+      guard let start = line.position(from: line.beginningOfDocument, offset: location),
+        let end = line.position(from: start, offset: min(range.length, length - location)),
+        let span = line.textRange(from: start, to: end)
+      else { return line.caretRect(for: line.endOfDocument) }
+      let union = line.selectionRects(for: span).map(\.rect).filter { !$0.isNull && !$0.isInfinite }
+        .reduce(CGRect.null) { $0.union($1) }
+      return union.isNull ? line.caretRect(for: start) : union
     }
 
     /// Draws a page that is not edited. A row that is the same as before is left alone, one whose content or status
@@ -572,6 +739,7 @@
     /// no guest of one page is drawn on the next. The page and its guests in one call, so a guest can leave in the
     /// update that brings the row it became. The same in `edit` and `replace`.
     public func show(page: Page, in workspace: Workspace, index: TodoIndex? = nil, guests: [GuestRow]? = nil) {
+      if slash != nil { closeSlash() }
       finishEditing()
       adopt(index, of: workspace)
       take(guests, for: page.id, afresh: false)
@@ -648,6 +816,7 @@
         replace(document: page.document, in: workspace, index: index, guests: guests)
         return
       }
+      if slash != nil { closeSlash() }
       finishEditing()
       // Another account's page, even with the same id: nothing of a jump on the one before is kept or tinted.
       if afresh { endJump() }
@@ -699,7 +868,11 @@
       // The marked text can end without the line being told (an edit of its text outside the input system): the
       // composing row's line is read as a commit is. With no line to read, the composition ends with nothing read,
       // as in `finishEditing`. Either way the host never sends a change over a page still composing.
-      if let id = composingRow, let line = lineView(for: id), line.markedTextRange == nil { read(line) }
+      if let id = composingRow, let line = lineView(for: id), line.markedTextRange == nil {
+        read(line)
+        // No report of the line follows to take what it read: it opens no list later.
+        lastRead = nil
+      }
       if composingRow != nil {
         composingRow = nil
         // The page already is the latest from outside; drawn again, the row that was pinned is drawn from it.
@@ -767,6 +940,8 @@
       // Every row, the one composed in included, is drawn from this page and today.
       if pinned == nil { composingRowFactsAreStale = false }
       draw(rows, pageID: pageID, pageDate: pageDate, in: workspace, editable: editable, pinned: pinned?.id)
+      // Ruling 8: an open list is read again after every redraw, and closes when its `/` is no longer where it was.
+      if slash != nil { readSlashAfterRedraw() }
     }
 
     /// `pinned`: a row that is not redrawn, however the page or the workspace draws it now.
@@ -1136,6 +1311,24 @@
       screen?.dayAsked(date)
     }
 
+    func lineTextViewListIsOpen(_ line: LineTextView) -> Bool {
+      screen?.slashListIsShown(at: line) ?? false
+    }
+
+    func lineTextView(_ line: LineTextView, movesList direction: LineTextView.Direction) {
+      guard let screen, screen.slashListIsShown(at: line) else { return }
+      screen.moveSlash(direction)
+    }
+
+    func lineTextViewClosesList(_ line: LineTextView) {
+      guard let screen, screen.slashListIsShown(at: line) else { return }
+      screen.closeSlash()
+    }
+
+    func lineTextViewListActions(_ line: LineTextView) -> [UIAccessibilityCustomAction] {
+      screen?.slashListActions(at: line) ?? []
+    }
+
     /// A tap on a date chip's pill asks for its day; any other text item (a page reference's token) does what it did.
     func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
       guard let line = textView as? LineTextView, case .textAttachment = textItem.content,
@@ -1218,6 +1411,10 @@
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
       // The page is his to move: a row a jump put in place is no longer kept there.
       screen?.endJumpKeep()
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+      screen?.pageDidScroll()
     }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
@@ -1562,10 +1759,11 @@
     /// What a press at `point` (the list's coordinates) on the row at `indexPath` holds, or nil (no drag starts): none
     /// on the Mac (D76), on a page only shown, while an action is out, on a guest (D92), on a control of the row (the
     /// circle, a mark: their own press wins first anyway, this is the safeguard), in the caret's line (Correction 3),
+    /// on the shown list at the caret (`caretListHolds`),
     /// or on a row whose id the page does not hold exactly once (`x#2`, a repeated id). Separators and placeholders
     /// lift (Correction 1). The grip is the one control that lifts, and the one way the caret's line does (Task 9).
     func heldForLift(at indexPath: IndexPath, point: CGPoint) -> [String]? {
-      guard dragsLines, let page = editedPage, page.isReadable, !actionsHeld,
+      guard dragsLines, let page = editedPage, page.isReadable, !actionsHeld, !caretListHolds(point),
         case .line(let id)? = dataSource.itemIdentifier(for: indexPath), let cell = shownCell(at: indexPath)
       else { return nil }
       if let control = Self.control(at: cell.convert(point, from: collectionView), in: cell) {
@@ -1754,6 +1952,12 @@
     fileprivate func lineTextDidChange(_ line: LineTextView) {
       read(line)
       (line.superview as? LineBlockCell)?.lineTextDidChange()
+      if slash == nil {
+        openSlashIfTyped(in: line)
+      } else {
+        lastRead = nil
+        readSlash(in: line)
+      }
       // Marked text set or committed can come here twice, as a change of the text and then as marked text: told once.
       // A commit made by the line's resign, by leaving the page or by the list itself is not his typing.
       if !line.isMarkingText, !line.isGivingUpKeyboard, !leavingPage, !committingFromOutside { onTyped?() }
@@ -1762,6 +1966,195 @@
     fileprivate func lineSelectionDidChange(_ line: LineTextView) {
       setTypingAttributes(of: line)
       revealCaret(of: line)
+      // A typed change reports its selection before the page has read its words (whose report then reads the list):
+      // read now, the rows would be refused against the page's line without them.
+      if slash != nil, line.text == line.syncedText { readSlash(in: line) }
+    }
+
+    // MARK: the `/` list
+
+    /// After `read`, when no list is open: the change just read opens it when it was his typed `/`. Marked text
+    /// committed is reported twice, inside the commit (still marking) and after it: the read waits for the second.
+    private func openSlashIfTyped(in line: LineTextView) {
+      guard let typed = lastRead else { return }
+      let opening = slashOpening(in: line, after: typed)
+      if !line.isMarkingText { lastRead = nil }
+      guard let trigger = opening else { return }
+      lastRead = nil
+      let opened = SlashState(row: typed.row, trigger: trigger, query: "", usefulLength: 0, items: SlashList.all)
+      slash = opened
+      showSlashRows(opened, in: line, opening: true)
+      // VoiceOver hears the count once, at open (Ruling 15); its focus stays on the line.
+      announce(Self.choices(opened.items.count))
+    }
+
+    /// The words VoiceOver hears when the list opens: the count of rows listed, refused ones included.
+    static func choices(_ count: Int) -> String {
+      count == 1 ? "1 choice" : "\(count) choices"
+    }
+
+    /// Where `read` opens the list in `line` (the `/`'s offset), or nil; no side effect, and no read of the page: the
+    /// gates of Global Constraints' "keystroke path", in that order, the cheapest first, since nearly every keystroke
+    /// is turned away by the first.
+    func slashOpening(in line: LineTextView, after read: TypedRead) -> Int? {
+      guard read.endsComposition ? read.inserted.last == "/" : read.inserted == "/" else { return nil }
+      guard !line.isMarkingText, !line.isGivingUpKeyboard, !leavingPage, !committingFromOutside, !line.changeIsPasted,
+        line.isFirstResponder, line.rowID == read.row, line.markedTextRange == nil,
+        // A redo puts a typed `/` back with the caret after it; only his typing opens the list (Correction 4).
+        line.undoManager.map({ !$0.isUndoing && !$0.isRedoing }) ?? true,
+        editableIDs.contains(read.row)
+      else { return nil }
+      // A to-do's line takes no other kind (`canPick`): nothing to list.
+      guard let row = rowsByID[read.row] else { return nil }
+      if case .todo = row.kind { return nil }
+      return SlashTrigger.trigger(
+        inserted: read.inserted, at: read.start, endsComposition: read.endsComposition, words: line.text,
+        caret: line.selectedRange)
+    }
+
+    /// Whether the `/` list is open at `line` with rows shown: its keys are the list's then (with nothing marked).
+    /// Hidden (nothing listed, Ruling 3), its keys are the line's.
+    func slashListIsShown(at line: LineTextView) -> Bool {
+      guard let slash else { return false }
+      return slash.row == line.rowID && !slash.items.isEmpty
+    }
+
+    /// The highlight moved (`CaretList.move`): to the next row that can be picked that way, wrapping (Rulings 5 and 6).
+    func moveSlash(_ direction: LineTextView.Direction) {
+      guard slash?.items.isEmpty == false else { return }
+      caretList?.move(direction)
+    }
+
+    /// The order VoiceOver reads the panel in is the system's, by frame (above the line it comes before the rows it
+    /// covers), so the line offers each row that can be picked as a custom action while the list shows rows there,
+    /// named by its title (R18). Performed, it picks that item if it is still listed and can be picked.
+    func slashListActions(at line: LineTextView) -> [UIAccessibilityCustomAction] {
+      guard slashListIsShown(at: line), let opened = slash, let caretList, caretList.rows.count == opened.items.count
+      else { return [] }
+      return zip(opened.items, caretList.rows).filter { $0.1.pickable }.map { item, _ in
+        UIAccessibilityCustomAction(name: item.title) { [weak self] _ in
+          self?.pickSlash(item, in: opened.row) ?? false
+        }
+      }
+    }
+
+    /// `item` picked as a tap on its row would, if the list still shows it in `row` and it can be picked; true when the
+    /// pick happened.
+    private func pickSlash(_ item: SlashList.Item, in row: String) -> Bool {
+      guard let opened = slash, opened.row == row, let caretList, caretList.rows.count == opened.items.count,
+        let index = opened.items.firstIndex(of: item), caretList.rows[index].pickable
+      else { return false }
+      return pickSlash(index)
+    }
+
+    /// Closes the list and hides the host (Ruling 9's rules call it).
+    func closeSlash() {
+      slash = nil
+      hideCaretList()
+    }
+
+    /// The listed items at the `/`, each refused when the page would refuse its pick there (`canPick`).
+    /// `keepingHighlight`: the query is the one shown, drawn again over a page that changed.
+    private func showSlashRows(
+      _ state: SlashState, in line: LineTextView, keepingHighlight: Bool = false, opening: Bool = false
+    ) {
+      let caret = line.selectedRange.location
+      let removing = state.trigger..<caret
+      let rows = state.items.map { item in
+        CaretList.Row(
+          title: item.title, secondary: nil,
+          pickable: editedPage?.canPick(item.kind, in: state.row, removing: removing) == true)
+      }
+      showCaretList(
+        rows, anchor: NSRange(location: state.trigger, length: caret - state.trigger), in: line,
+        keepingHighlight: keepingHighlight, opening: opening, onPick: { [weak self] index in self?.pickSlash(index) })
+    }
+
+    /// The row at `index` of the open list picked: his composition committed first (Ruling 10), the words waiting and on
+    /// screen read into the page (as `pageTakes` does), then `pick(item.kind, in: row, removing: trigger..<caret)`; the
+    /// list closed, the page drawn again with the caret where the pick put it (`restructure`, which clears the line's
+    /// undo, D97), reported once, `onTyped`. Nothing when the page refuses it, the list stays.
+    @discardableResult
+    func pickSlash(_ index: Int) -> Bool {
+      guard let opened = slash, opened.items.indices.contains(index) else { return false }
+      // The row as he saw it: the commit below reads the query again and may list other rows.
+      let kind = opened.items[index].kind
+      // Unconditionally: it returns at once when nothing composes, and ends a composition whose marked text went
+      // without the line being told (`composingRow` set, nothing marked). After it the `/` is picked from where it
+      // was opened; a commit that moved or removed it leaves nothing there for the page to pick (`canPick`).
+      commitComposition()
+      guard let line = lineView(for: opened.row), line.isFirstResponder, line.markedTextRange == nil, line.isEditable,
+        editableIDs.contains(opened.row)
+      else { return false }
+      let pasted = holdingReports { line.applyPendingReplacement() }
+      guard line.rowID == opened.row, line.isFirstResponder else {
+        if pasted { report() }
+        return false
+      }
+      let read = absorb(line) != nil || pasted
+      lastRead = nil
+      guard var page = editedPage, let workspace, let pageID = shownPageID else { return false }
+      let caret = line.selectedRange
+      guard caret.length == 0, caret.location > opened.trigger,
+        let placed = page.pick(kind, in: opened.row, removing: opened.trigger..<caret.location)
+      else {
+        if read { report() }
+        return false
+      }
+      editedPage = page
+      closeSlash()
+      restructure(from: line, caret: placed, selectionLength: 0, pageID: pageID, workspace: workspace)
+      report()
+      onTyped?()
+      return true
+    }
+
+    /// Ruling 9's rules, read off `line` as it is now: closed when the line is not the list's or has given the
+    /// keyboard up, its selection is not empty, the caret is not after the `/`, or the `/` is gone from its offset;
+    /// else the query (the words from after the `/` to the caret) is filtered, the rows shown, hidden while nothing is
+    /// listed and closed once the query is more than 3 longer than the last that listed something (Ruling 3). While
+    /// text is marked the rows stay as they are (Ruling 10). `afresh`: the rows are drawn again though the query is the
+    /// same (the page under them changed).
+    private func readSlash(in line: LineTextView, afresh: Bool = false) {
+      guard var state = slash else { return }
+      guard line.rowID == state.row, line.isFirstResponder else { return closeSlash() }
+      guard line.markedTextRange == nil else { return }
+      let words = line.text as NSString
+      let caret = line.selectedRange
+      guard caret.length == 0, caret.location > state.trigger, state.trigger < words.length,
+        words.character(at: state.trigger) == 0x2F
+      else { return closeSlash() }
+      let query = words.substring(
+        with: NSRange(location: state.trigger + 1, length: caret.location - state.trigger - 1))
+      let queryChanged = query != state.query
+      if queryChanged {
+        state.query = query
+        slashFilterRuns += 1
+        let listed = SlashList.items(query: query)
+        let length = (query as NSString).length
+        if !listed.isEmpty {
+          state.usefulLength = length
+        } else if length > state.usefulLength + 3 {
+          return closeSlash()
+        }
+        state.items = listed
+        slash = state
+      } else if !afresh {
+        return
+      }
+      if state.items.isEmpty {
+        hideCaretList()
+      } else {
+        // Ruling 6: the highlight goes back to the first row at a change of the query only.
+        showSlashRows(state, in: line, keepingHighlight: !queryChanged)
+      }
+    }
+
+    /// The page was drawn again: the list's line is read again, and the list closed when that line is gone.
+    private func readSlashAfterRedraw() {
+      guard let state = slash else { return }
+      guard let line = lineView(for: state.row) else { return closeSlash() }
+      readSlash(in: line, afresh: true)
     }
 
     /// A key that changes the page's structure, at the caret in `line`: the page decides what it does (`press`), the
@@ -1770,6 +2163,12 @@
     /// text, Tab does nothing. True when the key was taken; Return and Tab always are, so neither is typed. A key taken
     /// on a line he can type in is typing (`onTyped`); a Backspace not taken is told as the deletion it makes.
     fileprivate func line(_ line: LineTextView, didPress key: EditablePage.Key) -> Bool {
+      // Return with the list's rows shown and nothing marked picks the highlighted row, or nothing when every row is
+      // refused (Ruling 5): the line takes no Return under a list he is looking at. `pickSlash` tells his typing.
+      if key == .returnKey, line.markedTextRange == nil, slashListIsShown(at: line) {
+        if let highlighted = caretList?.highlighted { pickSlash(highlighted) }
+        return true
+      }
       let typedIn = line.isEditable
       let taken = pageTakes(key, in: line)
       if taken, typedIn { onTyped?() }
@@ -1792,6 +2191,8 @@
         return true
       }
       let read = absorb(line) != nil || pasted
+      // What the key took is no change typed: it opens no list.
+      lastRead = nil
       guard var page = editedPage, let workspace, let pageID = shownPageID else { return taken }
       var selection = line.selectedRange
       if key == .returnKey, selection.length > 0 {
@@ -1869,6 +2270,9 @@
     /// report it otherwise.
     fileprivate func lineDidEndEditing(_ line: LineTextView) {
       if let id = line.rowID, id == composingRow, line.markedTextRange == nil { read(line) }
+      lastRead = nil
+      // Before the line's cell can be given to another row: the host holds the line it is placed at.
+      if slash != nil { closeSlash() }
       // A guest is in the place of the line the caret left, which was listed while he was in it. The resign is inside
       // the list's or the next line's own work: the list is drawn again on the run loop's next turn, as
       // `drawStaleFacts` defers.
@@ -1907,7 +2311,10 @@
         heldReplace = nil
         commitHeld(line, in: id, held: held)
       } else {
-        if absorb(line) != nil { report() }
+        if absorb(line) != nil {
+          lastRead?.endsComposition = true
+          report()
+        }
         drawStaleFacts(after: line)
       }
       onComposingChange?(false)
@@ -1949,6 +2356,7 @@
       }
       guard var change else { return nil }
       if LineTextView.needsCleaning(change.text) { change.text = flatten(change, in: line) }
+      lastRead = TypedRead(row: id, start: change.range.lowerBound, inserted: change.text, endsComposition: false)
       let caret = page.replaceText(in: id, range: change.range, with: change.text)
       editedPage = page
       line.syncedText = line.text
@@ -2105,9 +2513,11 @@
     private func flatten(_ change: (range: Range<Int>, text: String), in line: LineTextView) -> String {
       let words = LineTextView.cleaned(change.text)
       let onScreen = NSRange(location: change.range.lowerBound, length: change.text.utf16.count)
-      line.textStorage.replaceCharacters(
-        in: onScreen, with: NSAttributedString(string: words, attributes: line.typingAttributes))
-      line.selectedRange = NSRange(location: onScreen.location + words.utf16.count, length: 0)
+      line.whilePasting {
+        line.textStorage.replaceCharacters(
+          in: onScreen, with: NSAttributedString(string: words, attributes: line.typingAttributes))
+        line.selectedRange = NSRange(location: onScreen.location + words.utf16.count, length: 0)
+      }
       line.undoManager?.removeAllActions()
       return words
     }
@@ -2252,7 +2662,7 @@
     /// Whether a point in the list is in the empty space under its last row, a guest or a line (and under its header,
     /// so a tap on the day's header is never this).
     func takesTapUnderTheLastLine(at point: CGPoint) -> Bool {
-      guard editedPage?.isReadable == true else { return false }
+      guard editedPage?.isReadable == true, !caretListHolds(point) else { return false }
       let layout = collectionView.collectionViewLayout
       var end: CGFloat = 0
       if let last = orderedItems.indices.last, let row = layout.layoutAttributesForItem(at: IndexPath(item: last, section: 0)) {

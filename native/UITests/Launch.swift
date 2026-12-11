@@ -91,6 +91,26 @@ extension XCUIApplication {
     }
   }
 
+  /// Waits until the keyboard is up and its frame is the same on two reads in a row: an aimed touch lands where it was
+  /// aimed (the page moves under a keyboard coming up).
+  func waitForTheKeyboardToSettle(timeout: TimeInterval = 10) -> Bool {
+    let keyboard = keyboards.firstMatch
+    let screen = windows.firstMatch.frame
+    var last: CGRect?
+    let settled = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in
+        guard keyboard.exists else {
+          last = nil
+          return false
+        }
+        let now = keyboard.frame
+        defer { last = now }
+        // Up: its top inside the window, not at or below the window's bottom.
+        return now == last && now.height > 0 && now.minY < screen.maxY
+      }, object: nil)
+    return XCTWaiter.wait(for: [settled], timeout: timeout) == .completed
+  }
+
   /// Taps the software keyboard's keys for `letters`, one by one, so the keyboard's input method composes them.
   func tapKeys(_ letters: String) {
     for letter in letters { keyboards.keys[String(letter)].tap() }

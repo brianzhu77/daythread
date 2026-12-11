@@ -272,13 +272,24 @@ enum SuggestionArrival: String, CaseIterable, Sendable {
     #expect(walk.becomeFirstResponder())
     walk.selectedRange = NSRange(location: 2, length: 0)
     day.drawn()
-    let before = walk.convert(walk.bounds, to: nil)
+    let before = walk.convert(walk.bounds, to: nil).minY
     try await settled(day)
     #expect(day.editor.hiddenLines == [slotId])
     #expect(Array(items(day).prefix(3)) == ["h0", "+i1", "+i2"], "\(items(day).prefix(3))")
     #expect(walk.isFirstResponder)
-    let after = walk.convert(walk.bounds, to: nil)
-    #expect(abs(after.minY - before.minY) <= 1, "the line was at \(before.minY), now \(after.minY)")
+    // The list keeps the line where it was once its rows are measured, which can take a turn after `settled`.
+    func after() -> CGFloat { walk.convert(walk.bounds, to: nil).minY }
+    try await soon { abs(after() - before) <= 1 }
+    // Seen on CI twice (2.33 pt off in 1f.3a; still off after `soon`'s whole wait in 1f.2), never here: say where the
+    // list stood, so the next miss can be told from its record.
+    if abs(after() - before) > 1, let list = day.editor.view as? UIScrollView {
+      Issue.record(
+        """
+        the line was at \(before), is at \(after()); the list's offset \(list.contentOffset.y) of content \
+        \(list.contentSize.height), bounds \(list.bounds.height), insets \(list.adjustedContentInset.top) and \
+        \(list.adjustedContentInset.bottom); hidden lines \(day.editor.hiddenLines); rows \(items(day).prefix(6))
+        """)
+    }
     day.close()
   }
 

@@ -17,23 +17,14 @@ extension EditablePage {
     guard text.count == 1, line.type != "task" else { return nil }
     var words = InlineContent(line.content)
     // `separatorShortcut` takes any line of words but a to-do, whose dashes stay: turning it would delete the task.
-    if text == "-", caret.offset == 3, words.plain == "---" { return makeDivider(of: line, at: path) }
+    if text == "-", caret.offset == 3, words.plain == "---" { return makeDivider(of: line, at: path, replacing: true) }
     guard line.type == "paragraph" else { return nil }
     let before = String(decoding: Array(words.plain.utf16).prefix(caret.offset), as: UTF16.self)
     guard text == " ", let kind = Self.shortcutKind(before) else { return nil }
 
     words.replace(0..<caret.offset, with: "")
-    var changed = line
-    let made = NewBlock.make(kind, id: line.id, content: nil, pageDate: pageDate)
-    changed.type = made.type
-    // The type change keeps the colours and alignment the paragraph had, for a kind that has them.
-    var props = made.props
-    for key in ["backgroundColor", "textColor", "textAlignment"] where props[key] != nil {
-      if let value = line.props[key] { props[key] = value }
-    }
-    changed.props = props
-    changed.content = words.json
-    self[path] = changed
+    self[path].content = words.json
+    changeKind(at: path, to: kind)
     lastShortcut = TypedShortcut(block: line.id, typed: caret.offset, paragraph: line)
     return Caret(block: line.id, offset: 0)
   }
@@ -57,24 +48,33 @@ extension EditablePage {
     }
   }
 
-  /// `insertSeparator`: the line is replaced by a new divider holding its nested lines, and the caret goes to the
-  /// next line when that is an empty paragraph with nothing nested, else to a new paragraph after the divider.
-  private mutating func makeDivider(of line: Block, at path: Path) -> Caret {
+  /// `insertSeparator`: with `replacing`, the line is replaced by a new divider holding its nested lines; otherwise
+  /// the divider goes right after the line. The caret goes to the next line when that is an empty paragraph with
+  /// nothing nested, else to a new paragraph after the divider.
+  mutating func makeDivider(of line: Block, at path: Path, replacing: Bool) -> Caret {
     var divider = NewBlock.make(.divider, id: makeID(), content: nil, pageDate: pageDate)
-    divider.children = line.children
+    if replacing { divider.children = line.children }
     let nextPath = Array(path.dropLast()) + [path[path.count - 1] + 1]
     let siblingCount = path.count == 1 ? blocks.count : self[Array(path.dropLast())].children.count
     if nextPath[nextPath.count - 1] < siblingCount {
       let next = self[nextPath]
       if next.type == "paragraph", InlineContent(next.content).isEmpty, next.children.isEmpty {
-        self[path] = divider
+        if replacing {
+          self[path] = divider
+        } else {
+          modifySiblings(of: path) { list, index in list.insert(divider, at: index + 1) }
+        }
         return Caret(block: next.id, offset: 0)
       }
     }
     let empty = NewBlock.make(.paragraph, id: makeID(), content: .array([]), pageDate: pageDate)
     modifySiblings(of: path) { list, index in
-      list[index] = divider
-      list.insert(empty, at: index + 1)
+      if replacing {
+        list[index] = divider
+        list.insert(empty, at: index + 1)
+      } else {
+        list.insert(contentsOf: [divider, empty], at: index + 1)
+      }
     }
     return Caret(block: empty.id, offset: 0)
   }

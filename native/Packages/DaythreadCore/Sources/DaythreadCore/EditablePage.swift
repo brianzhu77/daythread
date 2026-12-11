@@ -43,6 +43,12 @@ public struct EditablePage: Sendable {
 
   public var document: String { changed ? Document.write(blocks) : stored }
 
+  /// Marks the page changed, for an operation of another file (`changed` is private to this one).
+  mutating func markChanged() {
+    lastShortcut = nil
+    changed = true
+  }
+
   /// Puts in the blocks a move made. The page is marked changed only when they differ, so a move that changes nothing
   /// keeps the stored string. (`blocks`' setter and `changed` are private to this file.)
   mutating func setMovedBlocks(_ moved: [Block]) {
