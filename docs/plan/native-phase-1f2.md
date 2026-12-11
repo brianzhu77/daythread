@@ -1318,9 +1318,21 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
   `-only-testing:DaythreadTests` 914 Swift tests in 65 suites and 39 XCTests (6 skipped) both times, the run before
   failing once on `DayLineTests.a_line_gone_by_the_jump_says_couldnt_find_that_line` (a timed-out wait at
   `DayLineTests.swift:356`, on the base, nothing of this task's) and the run after passing whole.
-- **Not measured:** a scroll of the page with the list shown runs `scrollViewDidScroll`'s placement and, if UIKit lays
-  the collection view out on the same frame, `viewDidLayoutSubviews`' too: up to two placements a frame where the Global
-  Constraints count one. Task 9's M3 scroll figure reads it.
+- **Fix round 1.** A scroll with the list shown placed it twice a frame, measured by
+  `it_moves_with_its_line_as_the_page_scrolls` (after `setContentOffset` and the layout: 2). `scrollViewDidScroll`
+  places as Correction 14 names it; `viewDidLayoutSubviews` places only when an input of the placement changed since the
+  last (the line's rect, the bounds, the top inset, the keyboard's top, the rows, the row height, the offset): 1.
+  A touch on the shown panel is the panel's: `caretListHolds(_:)` is asked by `takesTapUnderTheLastLine` (which the
+  tap-under-the-lines recognizer's `gestureRecognizerShouldBegin` and its action both call) and by `heldForLift` (the
+  drag's items). Tested hosted through those two functions with the panel over a short page's empty space, and the
+  drag's items for a row under the panel; the recognizer's delegate itself is not driven (it reads a touch's
+  location), Task 6's real-touch test carries a short-page case. `hideCaretList` drops `onPick`.
+  Four accessibility-size placement cases added, each shown to bite (not committed): the `max(cap, 2.5 × row)` rule
+  deleted failed `wide_at_the_accessibility_sizes_the_cap_grows_to_two_and_a_half_rows`,
+  `on_a_tall_phone_the_cap_grows_under_the_half` and `nothing_is_taller_than_six_hundred`; the under-900 half limit
+  deleted failed `on_the_phone_two_and_a_half_rows_still_stop_at_half_the_visible_height`; `MAX_HEIGHT` deleted failed
+  `nothing_is_taller_than_six_hundred`. `the_list_stays_in_front_of_the_rows` with the `bringSubviewToFront` line
+  removed (not committed): failed (`screen.list.subviews.last === panel`, `CaretListTests.swift:161`).
 - Measured beside it: the collection view's `keyboardLayoutGuide.layoutFrame` is in its bounds coordinates and moves
   with `contentOffset` at once, without a layout pass (no keyboard, 390 by 844: minY 778 at offset -62, 818 after
   `setContentOffset` by 40), as `frameLayoutGuide.layoutFrame` does; so the keyboard's top in the visible bounds is

@@ -560,7 +560,11 @@
       guard caretListAnchor != nil, let caretList else { return }
       // Hit-testing follows the subviews' order, not `zPosition`: cells the layout added go under the panel.
       if collectionView.subviews.last !== caretList { collectionView.bringSubviewToFront(caretList) }
-      placeCaretList()
+      // A scroll lays the list out after its `scrollViewDidScroll` placed the panel: one placement a frame, so the
+      // layout places it only when something it is placed by changed (rows added above the line, the width, the
+      // keyboard, the text size).
+      guard let inputs = caretListInputs(), inputs != placedWith else { return }
+      place(caretList, by: inputs)
     }
 
     // MARK: the list at the caret
@@ -572,6 +576,21 @@
     /// What the shown list is placed against: the line and its words from the `/` to the caret (UTF-16). Nil while the
     /// list is hidden.
     private var caretListAnchor: (line: LineTextView, range: NSRange)?
+    /// What the list was last placed by.
+    private var placedWith: CaretListInputs?
+
+    /// Everything the panel's frame is worked from, in the visible bounds' coordinates, with the offset that turns it
+    /// into the list's content coordinates.
+    private struct CaretListInputs: Equatable {
+      let rows: Int
+      let rowHeight: CGFloat
+      let accessibilitySizes: Bool
+      let anchor: CGRect
+      let bounds: CGRect
+      let keyboardTop: CGFloat
+      let rightToLeft: Bool
+      let offset: CGPoint
+    }
 
     /// Shows `rows` at `anchor` (UTF-16, from the `/` to the caret) of `line`; no rows hides the view, which stays made.
     func showCaretList(_ rows: [CaretList.Row], anchor: NSRange, in line: LineTextView, onPick: @escaping (Int) -> Void) {
@@ -589,7 +608,10 @@
 
     func hideCaretList() {
       caretListAnchor = nil
+      placedWith = nil
       caretList?.isHidden = true
+      // A pick handed on after the list is gone would act on a query no longer there.
+      caretList?.onPick = nil
     }
 
     private func makeCaretList() -> CaretList {
@@ -599,6 +621,13 @@
       return host
     }
 
+    /// Whether `point` (the page list's coordinates) lies on the shown list at the caret: a touch there is the panel's,
+    /// never the page's (no tap under the last line, no lift of the row under it).
+    func caretListHolds(_ point: CGPoint) -> Bool {
+      guard caretListAnchor != nil, let caretList else { return false }
+      return caretList.frame.contains(point)
+    }
+
     /// A scroll of the page: the panel, laid out in its content, moved with its line; it is placed again (below or
     /// above, its height) as the web's `autoUpdate` does. No scroll closes it (Correction 14).
     fileprivate func pageDidScroll() {
@@ -606,27 +635,39 @@
       placeCaretList()
     }
 
+    private func placeCaretList() {
+      guard let caretList, let inputs = caretListInputs() else { return }
+      place(caretList, by: inputs)
+    }
+
     /// The web's placement (`CaretListPlacement`) in the visible bounds: the collection view's frame under its top
     /// inset (Ruling 11), the origin at the frame's top. The panel is a subview in the list's content coordinates, so
     /// the frame is offset by `contentOffset` and moves with its line between placements. No inset or offset of the
     /// page changes: the panel floats over the rows, as the web's menu does.
-    private func placeCaretList() {
-      guard let caretList, let shownAt = caretListAnchor else { return }
-      let line = shownAt.line
+    private func place(_ caretList: CaretList, by inputs: CaretListInputs) {
       caretListPlacements += 1
+      placedWith = inputs
+      let placed = CaretListPlacement.frame(
+        rows: inputs.rows, rowHeight: inputs.rowHeight, accessibilitySizes: inputs.accessibilitySizes,
+        anchor: inputs.anchor, bounds: inputs.bounds, keyboardTop: inputs.keyboardTop, rightToLeft: inputs.rightToLeft)
+      caretList.frame = placed.offsetBy(dx: inputs.offset.x, dy: inputs.offset.y)
+    }
+
+    /// The shown list's inputs read off the screen now; nil while it is hidden.
+    private func caretListInputs() -> CaretListInputs? {
+      guard let caretList, let shownAt = caretListAnchor else { return nil }
+      let line = shownAt.line
       let list = collectionView
       let offset = list.contentOffset
       let top = list.adjustedContentInset.top
-      let bounds = CGRect(x: 0, y: top, width: list.bounds.width, height: list.bounds.height - top)
-      let anchor = line.convert(rect(of: shownAt.range, in: line), to: list).offsetBy(dx: -offset.x, dy: -offset.y)
       // The guide's frame is in the list's bounds, which move with the offset at once (measured, Task 4).
-      let keyboardTop = list.keyboardLayoutGuide.layoutFrame.minY - offset.y
-      let placed = CaretListPlacement.frame(
+      return CaretListInputs(
         rows: caretList.rows.count, rowHeight: caretList.rowHeight,
-        accessibilitySizes: list.traitCollection.preferredContentSizeCategory.isAccessibilityCategory, anchor: anchor,
-        bounds: bounds, keyboardTop: keyboardTop,
-        rightToLeft: line.effectiveUserInterfaceLayoutDirection == .rightToLeft)
-      caretList.frame = placed.offsetBy(dx: offset.x, dy: offset.y)
+        accessibilitySizes: list.traitCollection.preferredContentSizeCategory.isAccessibilityCategory,
+        anchor: line.convert(rect(of: shownAt.range, in: line), to: list).offsetBy(dx: -offset.x, dy: -offset.y),
+        bounds: CGRect(x: 0, y: top, width: list.bounds.width, height: list.bounds.height - top),
+        keyboardTop: list.keyboardLayoutGuide.layoutFrame.minY - offset.y,
+        rightToLeft: line.effectiveUserInterfaceLayoutDirection == .rightToLeft, offset: offset)
     }
 
     /// The union of `range`'s rects in `line` (the caret's rect when it has none).
@@ -635,9 +676,9 @@
       let location = min(range.location, length)
       guard let start = line.position(from: line.beginningOfDocument, offset: location),
         let end = line.position(from: start, offset: min(range.length, length - location)),
-        let textRange = line.textRange(from: start, to: end)
+        let span = line.textRange(from: start, to: end)
       else { return line.caretRect(for: line.endOfDocument) }
-      let union = line.selectionRects(for: textRange).map(\.rect).filter { !$0.isNull && !$0.isInfinite }
+      let union = line.selectionRects(for: span).map(\.rect).filter { !$0.isNull && !$0.isInfinite }
         .reduce(CGRect.null) { $0.union($1) }
       return union.isNull ? line.caretRect(for: start) : union
     }
@@ -1649,10 +1690,11 @@
     /// What a press at `point` (the list's coordinates) on the row at `indexPath` holds, or nil (no drag starts): none
     /// on the Mac (D76), on a page only shown, while an action is out, on a guest (D92), on a control of the row (the
     /// circle, a mark: their own press wins first anyway, this is the safeguard), in the caret's line (Correction 3),
+    /// on the shown list at the caret (`caretListHolds`),
     /// or on a row whose id the page does not hold exactly once (`x#2`, a repeated id). Separators and placeholders
     /// lift (Correction 1). The grip is the one control that lifts, and the one way the caret's line does (Task 9).
     func heldForLift(at indexPath: IndexPath, point: CGPoint) -> [String]? {
-      guard dragsLines, let page = editedPage, page.isReadable, !actionsHeld,
+      guard dragsLines, let page = editedPage, page.isReadable, !actionsHeld, !caretListHolds(point),
         case .line(let id)? = dataSource.itemIdentifier(for: indexPath), let cell = shownCell(at: indexPath)
       else { return nil }
       if let control = Self.control(at: cell.convert(point, from: collectionView), in: cell) {
@@ -2339,7 +2381,7 @@
     /// Whether a point in the list is in the empty space under its last row, a guest or a line (and under its header,
     /// so a tap on the day's header is never this).
     func takesTapUnderTheLastLine(at point: CGPoint) -> Bool {
-      guard editedPage?.isReadable == true else { return false }
+      guard editedPage?.isReadable == true, !caretListHolds(point) else { return false }
       let layout = collectionView.collectionViewLayout
       var end: CGFloat = 0
       if let last = orderedItems.indices.last, let row = layout.layoutAttributesForItem(at: IndexPath(item: last, section: 0)) {

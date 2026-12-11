@@ -84,7 +84,6 @@
       material.layer.cornerRadius = 13
       material.layer.cornerCurve = .continuous
       material.clipsToBounds = true
-      material.layer.borderWidth = 1 / max(1, traitCollection.displayScale)
       addSubview(material)
       list.frame = material.contentView.bounds
       list.autoresizingMask = [.flexibleWidth, .flexibleHeight]
