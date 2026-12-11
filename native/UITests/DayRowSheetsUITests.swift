@@ -375,6 +375,12 @@ final class DayRowSheetsUITests: XCTestCase, RepeatsSeedTests {
     if turned { try touchBothControls(in: app, named: ", landscape") }
     XCUIDevice.shared.orientation = .portrait
     if turned {
+      // The landscape touches opened `Fix the door`'s line, the page moved down to it and `Stop repeating`'s row went
+      // off screen above: the window upright first, then the row brought back before its width is read.
+      let window = app.windows.firstMatch
+      XCTAssertTrue(waitUntil(timeout: 15) { window.frame.height > window.frame.width }, "the window upright")
+      app.scrollToTheTop()
+      try reach(stop, in: app)
       XCTAssertTrue(waitUntil(timeout: 15) { stop.exists && abs(stop.frame.width - upright.width) <= 1 }, "upright")
       try touchBothControls(in: app, named: ", upright after a rotation")
     }
