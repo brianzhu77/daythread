@@ -1316,6 +1316,30 @@ Built (the builder's notes):
 
 ### Task 3
 
+- `DateReading`'s implicit memberwise initialiser is internal, so the Core (`DateList`'s four days, `used` 0) and the
+  tests (`@testable`) build a reading with it; `DateReading.swift` is unchanged.
+- `insertToken` clamps and snaps its range exactly as `replace` does, then cuts with `InlineContent`'s own `split`
+  (a straddled run or link becomes two with the same fields, as the web's `cut`). The words after the token join the
+  first item after the range only when it is a run whose fields are `type`, `text` and an empty `styles` object (the
+  web's `isPlain`; a run with no `styles` is not plain); the joined run is written as a fresh
+  `{"type","text","styles":{}}` object, as the web writes it, not in the old run's key order.
+- `makeDateChip` refuses (nil, unchanged) an empty range, one outside the words, or one not starting at `@` (U+0040)
+  or `＠` (U+FF20); the check is `InlineContent.holdsAtQuery`, which `EditablePage.canMakeDateChip` also uses. The
+  rest of the query is `query.slice(used)` in UTF-16 units and `next` the one unit after the range (a surrogate unit
+  reads as nil, which is not white space either way). A range whose end cuts a surrogate pair is not refused: the
+  editor never gives one, and `insertToken` snaps it outward as `replace` would.
+- `DateChip.tail`'s white space is `JavaScriptSpace` (the web's `\s`), tested on the first scalar of `rest`.
+- `DateList.items` reads in the web's order (composing, `mayRead`, the four days for `""`, `readDate`, the hint); the
+  badge of a reading is `EventWords.rowTime`, whose nil is `All day`, the web's `reading.time ? rowTime(…) : 'All day'`.
+- The brief's three page tests are a suite of their own, `DateChipPageTests`, in `DateChipCaseTests.swift` (the brief
+  names no file for them). One test beyond the brief, `InsertTokenTests.a_full_width_at_makes_a_chip`, pins `＠`,
+  which no shared case holds.
+- The red commit's `#require(entry["range"]?.arrayValue?.compactMap(\.intValue))` did not compile once the code
+  existed (the macro expands a key path passed to a `rethrows` call into a throwing closure); the feat commit reads the
+  range without `#require` and requires its count instead. Its `#require(…boolValue)` is written `as Bool?`, as Task 2's.
+- Shown to bite, not committed: with the plain-run check made always true, `every_made_case_writes_the_web_s_chip`
+  failed (`space-before-styled-words`); put back, `git diff` showed only this task's lines.
+
 ### Task 4
 
 ### Task 5
