@@ -1225,9 +1225,12 @@ made), `dateReadRuns` 0, `caretListPlacements` 0. Then `@` typed (the list opene
 rows applied and placed) and closed with `closeDateList()`; 20 more characters: `dateReadRuns`, `CaretList.applies`
 and `caretListPlacements` each unchanged (difference 0), `dateList` nil. `typing_dates_measures_no_row_twice`: after
 `@` and `1/` (the hint), nine readings `1/1` to `1/9` (`Fri, Jan 1, 2027` to `Sat, Jan 9, 2027`, each a new title),
-each typed and deleted: `CaretList.measuringListsBuilt` and `CaretList.measuredHeightsCount` unchanged (difference
-0). `the_display_scale_is_in_the_measured_key`: a scale changed from 3 to 2 with the list open builds exactly one
-measuring list (the sizing row and the unit row together, below). Counts of work, not times; the bars are Task 8's.
+each typed and deleted: replaced in fix round 1 (P18): `@1/1`, then `0` (`Sun, Jan 10, 2027`: one measure, one
+more height kept), deleted back to `Fri, Jan 1, 2027` (no measure), `2` (one more), deleted (none): two measures for
+two new rows, none for a row shown again. `the_measured_heights_are_capped`: 276 rows measured one by one, the store
+reaches 256 and never passes it; a row measured before the forgetting is measured again once.
+`the_display_scale_is_in_the_measured_key`: a scale changed from 3 to 2 with the list open builds exactly one
+measuring list (the rows and the unit row together, below), and no more after a later wait. Counts of work, not times; the bars are Task 8's.
 
 ### Task 8, M4, M10, M1 turn about
 
@@ -1364,13 +1367,43 @@ Built (the builder's notes):
   | `.accessibilityExtraExtraExtraLarge` | 280 | 155.33 | 155.33 | 155.33 | 284.67 | 284.67 | 284.67 | 272 |
   | `.accessibilityExtraExtraExtraLarge` | 360 | 155.33 | **93.33** | 155.33 | 222.67 | **160.67** | 222.67 | 272 |
 
-  No date title is taller than the sizing row at any size measured, so Ruling 7 stands as written. It is not always
-  equal: at the largest size, 360 wide, a title without a year (`Thu, Nov 26`) fits one line (93.33) where the sizing
-  row wraps (155.33), so a panel of year-less rows there is measured up to 62 points a row taller than its rows (the
-  four days: 4 × 155.33 is capped at 380 anyway, the rows 373, 7 points of panel under them; one row: 62 points).
-  And at `.large`, 280 wide, the sizing row with its badge wraps (74.67) where a real date row with a badge measured
-  52: only at the wide figures (900 points and more), where the panel takes 22.67 points a row more than it needs.
-  Neither cuts a row; both are for the controller (Ruling 7's sizing row is his to change).
+  No date title is taller than the sizing row at any size measured, but it is not always equal: at the largest size,
+  360 wide, a title without a year (`Thu, Nov 26`) fits one line (93.33) where the sizing row wraps (155.33); and at
+  `.large`, 280 wide (the wide figures, 900 points and more), the sizing row with its badge wraps (74.67) where a
+  real date row with a badge measured 52, so the four days took about 90 points of blank panel at the default size.
+- **Why Ruling 7 fell (fix round 1).** The controller first ruled a sizing row per class (P16: the widest title of its
+  kind, with or without a year, and the row's own badge with every digit written as the widest digit). Measured
+  (uncommitted probes; title and badge both `.SFUI-Regular` read from the laid-out value cell, 17, 28 and 53 points):
+
+  | Size | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | widest |
+  |---|---|---|---|---|---|---|---|---|---|---|---|
+  | `.large` | 10.276 | 7.454 | 9.828 | 10.227 | **10.509** | 10.077 | 10.393 | 9.247 | 10.426 | 10.393 | 4 |
+  | AX-M | 17.363 | 12.797 | 16.229 | 16.953 | 17.309 | 16.762 | **17.664** | 15.695 | 17.172 | **17.664** | 6 = 9 |
+  | AX5 | 32.452 | 23.809 | 30.304 | 31.676 | 32.349 | 31.313 | **33.021** | 29.295 | 32.090 | **33.021** | 6 = 9 |
+
+  | Size | widest title, no year (of 2026 and 2027) | `Wed, Sep 30` | widest with a year | `Wed, Sep 30, 2026` |
+  |---|---|---|---|---|
+  | `.large` | `Wed, May 26` 99.86 | 97.92 | `Wed, May 20, 2026` 148.37 | 146.55 |
+  | AX-M | `Wed, May 26` 158.21 | 154.44 | `Wed, May 20, 2026` 235.73 | 232.26 |
+  | AX5 | `Wed, May 26` 294.92 | 287.77 | `Wed, May 20, 2026` 439.17 | 432.59 |
+
+  No digit is widest at every size, and the named sizing titles are not the widest. Worse, one class's real rows lay
+  out at two heights at `.large`, 280 wide: `Tue, Jan 5, 2027` + `45 days ago` 52, `Wed, May 20, 2026` + `45 days ago`
+  74.67; `Tue, Jan 5, 2027` + `365 days ago` 52, `Mon, May 4, 2027` + `365 days ago` 74.67. No sizing row can equal
+  them all. **P18 (the controller):** a date row is measured as itself, as a `/` row is, and the store is capped.
+- **P18 as built.** `CaretList.Row.sizedAs` is gone, and with it `CaretList`'s import of the Core;
+  `DateList.sizingTitle` and `DateList.sizingBadge` are removed from the Core (no test pinned either). The store is
+  capped at `CaretList.measuredHeightsCap`, 256 (`remember`): when a batch would take it past the cap the whole store
+  is forgotten first, and `rowsHeight` sums from the batch it just measured as well as the store (keeping the batch may
+  have forgotten the rest). 256 is far above one size's `/` rows and the unit (ten) and a day's typed dates (a few
+  dozen), and a dictionary that size costs nothing to keep or drop. The no-blank test's year row is the four days of
+  a page dated 2024-12-30 with today 2027-09-28 (`Wed, Jan 1, 2025` + `1000 days ago`, 74.67 among rows of 52): a date
+  read from the query shows its time as its badge (`All day`), so the brief's `45 days ago` beside a year cannot be
+  reached. Shown failing on b850e142's single sizing row (a stub `measuredHeightsCap`, not committed): the four days
+  `claimed 298.67, laid out 208.0`; the year row `claimed 74.67, laid out 52.0` (its badge `All day` there).
+- **Minor 3:** a reopening after a composition needs no list open (`slash == nil` on that branch only; the web's
+  `menu.shown()`); a typed `@` still closes the `/` list. **Minor 4:** a read after a redraw runs `DateList.items`
+  again though the query is the same, so a new today words the badges anew; no count assertion changed.
 - **Ruling 11's `@a@b` case: the brief's expected `(2, b)` is not the web's.** The web's expression
   (`page-editor.tsx:1736`) finds no match in `@a@b` (run with node: `null`): the second `@` follows `a`, a word
   character, and the query after the first may hold no `@`. `AtTrigger.reopening` follows the web and Ruling 11's own
@@ -1380,31 +1413,33 @@ Built (the builder's notes):
   the Bool flags and the line's state (as `slashOpening`'s), then `AtTrigger.trigger`, then `AtTrigger.reopening`
   only on a read that ends a composition. The reopening's scan runs after the Bool flags, not before them (the Global
   Constraints' order puts it beside the words' check): the same answer, and the cheaper gates first.
-- `lineTextDidChange` reads the open lists first (`readSlash`, then `readDateList`), then the openings (`/`, then
-  `@`), and consumes the read once at the end unless still marking (1f.2's behaviour for `/` unchanged; the `/`
+- `lineTextDidChange` runs, in order: the `/` list's read if it is open, else its opening (`openSlashIfTyped`, gated
+  on `dateList == nil`); then the `@` list's read if it is open; then the `@` opening; and consumes the read once at
+  the end unless still marking (1f.2's behaviour for `/` unchanged; the `/`
   list's read was cleared up front before, which would have kept a pinyin `@` from opening the date list while the
   `/` list was open). **A `/` typed while the `@` list is open does not open the `/` list** (`@11/20` is a date on
   its way): `openSlashIfTyped` is gated on `dateList == nil` (Ruling 10's "never both", the `@` list keeping its query).
   Typing `@` with the `/` list open opens the date list and closes the `/` list (`opening_one_list_closes_the_other`).
 - `readDateList` reads `DateList.items` again when the query or whether text is marked changed (a commit keeps the
-  words and changes `composing`); the selection's report and the text's report of one keystroke run it once.
+  words and changes `composing`, kept in `DateListState`), and after every redraw; the selection's report and the
+  text's report of one keystroke run it once.
 - The anchor: `DateList.items(query:today: today ?? pageDate, pageDate: pageDate, …)`; no list when both are nil.
 - The pick: `showCaretList`'s `onPick` is `{ _ in }` until Task 5's `pickDate`. `makeEventID` is made
   (`{ UUID().uuidString.lowercased() }`) and not called yet. No announcement at open (Ruling 9 is Task 7's), and the
   hint's `.staticText` trait is Task 7's; the hint's subtitle is the row's `accessibilityValue` already (the row's
   doc comment says so).
-- **The measured key** gains the display scale and the subtitle; a row `sizedAs` another is keyed and measured as
-  `Row(title: sizedAs, secondary: secondary == nil ? nil : DateList.sizingBadge)`. **The unit row is measured in the
+- **The measured key** gains the display scale and the subtitle. **The unit row is measured in the
   same list as the rows when the panel is 280 wide and both are missing** (`rowsHeight` is now worked before
   `rowHeight` in `caretListInputs`): without it a display-scale change with the list open built two measuring lists
-  (the unit row's and the sizing row's; measured, `the_display_scale_is_in_the_measured_key` failed `before + 1`),
+  (the unit row's and the rows'; measured, `the_display_scale_is_in_the_measured_key` failed `before + 1`),
   where the brief's test asks one. At the accessibility sizes (panel 350 or 360 wide) they are still two.
 - The test page adds `e`, an empty paragraph after `c`: the brief's "a new `@` in `p`'s next line" needs a line
   whose words end as `@下周一` (`w` holds `Call`, and `Call@` opens nothing).
 - Guard tests, each shown to bite with its rule made dead (one run, not committed; `git diff` afterwards showed only
   this task's lines): `!line.isMarkingText` taken out of `dateListOpening` →
   `while_his_composition_commits_no_read_opens_it` failed (a read inside the commit's first report opened);
-  `measuredAs` returning the row itself → `typing_dates_measures_no_row_twice` failed (both counts); the display
+  (fix round 1, P18) a date row's height never stored → `typing_dates_measures_no_row_twice` failed (the first
+  date's return measured again; the store's count); the display
   scale left out of the key → `the_display_scale_is_in_the_measured_key` failed (no measuring list built);
   `zPosition` 1001 not set → `the_panel_draws_above_the_tint_and_the_drop_line` failed.
   `while_his_composition_commits_no_read_opens_it` is added in the feat commit (green at once, a guard): 1f.2's Task

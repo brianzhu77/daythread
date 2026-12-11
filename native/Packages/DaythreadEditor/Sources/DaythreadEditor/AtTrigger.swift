@@ -48,7 +48,8 @@ enum AtTrigger {
     character == "@" || character == "＠"
   }
 
-  private static func isAt(_ unit: unichar) -> Bool {
+  /// `@` or `＠`, one UTF-16 unit.
+  static func isAt(_ unit: unichar) -> Bool {
     unit == 0x40 || unit == 0xFF20
   }
 

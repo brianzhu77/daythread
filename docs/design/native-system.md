@@ -352,9 +352,11 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   `Nov 20 · Fri · 3pm`, the system's subtitle cell in its disabled state, never highlighted and never picked. From a
   width of 900 points a date row also shows its badge as the row's value, as the web does (none on a phone or an iPad in portrait). Once
   the words can no longer become a date (`@brian`) it closes and his words stay; it also closes by the `/` list's
-  rules (the caret out of the query or the line, a selection, the `@` gone, editing ended, another page). Each date
-  row is measured as one sizing row (`Wed, Sep 30, 2026`), so typing dates measures no new row. The panel draws over
-  the tint and the line that shows where a held line lands.
+  rules (the caret out of the query or the line, a selection, the `@` gone, editing ended, another page). A date row
+  is measured as itself, as every row of the list is, once: a date shown again measures nothing, and the heights kept
+  are capped at 256 (past it they are all forgotten and measured again as they show). So the panel is as tall as its
+  rows, a wrapped title with its badge included. A redraw of the page reads the dates again (a new today, new badges).
+  The panel draws over the tint and the line that shows where a held line lands.
 - **Separator:** one hairline in the system's separator colour.
 - **Placeholder:** a `rectangle.dashed` symbol and the block's name in secondary colour.
 - **Guest row** (slice 1d.2a; today's draft's suggestions): a list cell that is no line of the page. The system's

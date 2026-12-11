@@ -1,5 +1,4 @@
 #if canImport(UIKit)
-  import DaythreadCore
   import UIKit
 
   /// The list at the caret: a view the document owns, never first responder (D77's standing half). A system list of
@@ -16,9 +15,6 @@
       let pickable: Bool
       /// The line under the title (the hint row's); drawn as the system's subtitle cell, read as the row's value.
       var subtitle: String? = nil
-      /// The row whose height this one takes (a date row: `DateList.sizingTitle`), so a row whose words change with
-      /// each keystroke is measured once (Ruling 7); nil: measured as itself.
-      var sizedAs: String? = nil
     }
 
     /// A row where it stands, so two rows alike are two items.
@@ -67,12 +63,25 @@
 
     /// Each row's height as laid out, measured once for the process: every screen's list shares them (R19), so a
     /// new screen's first `/` builds no measuring list for a size, weight, size class, scale and width already
-    /// measured. Bounded: the `/` rows are ten fixed titles, and the `@` list's dates are measured as one sizing row
-    /// (`Row.sizedAs`) beside its one hint, however many dates he types (Ruling 7).
+    /// measured, and a date he typed before builds none when it shows again. Every row is measured as itself (P18:
+    /// no sizing row's wrap matches every real row's), so the `@` list's dates would grow it without end: it is
+    /// capped at `measuredHeightsCap` (`remember`).
     private static var laidOutHeights: [LaidOut: CGFloat] = [:]
+
+    /// The most heights kept. Far above what one size's `/` list and a day's dates need (ten rows and the unit, a
+    /// few dozen dates), and a dictionary that size costs nothing to keep or to drop.
+    static let measuredHeightsCap = 256
 
     /// The measured heights kept for the process (tests).
     static var measuredHeightsCount: Int { laidOutHeights.count }
+
+    /// Keeps `heights`: when they would take the store past its cap, the whole store is forgotten first (the rows
+    /// shown again are measured again, once).
+    private static func remember(_ heights: [LaidOut: CGFloat]) {
+      let added = heights.keys.filter { laidOutHeights[$0] == nil }.count
+      if laidOutHeights.count + added > measuredHeightsCap { laidOutHeights = [:] }
+      laidOutHeights.merge(heights) { _, new in new }
+    }
 
     /// Empties the shared heights (tests that count the measuring lists).
     static func forgetMeasuredHeights() {
@@ -283,7 +292,7 @@
       let unit = unitKey
       if let known = Self.laidOutHeights[unit] { return known }
       let measured = measure([Self.unitRow], width: CaretListPlacement.width).first ?? 0
-      if measured > 0 { Self.laidOutHeights[unit] = measured }
+      if measured > 0 { Self.remember([unit: measured]) }
       return measured
     }
 
@@ -297,19 +306,16 @@
 
     /// The shown rows' height laid out `width` wide at the current traits: at the accessibility sizes a title can wrap
     /// (`Numbered List` measured two lines from the third of them in 280 points) and make its row taller than
-    /// `rowHeight`. Each row is measured once per size category, weight, scale and width for the process (a row
-    /// `sizedAs` another as that one); the sum is kept while the rows stay.
+    /// `rowHeight`. Each row is measured once per size category, weight, scale and width for the process (while the
+    /// store keeps it); the sum is kept while the rows stay.
     func rowsHeight(width: CGFloat) -> CGFloat {
       let traits = traits
       if let shown = shownRowsHeight, shown.traits == traits, shown.width == width { return shown.height }
       func key(_ row: Row) -> LaidOut {
-        let measured = Self.measuredAs(row)
-        return LaidOut(
-          traits: traits, width: width, title: measured.title, secondary: measured.secondary,
-          subtitle: measured.subtitle)
+        LaidOut(traits: traits, width: width, title: row.title, secondary: row.secondary, subtitle: row.subtitle)
       }
       var missing: [Row] = []
-      for row in rows.map(Self.measuredAs)
+      for row in rows
       where Self.laidOutHeights[key(row)] == nil && !missing.contains(where: { key($0) == key(row) }) {
         missing.append(row)
       }
@@ -320,20 +326,15 @@
       {
         missing.append(Self.unitRow)
       }
+      var measured: [LaidOut: CGFloat] = [:]
       if !missing.isEmpty {
-        let heights = measure(missing, width: width)
-        for (row, height) in zip(missing, heights) where height > 0 { Self.laidOutHeights[key(row)] = height }
+        for (row, height) in zip(missing, measure(missing, width: width)) where height > 0 { measured[key(row)] = height }
+        Self.remember(measured)
       }
-      let height = rows.reduce(0) { $0 + (Self.laidOutHeights[key($1)] ?? rowHeight) }
+      // Read from what was just measured too: keeping it may have forgotten the rest of the store.
+      let height = rows.reduce(0) { $0 + (measured[key($1)] ?? Self.laidOutHeights[key($1)] ?? rowHeight) }
       shownRowsHeight = (traits, width, height)
       return height
-    }
-
-    /// The row whose height `row` takes: its sizing row (with the sizing badge when it shows a badge), or itself.
-    private static func measuredAs(_ row: Row) -> Row {
-      guard let sizedAs = row.sizedAs else { return row }
-      return Row(
-        title: sizedAs, secondary: row.secondary == nil ? nil : DateList.sizingBadge, pickable: row.pickable)
     }
 
     /// `rows` laid out by the system in a list of their own `width` wide (a lone cell fits to a meaningless height),

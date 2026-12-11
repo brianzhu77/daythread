@@ -616,15 +616,15 @@
       let trigger: Int
       var query: String
       var items: [DateList.Item]
+      /// Whether the query was last read while text was marked: a commit leaves the words the same and still reads
+      /// them again.
+      var composing = false
     }
 
     /// The `@` list open; nil while it is closed (it closes rather than hides when nothing could be a date).
     private(set) var dateList: DateListState?
     /// Times `DateList.items` ran (tests).
     private(set) var dateReadRuns = 0
-    /// Whether the open `@` list's query was last read while text was marked: a commit leaves the words the same and
-    /// still reads them again.
-    private var dateListReadComposing = false
     /// Makes a chip's event id (tests set it).
     var makeEventID: () -> String = { UUID().uuidString.lowercased() }
 
@@ -2205,7 +2205,6 @@
       if slash != nil { closeSlash() }
       let opened = DateListState(row: typed.row, trigger: trigger, query: query, items: items)
       dateList = opened
-      dateListReadComposing = false
       showDateRows(opened, in: line, opening: true)
     }
 
@@ -2228,20 +2227,20 @@
       {
         return trigger
       }
-      // Only after a composition, so a list he closed is never opened again by typing on (Ruling 11).
-      guard read.endsComposition, caret.length == 0 else { return nil }
+      // Only after a composition, so a list he closed is never opened again by typing on, and only with no list open
+      // (Ruling 11; the web's `menu.shown()`): a typed `@` closes the `/` list (Ruling 10), a reopening does not.
+      guard read.endsComposition, caret.length == 0, slash == nil else { return nil }
       return AtTrigger.reopening(words: words, caret: caret.location)?.trigger
     }
 
     /// Closes the `@` list and hides the host.
     func closeDateList() {
       dateList = nil
-      dateListReadComposing = false
       hideCaretList()
     }
 
     /// The listed items at the `@`: a date row its title (and its badge at the web's wide figures, Correction 10),
-    /// measured as the sizing row (Ruling 7); the hint a subtitle row that cannot be picked (Ruling 4).
+    /// measured as itself (P18); the hint a subtitle row that cannot be picked (Ruling 4).
     private func showDateRows(
       _ state: DateListState, in line: LineTextView, keepingHighlight: Bool = false, opening: Bool = false
     ) {
@@ -2251,7 +2250,7 @@
         switch item {
         case .date(let title, let badge, _):
           CaretList.Row(
-            title: title, secondary: wide ? badge : nil, pickable: true, sizedAs: DateList.sizingTitle)
+            title: title, secondary: wide ? badge : nil, pickable: true)
         case .hint:
           CaretList.Row(
             title: DateList.hintTitle, secondary: nil, pickable: false, subtitle: DateList.hintSubtext)
@@ -2267,20 +2266,21 @@
     /// given the keyboard up, its selection is not empty, the caret is not after the `@`, or the `@` is gone from its
     /// offset; else the query (the words from after the `@` to the caret, marked words included) is read: while text
     /// is marked only the hint (Ruling 3), and closed once it can no longer become a date. `afresh`: the rows are
-    /// drawn again though the query is the same (the page under them changed).
+    /// read and drawn again though the query is the same (the page or today under them changed).
     private func readDateList(in line: LineTextView, afresh: Bool = false) {
       guard var state = dateList else { return }
       guard line.rowID == state.row, line.isFirstResponder else { return closeDateList() }
       let words = line.text as NSString
       let caret = line.selectedRange
       guard caret.length == 0, caret.location > state.trigger, state.trigger < words.length,
-        words.character(at: state.trigger) == 0x40 || words.character(at: state.trigger) == 0xFF20
+        AtTrigger.isAt(words.character(at: state.trigger))
       else { return closeDateList() }
       let query = words.substring(
         with: NSRange(location: state.trigger + 1, length: caret.location - state.trigger - 1))
       let composing = line.markedTextRange != nil
-      let changed = query != state.query || composing != dateListReadComposing
-      if changed {
+      let changed = query != state.query || composing != state.composing
+      // After a redraw the same query is read again: a new today words the badges anew (1f.2's Ruling 8).
+      if changed || afresh {
         guard let today = today ?? pageDate else { return closeDateList() }
         dateReadRuns += 1
         guard let items = DateList.items(query: query, today: today, pageDate: pageDate, composing: composing) else {
@@ -2288,9 +2288,9 @@
         }
         state.query = query
         state.items = items
+        state.composing = composing
         dateList = state
-        dateListReadComposing = composing
-      } else if !afresh {
+      } else {
         return
       }
       showDateRows(state, in: line, keepingHighlight: !changed)
