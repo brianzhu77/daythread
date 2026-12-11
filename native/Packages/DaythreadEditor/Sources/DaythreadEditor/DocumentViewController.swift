@@ -2258,10 +2258,75 @@
             title: DateList.hintTitle, secondary: nil, pickable: false, subtitle: DateList.hintSubtext)
         }
       }
-      // Task 5 makes a pick; until then a tap on a row does nothing.
       showCaretList(
         rows, anchor: NSRange(location: state.trigger, length: caret - state.trigger), in: line,
-        keepingHighlight: keepingHighlight, opening: opening, onPick: { _ in })
+        keepingHighlight: keepingHighlight, opening: opening, onPick: { [weak self] index in self?.pickDate(index) })
+    }
+
+    /// The row at `index` of the open `@` list picked (Ruling 6): his composition committed, the words read into the
+    /// page, the list read again from the line, then `makeDateChip(in: row, replacing: trigger..<caret, reading:,
+    /// eventId: makeEventID())`; the list closed, the line drawn again (Ruling 8), its undo emptied (D97), reported
+    /// once, `onTyped`. False, nothing changed, when the row is the hint, no longer listed, or the page refuses.
+    @discardableResult
+    func pickDate(_ index: Int) -> Bool {
+      guard let opened = dateList, opened.items.indices.contains(index) else { return false }
+      // While he composes the list shows only the hint, which stands for the rows his committed words will list.
+      if !opened.composing, case .hint = opened.items[index] { return false }
+      // Unconditionally, as `pickSlash`: it returns at once when nothing composes. Its read may close the list.
+      commitComposition()
+      guard let line = lineView(for: opened.row), line.isFirstResponder, line.markedTextRange == nil, line.isEditable,
+        editableIDs.contains(opened.row)
+      else { return false }
+      let pasted = holdingReports { line.applyPendingReplacement() }
+      guard line.rowID == opened.row, line.isFirstResponder else {
+        if pasted { report() }
+        return false
+      }
+      let read = absorb(line) != nil || pasted
+      lastRead = nil
+      // The reading picked is the one the list shows for the words in the line now, never one kept from before.
+      readDateList(in: line)
+      guard let shown = dateList, shown.row == opened.row, shown.items.indices.contains(index),
+        case .date(_, _, let reading) = shown.items[index], var page = editedPage
+      else {
+        if read { report() }
+        return false
+      }
+      let caret = line.selectedRange
+      let range = shown.trigger..<caret.location
+      guard caret.length == 0, page.canMakeDateChip(in: shown.row, replacing: range),
+        let placed = page.makeDateChip(in: shown.row, replacing: range, reading: reading, eventId: makeEventID())
+      else {
+        if read { report() }
+        return false
+      }
+      editedPage = page
+      closeDateList()
+      drawMadeChip(in: line, caret: placed)
+      report()
+      onTyped?()
+      return true
+    }
+
+    /// Ruling 8: a chip keeps its row and the row's kind, so only its line is drawn again from the page, the caret put
+    /// after the chip and its words in the same turn (measured, Task 5 Step 1), and the text view's own undo emptied
+    /// (D97): an undo would put `@query` back over a chip the page holds.
+    private func drawMadeChip(in line: LineTextView, caret: EditablePage.Caret) {
+      guard let page = editedPage, let workspace, let id = line.rowID, let words = page.content(of: id) else { return }
+      // The row learns its words, as `typed(in:caret:)` does when only a line's words changed.
+      if let before = rowsByID[id],
+        let row = BlockRows.rows(for: page.blocks, in: workspace, index: heldIndex(of: workspace)).first(where: {
+          $0.id == id
+        })
+      {
+        rowsByID[id] = BlockRow(id: id, kind: before.kind, depth: row.depth, content: row.content)
+      }
+      redrawLine(line, from: words)
+      // The pill may change the line's height.
+      (line.superview as? LineBlockCell)?.lineTextDidChange()
+      line.selectedRange = NSRange(location: caret.offset, length: 0)
+      setTypingAttributes(of: line)
+      line.undoManager?.removeAllActions()
     }
 
     /// 1f.2's close rules (Ruling 2), read off `line` as it is now: closed when the line is not the list's or has

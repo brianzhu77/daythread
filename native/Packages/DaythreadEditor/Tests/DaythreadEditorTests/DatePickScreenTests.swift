@@ -189,11 +189,11 @@
         let screen = try editing()
         let typedIn = try screen.focus(Row.p.rawValue)
         type("@fri", in: typedIn)
-        _ = screen.wait(0.2) { false }
+        let undoing = try #require(typedIn.undoManager)
+        #expect(screen.wait { undoing.canUndo }, "the typed @fri left nothing to undo")
 
         #expect(try tap("Fri, Nov 27", on: screen))
 
-        let undoing = try #require(typedIn.undoManager)
         #expect(!undoing.canUndo)
         _ = screen.wait(0.2) { false }
         typedIn.insertText("x")
