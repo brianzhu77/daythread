@@ -626,7 +626,8 @@
     }
 
     /// Shows `rows` at `anchor` (UTF-16, from the `/` to the caret) of `line`; no rows hides the view, which stays made.
-    /// `keepingHighlight`: the same query shown again (`CaretList.show`).
+    /// `keepingHighlight`: the same query shown again (`CaretList.show`). `opening`: the list just opened; its scroll
+    /// indicators are flashed when its rows are taller than the panel (R22), never at a later show.
     func showCaretList(
       _ rows: [CaretList.Row], anchor: NSRange, in line: LineTextView, keepingHighlight: Bool = false,
       opening: Bool = false, onPick: @escaping (Int) -> Void
@@ -641,6 +642,7 @@
       host.isHidden = false
       caretListAnchor = (line, anchor)
       placeCaretList()
+      if opening, let placed = placedWith, placed.rowsHeight > host.bounds.height + 0.5 { host.flashIndicators() }
     }
 
     func hideCaretList() {
@@ -1981,7 +1983,7 @@
       lastRead = nil
       let opened = SlashState(row: typed.row, trigger: trigger, query: "", usefulLength: 0, items: SlashList.all)
       slash = opened
-      showSlashRows(opened, in: line)
+      showSlashRows(opened, in: line, opening: true)
       // VoiceOver hears the count once, at open (Ruling 15); its focus stays on the line.
       announce(Self.choices(opened.items.count))
     }
@@ -2053,7 +2055,9 @@
 
     /// The listed items at the `/`, each refused when the page would refuse its pick there (`canPick`).
     /// `keepingHighlight`: the query is the one shown, drawn again over a page that changed.
-    private func showSlashRows(_ state: SlashState, in line: LineTextView, keepingHighlight: Bool = false) {
+    private func showSlashRows(
+      _ state: SlashState, in line: LineTextView, keepingHighlight: Bool = false, opening: Bool = false
+    ) {
       let caret = line.selectedRange.location
       let removing = state.trigger..<caret
       let rows = state.items.map { item in
@@ -2063,7 +2067,7 @@
       }
       showCaretList(
         rows, anchor: NSRange(location: state.trigger, length: caret - state.trigger), in: line,
-        keepingHighlight: keepingHighlight, onPick: { [weak self] index in self?.pickSlash(index) })
+        keepingHighlight: keepingHighlight, opening: opening, onPick: { [weak self] index in self?.pickSlash(index) })
     }
 
     /// The row at `index` of the open list picked: his composition committed first (Ruling 10), the words waiting and on
