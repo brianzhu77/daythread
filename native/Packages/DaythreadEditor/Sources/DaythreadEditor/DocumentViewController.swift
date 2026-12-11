@@ -557,6 +557,89 @@
     public override func viewDidLayoutSubviews() {
       super.viewDidLayoutSubviews()
       followKeyboard()
+      guard caretListAnchor != nil, let caretList else { return }
+      // Hit-testing follows the subviews' order, not `zPosition`: cells the layout added go under the panel.
+      if collectionView.subviews.last !== caretList { collectionView.bringSubviewToFront(caretList) }
+      placeCaretList()
+    }
+
+    // MARK: the list at the caret
+
+    /// The list at the caret, made at its first show (Ruling 14); nil until then.
+    private(set) var caretList: CaretList?
+    /// How many times the list was placed (tests bound it).
+    private(set) var caretListPlacements = 0
+    /// What the shown list is placed against: the line and its words from the `/` to the caret (UTF-16). Nil while the
+    /// list is hidden.
+    private var caretListAnchor: (line: LineTextView, range: NSRange)?
+
+    /// Shows `rows` at `anchor` (UTF-16, from the `/` to the caret) of `line`; no rows hides the view, which stays made.
+    func showCaretList(_ rows: [CaretList.Row], anchor: NSRange, in line: LineTextView, onPick: @escaping (Int) -> Void) {
+      guard !rows.isEmpty else {
+        hideCaretList()
+        return
+      }
+      let host = caretList ?? makeCaretList()
+      host.onPick = onPick
+      host.show(rows)
+      host.isHidden = false
+      caretListAnchor = (line, anchor)
+      placeCaretList()
+    }
+
+    func hideCaretList() {
+      caretListAnchor = nil
+      caretList?.isHidden = true
+    }
+
+    private func makeCaretList() -> CaretList {
+      let host = CaretList()
+      collectionView.addSubview(host)
+      caretList = host
+      return host
+    }
+
+    /// A scroll of the page: the panel, laid out in its content, moved with its line; it is placed again (below or
+    /// above, its height) as the web's `autoUpdate` does. No scroll closes it (Correction 14).
+    fileprivate func pageDidScroll() {
+      guard caretListAnchor != nil else { return }
+      placeCaretList()
+    }
+
+    /// The web's placement (`CaretListPlacement`) in the visible bounds: the collection view's frame under its top
+    /// inset (Ruling 11), the origin at the frame's top. The panel is a subview in the list's content coordinates, so
+    /// the frame is offset by `contentOffset` and moves with its line between placements. No inset or offset of the
+    /// page changes: the panel floats over the rows, as the web's menu does.
+    private func placeCaretList() {
+      guard let caretList, let shownAt = caretListAnchor else { return }
+      let line = shownAt.line
+      caretListPlacements += 1
+      let list = collectionView
+      let offset = list.contentOffset
+      let top = list.adjustedContentInset.top
+      let bounds = CGRect(x: 0, y: top, width: list.bounds.width, height: list.bounds.height - top)
+      let anchor = line.convert(rect(of: shownAt.range, in: line), to: list).offsetBy(dx: -offset.x, dy: -offset.y)
+      // The guide's frame is in the list's bounds, which move with the offset at once (measured, Task 4).
+      let keyboardTop = list.keyboardLayoutGuide.layoutFrame.minY - offset.y
+      let placed = CaretListPlacement.frame(
+        rows: caretList.rows.count, rowHeight: caretList.rowHeight,
+        accessibilitySizes: list.traitCollection.preferredContentSizeCategory.isAccessibilityCategory, anchor: anchor,
+        bounds: bounds, keyboardTop: keyboardTop,
+        rightToLeft: line.effectiveUserInterfaceLayoutDirection == .rightToLeft)
+      caretList.frame = placed.offsetBy(dx: offset.x, dy: offset.y)
+    }
+
+    /// The union of `range`'s rects in `line` (the caret's rect when it has none).
+    private func rect(of range: NSRange, in line: LineTextView) -> CGRect {
+      let length = (line.text as NSString).length
+      let location = min(range.location, length)
+      guard let start = line.position(from: line.beginningOfDocument, offset: location),
+        let end = line.position(from: start, offset: min(range.length, length - location)),
+        let textRange = line.textRange(from: start, to: end)
+      else { return line.caretRect(for: line.endOfDocument) }
+      let union = line.selectionRects(for: textRange).map(\.rect).filter { !$0.isNull && !$0.isInfinite }
+        .reduce(CGRect.null) { $0.union($1) }
+      return union.isNull ? line.caretRect(for: start) : union
     }
 
     /// Draws a page that is not edited. A row that is the same as before is left alone, one whose content or status
@@ -1218,6 +1301,10 @@
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
       // The page is his to move: a row a jump put in place is no longer kept there.
       screen?.endJumpKeep()
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+      screen?.pageDidScroll()
     }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
