@@ -1230,7 +1230,19 @@ more height kept), deleted back to `Fri, Jan 1, 2027` (no measure), `2` (one mor
 two new rows, none for a row shown again. `the_measured_heights_are_capped`: 276 rows measured one by one, the store
 reaches 256 and never passes it; a row measured before the forgetting is measured again once.
 `the_display_scale_is_in_the_measured_key`: a scale changed from 3 to 2 with the list open builds exactly one
-measuring list (the rows and the unit row together, below), and no more after a later wait. Counts of work, not times; the bars are Task 8's.
+measuring list (the rows and the unit row together, below), and no more after a later wait.
+
+The cost by pairs (P19; uncommitted probe, hosted, iPhone 17 on iOS 26.5, one run, turn about; times from the
+keystroke to the page laid out; load averages 39.10 30.29 25.91 at the run's end, from the user's own apps):
+
+| Pair | Pairs | New, median | Measured, median | Difference, median of pairs | Lists built (new turns) |
+|---|---|---|---|---|---|
+| A date typed not yet measured / measured (390 wide, `1/2`…`3/9` against `1/1`…`3/1`) | 24 | 5.688 ms | 4.548 ms | **1.435 ms** | 0 (24 measures) |
+| `@` opening four unmeasured days / four measured (1024 wide, badges) | 21 | 9.867 ms | 5.493 ms | **3.738 ms** | 21 (21 measures) |
+
+The aim (2 ms or less) is met for a typed date; it is **not met** for the `@` that opens four days not yet measured
+(3.74 ms): that opening builds the measuring list, dropped when the last list was hidden. For the controller and
+Task 8. Counts of work, not times; the bars are Task 8's.
 
 ### Task 8, M4, M10, M1 turn about
 
@@ -1401,6 +1413,24 @@ Built (the builder's notes):
   read from the query shows its time as its badge (`All day`), so the brief's `45 days ago` beside a year cannot be
   reached. Shown failing on b850e142's single sizing row (a stub `measuredHeightsCap`, not committed): the four days
   `claimed 298.67, laid out 208.0`; the year row `claimed 74.67, laid out 52.0` (its badge `All day` there).
+- **P19, the kept measuring list.** Measured on P18 as first built (a list built per measure; hosted, iPhone 17 on
+  iOS 26.5, medians of 20 or more keystrokes, the machine's load from the user's own apps): a keystroke showing a
+  date not yet measured against one showing a measured date, 7.6 / – (load about 20), 17.9 / 6.2 (40), 17.3 / 7.4
+  (40 to 61), 17.1 / 7.7 (10 to 30), 8.2 / 3.6 (30 to 47), 17.3 / 21.4 ms (47 to 80); unreadable against an absolute
+  bar, and most of the difference was building a list. So one measuring list is kept (`CaretList.MeasuringList`) for
+  the traits and width it was built at (size, weight, size class, display scale: the measured key's `Traits`) and
+  built anew when either differs; its rows are loaded afresh with `applySnapshotUsingReloadData` each measure, so no
+  cell or height carries over. `measuringListsBuilt` still counts lists built; `measuresRun` counts measures, and
+  `typing_dates_measures_no_row_twice` and `the_measured_heights_are_capped` pin measures. **Its life:** it is
+  dropped when the list at the caret is hidden (`hideCaretList`) and by `forgetMeasuredHeights()`. Keeping it
+  across a hide was measured once (the `@` opening four new days against four measured: difference median 6.09 ms
+  at load 56, against 3.74 ms at load 39 when dropped): no gain readable under the load, so the plain rule holds.
+  `the_kept_measuring_list_tells_the_truth` (`.large` and the largest accessibility size; `Numbered List`, `Thu, Nov
+  26` with and without `Today`, `Wed, Jan 1, 2025` + `1000 days ago`, the hint; 280 wide): every row's height from
+  the kept list, in order and in reverse, equals a list built for it alone and its height laid out in the shown
+  panel. Green at once (a guard), and shown to bite: the kept list loaded only when built (later measures answer the
+  first rows' heights) failed it at both sizes (`kept == fresh`, `keptReversed == fresh`) and the no-blank test's
+  year row. No slash test's number changed: `SlashCostTests`' first `/` builds one list on a fresh screen either way.
 - **Minor 3:** a reopening after a composition needs no list open (`slash == nil` on that branch only; the web's
   `menu.shown()`); a typed `@` still closes the `/` list. **Minor 4:** a read after a redraw runs `DateList.items`
   again though the query is the same, so a new today words the badges anew; no count assertion changed.

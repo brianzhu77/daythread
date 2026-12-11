@@ -669,6 +669,8 @@
       caretList?.isHidden = true
       // A pick handed on after the list is gone would act on a query no longer there.
       caretList?.onPick = nil
+      // Nothing is measured while no list shows: the measuring list is not kept for it.
+      CaretList.dropMeasuringList()
     }
 
     private func makeCaretList() -> CaretList {

@@ -38,6 +38,40 @@
     private var flashWanted = false
     /// Measuring lists built in the process (tests).
     private(set) static var measuringListsBuilt = 0
+    /// Measures run in the process, in a list built for them or kept from before (tests).
+    private(set) static var measuresRun = 0
+
+    /// The measuring list kept between measures, for the traits and width it was built at: building one is most of a
+    /// measure's cost, and a date he types is measured on its keystroke (P18, P19).
+    @MainActor
+    private final class MeasuringList {
+      let list: UICollectionView
+      let source: UICollectionViewDiffableDataSource<Int, Item>
+      let traits: Traits
+      let width: CGFloat
+
+      init(traits: Traits, width: CGFloat) {
+        list = UICollectionView(
+          frame: CGRect(x: 0, y: 0, width: width, height: 1000),
+          collectionViewLayout: UICollectionViewCompositionalLayout.list(using: CaretList.listConfiguration))
+        list.alpha = 0
+        list.isUserInteractionEnabled = false
+        list.accessibilityElementsHidden = true
+        let registration = CaretList.makeRegistration()
+        source = UICollectionViewDiffableDataSource<Int, Item>(collectionView: list) { view, indexPath, item in
+          view.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: item.row)
+        }
+        self.traits = traits
+        self.width = width
+      }
+    }
+
+    private static var keptMeasuringList: MeasuringList?
+
+    /// Lets the kept measuring list go: no list at the caret is shown, or the heights were forgotten.
+    static func dropMeasuringList() {
+      keptMeasuringList = nil
+    }
 
     private let material = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
     private var dataSource: UICollectionViewDiffableDataSource<Int, Item>!
@@ -86,6 +120,7 @@
     /// Empties the shared heights (tests that count the measuring lists).
     static func forgetMeasuredHeights() {
       laidOutHeights = [:]
+      keptMeasuringList = nil
     }
 
     private var traits: Traits {
@@ -338,29 +373,30 @@
     }
 
     /// `rows` laid out by the system in a list of their own `width` wide (a lone cell fits to a meaningless height),
-    /// tall enough that every row is laid out rather than estimated.
+    /// tall enough that every row is laid out rather than estimated. The list is kept for the next measure at the same
+    /// traits and width, and its rows are loaded afresh each time, so no height is carried from the rows before.
     private func measure(_ rows: [Row], width: CGFloat) -> [CGFloat] {
-      let sizer = UICollectionView(
-        frame: CGRect(x: 0, y: 0, width: width, height: CGFloat(rows.count) * 1000),
-        collectionViewLayout: UICollectionViewCompositionalLayout.list(using: Self.listConfiguration))
-      Self.measuringListsBuilt += 1
-      sizer.alpha = 0
-      sizer.isUserInteractionEnabled = false
-      sizer.accessibilityElementsHidden = true
-      let registration = Self.makeRegistration()
-      let source = UICollectionViewDiffableDataSource<Int, Item>(collectionView: sizer) { view, indexPath, item in
-        view.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: item.row)
+      let traits = traits
+      let sizer: MeasuringList
+      if let kept = Self.keptMeasuringList, kept.traits == traits, kept.width == width {
+        sizer = kept
+      } else {
+        sizer = MeasuringList(traits: traits, width: width)
+        Self.keptMeasuringList = sizer
+        Self.measuringListsBuilt += 1
       }
+      Self.measuresRun += 1
+      sizer.list.frame = CGRect(x: 0, y: 0, width: width, height: CGFloat(rows.count) * 1000)
       var snapshot = NSDiffableDataSourceSnapshot<Int, Item>()
       snapshot.appendSections([0])
       snapshot.appendItems(rows.enumerated().map { index, row in Item(index: index, row: row) })
-      source.apply(snapshot, animatingDifferences: false)
-      insertSubview(sizer, at: 0)
-      sizer.layoutIfNeeded()
+      sizer.source.applySnapshotUsingReloadData(snapshot)
+      insertSubview(sizer.list, at: 0)
+      sizer.list.layoutIfNeeded()
       let heights = rows.indices.map { index in
-        sizer.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame.height ?? 0
+        sizer.list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame.height ?? 0
       }
-      sizer.removeFromSuperview()
+      sizer.list.removeFromSuperview()
       return heights
     }
 

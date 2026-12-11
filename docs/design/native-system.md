@@ -355,7 +355,8 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   rules (the caret out of the query or the line, a selection, the `@` gone, editing ended, another page). A date row
   is measured as itself, as every row of the list is, once: a date shown again measures nothing, and the heights kept
   are capped at 256 (past it they are all forgotten and measured again as they show). So the panel is as tall as its
-  rows, a wrapped title with its badge included. A redraw of the page reads the dates again (a new today, new badges).
+  rows, a wrapped title with its badge included. One measuring list is kept while a list shows, for the traits and
+width it was built at, and loaded afresh each measure. A redraw of the page reads the dates again (a new today, new badges).
   The panel draws over the tint and the line that shows where a held line lands.
 - **Separator:** one hairline in the system's separator colour.
 - **Placeholder:** a `rectangle.dashed` symbol and the block's name in secondary colour.
