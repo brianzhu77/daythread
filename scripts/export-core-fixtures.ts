@@ -27,7 +27,9 @@ import { carriedSince } from '../src/domain/carried.ts'
 import { repeatWords, type TodoRepeat, type TodoRepeatRule } from '../src/domain/todo-repeats.ts'
 import { addDays, anotherDayOptions, daysBetween, deadlinePassed, longLabel, near, shortLabel, taskDateTag, weekday } from '../src/components/dates.ts'
 import { chipLabel, pickerLabel, relativeDay } from '../src/components/date-labels.ts'
-import { mentionText } from '../src/domain/date-chip.ts'
+import { mentionText, withDateChip } from '../src/domain/date-chip.ts'
+import { mayRead, readDate } from '../src/domain/date-reading.ts'
+import { dateItems, type DateItem } from '../src/components/date-items.ts'
 import { rowAction, rowMenu, type RowIntent } from '../src/components/row-menu-model.ts'
 import { rowNotices, rowNoticeText } from '../src/components/row-notices.ts'
 import { rowMarks, sinceLabel, type RowMarks } from '../src/components/row-marks.ts'
@@ -681,6 +683,151 @@ function aTask(over: Partial<Task> = {}): Task {
   })
   expect('lists/slash: the cases', cases.length, 24)
   put('lists/slash.json', cases)
+}
+
+// Every row of a table held to its wanted value at once, so a change to the web names all the rows it alters.
+const expectRows = (what: string, rows: [name: string, actual: unknown, wanted: unknown][]) => {
+  const bad = rows.filter(([, actual, wanted]) => JSON.stringify(actual) !== JSON.stringify(wanted))
+  if (bad.length) throw new Error(`${what}:\n${bad.map(([name, actual, wanted]) => `  ${name}: expected ${JSON.stringify(wanted)}, got ${JSON.stringify(actual)}`).join('\n')}`)
+}
+
+// dates/reading.json: what a `@` query reads as (readDate) and whether typing on could still reach a reading (mayRead),
+// anchored on the page's date. The anchor is Thu 2026-11-26 unless a case names another.
+{
+  type Want = [date: string, time: string | null, used: number] | null
+  const rows: [name: string, query: string, reading: Want, mayRead: boolean, anchor?: string][] = [
+    ['nothing', '', null, true],
+    ['t', 't', null, true],
+    ['today', 'today', ['2026-11-26', null, 5], true],
+    ['tod', 'tod', ['2026-11-26', null, 3], true],
+    ['toda', 'toda', null, true],
+    ['today-upper-case', 'TODAY', ['2026-11-26', null, 5], true],
+    ['tomorrow', 'tomorrow', ['2026-11-27', null, 8], true],
+    ['tmr', 'tmr', ['2026-11-27', null, 3], true],
+    ['tmrw-across-the-year', 'tmrw', ['2027-01-01', null, 4], true, '2026-12-31'],
+    ['tomorrow-3pm', 'tomorrow 3pm', ['2026-11-27', '15:00', 12], true],
+    ['tomorrow-comma-3-30pm', 'tomorrow, 3:30pm', ['2026-11-27', '15:30', 16], true],
+    ['tomorrow-15-00', 'tomorrow 15:00', ['2026-11-27', '15:00', 14], true],
+    ['tomorrow-and-a-space', 'tomorrow ', ['2026-11-27', null, 8], true],
+    ['tomorrow-3', 'tomorrow 3', ['2026-11-27', null, 8], true],
+    ['words-after-a-date', 'tomorrow and', ['2026-11-27', null, 8], false],
+    ['a-leading-space', ' tomorrow', null, false],
+    ['a-time-alone', '3pm', ['2026-11-26', '15:00', 3], true],
+    ['half-past-nine', '9:30am', ['2026-11-26', '09:30', 6], true],
+    ['noon', '12pm', ['2026-11-26', '12:00', 4], true],
+    ['midnight', '12am', ['2026-11-26', '00:00', 4], true],
+    ['p-dot-m-dot', '3 p.m.', ['2026-11-26', '15:00', 6], true],
+    ['a-24-hour-time', '15:00', ['2026-11-26', '15:00', 5], true],
+    ['no-thirteen-pm', '13pm', null, false],
+    ['fri', 'fri', ['2026-11-27', null, 3], true],
+    ['the-weekday-it-is', 'thu', ['2026-11-26', null, 3], true],
+    ['thursday', 'thursday', ['2026-11-26', null, 8], true],
+    ['monday', 'monday', ['2026-11-30', null, 6], true],
+    ['sunny', 'sunny', null, false],
+    ['mayor', 'mayor', null, false],
+    ['jintian', '今天', ['2026-11-26', null, 2], true],
+    ['mingtian', '明天', ['2026-11-27', null, 2], true],
+    ['mingtian-3pm', '明天 3pm', ['2026-11-27', '15:00', 6], true],
+    ['mingtian-then-3pm', '明天3pm', ['2026-11-27', null, 2], true],
+    ['zhou-wu', '周五', ['2026-11-27', null, 2], true],
+    ['zhou-ri', '周日', ['2026-11-29', null, 2], true],
+    ['zhou-alone', '周', null, true],
+    ['xia-zhou-yi', '下周一', null, false],
+    ['december-25th-in-chinese', '12月25日', ['2026-12-25', null, 6], true],
+    ['november-20th-in-chinese-is-next-year', '11月20号', ['2027-11-20', null, 6], true],
+    ['twelve-yue', '12月', null, true],
+    ['full-width-digits', '１２月２５日', null, false],
+    ['iso', '2026-12-03', ['2026-12-03', null, 10], true],
+    ['an-impossible-iso-day', '2026-02-30', null, true],
+    ['m-slash-d', '12/25', ['2026-12-25', null, 5], true],
+    ['m-slash-d-gone-by', '1/5', ['2027-01-05', null, 3], true],
+    ['m-slash-d-slash-y', '11/20/2027', ['2027-11-20', null, 10], true],
+    ['a-leap-day-ahead', '2/29', ['2028-02-29', null, 4], true],
+    ['on-its-way-m-slash', '11/', null, true],
+    ['nov-20', 'Nov 20', ['2027-11-20', null, 6], true],
+    ['nov-2', 'nov 2', ['2027-11-02', null, 5], true],
+    ['november-20th', 'november 20th', ['2027-11-20', null, 13], true],
+    ['dec-25-2027', 'Dec 25, 2027', ['2027-12-25', null, 12], true],
+    ['dec-alone', 'Dec', null, true],
+    ['nov-and-a-space', 'nov ', null, true],
+    ['20-nov', '20 Nov', ['2027-11-20', null, 6], true],
+    ['nov-20-3pm', 'Nov 20 3pm', ['2027-11-20', '15:00', 10], true],
+  ]
+  const cases = rows.map(([name, query, , , anchor = TODAY]) => ({ name, anchor, query, reading: readDate(query, anchor), mayRead: mayRead(query, anchor) }))
+  expectRows('dates/reading', cases.map((c, i) => {
+    const [, , reading, may] = rows[i]!
+    return [c.name, [c.reading && [c.reading.date, c.reading.time, c.reading.used], c.mayRead], [reading, may]]
+  }))
+  expect('dates/reading: the cases', cases.length, 56)
+  put('dates/reading.json', cases)
+}
+
+// lists/at.json: the `@` list's rows (dateItems) for a query, or null when the list closes. Today and the page's date are
+// Thu 2026-11-26 and nothing is being composed unless a case says otherwise.
+{
+  const fourDays = ['Thu, Nov 26 / Today', 'Fri, Nov 27 / Tomorrow', 'Sat, Nov 28 / in 2 days', 'Sun, Nov 29 / in 3 days']
+  const rows: [name: string, query: string, want: string[] | null, at?: { today?: string; pageDate?: string | null; composing?: boolean }][] = [
+    ['nothing-typed', '', fourDays],
+    ['tomorrow', 'tomorrow', ['Fri, Nov 27 / All day']],
+    ['tomorrow-3pm', 'tomorrow 3pm', ['Fri, Nov 27 / 3:00 PM']],
+    ['a-time-alone', '9:30am', ['Thu, Nov 26 / 9:30 AM']],
+    ['on-its-way', 'Nov', ['hint']],
+    ['nothing-it-could-be', 'brian', null],
+    ['composing', 'mingt', ['hint'], { composing: true }],
+    ['composing-anything', 'brian', ['hint'], { composing: true }],
+    ['mingtian', '明天', ['Fri, Nov 27 / All day']],
+    ['zhou-wu-3pm', '周五 3pm', ['Fri, Nov 27 / 3:00 PM']],
+    ['xia-zhou-yi', '下周一', null],
+    ['next-year', 'jan 5', ['Tue, Jan 5, 2027 / All day']],
+    ['a-past-page', '', ['Fri, Nov 20 / 6 days ago', 'Sat, Nov 21 / 5 days ago', 'Sun, Nov 22 / 4 days ago', 'Mon, Nov 23 / 3 days ago'], { pageDate: '2026-11-20' }],
+    ['tomorrow-on-a-past-page', 'tomorrow', ['Sat, Nov 21 / All day'], { pageDate: '2026-11-20' }],
+    ['a-page-with-no-date', '', fourDays, { pageDate: null }],
+    ['across-the-year', '', ['Thu, Dec 31 / Today', 'Fri, Jan 1, 2027 / Tomorrow', 'Sat, Jan 2, 2027 / in 2 days', 'Sun, Jan 3, 2027 / in 3 days'], { today: '2026-12-31', pageDate: '2026-12-31' }],
+    ['words-after-a-date', 'tomorrow and', null],
+    ['half-typed-time', 'tomorrow 3', ['Fri, Nov 27 / All day']],
+    ['an-impossible-date', '2026-02-30', ['hint']],
+    ['a-leading-space', ' tomorrow', null],
+  ]
+  const shown = (item: DateItem) => item.kind === 'hint' ? 'hint' : `${item.title} / ${item.badge}`
+  const cases = rows.map(([name, query, , at]) => {
+    const today = at?.today ?? TODAY, pageDate = at && 'pageDate' in at ? at.pageDate! : today, composing = at?.composing ?? false
+    return { name, query, today, pageDate, composing, items: dateItems(query, { today, pageDate, composing }) }
+  })
+  expectRows('lists/at', cases.map((c, i) => [c.name, c.items && c.items.map(shown), rows[i]![2]]))
+  expect('lists/at: the cases', cases.length, 20)
+  put('lists/at.json', cases)
+}
+
+// chips/made.json: `@query` made into a chip (withDateChip), the stored words after and the caret, as the web's editor
+// saves them (measured in the web editor: docs/plan/native-phase-1f3b.md, Task 1's Decisions). The reading is the web's
+// readDate of the case's query on the page's date, Thu 2026-11-26; the event id is `e1`.
+{
+  const pageDate = TODAY, eventId = 'e1'
+  const linked = (t: string) => link('https://example.com', t)
+  const made = chip(eventId, '2026-11-27')
+  const rows: [name: string, content: unknown[], range: [number, number], query: string, after: unknown[], caret: number][] = [
+    ['alone', [text('@tomorrow')], [0, 9], 'tomorrow', [made, text(' ')], 2],
+    ['after-words', [text('Call mom @tomorrow')], [9, 18], 'tomorrow', [text('Call mom '), made, text(' ')], 11],
+    ['before-a-space', [text('@fri then')], [0, 4], 'fri', [made, text(' then')], 1],
+    ['before-a-chip', [text('@fri'), chip('e0', '2026-12-01')], [0, 4], 'fri', [made, text(' '), chip('e0', '2026-12-01')], 2],
+    ['with-a-time', [text('@tomorrow 3pm')], [0, 13], 'tomorrow 3pm', [chip(eventId, '2026-11-27', '15:00'), text(' ')], 2],
+    ['the-rest-stays', [text('@明天3pm')], [0, 6], '明天3pm', [made, text(' 3pm')], 5],
+    ['a-rest-that-starts-with-a-space', [text('@tomorrow 3')], [0, 11], 'tomorrow 3', [made, text(' 3')], 3],
+    ['in-bold-words', [styled('Call @fri', { bold: true })], [5, 9], 'fri', [styled('Call ', { bold: true }), made, text(' ')], 7],
+    ['space-joins-plain-words-after', [styled('@fri', { bold: true }), text('x')], [0, 4], 'fri', [made, text(' x')], 2],
+    ['space-before-styled-words', [text('@fri'), styled('next', { italic: true })], [0, 4], 'fri', [made, text(' '), styled('next', { italic: true })], 2],
+    ['in-a-link', [linked('Call @fri more')], [5, 9], 'fri', [linked('Call '), made, linked(' more')], 6],
+    ['in-a-to-do-s-words', [text('Pay @fri')], [4, 8], 'fri', [text('Pay '), made, text(' ')], 6],
+  ]
+  const cases = rows.map(([name, content, range, query]) => {
+    const reading = readDate(query, pageDate)
+    if (!reading) throw new Error(`chips/made: ${name}: ${JSON.stringify(query)} does not read`)
+    const { content: after, caret } = withDateChip(content, range, reading, eventId)
+    return { name, content, range, reading, eventId, pageDate, after, caret }
+  })
+  expectRows('chips/made', cases.map((c, i) => [c.name, [c.after, c.caret], [rows[i]![4], rows[i]![5]]]))
+  expect('chips/made: the cases', cases.length, 12)
+  put('chips/made.json', cases)
 }
 
 // rows/menus.json and rows/another-day.json
@@ -3800,6 +3947,9 @@ The to-do row. The script runs in a fixed time zone and never reads the clock; e
 - \`dates/tags.json\`: \`{ name, deadlineOn, attentionOn, today, pageDate, planned, text, passed }\`, \`taskDateTag\` and \`deadlinePassed\` for each shape of a to-do's dates on today's page, a past page and a future page, planned and not.
 - \`dates/chip-labels.json\`: \`{ name, date, time, today, pageDate, chipLabel, pickerLabel, relativeDay, mentionText }\`, the words of a date chip (\`chipLabel\`), of the picker's date (\`pickerLabel\`, with the year of \`pageDate\`, or of \`today\` when the page has none), of its relative word (\`relativeDay\`) and of the chip as stored text (\`mentionText\`); \`time\` is \`null\` or \`""\` for none.
 - \`lists/slash.json\`: \`{ name, query, onTemplate, items }\`, \`slashItems\` for \`query\` with smart notes off: the items the web's \`/\` menu lists, each \`{ title, aliases }\`, in order. The app lists nine of them (Task, Bullet List, Heading 2, Heading 1, Heading 3, Quote, Numbered List, Body, Separator) and asserts the subset of each case that names them, whatever its \`onTemplate\`; Page, Link to page, Database, Button, Synced block, Smart note, Image, File and CSV are the web's alone.
+- \`dates/reading.json\`: \`{ name, anchor, query, reading, mayRead }\`, what a \`@\` query reads as (\`readDate\`: \`{ date, time, used }\`, \`time\` \`null\` for none and \`used\` the UTF-16 units of the query it used, or \`null\`) and whether typing on could still reach a reading (\`mayRead\`), anchored on \`anchor\`, the page's date.
+- \`lists/at.json\`: \`{ name, query, today, pageDate, composing, items }\`, \`dateItems\`: the \`@\` list's rows, or \`null\` when it closes. A row is \`{ kind: "date", title, badge, reading }\` or the hint \`{ kind: "hint", title, subtext }\`; the list reads against \`pageDate\`, or \`today\` when the page has none (\`null\`), and its badges are worded from \`today\`.
+- \`chips/made.json\`: \`{ name, content, range, reading, eventId, pageDate, after, caret }\`, \`withDateChip\`: the line's stored words \`content\` with \`range\` (\`@query\`, \`[start, end]\` in UTF-16 units, a token one unit) made into the chip \`{ type: "dateMention", props: { eventId, date, time } }\` (\`time\` \`""\` for none) and the words after it, as the web's editor saves them; \`reading\` is \`readDate\` of the query on \`pageDate\`, \`caret\` the line offset after the chip and its added words.
 - \`rows/menus.json\`: \`{ name, status, role, planned, pageDate, today, menu }\`, what \`rowMenu\` offers (\`null\` for nothing).
 - \`rows/another-day.json\`: \`{ today, options }\`, \`anotherDayOptions\` for a week of days.
 - \`rows/marks.json\`: \`{ name, workspace, pageId, blockId, today, planned, marks }\`, what \`rowMarks\` says of one row (its role and plan day are the block's props); \`planned\` is the \`plannedOn\` of every to-do of the workspace.

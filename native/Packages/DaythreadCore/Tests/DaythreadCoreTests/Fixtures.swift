@@ -182,6 +182,12 @@ extension Fixtures {
   /// The shared cases of the `/` menu's items (`lists/slash.json`).
   static func slashCases() throws -> [JSONObject] { try cases("lists/slash.json") }
 
+  /// The shared cases of what a `@` query reads as (`dates/reading.json`), of the `@` list's rows (`lists/at.json`) and
+  /// of the chip made from `@query` (`chips/made.json`).
+  static func readingCases() throws -> [JSONObject] { try cases("dates/reading.json") }
+  static func atCases() throws -> [JSONObject] { try cases("lists/at.json") }
+  static func madeCases() throws -> [JSONObject] { try cases("chips/made.json") }
+
   /// A shared case file that is one object (`events/rows.json`: its `cases` and its `times`).
   static func object(_ path: String) throws -> JSONObject {
     try #require(try json(path).objectValue)

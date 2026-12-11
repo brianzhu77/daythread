@@ -1225,6 +1225,70 @@ scale in the measured key (Task 4), the measured store's cap (Task 4), a hosted 
 
 ### Task 1
 
+# Task 1, Step 1: what the web editor saves (measured by the controller, 2026-12-11)
+
+A dev server from the integration checkout (f0ef6752) on 127.0.0.1:3761, sqlite, sign-in off, no model; today's page
+(2026-12-11, a Friday) seeded with one line per shape through the server's own commands and one save; in the web
+editor each `@` typed, then the query, then Return on the highlighted row; the page's stored lines read from
+`GET /api/v1/workspace` after "Saved". Event ids replaced by `<uuid>` (each a lower-case v4 UUID). Measured at the
+browser pane's desktop width (its 390-wide emulation dropped clicks and the End key; what is saved does not depend on
+the width). Two lines (`m-rest`, `m-rest-space`) kept a marker letter (C, D) after the caret, so their tail joined it;
+their list item was turned to a paragraph by a stray Backspace, which changes nothing of the content.
+
+Before (seeded) -> what was typed -> after (saved):
+
+- to-do `Pay ` -> `@sat` at its end
+- `m-alone` empty -> `@tomorrow`
+- `m-after-words` `Call mom ` -> `@tomorrow` at its end
+- `m-before-space` ` then` -> `@fri` at its start
+- `m-before-chip` a chip (e0, 2026-12-25) -> `@fri` at its start
+- `m-time` empty -> `@tomorrow 3pm`
+- `m-rest` `C` -> `@明天3pm` at its start
+- `m-rest-space` `D` -> `@tomorrow 3` at its start
+- `m-bold` `Call ` bold -> `@sat` at its end (typed bold)
+- `m-bold-then-plain` `a ` bold, `x` plain -> `@sat` after `a ` (typed bold)
+- `m-plain-then-italic` `a ` plain, `next` italic -> `@sat` after `a ` (typed plain)
+- `m-link` a link over `Call  more` -> `@sat` after `Call ` (typed inside the link)
+
+Saved, verbatim (id, type, content):
+
+```
+day:2026-12-11:h0      heading         [{"type":"text","text":"TODO","styles":{}}]
+e0f0028a-47e8-4e7b-930 task            [{"type":"text","text":"Pay ","styles":{}},{"type":"dateMention","props":{"eventId":"<uuid>","date":"2026-12-12","time":""}},{"type":"text","text":" ","styles":{}}]
+day:2026-12-11:h3      heading         [{"type":"text","text":"Notes","styles":{}}]
+m-alone                bulletListItem  [{"type":"dateMention","props":{"eventId":"<uuid>","date":"2026-12-12","time":""}},{"type":"text","text":" ","styles":{}}]
+m-after-words          bulletListItem  [{"type":"text","text":"Call mom ","styles":{}},{"type":"dateMention","props":{"eventId":"<uuid>","date":"2026-12-12","time":""}},{"type":"text","text":" ","styles":{}}]
+m-before-space         bulletListItem  [{"type":"dateMention","props":{"eventId":"<uuid>","date":"2026-12-11","time":""}},{"type":"text","text":" then","styles":{}}]
+m-before-chip          bulletListItem  [{"type":"dateMention","props":{"eventId":"<uuid>","date":"2026-12-11","time":""}},{"type":"text","text":" ","styles":{}},{"type":"dateMention","props":{"eventId":"e0","date":"2026-12-25","time":""}}]
+m-time                 bulletListItem  [{"type":"dateMention","props":{"eventId":"<uuid>","date":"2026-12-12","time":"15:00"}},{"type":"text","text":" ","styles":{}}]
+m-rest                 paragraph       [{"type":"dateMention","props":{"eventId":"<uuid>","date":"2026-12-12","time":""}},{"type":"text","text":" 3pmC","styles":{}}]
+m-rest-space           paragraph       [{"type":"dateMention","props":{"eventId":"<uuid>","date":"2026-12-12","time":""}},{"type":"text","text":" 3D","styles":{}}]
+m-bold                 bulletListItem  [{"type":"text","text":"Call ","styles":{"bold":true}},{"type":"dateMention","props":{"eventId":"<uuid>","date":"2026-12-12","time":""}},{"type":"text","text":" ","styles":{}}]
+m-bold-then-plain      bulletListItem  [{"type":"text","text":"a ","styles":{"bold":true}},{"type":"dateMention","props":{"eventId":"<uuid>","date":"2026-12-12","time":""}},{"type":"text","text":" x","styles":{}}]
+m-plain-then-italic    bulletListItem  [{"type":"text","text":"a ","styles":{}},{"type":"dateMention","props":{"eventId":"<uuid>","date":"2026-12-12","time":""}},{"type":"text","text":" ","styles":{}},{"type":"text","text":"next","styles":{"italic":true}}]
+m-link                 bulletListItem  [{"type":"link","href":"https://example.com","content":[{"type":"text","text":"Call ","styles":{}}]},{"type":"dateMention","props":{"eventId":"<uuid>","date":"2026-12-12","time":""}},{"type":"link","href":"https://example.com","content":[{"type":"text","text":" more","styles":{}}]}]
+```
+
+Every line agrees with the plan's `chips/made.json` table: the chip is `{"type":"dateMention","props":{"eventId",
+"date","time"}}` in that key order with `time` `""` for none; the tail is a plain run (`styles` `{}`) that joins
+plain words after it and never styled ones; no space is added when white space follows; a link around the `@` is split
+into two links with the same `href`, the chip between them, and no space added before ` more`.
+
+Built (the builder's notes):
+
+- No row of the three tables disagreed with the web: `readDate` and `mayRead` give every row of `dates/reading.json`'s
+  literal, the lifted `dateItems` every row of `lists/at.json`'s, and `withDateChip` every `after` and `caret` of
+  `chips/made.json`'s (the `in-a-link` case is the measured `m-link` shape exactly). The script holds each table with
+  one check that names every row that differs, not only the first.
+- `page-editor.tsx`'s `dateItems` passes `pageDate` as `page.type === 'daily' && page.date ? page.date : null` (the old
+  anchor's test), so one value serves the anchor and the titles' year. The old code read the year from
+  `page.date ?? null`, which differs only for a day page whose `date` is `""`, a page the server never makes.
+- `tests/date-chip.test.ts` already existed (the reading's own tests); the `chipTail` and `withDateChip` tests were added
+  to it, not to a new file.
+- The main checkout's `node_modules` (the one linked) has no `maplibre-gl`, so `npm run typecheck` there fails on
+  `src/components/database-map.tsx` only, before and after this task. Run with the integration checkout's
+  `node_modules` linked instead, it passes (exit 0, no output).
+
 ### Task 2
 
 ### Task 3
