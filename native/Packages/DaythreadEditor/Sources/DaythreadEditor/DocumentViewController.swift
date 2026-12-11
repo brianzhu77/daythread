@@ -2358,7 +2358,10 @@
       lastRead = nil
       // The reading picked is the one the list shows for the words in the line now, never one kept from before.
       readDateList(in: line)
+      // An index names a row of the rows he picked from: words that went in since (a paste waiting for the run loop)
+      // may list others, and then nothing is picked; the list stays open on them.
       guard let shown = dateList, shown.row == opened.row, shown.items.indices.contains(index),
+        shown.items[index] == opened.items[index],
         case .date(_, _, let reading) = shown.items[index], var page = editedPage
       else {
         if read { report() }
