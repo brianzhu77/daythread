@@ -562,6 +562,11 @@
     public override func viewDidLayoutSubviews() {
       super.viewDidLayoutSubviews()
       followKeyboard()
+      // The width crossed the badge's with the list open (an iPad turned, a Mac window resized): the rows say so now,
+      // not at the next keystroke.
+      if let state = dateList, isWideForBadges != dateRowsShownWide, let line = lineView(for: state.row) {
+        showDateRows(state, in: line, keepingHighlight: true)
+      }
       guard caretListAnchor != nil, let caretList else { return }
       // Hit-testing follows the subviews' order, not `zPosition`: cells the layout added go under the panel.
       if collectionView.subviews.last !== caretList { collectionView.bringSubviewToFront(caretList) }
@@ -623,6 +628,8 @@
 
     /// The `@` list open; nil while it is closed (it closes rather than hides when nothing could be a date).
     private(set) var dateList: DateListState?
+    /// Whether the date rows shown were made at the badge's width: a width that crosses it shows them again.
+    private var dateRowsShownWide = false
     /// Times `DateList.items` ran (tests).
     private(set) var dateReadRuns = 0
     /// Makes a chip's event id (tests set it).
@@ -2307,6 +2314,9 @@
       }
     }
 
+    /// The web's wide figures, from which a date row shows its badge (Correction 10).
+    private var isWideForBadges: Bool { collectionView.bounds.width >= CaretListPlacement.wideFrom }
+
     /// Closes the `@` list and hides the host.
     func closeDateList() {
       dateList = nil
@@ -2319,7 +2329,8 @@
       _ state: DateListState, in line: LineTextView, keepingHighlight: Bool = false, opening: Bool = false
     ) {
       let caret = line.selectedRange.location
-      let wide = collectionView.bounds.width >= CaretListPlacement.wideFrom
+      let wide = isWideForBadges
+      dateRowsShownWide = wide
       let rows = state.items.map { item in
         switch item {
         case .date(let title, let badge, _):

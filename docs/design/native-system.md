@@ -353,13 +353,15 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   after it (`Thu, Nov 26`, the year only when not the page's); with a date read, that one row (`Fri, Nov 27`); on the
   way to one (`Nov`, `11/`), and while words are being composed, the one row `Keep typing a date` over
   `Nov 20 · Fri · 3pm`, the system's subtitle cell in its disabled state, never highlighted and never picked. From a
-  width of 900 points a date row also shows its badge as the row's value, as the web does (none on a phone or an iPad in portrait). Once
-  the words can no longer become a date (`@brian`) it closes and his words stay; it also closes by the `/` list's
+  width of 900 points a date row also shows its badge as the row's value, as the web does (none on a phone or an iPad
+  in portrait); a width that crosses 900 points with the list open shows its rows again, with or without their badges.
+  Once the words can no longer become a date (`@brian`) it closes and his words stay; it also closes by the `/` list's
   rules (the caret out of the query or the line, a selection, the `@` gone, editing ended, another page). A date row
   is measured as itself, as every row of the list is, once: a date shown again measures nothing, and the heights kept
   are capped at 256 (past it they are all forgotten and measured again as they show). So the panel is as tall as its
   rows, a wrapped title with its badge included. One measuring list is kept while a list shows, for the traits and
-width it was built at, and loaded afresh each measure. A redraw of the page reads the dates again (a new today, new badges).
+  width it was built at, and loaded afresh each measure. A redraw of the page reads the dates again (a new today, new
+  badges).
   The panel draws over the tint and the line that shows where a held line lands.
   A date picked (a tap on its row; the hint takes no tap): nothing is picked while words are being composed (the list
   shows the hint alone then); a pick asked for then commits them and picks nothing, the list showing what the
