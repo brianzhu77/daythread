@@ -197,8 +197,8 @@ final class SlashUITests: XCTestCase, LinesSeedTests {
   /// the seed put back after it: `/` in a new line after `Long walk` (the nine rows, `Task` highlighted), then `h`
   /// typed (five rows); `/` in a new line after `Slept well` near the top of the screen; `/` at `Basil`'s end (a nested
   /// line: the three headings refused). Where the panel lies, above or below the `/`, is the placement's: each shot
-  /// asserts the rows it shows by their titles, the panel inside the window and at least 10 points clear of the
-  /// keyboard and of the `/`'s line, and at the largest size at least two and a half rows tall with its titles whole.
+  /// asserts the rows it shows by their titles, the panel inside the window, at least 10 points inside its sides (R21)
+  /// and at least 10 points clear of the keyboard and of the `/`'s line, and at the largest size at least two and a half rows tall with its titles whole.
   @MainActor
   func testTheSlashListLooks() async throws {
     guard ProcessInfo.processInfo.environment["DAYTHREAD_SLASH_LOOKS"] == "1" else {
@@ -287,8 +287,8 @@ final class SlashUITests: XCTestCase, LinesSeedTests {
 
   /// Waits for the list to show the first rows of `titles`, then checks the panel and keeps a screenshot named `name`.
   /// Asserts: the rows shown (wholly inside the panel, top to bottom) are `titles`' first ones, two at least, with
-  /// `highlighted` selected; the panel inside the window, at least 10 points clear of the keyboard and of the `/`'s
-  /// line; at the largest size the panel at least two and a half rows tall and each shown row's title inside its row.
+  /// `highlighted` selected; the panel inside the window, at least 10 points inside its sides (R21) and clear of the
+  /// keyboard and of the `/`'s line; at the largest size the panel at least two and a half rows tall and each shown row's title inside its row.
   /// Returns the titles shown.
   @MainActor
   @discardableResult
@@ -307,6 +307,10 @@ final class SlashUITests: XCTestCase, LinesSeedTests {
     let slashLine = app.focusedLine.frame
     let panelFrame = panel.frame
     XCTAssertTrue(window.contains(panelFrame), "the panel \(panelFrame) inside the window \(window), \(name)")
+    // R21: 10 points kept from the window's side edges.
+    XCTAssertTrue(
+      panelFrame.minX >= window.minX + 10 - 0.5 && panelFrame.maxX <= window.maxX - 10 + 0.5,
+      "the panel \(panelFrame) at least 10 points inside the window's sides \(window), \(name)")
     XCTAssertLessThanOrEqual(
       panelFrame.maxY, keyboardTop - 10, "the panel \(panelFrame) clear of the keyboard at \(keyboardTop), \(name)")
     XCTAssertTrue(

@@ -629,7 +629,7 @@
     /// `keepingHighlight`: the same query shown again (`CaretList.show`).
     func showCaretList(
       _ rows: [CaretList.Row], anchor: NSRange, in line: LineTextView, keepingHighlight: Bool = false,
-      onPick: @escaping (Int) -> Void
+      opening: Bool = false, onPick: @escaping (Int) -> Void
     ) {
       guard !rows.isEmpty else {
         hideCaretList()

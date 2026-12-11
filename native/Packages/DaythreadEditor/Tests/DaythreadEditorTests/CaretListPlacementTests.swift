@@ -49,9 +49,10 @@ import Testing
     #expect(placed(anchor: anchor, bounds: phone, keyboardTop: phoneKeyboardTop) == CGRect(x: 16, y: 110, width: 280, height: 330))
   }
 
+  /// R21: 10 points kept from the right edge (390 - 10 - 280).
   @Test func shifted_inside_at_the_right_edge() {
     let anchor = CGRect(x: 300, y: 200, width: 30, height: 22)
-    #expect(placed(anchor: anchor, bounds: phone, keyboardTop: phoneKeyboardTop).minX == 110)
+    #expect(placed(anchor: anchor, bounds: phone, keyboardTop: phoneKeyboardTop).minX == 100)
   }
 
   @Test func a_narrow_screen_keeps_twenty_points_each_side() {
@@ -88,9 +89,10 @@ import Testing
     #expect(placed(anchor: anchor, bounds: wide, keyboardTop: wideKeyboardTop) == CGRect(x: 100, y: 194, width: 280, height: 396))
   }
 
+  /// R21: 1024 - 10 - 280.
   @Test func wide_shifted_inside() {
     let anchor = CGRect(x: 900, y: 200, width: 2, height: 22)
-    #expect(placed(anchor: anchor, bounds: wide, keyboardTop: wideKeyboardTop).minX == 744)
+    #expect(placed(anchor: anchor, bounds: wide, keyboardTop: wideKeyboardTop).minX == 734)
   }
 
   @Test func right_to_left_ends_at_the_slash() {
@@ -108,6 +110,44 @@ import Testing
     #expect(
       placed(rowHeight: 100, accessibilitySizes: true, anchor: anchor, bounds: wide, keyboardTop: wideKeyboardTop)
         == CGRect(x: 100, y: 232, width: 360, height: 420))
+  }
+
+  // MARK: R21, 10 points kept from the side edges
+
+  /// The 360-wide panel at the largest sizes in a 402-point window (an iPhone 17), its `/` at 42: no longer flush with
+  /// the right edge (42 to 402), 402 - 10 - 360 = 32.
+  @Test func the_accessibility_panel_keeps_ten_from_the_right_edge() {
+    let anchor = CGRect(x: 42, y: 200, width: 30, height: 22)
+    let iPhone = CGRect(x: 0, y: 100, width: 402, height: 774)
+    let frame = placed(rowHeight: 100, accessibilitySizes: true, anchor: anchor, bounds: iPhone, keyboardTop: 874)
+    #expect(frame.width == 360)
+    #expect(frame.minX == 32)
+  }
+
+  @Test func a_panel_that_fits_at_its_slash_is_not_moved() {
+    let anchor = CGRect(x: 57, y: 200, width: 30, height: 22)
+    let iPhone = CGRect(x: 0, y: 100, width: 402, height: 774)
+    #expect(placed(anchor: anchor, bounds: iPhone, keyboardTop: 874).minX == 57)
+    #expect(
+      placed(anchor: CGRect(x: 300, y: 200, width: 2, height: 22), bounds: phone, keyboardTop: phoneKeyboardTop,
+        rightToLeft: true).minX == 22, "right to left, ending at the slash: 302 - 280")
+  }
+
+  @Test func a_slash_near_the_left_edge_pulls_it_in_to_ten_and_no_further() {
+    let anchor = CGRect(x: 4, y: 200, width: 2, height: 22)
+    #expect(placed(anchor: anchor, bounds: phone, keyboardTop: phoneKeyboardTop).minX == 10)
+    #expect(
+      placed(anchor: anchor, bounds: phone, keyboardTop: phoneKeyboardTop, rightToLeft: true).minX == 10,
+      "right to left: 6 - 280 held at 10")
+    let offset = CGRect(x: 20, y: 100, width: 390, height: 744)
+    #expect(
+      placed(anchor: anchor.offsetBy(dx: 20, dy: 0), bounds: offset, keyboardTop: phoneKeyboardTop).minX == 30,
+      "from the bounds' own left edge")
+  }
+
+  @Test func right_to_left_keeps_ten_from_the_right_edge() {
+    let anchor = CGRect(x: 386, y: 200, width: 2, height: 22)
+    #expect(placed(anchor: anchor, bounds: phone, keyboardTop: phoneKeyboardTop, rightToLeft: true).minX == 100)
   }
 
   // MARK: the rest

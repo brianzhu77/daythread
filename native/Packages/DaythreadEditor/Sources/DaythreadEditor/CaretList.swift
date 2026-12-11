@@ -30,6 +30,8 @@
     private(set) var highlighted: Int?
     /// Snapshot applies (tests).
     private(set) var applies = 0
+    /// Times the scroll indicators were flashed (tests).
+    private(set) var indicatorFlashes = 0
     /// Measuring lists built in the process (tests).
     private(set) static var measuringListsBuilt = 0
 
