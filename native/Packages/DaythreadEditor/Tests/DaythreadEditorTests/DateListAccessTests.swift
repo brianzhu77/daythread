@@ -210,13 +210,21 @@
 
         screen.window.frame = CGRect(x: 0, y: 0, width: 390, height: 768)
         screen.window.traitOverrides.horizontalSizeClass = .compact
+        // The width changes with the list open and nothing typed (an iPad turned, a Mac window resized): the rows
+        // follow it in the layout that follows.
         #expect(screen.wait { screen.list.bounds.width == 390 })
-        typedIn.deleteBackward()
-        typedIn.insertText("m")
         #expect(screen.controller.dateList?.query == "tomorrow 3pm")
         #expect(shown.rows.map(\.title) == ["Fri, Nov 27"])
         #expect(shown.rows.map(\.secondary) == [nil], "no badge under 900 points")
         #expect(try rowCell(shown, 0).accessibilityValue == nil)
+        #expect(shown.highlighted == 0)
+
+        screen.window.frame = CGRect(x: 0, y: 0, width: 1024, height: 768)
+        screen.window.traitOverrides.horizontalSizeClass = .regular
+        #expect(screen.wait { screen.list.bounds.width == 1024 })
+        #expect(shown.rows.map(\.secondary) == ["3:00 PM"], "the badge back from 900 points")
+        #expect(try rowCell(shown, 0).accessibilityValue == "3:00 PM")
+        #expect(shown.highlighted == 0)
       }
 
       // MARK: the text sizes
