@@ -1280,6 +1280,13 @@ From 1f.3a's list, those this slice's tasks do not touch, carried on unchanged:
 - `testPressingAPillMovesItsLine`'s first "moved" check is weak (`ChipsUITests`, not touched here).
 - 1f.3a's "No action (recorded)" and "Not this slice's" lists stand as written there.
 
+- `DraftSuggestionTests.the_slot_he_is_in_stays_and_the_suggestion_follows_it` failed once more on CI, on this slice's
+  final head (run 48783171550, a slow machine: the unit step took 48 minutes where it takes 30): `soon`'s whole wait
+  ended with the line still more than 1 pt from where it was. So Task 4's remedy (waiting) is not the cure: when it
+  misses, the line stays moved. It has never missed on this machine (every whole run of this slice passed it). The
+  test now records the list's offset, content height, insets, hidden lines and rows when it misses (the controller's
+  edit, test code only); the cause is to be found from that record the next time, before the list is next touched.
+
 Taken into this slice: `DraftSuggestionTests`' wait (Task 4); the README line on `--part a -only-testing:…` (Task 6);
 the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constraints, standing).
 
