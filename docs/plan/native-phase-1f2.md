@@ -1445,6 +1445,43 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
 
 ### Task 6
 
+- **Step 1, measured (an uncommitted probe in `SlashUITests`, on 3750, `iPhone 17, OS=26.5`, default size).** Window
+  402 by 874, navigation bar's bottom 116, software keyboard (0, 583, 402, 233), one keyboard. Frames in points (x, y,
+  width, height); "gap" is the clear space between the panel and the `/`'s line (its text view's frame) or the
+  keyboard's top.
+  - `/` in a new line after `Long walk` (Return at its end; the line drawn at the keyboard): line (57, 537, 329, 20.33),
+    panel above it (57, 147, 280, 379), gap to the line 11.0, to the keyboard 57.0; eight rows of 52 shown,
+    `Heading 2`'s cell (57, 251, 280, 52), wholly inside.
+  - `/` in a new line after `Dentist` (the page's last line, near the keyboard): the same frames (line at 537, panel
+    above, gaps 11.0 and 57.0).
+  - `/` in a new line after `Slept well` dragged near the top (it at y 230.67 before the tap): line (57, 282.67, 329,
+    20.33), panel below it (57, 313.67, 280, 242.33), gap to the line 10.67, to the keyboard 27.0; `Heading 2`'s cell
+    (57, 417.67, 280, 52), inside.
+  - So Task 4's `layoutFrame.minY - contentOffset.y` holds with the real keyboard: at least 10 clear of the keyboard and
+    of the `/`'s line in all three. `app.collectionViews["caretList"]` and its cells (each labelled with its title)
+    were found at once: the tree reaches the non-cell subview of the page's list.
+- **The short page.** The lines seed cannot put the panel under its last line with the keyboard up: the page is longer
+  than the room above the keyboard, so at its end the last line sits at the keyboard (537 to 557.33, 26 points left
+  above 583), and a `/` there puts the panel above. Writing a shorter page to the server would drop the seed's chips
+  and rows from a save, so it was not done: no second test. `testSlashListPicksHeadingByTouch` carries what can be
+  proven: after the tap the server holds exactly the seed's lines with the heading after `Long walk` (no line appended
+  at the end, no line lifted), the caret in the picked line (the focused line's value empty), one keyboard. The
+  recognizer's refusal over empty space under the last line stays proven by the hosted tests of Task 4 only.
+- **`pickSlash`** takes the tapped item's kind before `commitComposition` (whose report reads the query again, and may
+  list other rows at other indices), then reads the line as `pageTakes` does (`applyPendingReplacement` held, `absorb`,
+  `lastRead` cleared), picks against the `/`'s offset and the caret, and on success closes the list BEFORE
+  `restructure` (so the redraw's `readSlashAfterRedraw` has nothing to read), reports once and calls `onTyped`. A refused
+  pick reports only words it read, and leaves the list open. The list's `onPick` is `{ [weak self] in
+  self?.pickSlash($0) }`.
+- **The UI test's frames** are read after `waitForTheKeyboardToSettle()` a second time (after the typing), and the
+  row is checked inside the panel's frame (it was in every probe; the swipe from the panel's middle stays as the
+  fallback). `waitForTheKeyboardToSettle` is a predicate expectation comparing the keyboard's frame with the previous
+  poll's.
+- **Red:** the hosted command failed to compile with one error, `SlashPickScreenTests.swift:165:27: value of type
+  'DocumentViewController' has no member 'pickSlash'`; the UI test failed at its wait after the tap (`SlashUITests.swift:84`,
+  the line after `Long walk` still `bulletListItem "/"` after 10 s) with the frame checks before it passing.
+  **Bite** (not committed, put back by hand): `didSelectItemAt` with `onPick` removed failed the UI test the same way.
+
 ### Task 7
 
 ### Task 8

@@ -1985,9 +1985,43 @@
           title: item.title, secondary: nil,
           pickable: editedPage?.canPick(item.kind, in: state.row, removing: removing) == true)
       }
-      // A pick is Task 6's.
       showCaretList(
-        rows, anchor: NSRange(location: state.trigger, length: caret - state.trigger), in: line, onPick: { _ in })
+        rows, anchor: NSRange(location: state.trigger, length: caret - state.trigger), in: line,
+        onPick: { [weak self] index in self?.pickSlash(index) })
+    }
+
+    /// The row at `index` of the open list picked: his composition committed first (Ruling 10), the words waiting and on
+    /// screen read into the page (as `pageTakes` does), then `pick(item.kind, in: row, removing: trigger..<caret)`; the
+    /// list closed, the page drawn again with the caret where the pick put it (`restructure`, which clears the line's
+    /// undo, D97), reported once, `onTyped`. Nothing when the page refuses it, the list stays.
+    func pickSlash(_ index: Int) {
+      guard let opened = slash, opened.items.indices.contains(index) else { return }
+      // The row as he saw it: the commit below reads the query again and may list other rows.
+      let kind = opened.items[index].kind
+      if let composing = lineView(for: opened.row), composing.markedTextRange != nil { commitComposition() }
+      guard let line = lineView(for: opened.row), line.isFirstResponder, line.markedTextRange == nil, line.isEditable,
+        editableIDs.contains(opened.row)
+      else { return }
+      let pasted = holdingReports { line.applyPendingReplacement() }
+      guard line.rowID == opened.row, line.isFirstResponder else {
+        if pasted { report() }
+        return
+      }
+      let read = absorb(line) != nil || pasted
+      lastRead = nil
+      guard var page = editedPage, let workspace, let pageID = shownPageID else { return }
+      let caret = line.selectedRange
+      guard caret.length == 0, caret.location > opened.trigger,
+        let placed = page.pick(kind, in: opened.row, removing: opened.trigger..<caret.location)
+      else {
+        if read { report() }
+        return
+      }
+      editedPage = page
+      closeSlash()
+      restructure(from: line, caret: placed, selectionLength: 0, pageID: pageID, workspace: workspace)
+      report()
+      onTyped?()
     }
 
     /// Ruling 9's rules, read off `line` as it is now: closed when the line is not the list's or has given the

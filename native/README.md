@@ -254,7 +254,8 @@ whole run" is three runs, each with its own watchdog: the app's unit tests (`-on
 minutes; measured 12.8), `--part a` and `--part b`. Before anything starts (`--serve` and a run with
 no part included) the script checks that every `XCTestCase` subclass under `native/UITests` is in exactly one part and
 exits 1, naming the class, when one is in neither or both, so a new class cannot be left out of the whole run.
-`-only-testing:` runs one class or one test.
+`-only-testing:` runs one class or one test. With `--part a` (or `b`) an `-only-testing:` argument does not narrow the
+part: the run takes the part's classes AND the named ones, so it widens the run.
 
 The UI tests read the server the way any client does (`GET /api/v1/workspace` on 3741, where sign-in is off). Offline
 is a launch with `-DaythreadServerURL http://127.0.0.1:9` and the same `-DaythreadStoreName` as the launch before it.
