@@ -1294,6 +1294,20 @@
       screen?.dayAsked(date)
     }
 
+    func lineTextViewListIsOpen(_ line: LineTextView) -> Bool {
+      screen?.slashListIsShown(at: line) ?? false
+    }
+
+    func lineTextView(_ line: LineTextView, movesList direction: LineTextView.Direction) {
+      guard let screen, screen.slashListIsShown(at: line) else { return }
+      screen.moveSlash(direction)
+    }
+
+    func lineTextViewClosesList(_ line: LineTextView) {
+      guard let screen, screen.slashListIsShown(at: line) else { return }
+      screen.closeSlash()
+    }
+
     /// A tap on a date chip's pill asks for its day; any other text item (a page reference's token) does what it did.
     func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
       guard let line = textView as? LineTextView, case .textAttachment = textItem.content,
@@ -1970,6 +1984,19 @@
         caret: line.selectedRange)
     }
 
+    /// Whether the `/` list is open at `line` with rows shown: its keys are the list's then (with nothing marked).
+    /// Hidden (nothing listed, Ruling 3), its keys are the line's.
+    func slashListIsShown(at line: LineTextView) -> Bool {
+      guard let slash else { return false }
+      return slash.row == line.rowID && !slash.items.isEmpty
+    }
+
+    /// The highlight moved (`CaretList.move`): to the next row that can be picked that way, wrapping (Rulings 5 and 6).
+    func moveSlash(_ direction: LineTextView.Direction) {
+      guard slash?.items.isEmpty == false else { return }
+      caretList?.move(direction)
+    }
+
     /// Closes the list and hides the host (Ruling 9's rules call it).
     func closeSlash() {
       slash = nil
@@ -1998,7 +2025,10 @@
       guard let opened = slash, opened.items.indices.contains(index) else { return }
       // The row as he saw it: the commit below reads the query again and may list other rows.
       let kind = opened.items[index].kind
-      if let composing = lineView(for: opened.row), composing.markedTextRange != nil { commitComposition() }
+      // Unconditionally: it returns at once when nothing composes, and ends a composition whose marked text went
+      // without the line being told (`composingRow` set, nothing marked). After it the `/` is picked from where it
+      // was opened; a commit that moved or removed it leaves nothing there for the page to pick (`canPick`).
+      commitComposition()
       guard let line = lineView(for: opened.row), line.isFirstResponder, line.markedTextRange == nil, line.isEditable,
         editableIDs.contains(opened.row)
       else { return }
@@ -2076,6 +2106,12 @@
     /// text, Tab does nothing. True when the key was taken; Return and Tab always are, so neither is typed. A key taken
     /// on a line he can type in is typing (`onTyped`); a Backspace not taken is told as the deletion it makes.
     fileprivate func line(_ line: LineTextView, didPress key: EditablePage.Key) -> Bool {
+      // Return with the list's rows shown and nothing marked picks the highlighted row, or nothing when every row is
+      // refused (Ruling 5): the line takes no Return under a list he is looking at. `pickSlash` tells his typing.
+      if key == .returnKey, line.markedTextRange == nil, slashListIsShown(at: line) {
+        if let highlighted = caretList?.highlighted { pickSlash(highlighted) }
+        return true
+      }
       let typedIn = line.isEditable
       let taken = pageTakes(key, in: line)
       if taken, typedIn { onTyped?() }

@@ -315,7 +315,12 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   a line left with no words becomes the picked kind in place, one with words keeps them and the picked kind is a new
   empty line right after it; a separator takes an empty line's place (or goes after a line with words) and the caret
   goes to the empty line after it. The list closes, the caret goes to the start of the line changed or made, the
-  keyboard stays up, the line's undo is emptied, and the page saves the change once, as a Return does.
+  keyboard stays up, the line's undo is emptied, and the page saves the change once, as a Return does. Keys, while it
+  shows rows and nothing is marked: Return picks the highlighted row as a tap does (with every row refused it does
+  nothing, and the list stays: no new line under a list he is looking at); ↑ and ↓ move the highlight to the next row
+  that can be picked, wrapping, the caret staying where it is; Escape closes the list and keeps his words (it is a key
+  only while the list shows). While words are being composed the keys are the input method's (Return only commits).
+  While the query lists nothing (the list hidden) and once it is closed, every key is the line's: Return splits it.
 - **Separator:** one hairline in the system's separator colour.
 - **Placeholder:** a `rectangle.dashed` symbol and the block's name in secondary colour.
 - **Guest row** (slice 1d.2a; today's draft's suggestions): a list cell that is no line of the page. The system's

@@ -25,6 +25,12 @@
     func lineTextViewShowRowMenu(_ line: LineTextView)
     /// VoiceOver's action for a day the line's chips name.
     func lineTextView(_ line: LineTextView, asksForDay date: LocalDate)
+    /// Whether a list is open at this line's caret: ↑ and ↓ go to it (nothing marked), and Escape is a key.
+    func lineTextViewListIsOpen(_ line: LineTextView) -> Bool
+    /// ↑ or ↓ with the list open and nothing marked.
+    func lineTextView(_ line: LineTextView, movesList direction: LineTextView.Direction)
+    /// Escape with the list open and nothing marked: it closes, the text kept.
+    func lineTextViewClosesList(_ line: LineTextView)
   }
 
   /// A row's words: a text view on TextKit 2 that does not scroll and adds no inset of its own, so the row's margins
@@ -347,12 +353,18 @@
       let up = UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(caretToRowAbove))
       let down = UIKeyCommand(input: UIKeyCommand.inputDownArrow, modifierFlags: [], action: #selector(caretToRowBelow))
       // Without priority the text view would type a tab character into the line, and move the caret itself on the
-      // arrows. The arrows are taken only on the line's edge (`canPerformAction`); elsewhere they are the system's.
+      // arrows. The arrows are taken only on the line's edge, or for the open list at the caret (`canPerformAction`);
+      // elsewhere they are the system's.
       // ⌘/ opens the row's actions, as on the web; only on a row that has them (`canPerformAction`).
       // No discoverability title: the app shows no words of its own the web does not.
       let menu = UIKeyCommand(input: "/", modifierFlags: .command, action: #selector(showRowMenu))
-      for command in [tab, shiftTab, up, down, menu] { command.wantsPriorityOverSystemBehavior = true }
-      return (super.keyCommands ?? []) + [tab, shiftTab, up, down, menu]
+      var commands = [tab, shiftTab, up, down, menu]
+      // Escape is a key only while a list is open at the caret; otherwise it stays the system's.
+      if lineDelegate?.lineTextViewListIsOpen(self) == true {
+        commands.append(UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(closeList)))
+      }
+      for command in commands { command.wantsPriorityOverSystemBehavior = true }
+      return (super.keyCommands ?? []) + commands
     }
 
     /// Up or down out of a row.
@@ -360,8 +372,9 @@
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
       switch action {
-      case #selector(caretToRowAbove): leavesRow(.up)
-      case #selector(caretToRowBelow): leavesRow(.down)
+      case #selector(caretToRowAbove): listTakesKeys || leavesRow(.up)
+      case #selector(caretToRowBelow): listTakesKeys || leavesRow(.down)
+      case #selector(closeList): listTakesKeys
       // Not while composing: the key would interrupt the input method's words.
       case #selector(showRowMenu): markedTextRange == nil && lineDelegate?.lineTextViewHasRowMenu(self) == true
       default: super.canPerformAction(action, withSender: sender)
@@ -383,9 +396,29 @@
       lineDelegate?.lineTextViewShowRowMenu(self)
     }
 
-    @objc private func caretToRowAbove() { moveCaret(.up) }
+    /// Whether the open list at the caret takes ↑, ↓ and Escape: never while text is marked, when they are the input
+    /// method's.
+    private var listTakesKeys: Bool {
+      markedTextRange == nil && lineDelegate?.lineTextViewListIsOpen(self) == true
+    }
 
-    @objc private func caretToRowBelow() { moveCaret(.down) }
+    @objc private func caretToRowAbove() { arrow(.up) }
+
+    @objc private func caretToRowBelow() { arrow(.down) }
+
+    /// An arrow moves the open list's highlight, or else the caret out of the row.
+    private func arrow(_ direction: Direction) {
+      if listTakesKeys {
+        lineDelegate?.lineTextView(self, movesList: direction)
+      } else {
+        moveCaret(direction)
+      }
+    }
+
+    @objc private func closeList() {
+      guard listTakesKeys else { return }
+      lineDelegate?.lineTextViewClosesList(self)
+    }
 
     private func moveCaret(_ direction: Direction) {
       guard leavesRow(direction), let caret = selectedTextRange else { return }
