@@ -1338,18 +1338,29 @@
       screen?.dayAsked(date)
     }
 
+    // Opening one list closes the other (Ruling 10): at most one of them answers.
+
     func lineTextViewListIsOpen(_ line: LineTextView) -> Bool {
-      screen?.slashListIsShown(at: line) ?? false
+      guard let screen else { return false }
+      return screen.slashListIsShown(at: line) || screen.dateListIsShown(at: line)
     }
 
     func lineTextView(_ line: LineTextView, movesList direction: LineTextView.Direction) {
-      guard let screen, screen.slashListIsShown(at: line) else { return }
-      screen.moveSlash(direction)
+      guard let screen else { return }
+      if screen.slashListIsShown(at: line) {
+        screen.moveSlash(direction)
+      } else if screen.dateListIsShown(at: line) {
+        screen.moveDateList(direction)
+      }
     }
 
     func lineTextViewClosesList(_ line: LineTextView) {
-      guard let screen, screen.slashListIsShown(at: line) else { return }
-      screen.closeSlash()
+      guard let screen else { return }
+      if screen.slashListIsShown(at: line) {
+        screen.closeSlash()
+      } else if screen.dateListIsShown(at: line) {
+        screen.closeDateList()
+      }
     }
 
     func lineTextViewListActions(_ line: LineTextView) -> [UIAccessibilityCustomAction] {
@@ -2235,6 +2246,19 @@
       return AtTrigger.reopening(words: words, caret: caret.location)?.trigger
     }
 
+    /// Whether the `@` list is open at `line`: its keys are the list's then (with nothing marked). It closes rather than
+    /// hides, so open is shown.
+    func dateListIsShown(at line: LineTextView) -> Bool {
+      guard let dateList else { return false }
+      return dateList.row == line.rowID
+    }
+
+    /// The highlight moved (`CaretList.move`) among the date rows, wrapping; the hint is never highlighted.
+    func moveDateList(_ direction: LineTextView.Direction) {
+      guard dateList != nil else { return }
+      caretList?.move(direction)
+    }
+
     /// Closes the `@` list and hides the host.
     func closeDateList() {
       dateList = nil
@@ -2381,6 +2405,16 @@
       if key == .returnKey, line.markedTextRange == nil, slashListIsShown(at: line) {
         if let highlighted = caretList?.highlighted { pickSlash(highlighted) }
         return true
+      }
+      // At the `@` list, nothing marked (so `pickDate` commits nothing first): the highlighted date is picked and the
+      // line takes no Return. The hint alone is never highlighted: the list closes and Return is the line's, splitting
+      // the words as typed (Ruling 4, the web's `keepTyping`).
+      if key == .returnKey, line.markedTextRange == nil, dateListIsShown(at: line) {
+        if let highlighted = caretList?.highlighted {
+          pickDate(highlighted)
+          return true
+        }
+        closeDateList()
       }
       let typedIn = line.isEditable
       let taken = pageTakes(key, in: line)

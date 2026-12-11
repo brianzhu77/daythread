@@ -155,6 +155,64 @@ final class ChipsUITests: XCTestCase, ChipsSeedTests, LinesSeedTests {
     XCTAssertTrue(spoken?.hasPrefix("Tomorrow") == true, "the new line reads \(String(describing: spoken))")
   }
 
+  /// The caret at the end of ` Review the notes`'s line, Return, `@tomorrow 3pm` typed on the English keyboard: the `@`
+  /// list shows the seed's tomorrow as its one row, highlighted; the keyboard's Return picks it, making the new line
+  /// exactly the chip (tomorrow at 15:00, a new event's id) and a plain space on the server, and splits no line (slice
+  /// 1f.3b, Task 6). Writes; the class's `setUp` puts the seed back.
+  @MainActor
+  func testReturnAtTheDateListMakesAChip() async throws {
+    let today = try Wrapper.today()
+    let server = try chipsServer()
+    let page = try Self.chipsPage
+    let app = XCUIApplication.daythread(server: server.base, store: Wrapper.storeName())
+    addTeardownBlock { app.terminate() }
+    app.launch()
+    XCTAssertTrue(app.buttons[dayHeader(today)].waitForExistence(timeout: 30), "today's title")
+
+    let review = line(endingWith: " Review the notes", in: app)
+    bringOnScreen(review, in: app)
+    review.tapAtTheEnd()
+    XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard up and settled")
+    app.useKeyboard(.english)
+    app.focusedLine.typeText("\n")
+    app.focusedLine.typeText("@tomorrow 3pm")
+
+    let panel = app.collectionViews["caretList"]
+    let title = Words.nextDayLabel(today, adding: 1)
+    XCTAssertTrue(panel.cells.staticTexts[title].waitForExistence(timeout: 5), "the list's row \(title)")
+    XCTAssertEqual(panel.cells.count, 1, "one row")
+    let dateRow = panel.cells.containing(NSPredicate(format: "label == %@", title)).firstMatch
+    XCTAssertTrue(dateRow.isSelected, "the row is highlighted")
+
+    // Before the key: the new line is on the server as typed, with no chip, and the page's lines are counted.
+    try await server.requireSoon("the new line after Review the notes, as typed") {
+      guard let made = Self.contentAfterReview(in: try await server.document(of: page)) else { return false }
+      return !made.contains { $0["type"] as? String == "dateMention" }
+        && made.compactMap { $0["text"] as? String }.joined() == "@tomorrow 3pm"
+    }
+    let linesBefore = Self.lineCount(in: try await server.document(of: page))
+
+    app.focusedLine.typeText("\n")
+
+    let tomorrow = Words.iso(today, adding: 1)
+    try await server.requireSoon("tomorrow's chip at 15:00 and a space after Review the notes", timeout: 10) {
+      guard let made = Self.contentAfterReview(in: try await server.document(of: page)) else { return false }
+      return Self.isAChipAndASpace(made, on: tomorrow, at: "15:00")
+    }
+    let linesAfter = Self.lineCount(in: try await server.document(of: page))
+    XCTAssertEqual(linesAfter, linesBefore, "Return split a line")
+    XCTAssertTrue(dateRow.waitForNonExistence(timeout: 5), "the list's row gone")
+  }
+
+  /// Every line of `document` (a page's blocks), nested ones included.
+  private static func lineCount(in document: String) -> Int {
+    func count(_ blocks: [[String: Any]]) -> Int {
+      blocks.reduce(0) { $0 + 1 + count($1["children"] as? [[String: Any]] ?? []) }
+    }
+    let blocks = (try? JSONSerialization.jsonObject(with: Data(document.utf8))) as? [[String: Any]] ?? []
+    return count(blocks)
+  }
+
   /// The stored words of the line right after ` Review the notes` in `document` (a page's blocks), if there is one.
   private static func contentAfterReview(in document: String) -> [[String: Any]]? {
     guard let blocks = try? JSONSerialization.jsonObject(with: Data(document.utf8)) as? [[String: Any]],
@@ -166,13 +224,13 @@ final class ChipsUITests: XCTestCase, ChipsSeedTests, LinesSeedTests {
     return blocks[review + 1]["content"] as? [[String: Any]] ?? []
   }
 
-  /// Whether `content` is exactly a chip of `date` with no time and a new event's id (a lowercased version 4 UUID, as
-  /// the web makes them), then a plain space.
-  private static func isAChipAndASpace(_ content: [[String: Any]], on date: String) -> Bool {
+  /// Whether `content` is exactly a chip of `date` at `time` (`""`, none) and a new event's id (a lowercased version 4
+  /// UUID, as the web makes them), then a plain space.
+  private static func isAChipAndASpace(_ content: [[String: Any]], on date: String, at time: String = "") -> Bool {
     let uuid = "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
     guard content.count == 2, content[0]["type"] as? String == "dateMention",
       let props = content[0]["props"] as? [String: Any], props.count == 3,
-      props["date"] as? String == date, props["time"] as? String == "",
+      props["date"] as? String == date, props["time"] as? String == time,
       let eventId = props["eventId"] as? String, eventId.range(of: uuid, options: .regularExpression) != nil,
       content[1]["type"] as? String == "text", content[1]["text"] as? String == " ",
       (content[1]["styles"] as? [String: Any])?.isEmpty == true
