@@ -27,8 +27,8 @@
   private func anchorRect(_ slashLine: LineTextView, _ range: NSRange, in page: UICollectionView) throws -> CGRect {
     let start = try #require(slashLine.position(from: slashLine.beginningOfDocument, offset: range.location))
     let end = try #require(slashLine.position(from: start, offset: range.length))
-    let textRange = try #require(slashLine.textRange(from: start, to: end))
-    let union = slashLine.selectionRects(for: textRange).map(\.rect).filter { !$0.isNull }.reduce(CGRect.null) {
+    let span = try #require(slashLine.textRange(from: start, to: end))
+    let union = slashLine.selectionRects(for: span).map(\.rect).filter { !$0.isNull }.reduce(CGRect.null) {
       $0.union($1)
     }
     return slashLine.convert(union, to: page)
@@ -55,6 +55,19 @@
   private func shownFrame(_ screen: Screen, _ panel: CaretList) -> CGRect {
     let offset = screen.list.contentOffset
     return panel.frame.offsetBy(dx: -offset.x, dy: -offset.y)
+  }
+
+  /// A press the list is asked to lift from, as the system asks at a long press.
+  private final class PanelPress: NSObject, UIDragSession {
+    var items: [UIDragItem] = []
+    var localContext: Any?
+    var allowsMoveOperation = true
+    var isRestrictedToDraggingApplication = true
+    let finger: CGPoint
+    init(at finger: CGPoint) { self.finger = finger }
+    func location(in view: UIView) -> CGPoint { finger }
+    func hasItemsConforming(toTypeIdentifiers typeIdentifiers: [String]) -> Bool { false }
+    func canLoadObjects(ofClass aClass: any NSItemProviderReading.Type) -> Bool { false }
   }
 
   private func near(_ one: CGRect, _ other: CGRect) -> Bool {
@@ -156,6 +169,10 @@
         let placements = screen.controller.caretListPlacements
         page.setContentOffset(CGPoint(x: 0, y: page.contentOffset.y + 40), animated: false)
         #expect(screen.controller.caretListPlacements == placements + 1, "the scroll's own placement")
+        _ = screen.list
+        #expect(
+          screen.controller.caretListPlacements == placements + 1,
+          "one placement a scroll frame, its layout included: \(screen.controller.caretListPlacements - placements)")
         let expected = try webPlacement(screen, panel, slashLine, slashRange)
         #expect(near(shownFrame(screen, panel), expected), "\(shownFrame(screen, panel)) is not \(expected)")
         #expect(!panel.isHidden)
@@ -200,11 +217,14 @@
         let screen = try Screen.editing(slashPage(more: 38))
         try screen.focus(1, at: 1)
         let before = screen.list.contentInset.bottom
+        let offset = screen.list.contentOffset
         try showSlash(screen)
         #expect(screen.list.contentInset.bottom == before)
+        #expect(screen.list.contentOffset == offset)
         screen.controller.hideCaretList()
         _ = screen.list
         #expect(screen.list.contentInset.bottom == before)
+        #expect(screen.list.contentOffset == offset)
       }
 
       @Test func hiding_hides_it() throws {
@@ -227,6 +247,44 @@
         _ = screen.list
         #expect(screen.controller.caretList == nil)
         #expect(screen.controller.caretListPlacements == 0)
+      }
+
+      @Test func a_tap_on_the_panel_is_no_tap_under_the_last_line() throws {
+        // A short page: the panel lies in the empty space under its last line.
+        let screen = try Screen.editing(slashPage())
+        let slashLine = try screen.focus(1, at: 1)
+        var reports = 0
+        screen.controller.onChange = { _, _ in reports += 1 }
+        let panel = try showSlash(screen)
+        let onPanel = CGPoint(x: panel.frame.midX, y: panel.frame.midY)
+        let lastRow = try screen.cell(1).frame
+        #expect(onPanel.y > lastRow.maxY, "the panel lies under the last line")
+        #expect(!screen.controller.takesTapUnderTheLastLine(at: onPanel))
+        let words = try screen.words()
+        screen.controller.tapUnderTheLastLine(at: onPanel)
+        _ = screen.list
+        #expect(try screen.words() == words)
+        #expect(reports == 0)
+        #expect(slashLine.isFirstResponder && slashLine.selectedRange == NSRange(location: 1, length: 0))
+
+        screen.controller.hideCaretList()
+        #expect(screen.controller.takesTapUnderTheLastLine(at: onPanel), "hidden, the space is the page's again")
+      }
+
+      @Test func a_press_on_the_panel_lifts_no_row_under_it() throws {
+        let screen = try Screen.editing(slashPage(more: 3))
+        screen.controller.dragsLines = true
+        try screen.focus(1, at: 1)
+        let panel = try showSlash(screen)
+        let under = IndexPath(item: 2, section: 0)
+        let rowCell = try screen.cell(under.item)
+        let finger = CGPoint(x: min(rowCell.frame.midX, panel.frame.midX), y: rowCell.frame.midY)
+        #expect(panel.frame.contains(finger), "row 2 lies under the panel")
+        let press = PanelPress(at: finger)
+        #expect(screen.controller.lineDrag.collectionView(screen.list, itemsForBeginning: press, at: under).isEmpty)
+
+        screen.controller.hideCaretList()
+        #expect(screen.controller.lineDrag.collectionView(screen.list, itemsForBeginning: press, at: under).count == 1)
       }
 
       @Test func the_highlight_starts_on_the_first_row_it_can_and_wraps() throws {

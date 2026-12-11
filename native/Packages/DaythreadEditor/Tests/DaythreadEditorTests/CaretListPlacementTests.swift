@@ -104,6 +104,42 @@ import Testing
     #expect(placed(anchor: anchor, bounds: portrait, keyboardTop: 1180) == CGRect(x: 100, y: 232, width: 280, height: 380))
   }
 
+  // MARK: the accessibility sizes' own rules
+
+  @Test func wide_at_the_accessibility_sizes_the_cap_grows_to_two_and_a_half_rows() {
+    let anchor = CGRect(x: 100, y: 200, width: 2, height: 22)
+    // max(420, 2.5 × 200) = 500, and no half-height limit from 900.
+    #expect(
+      placed(rowHeight: 200, accessibilitySizes: true, anchor: anchor, bounds: wide, keyboardTop: wideKeyboardTop)
+        == CGRect(x: 100, y: 232, width: 360, height: 500))
+  }
+
+  @Test func on_the_phone_two_and_a_half_rows_still_stop_at_half_the_visible_height() {
+    let anchor = CGRect(x: 16, y: 200, width: 30, height: 22)
+    // max(372, 500) = 500, then at most 744 / 2 = 372; the room below is 602.
+    #expect(
+      placed(rowHeight: 200, accessibilitySizes: true, anchor: anchor, bounds: phone, keyboardTop: 844)
+        == CGRect(x: 16, y: 232, width: 350, height: 372))
+  }
+
+  @Test func on_a_tall_phone_the_cap_grows_under_the_half() {
+    let anchor = CGRect(x: 16, y: 100, width: 30, height: 22)
+    let tall = CGRect(x: 0, y: 0, width: 390, height: 1000)
+    // min(380, 500) = 380, max(380, 450) = 450, under the half of 500.
+    #expect(
+      placed(rowHeight: 180, accessibilitySizes: true, anchor: anchor, bounds: tall, keyboardTop: 1000)
+        == CGRect(x: 16, y: 132, width: 350, height: 450))
+  }
+
+  @Test func nothing_is_taller_than_six_hundred() {
+    let anchor = CGRect(x: 100, y: 100, width: 2, height: 22)
+    let tallWide = CGRect(x: 0, y: 0, width: 1024, height: 1366)
+    // max(420, 750) = 750, then MAX_HEIGHT 600; the room below is 1224.
+    #expect(
+      placed(rowHeight: 300, accessibilitySizes: true, anchor: anchor, bounds: tallWide, keyboardTop: 1366)
+        == CGRect(x: 100, y: 132, width: 360, height: 600))
+  }
+
   @Test func no_rows_no_frame() {
     let anchor = CGRect(x: 16, y: 200, width: 30, height: 22)
     #expect(placed(rows: 0, anchor: anchor, bounds: phone, keyboardTop: phoneKeyboardTop) == .zero)
