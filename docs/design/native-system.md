@@ -361,11 +361,14 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   rows, a wrapped title with its badge included. One measuring list is kept while a list shows, for the traits and
 width it was built at, and loaded afresh each measure. A redraw of the page reads the dates again (a new today, new badges).
   The panel draws over the tint and the line that shows where a held line lands.
-  A date picked (a tap on its row; the hint takes no tap): words being composed are committed first, and the row
-  picked is read again from the words then in the line (a commit that leaves no date, `@frix`, closes the list and
-  picks nothing); then the `@` and everything after it up to the caret become the date chip exactly as the web writes
-  it (`dateMention`, its `eventId` a new id made at the pick, its `date`, its `time` or `""`), followed by the words
-  the reading did not use, with a plain space between when none is there (`chips/made.json`). The chip keeps the line
+  A date picked (a tap on its row; the hint takes no tap): nothing is picked while words are being composed (the list
+  shows the hint alone then); a pick asked for then commits them and picks nothing, the list showing what the
+  committed words list (or closing, when they leave no date, `@frix`). Words waiting to go in (a paste) go in first,
+  and the row picked is read again from the words then in the line: when it is not the row he picked, nothing is
+  picked and the list shows the rows the words now list. Then the `@` and everything after it up to the caret become
+  the date chip exactly as the web writes it (`dateMention`, its `eventId` a new id made at the pick, its `date`, its
+  `time` or `""`), followed by the words the reading did not use, with a plain space between when none is there
+  (`chips/made.json`). The chip keeps the line
   and its kind (a to-do stays that to-do): only that line is drawn again, its pill shown at once, the caret after the
   chip and its words, the keyboard up. The list closes and the page saves the pick once (with words being composed,
   the commit first: two saves); nothing of the list is saved before the pick. The line's undo is emptied at the pick,

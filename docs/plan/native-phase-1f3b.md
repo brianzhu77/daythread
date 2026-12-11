@@ -1693,6 +1693,11 @@ so a refused pick makes no id; `makeDateChip`; the list closed; `drawMadeChip(in
 The list's `onPick` calls it. `drawMadeChip` learns the row's words as `typed(in:caret:)` does, `redrawLine`, sizes
 the row, sets the caret and the typing attributes, and empties the line's undo.
 
+**As fixed in the fix wave:** the hint is refused whether or not the list was read while marked (Ruling 3 stands over
+the sentence above): asked for while marked, `pickDate` commits the composition and returns false, the list showing
+what the committed words list. And the row read again must be the row at that index of the rows he picked from, else
+nothing is picked and the list stays open on the new rows (the final review's Important 1; see `### Fix wave`).
+
 **Tests and bites (not committed, the tree put back byte for byte).** Red: the hosted suite did not compile (no
 `pickDate`); the UI test failed at the server's wait after the touch, every frame check before it passing. Green:
 `DatePickScreenTests` 12 of 12; `ChipsUITests` 8 (4 passed, the 4 looks skipped on request). Bites: the date list's
