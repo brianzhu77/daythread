@@ -5,8 +5,9 @@
 
 **Goal:** On a day page, `/` typed in any line but a to-do opens the web's `/` list with the nine kinds the app makes
 (Task, Bullet List, Heading 2, Heading 1, Heading 3, Quote, Numbered List, Body, Separator), filtered by what he types
-after it with the web's aliases (`h2`, `todo`, `任务`, `---`, `正文`…). On the phone it is a strip on the keyboard that
-never covers the caret's line; on iPad and the Mac, a panel at the `/`. A tap on a row, or Return on the highlighted
+after it with the web's aliases (`h2`, `todo`, `任务`, `---`, `正文`…). At every width it is the web's menu rebuilt with
+native parts: a panel at the `/`, below it unless cramped, clear of the keyboard, the web's phone figures on the phone
+and its desktop figures on iPad and the Mac. A tap on a row, or Return on the highlighted
 one, removes the `/` and the query and turns an empty line into that kind or puts a new line of it after a line with
 words; ↑ and ↓ move the highlight, Escape closes and keeps the text. A heading is refused (its rows drawn disabled)
 where it could not stand at the top level with no lines under it. The line keeps the keyboard and his Chinese
@@ -18,11 +19,11 @@ exports `lists/slash.json` (Task 1, its own pull request). The Core gets `SlashL
 Task 2) and, in `EditablePage`, a public `setKind(_:of:)` lifted out of the shortcut with the web's `canHoldHeading`,
 and the pick itself (`canPick`, `pick`: the query removed, the line changed or a line inserted, Task, Separator; Task
 3). The editor gets `CaretList`, a view the document view controller owns inside its collection view, never first
-responder, with its compact placement on the keyboard and the inset that keeps the caret's line above it (Task 4); the
-trigger read from the change the page just took, the paste flag and the close rules (Task 5); the pick on a tap, with
-its real-touch test (Task 6); Return, ↑, ↓ and Escape, with theirs (Task 7); the regular placement at the `/` and its
-close on his scroll (Task 8); VoiceOver and the text sizes (Task 9). The cost is measured turn about and by counts
-(Task 10); the slice is looked at on the simulator and the whole run made in its three runs (Task 11); Task 12 is his.
+responder, placed at the `/` by the web's placement rules at every width and following its line as the page scrolls
+(Task 4); the trigger read from the change the page just took, the paste flag and the close rules (Task 5); the pick on
+a tap, with its real-touch test (Task 6); Return, ↑, ↓ and Escape, with theirs (Task 7); VoiceOver and the text sizes
+(Task 8). The cost is measured turn about and by counts (Task 9); the slice is looked at on the simulator and the whole
+run made in its three runs (Task 10); Task 11 is his.
 
 **Tech Stack:** As 1f.3a: Swift 6 language mode, UIKit (`UICollectionView` lists, `UIListContentConfiguration`,
 TextKit 2 text views, `UIKeyCommand`, `keyboardLayoutGuide`), Swift Testing, XCTest. TypeScript in Task 1 only
@@ -32,7 +33,8 @@ show, and one spoken sentence §19.5 names (`9 choices`).
 
 **Spec:** `docs/design/native-phase-1.md` §19 (19.5 in full; D77, D78, D79, D90, D91, D94, D97, D98; 19.9's M1, M2,
 M3, M10 and the note on judging M1; 19.10's `lists/slash.json`; 19.11's 1f.2 tests; 19.12; 19.13's 1f.2 list; 19.14;
-19.15; 19.16 blockers 3, 8 and 10 and the gaps "The compact list", "Which layout where", "Pasted text", "Composition";
+19.15; 19.16 blockers 3, 8 and 10 and the gaps "Which layout where", "Pasted text", "Composition"; D77's phone half
+and "The compact list" are overruled by the controller, Correction 13;
 every "As built" note overrules the sentence beside it), and `docs/plan/native-phase-1f-spike.md` (it measured nothing
 of the list; its items 8 and 10 bind: `keyboardWillHide` is posted at a drag's begin with no keyboard up, and
 `LineTextView.layoutSubviews` does not run on a scroll). `docs/plan/native-phase-1f3a.md`'s and
@@ -43,7 +45,9 @@ Where any of these disagrees with the code, the code wins, and this plan says so
 **Two pull requests**: Task 1 alone (it touches `src/` and deploys), then Tasks 2 to 11 on one branch cut from main
 once Task 1 is merged.
 
-**Status (2026-12-10):** planned; nothing built.
+**Status (2026-12-10):** planned; nothing built. Revised the same day: the list is the web's panel at the caret at
+every width (the controller's ruling on D77's phone half, Correction 13); the strip on the keyboard and its task are
+gone, and the tasks renumbered (eleven).
 
 ## Global Constraints
 
@@ -51,9 +55,9 @@ once Task 1 is merged.
   `test(native): … (red)`, after seeing them fail for the expected reason, and only then the commit that makes them
   pass. The tests state what a person or a client of the code observes. **Exempt here, each named with its reason and
   what stands in for the red:** Task 1 (the web: its tests are seen to fail before the code step and committed with it,
-  as 1f.3a's Task 1; the shared cases are generated); Task 10 (measurements: each new bar is shown to fail once with
-  its limit turned to 0.001 ms, not committed); Task 11's looks and docs (green at once; the looks test seen to fail
-  once against the rule it pins made dead, not committed, recorded); Task 12 (his checks). **The real-touch UI tests of
+  as 1f.3a's Task 1; the shared cases are generated); Task 9 (measurements: each new bar is shown to fail once with
+  its limit turned to 0.001 ms, not committed); Task 10's looks and docs (green at once; the looks test seen to fail
+  once against the rule it pins made dead, not committed, recorded); Task 11 (his checks). **The real-touch UI tests of
   the tasks that build the row's tap (Task 6) and the keys (Task 7) are NOT exempt: each is part of its task's red
   commit and fails there because the touch or the key does nothing yet.** **A red commit that does not compile is the
   accepted form of red in the Swift packages here.**
@@ -77,15 +81,16 @@ once Task 1 is merged.
   trigger; in `lineSelectionDidChange`, one `slash != nil` check; in `LineTextView.keyCommands` and
   `canPerformAction` (asked by the system at its own times), one delegate call answering a Bool. **Nothing else: no
   list built, no host laid out, no filter run, no walk of the page** (Task 5's count test; `slashOpening` takes no
-  page). With the list open a keystroke also runs `SlashList.items(query:)` over nine items, `canPick` per listed item
-  (one path lookup each), at most one diffable apply (none when the rows did not change) and one placement. Judged by
-  M1 turn about with the list closed and M3 with it open (Task 10).
+  page). **A scroll with the list closed adds one `slash != nil` check per `scrollViewDidScroll`.** With the list open a
+  keystroke also runs `SlashList.items(query:)` over nine items, `canPick` per listed item (one path lookup each), at
+  most one diffable apply (none when the rows did not change) and one placement; a scroll frame one placement (the
+  web's `autoUpdate`). Judged by M1 turn about with the list closed and M3 with it open (Task 9).
 - **In the editor every lookup of a row's cell goes through `shownCell(at:)` (or `cell(for:)`).** `lines` and
   `focusedLine` walk `collectionView.subviews` filtering `LineBlockCell`: the caret list is a subview and is skipped by
   that filter; nothing else walks the subviews.
 - **A jump a third of the way down is made without animation; anything new that moves the day list's offset goes
-  through `setContentOffset(clamped:)`.** This slice moves no offset of its own: the page scrolls only through the
-  existing `revealCaret` once the strip's height is in the bottom inset.
+  through `setContentOffset(clamped:)`.** This slice moves no offset and no inset of its own: the panel floats over the
+  rows, as the web's menu does, and `followKeyboard` and `revealCaret` are unchanged.
 - **The simulator (`name=iPhone 17,OS=26.5`) is shared: every `xcodebuild` invocation (a build, a test, a
   `ui-test.sh` part) runs between `until mkdir <lock> 2>/dev/null; do sleep 10; done` and `rmdir <lock>`**, the lock
   being the directory
@@ -106,8 +111,8 @@ once Task 1 is merged.
 - **Free disk is checked before every test phase**: `df -g /System/Volumes/Data | awk 'NR==2 {print $4}'`; under 20
   (GB), the builder stops and reports before building. **NEW (disk at about 22 GB): every `xcodebuild` of this plan
   builds into ONE derived data folder, `"$ROOT/native/DerivedData"`, and reuses it** (the editor scheme, the app, the
-  Catalyst build and the UI tests alike). The one exception is Task 10's main worktree, which needs its own; the
-  builder deletes it once Task 10's numbers are recorded.
+  Catalyst build and the UI tests alike). The one exception is Task 9's main worktree, which needs its own; the
+  builder deletes it once Task 9's numbers are recorded.
 - **No seeded UI run starts between local 00:00 and 01:00** (the zone data's hour), nor runs into it: a builder who
   would start one that cannot end by 00:00 waits for 01:00. This binds each part, each class run, each looks run.
 - **CI's compiler is Xcode 26.6 (local 27.2).** It rejects a constant named after a function its own initialiser calls
@@ -120,8 +125,8 @@ once Task 1 is merged.
   cancels the run in progress.** Push a head only when its own suites pass locally; do not push twice in a row to see a
   later step. CI runs no UI test (`.github/workflows/native.yml:83`). If a push of this slice takes CI's job past 80
   minutes, the builder reports it.
-- **Hosted package tests cannot run on Mac Catalyst**: the Mac is the Catalyst build plus his hand checks (Task 12).
-  **One simulator, an iPhone: the regular-width panel and the hardware keys are proven only as far as a hosted test can
+- **Hosted package tests cannot run on Mac Catalyst**: the Mac is the Catalyst build plus his hand checks (Task 11).
+  **One simulator, an iPhone: the panel's regular-width figures and the hardware keys are proven only as far as a hosted test can
   (a window given a regular horizontal size class by `traitOverrides`; the line's key commands performed as the system
   performs them); iPad and the Mac are hand checks.** Each task says what is proven and what is his.
 - **Tests wait with `soon` / `eventually` (`native/Tests/DayScreenFixtures.swift`), which count the main actor's time;
@@ -147,8 +152,8 @@ once Task 1 is merged.
   who measures a premise false stops and reports the numbers**, changing nothing that rests on it. **NEW (1f.1, 1f.3a):
   a premise about what a system gesture or a system component does is MEASURED in the task's FIRST step, before
   anything is built on it** (1f.3a planned "a long press lifts the row" and measured a menu). This plan's premises,
-  each measured where named: a system list cell is 44 pt tall at the default size (Task 4, Step 1); the strip's bottom
-  is the software keyboard's top on the simulator (Task 6, Step 1); `typeKey(.downArrow, modifierFlags: [])` and
+  each measured where named: a system list cell is 44 pt tall at the default size (Task 4, Step 1); the panel stays
+  at least 10 pt clear of the software keyboard's top and of the `/`'s line on the simulator (Task 6, Step 1); `typeKey(.downArrow, modifierFlags: [])` and
   `typeText("\n")` reach the line's key commands and Return path with the software keyboard up (Task 7, Step 1);
   `UITextView.paste(_:)` changes the text before it returns (a hand check: the shared pasteboard is not touched, Task
   5).
@@ -158,7 +163,8 @@ once Task 1 is merged.
   Task 7: Return and the arrow keys). It asserts the awaited state is NOT yet true before the touch, and is shown to
   bite by making the touch or key dead once, a change never committed, recorded. **A coordinate tap is preceded by
   bringing its row on screen by its frame; XCUITest cannot `reach` a label lying under a control; a row lying under a
-  bar or the strip is never asked `isHittable`.** **With the keyboard coming up or going down the page moves under an
+  bar or the panel is never asked `isHittable`; the panel can cover lines near the caret, so a test that taps a row of
+  the list first checks the panel and that row are on screen by their frames (inside the window, above the keyboard).** **With the keyboard coming up or going down the page moves under an
   aimed touch: a test aims after the keyboard has settled and asserts that it has** (`waitForTheKeyboardToSettle`,
   Task 6). Real-touch UI tests do not run in CI; the builder runs them on the shared simulator and records the run.
 - **A UI class added by a task is added to a part of `ui-test.sh` in that task's RED commit** (the class check refuses
@@ -186,7 +192,7 @@ once Task 1 is merged.
 - **No model is ever called from a test: `ui-test.sh` removes `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` and
   `OPENROUTER_BASE_URL` from every server, and that stays. Never port 3000; never `.daythread-local/`.** Screenshots are
   of seeded data only. Everything here runs against the tests' fake server and the seeded local servers (3750 is this
-  slice's); nothing runs against production. The checks on his real pages are his (Task 12).
+  slice's); nothing runs against production. The checks on his real pages are his (Task 11).
 - **A builder told to merge another task's work is given a COMMIT ID, never a branch name.**
 - **Two tasks built side by side never append to the same place in this plan**: each builder writes under its own
   heading in "Decisions made while building" and "Cost, measured", already present and empty below, and nowhere else in
@@ -198,8 +204,9 @@ once Task 1 is merged.
 - **A second report from a resumed builder is sent with SendMessage to "main"; a builder gets one hand-back per run.**
 - **A task whose proof is "the existing tests pass unchanged" records the suites' counts before and after, quoted.**
 - **A render or screenshot a builder returns is looked at by the builder AND described plainly; at the accessibility
-  sizes a test compares what is DRAWN, not only frames the code computed.** Every new thing on screen (the strip with
-  nine rows, the strip filtered, a disabled heading row, the highlighted row, the caret's line above the strip) is
+  sizes a test compares what is DRAWN, not only frames the code computed.** Every new thing on screen (the panel with
+  nine rows below the `/`, the panel above it near the keyboard, the panel filtered, a disabled heading row, the
+  highlighted row) is
   looked at on the real screen at the default and the largest text size, light and dark.
 - "Today" is the app's today (`AppModel.today`, the list's `today`), never the device's clock. A Task picked on a day
   page takes that page's date as its plan date (`NewBlock.make(.todo, …, pageDate:)`).
@@ -232,7 +239,7 @@ simulator's lock, after the free-disk check. **Every `-derivedDataPath` is `"$RO
   DaythreadEditor -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' -derivedDataPath
   "$ROOT/native/DerivedData" -only-testing:DaythreadEditorTests/OnScreen/<Suite>`; `-only-testing:DaythreadEditorTests`
   for all of them. This slice's suites: `CaretListTests` (Task 4), `SlashOpenTests` (5), `SlashPickScreenTests` (6),
-  `SlashKeyTests` (7), `CaretListRegularTests` (8), `CaretListAccessTests` (9), `SlashCostTests` (10, on request).
+  `SlashKeyTests` (7), `CaretListAccessTests` (8), `SlashCostTests` (9, on request).
   **Editor (as CI also runs it):** `cd "$ROOT/native/Packages/DaythreadEditor" && swift test` (no simulator;
   `CaretListPlacementTests`, Task 4, and `SlashTriggerTests`, Task 5, run here).
 - **App unit tests:** `xcodebuild test -project "$ROOT/native/Daythread.xcodeproj" -scheme Daythread -destination
@@ -279,9 +286,10 @@ Each with what it costs if it is wrong.
    the app edits no template. The shared cases carry `onTemplate` and the app asserts its subset of every case,
    whatever its `onTemplate` (Task 2). *Cost if wrong:* one parameter, when the app edits a template.
 3. **§19.13's order: the pick (Task 6) comes before the key routing (Task 7)**, because Return picks: a key routing
-   built first would route Return to nothing. The regular placement follows the keys (Task 8), VoiceOver and sizes
-   after (Task 9). The Core's pick (`canPick`, `pick`) is in Task 3 with `setKind`: the editor's list needs `canPick`
-   to draw refused rows from its first show (Task 5). *Cost if wrong:* none.
+   built first would route Return to nothing. With one placement at every width (Correction 13) the panel, its
+   regular-width figures and its trait change are Task 4's; §19.13's "regular placement and its close on his scroll"
+   is no task of its own. VoiceOver and sizes follow the keys (Task 8). The Core's pick (`canPick`, `pick`) is in Task
+   3 with `setKind`: the editor's list needs `canPick` to draw refused rows from its first show (Task 5). *Cost if wrong:* none.
 4. **§19.9's "the trigger check (the two characters before the caret…)" and §19.5's "opens on `/` typed at any
    position".** The web opens its menu from ProseMirror's `handleTextInput` when the input is exactly the trigger
    (BlockNote's `SuggestionMenu.ts`), not from the characters before the caret. The app reads the change `absorb` just
@@ -292,19 +300,19 @@ Each with what it costs if it is wrong.
    words that need no cleaning to `super.paste` (`LineTextView.swift:224-231`), which goes through neither. The flag is
    set around `super.paste`, `replacePending` and `flatten` (Task 5). With Correction 4 only a pasted lone `/` could
    open the list at all, so the flag guards that one case. Whether `super.paste` changes the text before it returns is
-   not measurable here (the shared pasteboard is not touched): his hand check (Task 12). *Cost if wrong:* pasting a lone
+   not measurable here (the shared pasteboard is not touched): his hand check (Task 11). *Cost if wrong:* pasting a lone
    `/` opens the list.
 6. **§19.9's M3 "turn about as M1" cannot be measured by M1's test.** `measureTyping` types the fixed words ` and then`;
    after `/` that query lists nothing from its second character and the list closes at its fifth (BlockNote's "more than
-   3 past the last useful query"). M3 is measured in the editor (`SlashCostTests`, Task 10): the median of 50 keystrokes
+   3 past the last useful query"). M3 is measured in the editor (`SlashCostTests`, Task 9): the median of 50 keystrokes
    with the list open against the same keystrokes with it closed, in the same run, bar 2 ms between them; M1's three
    tests, run turn about, judge the keystroke with the list closed. *Cost if wrong:* the day screen's own work per
    keystroke is in neither side of M3, but it is the same with the list open or closed.
-7. **§19.5's regular panel "at the caret's rect … follows the caret's rect after each keystroke".** BlockNote places
+7. **§19.5's panel "at the caret's rect … follows the caret's rect after each keystroke".** BlockNote places
    its menu against the query's decoration, from the trigger to the caret (`bottom-start` of that rect): its left edge
    stays at the `/` while he types, and only its height follows a query that wraps. The panel is placed against the
-   union of the selection rects from the `/` to the caret (Task 8). *Cost if wrong:* a panel that slides right with each
-   letter typed.
+   union of the selection rects from the `/` to the caret, at every width (Task 4). *Cost if wrong:* a panel that
+   slides right with each letter typed.
 8. **D94's "the item is drawn disabled" covers a pick that inserts too.** A pick after a line with words inserts the new
    line as the line's next sibling, so a heading inserted after a nested line would be nested. A heading row is refused
    when the line it would replace has a parent or children, or the line it would follow has a parent (`canPick`, Task
@@ -325,19 +333,46 @@ Each with what it costs if it is wrong.
     the web's `/` controller `page-editor.tsx:3020-3071` (`:3021-3073`). What they say holds.
 12. **§19.5's VoiceOver "its badge as the value"**: a `/` row has no badge (titles only, the web's phone hides the
     badge). The row's `secondary` text is kept in `CaretList.Row` for `@` (1f.3b) and is nil for every `/` row.
+13. **D77's phone half is overruled by the controller (2026-12-10), and §19.5's "Horizontally compact" and §19.16's
+    gap "The compact list" with it.** The user's standing rule for this app: the native UI keeps the web phone app's
+    arrangement, rebuilt with native components; "native wins" decides how a control looks and behaves, not where it
+    goes. The web's phone menu is a panel at the `/`, not a strip on the keyboard, so the app's is too, at every width:
+    one placement, the web's (`suggestion-menu-placement.ts`), with the web's phone figures at compact width and its
+    desktop figures at regular width (Correction 15). D77's other half stands: a view the document owns, never first
+    responder; the line keeps the keyboard and its marked text. Nothing joins the bottom inset; `followKeyboard` and
+    `revealCaret` are unchanged. *Cost if wrong:* the strip is one placement branch and its share of the bottom inset,
+    about one task, to add later.
+14. **§19.5's "closes only on a scroll he makes (`scrollViewWillBeginDragging`)" is overruled the same way.** The web's
+    menu is positioned by floating-ui's `autoUpdate` (BlockNote's `useUIElementPositioning`) and is closed by no
+    scroll, his or the page's: it moves with its query and is placed again on each scroll. The panel is laid out in the
+    list's content coordinates, so it moves with its line, and is placed again (below or above, its height, clamped
+    inside) at each `scrollViewDidScroll` while open, at every width (Task 4). *Cost if wrong:* a panel that rides off
+    the top of the screen with its line where §19.5 closed it; one call in `scrollViewWillBeginDragging`.
+15. **§19.5's sizes ("at most 8 rows", "the phone shows 2.5 rows", "iPad's list grows to 360 pt") give way to the web's
+    figures, by width as the web's differ** (`styles.css:217`, `:232-236`, its phone below 900 px): at compact width
+    `min(280, width - 40)` wide and at most `min(380, half the visible height)` tall; at regular width 280 wide and at
+    most 420 tall; at both, at most the room the web's placement leaves (`MAX_HEIGHT` 600, the padding of 10 on every
+    side, the keyboard below). Rows are the system list cell's height at both widths (the web's desktop rows are 34 px
+    for a pointer; the app's iPad is touched). **At the accessibility sizes** (the web has none) the width is
+    `min(360, width - 40)` and the height cap is at least 2.5 rows (`max(cap, 2.5 × row)`), still within half the
+    visible height at compact width and within the room. *Cost if wrong:* a constant each.
 
 ## Rulings (where §19 is silent; the controller may overrule any)
 
-1. **D77 stands against the web's phone layout.** On the web's phone the `/` menu floats at the caret, 280 px wide and
-   at most `min(380px, 50vh)` tall (`styles.css:217-235`, `suggestion-menu-placement.ts`), not on the keyboard. §19.5
-   and D77 put a strip on the keyboard on the phone (the thumb's reach, and the caret's line never covered), and the
-   user delegated §19's decisions to the controller, so D77 is built. *Cost if wrong:* the phone's form is the regular
-   panel's code with the compact width (`min(280, width - 40)`), one branch of `CaretListPlacement`.
+1. **The placement is pinned by hand-written cases from the web's constants, not by shared cases exported from the
+   web.** `suggestionMenuMiddleware` is not a pure function: it is floating-ui middleware that measures overflow
+   through the browser's platform (`platform.detectOverflow`, the clipping rect of the DOM). Exporting cases would mean
+   running it in node against a fake platform written for the export, which tests the fake, not the browser; and Task
+   1's pull request would grow by a fake DOM. `CaretListPlacement.frame` is ported from the middleware's rules and
+   constants (`OFFSET` 10, `PADDING` 10, `MIN_HEIGHT` 300, `MAX_HEIGHT` 600, `bottom-start`, `shift()` with no
+   padding, `size()`'s room) and from `styles.css`' widths and caps, each case's numbers worked by hand in Task 4.
+   *Cost if wrong:* a difference from the web's placement in an edge (the shift, the flip) goes unseen until his hand
+   check.
 2. **Titles only**: no icons and no group labels. §19.5 says "titles only"; the web draws an icon per row and
    BlockNote's group labels. *Cost if wrong:* nine SF Symbols as the cells' images, and section headers.
 3. **When the query lists nothing the list is hidden, not closed, and Return is the line's.** BlockNote shows `No items
-   found` and eats Enter with no items; an empty strip on the keyboard would read as a fault, and a dead Return with
-   nothing on screen is worse. The list closes by BlockNote's rule (more than 3 characters typed past the last query
+   found` and eats Enter with no items; an empty panel saying nothing is the app's word to invent or a fault to see,
+   and a dead Return with nothing on screen is worse. The list closes by BlockNote's rule (more than 3 characters typed past the last query
    that listed an item). *Cost if wrong:* `/xyz` then Return splits the line, keeping `/xyz`, where the web does nothing.
 4. **Picking the kind an empty line already has removes the query and changes nothing else** (the web's `updateBlock`
    with the same type). `setKind` refuses the same kind, as Aa needs; the pick does not call it then. *Cost if wrong:*
@@ -355,24 +390,24 @@ Each with what it costs if it is wrong.
    wrong:* a `/` committed by pinyin just as the server changed the same line opens nothing.
 9. **Close rules** (D78, BlockNote's): the line's selection not empty; the caret before the character after the `/`; the
    `/` gone from its offset; the caret in another row; the line ending editing; more than 3 characters past the last
-   query that listed an item; Escape; another page shown or edited; a scroll he makes (the regular panel only: the
-   strip is on the keyboard and stays). **A tap inside the query keeps the list**, read again up to the caret; the web
+   query that listed an item; Escape; another page shown or edited. **No scroll closes it**, his or the page's: it
+   moves with its line (Correction 14). **A tap inside the query keeps the list**, read again up to the caret; the web
    closes its menu on any pointer transaction. *Cost if wrong:* a tap that should have closed the list leaves it open
    until he types on.
 10. **A tap on a row while he composes** commits his composition first (`commitComposition`), then picks that row,
     removing everything from the `/` to the caret, his committed words included (BlockNote's `clearQuery` runs after the
     composition ends). Return while he composes only commits (D78); the list stays. ↑, ↓ and Escape while he composes
     are the input method's. *Cost if wrong:* a tapped kind made from a query he had not finished.
-11. **The strip's height** is the rows' height, at most 4.5 rows (2.5 at the accessibility sizes), at most the room
-    from the screen's visible top to the keyboard less the caret's line and one row, and at least 1.5 rows (or all rows
-    when fewer). The list's height joins the bottom inset, so `revealCaret` scrolls the caret's line above the strip
-    when it would be covered. *Cost if wrong:* the page moves up by up to 4.5 rows when the list opens near the
-    keyboard, where the web leaves it.
-12. **The look.** Both forms on `UIBlurEffect(style: .systemMaterial)` (the notice's material, `NoticeView.swift:47`);
-    the strip with a hairline in `.separator` on its top edge and no corners, its rows inset to the readable width
-    (`contentInsetsReference = .readableContent`); the panel with corner radius 13 and the shadow `UIColor.black` at
-    opacity 0.15, radius 12, offset (0, 4). Rows: `UIListContentConfiguration.cell()`, the system list's plain
-    appearance, no separators (the web's menu has none), clear background. *Cost if wrong:* a constant each.
+11. **The visible bounds the panel is placed in** are the collection view's frame less its `adjustedContentInset.top`
+    (under the navigation bar), down to the frame's bottom; the keyboard's top (the keyboard guide's `minY`) limits
+    the room below as the web's `bottomRoom` does (there is no bar yet, 1f.4, so nothing is added to it). "Half the
+    visible height" (the web's `50vh`) is half of those bounds. The panel may cover the lines near the `/`, as the web's
+    does; it never covers the `/`'s own line, by the 10-point offset. *Cost if wrong:* a constant or an inset.
+12. **The look, one at every width** (the web's menu: `--bg`, `--shadow-float`, a 1 px `--line-soft` border, radius
+    `--radius-block`): the panel on `UIBlurEffect(style: .systemMaterial)` (the notice's material,
+    `NoticeView.swift:47`), corner radius 13, a 1-pixel border in `.separator`, the shadow `UIColor.black` at opacity
+    0.15, radius 12, offset (0, 4). Rows: `UIListContentConfiguration.cell()`, the system list's plain appearance, no
+    separators (the web's menu has none), clear background. *Cost if wrong:* a constant each.
 13. **The list's collection view has the accessibility identifier `caretList`**, the app's first identifier, never
     spoken, so the UI tests find its rows apart from the page's list. *Cost if wrong:* none.
 14. **The host is made at the first `/`, not at the page's first draw** (§19.9's M2 names building it hidden as the
@@ -382,8 +417,9 @@ Each with what it costs if it is wrong.
 16. **The UI tests write on the lines seed (3750) and put it back**, a class of their own in part `a` (`LinesUITests`
     and `LinesSeedUITests`, the other writers there, are in part `b`, so no two writers of 3750 share a part). *Cost if
     wrong:* none; a seed of its own is one more server.
-17. **The Mac:** the regular panel (a window's size class), the hardware keys, a click on a row picks it. Proven: the
-    Catalyst build. His: everything else (Task 12).
+17. **iPad and the Mac:** the same panel with the regular-width figures (Correction 15) by the window's size class
+    (a trait change places it again), the hardware keys, a click on a row picks it. Proven: hosted tests with a regular
+    size class override, and the Catalyst build. His: everything else (Task 11).
 
 ## Review Focus
 
@@ -397,15 +433,15 @@ likely to bite a person first. Each is pinned by the named test, added to the ta
 2. **A pick that loses his words or changes the wrong line.** `Call /h2` must keep `Call ` and put a heading after it;
    a tap while composing must commit first. Pinned by `a_pick_in_a_line_with_words_keeps_them_and_puts_the_line_after`
    and `a_tap_while_he_composes_commits_then_picks` (Task 6).
-3. **The strip covering the caret's line** on a short screen, in landscape, or at the accessibility sizes. Pinned by
-   `the_caret_line_stays_above_the_strip` (Task 4) and the pure height cases
-   `the_smallest_phone_in_landscape_keeps_one_and_a_half_rows` and `the_accessibility_sizes_keep_two_and_a_half_rows`
-   (Task 4).
+3. **The panel covering the `/`'s own line, or running under the keyboard**, near the keyboard, on a narrow screen
+   or at the accessibility sizes. Pinned by `the_panel_never_covers_the_slash_s_line_or_the_keyboard` (Task 4, on
+   screen, at the top, the middle and the bottom of the room) and the pure cases `above_it_near_the_keyboard` and
+   `the_accessibility_sizes_hold_two_and_a_half_rows` (Task 4).
 4. **A list opening where nothing was typed**: pasted words, a change from outside, marked text, a to-do row, a
    composition merged with a held change. Pinned by `nothing_but_his_typed_slash_opens_the_list` (Task 5, one case per
    way in).
 5. **Typing that pays for the list when it is closed.** Pinned by
-   `a_keystroke_with_the_list_closed_builds_lays_out_and_filters_nothing` (Task 5), and M1 turn about (Task 10).
+   `a_keystroke_with_the_list_closed_builds_lays_out_and_filters_nothing` (Task 5), and M1 turn about (Task 9).
 
 ---
 
@@ -656,22 +692,24 @@ a bullet `Garden` with a nested bullet `d` `/h1` and a nested bullet `s` `Basil 
 - [ ] **Step 2:** The code. `swift test`: passed; `ShortcutTests` unchanged (counts quoted before and after).
   **Commit** `feat(native): setKind with canHoldHeading, and the slash pick, in the Core`.
 
-### Task 4: Editor: `CaretList`, its host in the collection view, the strip on the keyboard and its inset
+### Task 4: Editor: `CaretList`, its host in the collection view, the panel at the `/` by the web's placement
 
-Proven here: the host, the strip's frame against the keyboard layout guide (whatever the hosted window's keyboard), the
-inset, the highlight, a row's tap by the delegate. Not here: a real keyboard (Task 6's UI test).
+Proven here: the host, the panel's frame by the web's rules at a phone's and a wide window's width, against the keyboard
+layout guide (whatever the hosted window's keyboard), its following the line as the page scrolls, the highlight, a
+row's tap by the delegate. Not here: a real keyboard (Task 6's UI test), iPad and the Mac (Task 11).
 
 **Files:**
 - Create: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/CaretListPlacement.swift` (CoreGraphics only)
 - Create: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/CaretList.swift`
-- Modify: `DocumentViewController.swift` (`caretList`, `showCaretList(_:onPick:)`, `hideCaretList()`,
-  `caretListPlacements`; `viewDidLayoutSubviews` places it and keeps it the collection view's last subview;
-  `followKeyboard` adds the strip's height to the bottom inset)
-- Modify: `native/Tests/DraftSuggestionTests.swift` (carried from 1f.3a: in
+- Modify: `DocumentViewController.swift` (`caretList`, `showCaretList(_:anchor:in:onPick:)`, `hideCaretList()`,
+  `caretListPlacements`; `placeCaretList()` called at a show, in `viewDidLayoutSubviews` and from `ListTouches`' new
+  `scrollViewDidScroll` while the list is shown; the host kept the collection view's last subview)
+- Modify: `native/Tests/DraftSuggestionTests.swift` (carried from 1f.3a, the list's delegate being touched here: in
   `the_slot_he_is_in_stays_and_the_suggestion_follows_it`, the read after the fixed `settled` becomes `try await soon {
   abs(after() - before) <= 1 }`)
 - Modify: `docs/design/native-system.md` ("Views built because the system has none" gains **The list at the caret**:
-  the strip, its height rule, its material and rows, never first responder)
+  the web's menu as a panel at the `/` at every width, its placement and figures, its material and rows, never first
+  responder, moving with its line)
 - Create (tests): `Tests/DaythreadEditorTests/CaretListPlacementTests.swift` (pure), `Tests/DaythreadEditorTests/
   CaretListTests.swift` (on screen)
 
@@ -679,31 +717,34 @@ inset, the highlight, a row's tap by the delegate. Not here: a real keyboard (Ta
 
 ```swift
 // CaretListPlacement.swift: import CoreGraphics only.
+/// The web's `/` menu placement (`suggestion-menu-placement.ts`) and sizes (`styles.css:217`, `:232-236`), ported
+/// (Ruling 1, Correction 15).
 enum CaretListPlacement {
-  static let compactMaxRows: CGFloat = 4.5
-  static let compactMaxRowsAtAccessibilitySizes: CGFloat = 2.5
-  static let compactMinRows: CGFloat = 1.5
-  static let regularWidth: CGFloat = 280
-  static let regularWidthAtAccessibilitySizes: CGFloat = 360
-  static let regularMaxRows: CGFloat = 8
-  /// The web's `OFFSET`, `PADDING` and `MIN_HEIGHT` (`suggestion-menu-placement.ts:7-10`).
+  /// The web's phone layout below this width (`@media (max-width: 899px)`).
+  static let wideFrom: CGFloat = 900
+  static let width: CGFloat = 280
+  static let widthAtAccessibilitySizes: CGFloat = 360
+  /// `calc(100vw - 40px)`.
+  static let sideRoom: CGFloat = 40
+  /// `max-height: min(380px, 50vh)` under 900; `420px` from it.
+  static let phoneMaxHeight: CGFloat = 380
+  static let wideMaxHeight: CGFloat = 420
+  static let rowsAtAccessibilitySizes: CGFloat = 2.5
+  /// `OFFSET`, `PADDING`, `MIN_HEIGHT`, `MAX_HEIGHT`.
   static let offset: CGFloat = 10
   static let padding: CGFloat = 10
   static let roomWanted: CGFloat = 300
-  /// The strip's height (0 for no rows): `max(min(rows, 1.5) rows, min(rows, maxRows rows, room))`, where `room` is
-  /// `keyboardTop - visibleTop - caretLineHeight - rowHeight` (the caret's line and one row kept clear above it).
-  static func compactHeight(
-    rows: Int, rowHeight: CGFloat, accessibilitySizes: Bool, keyboardTop: CGFloat, visibleTop: CGFloat,
-    caretLineHeight: CGFloat) -> CGFloat
-  /// The panel's frame (Task 8 builds it; declared here so the form's one file holds both).
-  static func regularFrame(
+  static let maxHeight: CGFloat = 600
+  /// The panel's frame in the visible bounds' coordinates. `anchor` is the union of the line's rects from the `/` to
+  /// the caret; `bounds` the visible bounds (Ruling 11); `keyboardTop` the keyboard guide's top in the same coordinates.
+  static func frame(
     rows: Int, rowHeight: CGFloat, accessibilitySizes: Bool, anchor: CGRect, bounds: CGRect, keyboardTop: CGFloat,
     rightToLeft: Bool) -> CGRect
 }
 
 // CaretList.swift
-/// The list at the caret: a view the document owns, never first responder (D77). A system list of rows, the highlighted
-/// one drawn selected.
+/// The list at the caret: a view the document owns, never first responder (D77's standing half). A system list of rows,
+/// the highlighted one drawn selected, on a panel.
 @MainActor final class CaretList: UIView {
   struct Row: Hashable, Sendable {
     let title: String
@@ -711,10 +752,8 @@ enum CaretListPlacement {
     let secondary: String?
     let pickable: Bool
   }
-  enum Form: Equatable, Sendable { case compact, regular }
   /// The list's own collection view; accessibility identifier `caretList` (Ruling 13).
   let list: UICollectionView
-  var form: Form { get set }
   /// A tap on a row that can be picked: its index in `rows`.
   var onPick: ((Int) -> Void)?
   private(set) var rows: [Row]
@@ -735,67 +774,96 @@ enum CaretListPlacement {
 private(set) var caretList: CaretList?
 /// How many times the list was placed (tests bound it).
 private(set) var caretListPlacements: Int
-/// Shows `rows` for the focused line's caret, in the form its size class gives (compact: the strip; Task 8 adds
-/// regular); no rows hides the view, which stays made.
-func showCaretList(_ rows: [CaretList.Row], onPick: @escaping (Int) -> Void)
+/// Shows `rows` at `anchor` (UTF-16, from the `/` to the caret) of `line`; no rows hides the view, which stays made.
+func showCaretList(_ rows: [CaretList.Row], anchor: NSRange, in line: LineTextView, onPick: @escaping (Int) -> Void)
 func hideCaretList()
 ```
 
-**Rules:** the host is a subview of `collectionView`, `translatesAutoresizingMaskIntoConstraints = false`; the strip's
-constraints: bottom to `collectionView.keyboardLayoutGuide.topAnchor`, leading and trailing to `frameLayoutGuide`'s,
-height a constant set at each placement. `viewDidLayoutSubviews`, when the list is shown: place it (count
-`caretListPlacements`), and `bringSubviewToFront` when it is not already the last subview (hit-testing follows the
-subviews' order, not `zPosition`). `compactHeight`'s inputs: `keyboardTop` the keyboard guide's `layoutFrame.minY` and
-`visibleTop` `adjustedContentInset.top`, both in the frame guide's coordinates; `caretLineHeight` the focused line's
-`caretRect(for:)` height at the selection's end; `accessibilitySizes` the content size category's
-`isAccessibilityCategory`. **`followKeyboard`'s covered height adds the strip's height while it is shown**, then
-`revealCaret` as today. Rows: `UIListContentConfiguration.cell()` with `text` (and `.valueCell()` with
-`secondaryText` when `secondary` is set); `UIBackgroundConfiguration.listPlainCell()` with a clear colour; a refused
-row's configuration updated for a state with `isDisabled` true; the list's layout a plain list with no separators,
-`contentInsetsReference = .readableContent` in the strip; `shouldSelectItemAt` true only for a row that can be picked;
-`didSelectItemAt` calls `onPick` and deselects. The list never becomes first responder (`canBecomeFirstResponder` of
-neither view is asked; `allowsFocus` false; `selectionFollowsFocus` false).
+**Rules of `frame`** (the web's middleware and CSS): `wide = bounds.width >= 900`; width `min(accessibilitySizes ? 360 :
+280, bounds.width - 40)`; cap `wide ? 420 : min(380, bounds.height / 2)`, at the accessibility sizes `max(cap, 2.5 ×
+rowHeight)` and, under 900, still at most `bounds.height / 2`; `h = min(rows × rowHeight, cap, 600)`. Below: `y =
+anchor.maxY + 10`; `roomBelow = min(bounds.maxY, keyboardTop) - 10 - y`; `roomAbove = anchor.minY - 10 - (bounds.minY
++ 10)`. When `roomBelow < 300` and `roomAbove > roomBelow`: above, height `min(h, roomAbove)`, `y = anchor.minY - 10 -
+height`; else height `min(h, max(0, roomBelow))`. `x = rightToLeft ? anchor.maxX - width : anchor.minX`, clamped to
+`[bounds.minX, bounds.maxX - width]` (`shift()` with no padding). No rows: `.zero`.
+
+**Rules of the host:** a subview of `collectionView` placed by its `frame` (no constraints), in the collection view's
+bounds coordinates: `frame(...)` offset by `contentOffset`, so it moves with its line between placements.
+`placeCaretList()` (counts `caretListPlacements`): the anchor is the union of `line.selectionRects(for:)` over `anchor`,
+converted to the collection view and then to the visible bounds; `bounds` the collection view's bounds less
+`adjustedContentInset.top` at the top, in the same coordinates; `keyboardTop` the keyboard guide's `layoutFrame.minY` in
+them; `accessibilitySizes` the content size category's `isAccessibilityCategory`; `rightToLeft` the line's
+`effectiveUserInterfaceLayoutDirection`. It runs at a show, in `viewDidLayoutSubviews` and in `scrollViewDidScroll`, the
+latter two only while the list is shown (one `slash`/shown check otherwise). In `viewDidLayoutSubviews`,
+`bringSubviewToFront` when the host is not the last subview (hit-testing follows the subviews' order, not `zPosition`).
+**No inset, no offset:** `followKeyboard` and `revealCaret` are not touched. Rows: `UIListContentConfiguration.cell()`
+with `text` (and `.valueCell()` with `secondaryText` when `secondary` is set); `UIBackgroundConfiguration
+.listPlainCell()` with a clear colour; a refused row's configuration updated for a state with `isDisabled` true; the
+list's layout a plain list with no separators; `shouldSelectItemAt` true only for a row that can be picked;
+`didSelectItemAt` calls `onPick` and deselects. The list never becomes first responder (`allowsFocus` false,
+`selectionFollowsFocus` false). The look is Ruling 12's.
 
 - [ ] **Step 1: Measure first** (Correction 9; an uncommitted hosted probe): a `UICollectionViewListCell` with
-  `UIListContentConfiguration.cell()` text `Heading 2` at `.large` in a 390-wide list, its `systemLayoutSizeFitting`
-  height; and at `.accessibilityExtraExtraExtraLarge`. Recorded. Not 44 at `.large`: stop and report.
+  `UIListContentConfiguration.cell()` text `Heading 2` at `.large` in a 280-wide list, its `systemLayoutSizeFitting`
+  height; and at `.accessibilityExtraExtraExtraLarge` in a 350-wide list. Recorded. Not 44 at `.large`: stop and
+  report.
 
-**Tests** (`CaretListPlacementTests`, pure; row height 44 unless named):
-- `nine_rows_on_a_tall_screen_are_four_and_a_half`: rows 9, keyboardTop 500, visibleTop 100, caret line 22: 198.
-- `two_rows_are_two`: rows 2, same: 88.
-- `the_smallest_phone_in_landscape_keeps_one_and_a_half_rows` (Review Focus 3): rows 9, keyboardTop 152, visibleTop
-  32, caret line 22 (room 54): 66.
-- `one_row_is_never_more_than_itself`: rows 1, keyboardTop 152, visibleTop 32: 44.
-- `the_accessibility_sizes_keep_two_and_a_half_rows` (Review Focus 3): rows 9, row height 88, accessibility sizes,
-  keyboardTop 500, visibleTop 100, caret line 60 (room 252): 220.
-- `no_rows_no_height`: rows 0: 0.
+**Tests** (`CaretListPlacementTests`, pure; row height 44 and rows 9 unless named; worked from the rules above):
+- At a phone's width, bounds (0, 100, 390, 744), keyboardTop 508:
+  - `below_the_slash`: anchor (16, 200, 30, 22): (16, 232, 280, 266) (cap 372, room below 266, more than above).
+  - `above_it_near_the_keyboard` (Review Focus 3): anchor (16, 450, 30, 22): (16, 110, 280, 330).
+  - `shifted_inside_at_the_right_edge`: anchor (300, 200, 30, 22): x 110.
+  - `a_narrow_screen_keeps_twenty_points_each_side`: bounds width 300: width 260.
+  - `two_rows_are_two`: rows 2: height 88.
+  - `the_accessibility_sizes_hold_two_and_a_half_rows` (Review Focus 3): row height 100, accessibility sizes: (16, 232,
+    350, 266); with keyboardTop 844 (no keyboard): height 372, at least 2.5 rows and at most half the bounds.
+- At a wide window's, bounds (0, 50, 1024, 718), keyboardTop 768:
+  - `wide_below_the_slash`: anchor (100, 200, 2, 22): (100, 232, 280, 396).
+  - `wide_above_it_near_the_bottom`: anchor (100, 600, 2, 22): (100, 194, 280, 396).
+  - `wide_shifted_inside`: anchor (900, 200, 2, 22): x 744.
+  - `right_to_left_ends_at_the_slash`: anchor (500, 200, 2, 22): x 222.
+  - `a_docked_keyboard_leaves_it_below_with_less_room`: keyboardTop 400: (100, 232, 280, 158).
+  - `wide_at_the_accessibility_sizes`: row height 100: (100, 232, 360, 420).
+- `an_ipad_in_portrait_takes_the_phone_s_figures`: bounds (0, 50, 820, 1130), keyboardTop 1180, anchor (100, 200, 2,
+  22): (100, 232, 280, 380) (under 900: the 380 cap).
+- `no_rows_no_frame`: rows 0: `.zero`.
 
-**Tests** (`CaretListTests`, on screen; `Screen.editing` 390×844, rows `a` `Walk`, `b` empty, focus `b`; the nine rows
-from `SlashList.all`'s titles, all pickable unless named):
+**Tests** (`CaretListTests`, on screen; `Screen.editing` 390×844 unless named, rows `a` `Walk`, `b` `/`, focus `b` at
+1; the nine rows from `SlashList.all`'s titles, all pickable unless named; shown with anchor (0, 1) of `b`):
 - `the_list_is_made_at_its_first_show_and_never_takes_the_keyboard`: `caretList` nil; shown: not nil, its superview
   the collection view, `b`'s line still first responder, neither the host nor its list first responder.
-- `the_strip_sits_on_the_keyboard_guide_across_the_width`: its frame in the frame guide's coordinates: `maxY` equals the
-  keyboard guide's `minY` (within 0.5), `minX` 0, width 390, height `compactHeight(...)` from the same inputs read off
-  the screen; `rowHeight` the Step 1 figure.
-- `the_list_stays_in_front_of_the_rows`: shown; Return in `b` three times (new rows); after layout the host is the
+- `the_panel_is_placed_by_the_web_s_rule`: its frame less `contentOffset`, in the visible bounds' coordinates, equals
+  `CaretListPlacement.frame(...)` from the inputs read off the screen (within 0.5); width 280; `rowHeight` the Step 1
+  figure.
+- `the_panel_never_covers_the_slash_s_line_or_the_keyboard` (Review Focus 3): a page of 40 lines, `b` the line shown
+  at the top, the middle and the bottom of the visible bounds in turn (scrolled there without animation): each time the
+  panel is wholly below `b`'s anchor rect plus 10 or wholly above it less 10 (within 0.5), and its `maxY` at most the
+  keyboard guide's top less 10.
+- `the_list_stays_in_front_of_the_rows`: shown; Return in `a` three times (new rows); after layout the host is the
   collection view's last subview.
-- `the_caret_line_stays_above_the_strip` (Review Focus 3): with 40 rows above `b`, `b` at the bottom of the screen:
-  shown; once `Screen.wait` sees the offset settled, `b`'s line's frame `maxY` in the frame guide's coordinates is at
-  most the strip's `minY`; `contentInset.bottom` is the keyboard's cover plus the strip's height.
-- `hiding_gives_the_inset_back`: hidden: the host hidden, `contentInset.bottom` the keyboard's cover alone.
+- `it_moves_with_its_line_as_the_page_scrolls` (Correction 14): with 40 lines, `setContentOffset` by 40 without
+  animation: after the scroll's `scrollViewDidScroll`, the frame is `frame(...)` again for the new bounds; the list
+  still shown; the page's `scrollViewWillBeginDragging` (`ListTouches`) closes nothing.
+- `it_stays_at_the_slash_as_the_query_grows`: `head` typed after `/` and shown again with anchor (0, 5): `minX`
+  unchanged.
+- `a_wide_window_takes_the_desktop_figures_and_a_narrower_one_the_phone_s`: 1024×768: height `min(396, 420, room)`;
+  the window made 390 wide while shown: after layout, placed again with the phone's figures.
+- `nothing_moves_the_page_s_inset`: `contentInset.bottom` the same before the show, while shown and after the hide.
+- `hiding_hides_it`: the host hidden; a scroll then places nothing (`caretListPlacements` unchanged).
+- `a_scroll_with_no_list_places_nothing`: on a fresh screen, a scroll: `caretList` nil, `caretListPlacements` 0.
 - `the_highlight_starts_on_the_first_row_it_can_and_wraps`: rows A (refused), B, C: `highlighted` 1; `move(.down)` 2;
   `move(.down)` 1; `move(.up)` 2.
 - `the_same_rows_apply_nothing`: shown twice with the same rows: `applies` unchanged; with other rows: one more.
 - `a_tap_hands_the_row_s_index_and_a_refused_row_takes_none`: the delegate's select at item 1: `onPick` got 1; at a
   refused row `shouldSelectItemAt` false.
-- `a_refused_row_is_drawn_disabled`: the refused row's cell's content configuration equals the system's
-  `.cell()` updated for a disabled state, with its title.
+- `a_refused_row_is_drawn_disabled`: the refused row's cell's content configuration equals the system's `.cell()`
+  updated for a disabled state, with its title.
 
 - [ ] **Step 2:** The tests. The editor's `swift test` and the hosted command fail to compile. **Commit**
-  `test(native): the list at the caret on the keyboard (red)`.
+  `test(native): the list at the caret, placed as the web places it (red)`.
 - [ ] **Step 3:** The code. `CaretListPlacementTests` (`swift test`), `CaretListTests`, all `DaythreadEditorTests`
   (counts quoted), `DraftSuggestionTests` and `-only-testing:DaythreadTests` (counts quoted), the Catalyst build.
-  **Commit** `feat(native): the list at the caret, a strip on the keyboard`.
+  **Commit** `feat(native): the list at the caret, a panel at the slash`.
 
 ### Task 5: Editor: `/` opens the list, the paste flag, and the close rules
 
@@ -849,8 +917,8 @@ func whilePasting(_ body: () -> Void)
 ```
 
 **Rules:** `lineTextDidChange`: after `read(line)`, when `slash` is nil, `lastRead` is taken (set to nil) and, if
-`slashOpening` answers an offset, the list opens: `slash` made with the empty query, `announce` is Task 9's,
-`showCaretList(rows)` with every item and `pickable` from `canPick(item.kind, in: row, removing: trigger..<caret)`.
+`slashOpening` answers an offset, the list opens: `slash` made with the empty query, `announce` is Task 8's,
+`showCaretList(rows, anchor: trigger..<caret, in: line)` with every item and `pickable` from `canPick(item.kind, in: row, removing: trigger..<caret)`.
 When `slash` is set: `readSlash(in:)` (Ruling 9): closes on any rule; else the query is the words from `trigger + 1` to
 the caret, read only while nothing is marked (while marked, the rows stay as they are, Ruling 10); `SlashList.items`
 (count `slashFilterRuns`); when it lists something, `usefulLength` is the query's UTF-16 length, else the list closes
@@ -953,15 +1021,19 @@ the pick made by the delegate's select on the row):
 `restoreTheSeedWhenDone`; tap the end of `Long walk`; `waitForTheKeyboardToSettle()` (asserted); `useKeyboard(.english)`;
 `typeText("\n")` (a new bullet after `Long walk`), `typeText("/")`; the list's `Heading 2` row
 (`app.collectionViews["caretList"].cells.staticTexts["Heading 2"]`) exists within 5 s; **before the touch** the server's
-line after `Long walk` is a `bulletListItem` (`waitForLines`); the strip's frame `maxY` within 1 pt of
-`app.keyboards.firstMatch.frame.minY`, the focused line's `maxY` at most the strip's `minY` (Step 1's premise); tap the
-row; within 10 s the server holds a `heading` with no words right after `Long walk` (and its `level` 2, read once from
+line after `Long walk` is a `bulletListItem` (`waitForLines`); **the list brought on screen by its frame**: the
+panel's frame (`app.collectionViews["caretList"].frame`) inside the window, its `maxY` at most
+`app.keyboards.firstMatch.frame.minY - 10` and its `minY` at least the focused line's `maxY + 10` or its `maxY` at most
+the focused line's `minY - 10` (Step 1's premise; the panel may cover other lines), and the `Heading 2` cell's frame
+wholly inside the panel's (else the panel's list is swiped up from its own middle until it is); tap the row by its
+cell's frame centre; within 10 s the server holds a `heading` with no words right after `Long walk` (and its `level` 2, read once from
 `document(of:)`); `app.keyboards.count` 1; the list's row gone. Shown to bite with `didSelectItemAt` doing nothing (not
 committed): the server never holds the heading.
 
-- [ ] **Step 1: Measure first** (an uncommitted probe in `SlashUITests`, after Task 5's head): the strip's `maxY`
-  against `app.keyboards.firstMatch.frame.minY` with the software keyboard up, and the caret line's `maxY` against the
-  strip's `minY`. Recorded. A gap or overlap over 1 pt: stop and report the numbers.
+- [ ] **Step 1: Measure first** (an uncommitted probe in `SlashUITests`, after Task 5's head): the panel's frame
+  against `app.keyboards.firstMatch.frame.minY` with the software keyboard up, and against the focused line's frame, the
+  `/` typed in a line near the top and in one near the keyboard. Recorded. The panel less than 10 pt clear of the
+  keyboard or over the `/`'s line (more than 1 pt off): stop and report the numbers.
 - [ ] **Step 2:** The tests; `SlashUITests` added to `part_a`. The hosted command fails to compile; `--list-parts`
   lists it in `a`; the UI class fails (no pick yet). **Commit** `test(native): a row of the slash list picked by a tap
   (red)`.
@@ -972,7 +1044,7 @@ committed): the server never holds the heading.
 ### Task 7: Editor: Return, ↑, ↓ and Escape, and their real-touch test
 
 Proven here: the line's key commands as the system performs them (hosted); a Return and an arrow key sent by XCUITest
-with the software keyboard up (Step 1 decides the arrow). His: an iPad's and a Mac's hardware keyboard (Task 12).
+with the software keyboard up (Step 1 decides the arrow). His: an iPad's and a Mac's hardware keyboard (Task 11).
 
 **Files:**
 - Modify: `Cells/LineTextView.swift` (`LineTextViewDelegate` gains `lineTextViewListIsOpen(_:)`,
@@ -1037,69 +1109,17 @@ bite with the Return branch of `line(_:didPress:)` removed (not committed): the 
 - [ ] **Step 1: Measure first** (an uncommitted probe after Task 6's head): with the software keyboard up, `typeKey(
   .downArrow, modifierFlags: [])` moves the highlight (the `isSelected` of the second row), and `typeText("\n")` picks.
   Recorded. If the arrow is not delivered: the UI test types `/h2` and Return (one row) and the arrows are the hosted
-  tests plus Task 12's hand check, recorded.
+  tests plus Task 11's hand check, recorded.
 - [ ] **Step 2:** The tests. The hosted command fails to compile; the UI test fails (Return splits). **Commit**
   `test(native): Return, the arrows and Escape at the slash list (red)`.
 - [ ] **Step 3:** The code. `SlashKeyTests`, `KeyTests`, `JumpTests`, `InputMethodTests`, all `DaythreadEditorTests`
   (counts quoted), the Catalyst build, `SlashUITests` (watchdog 30). **Commit** `feat(native): Return picks, the
   arrows move, Escape closes the slash list`.
 
-### Task 8: Editor: the panel at the `/` at regular width, and its close on his scroll
-
-Proven here: a window with a regular horizontal size class (`traitOverrides`), its frame, a trait change, the
-drag delegate call; the Catalyst build. His: an iPad (docked, floating keyboard, Slide Over), the Mac (Task 12).
-
-**Files:**
-- Modify: `CaretListPlacement.swift` (`regularFrame`'s body), `CaretList.swift` (`form` `.regular`'s look, Ruling 12)
-- Modify: `DocumentViewController.swift` (the form from `traitCollection.horizontalSizeClass`; the panel's constraints
-  against `contentLayoutGuide`; a registration for `UITraitHorizontalSizeClass` that places it again; `ListTouches`'
-  `scrollViewWillBeginDragging` closes a regular list; `scrollAnimationEnded` places it again)
-- Create (tests): `Tests/DaythreadEditorTests/CaretListRegularTests.swift`; `CaretListPlacementTests` gains the panel's
-  cases
-- Modify: `docs/design/native-system.md` (**The list at the caret**: the panel)
-
-**Rules:** `regularFrame` (the web's `placeBelowUnlessCramped`, `offset`, `shift`, `size`): width 280 (360 at the
-accessibility sizes); the rows' height `min(rows, 8) × rowHeight`; below: `y = anchor.maxY + 10`, room below `min(
-bounds.maxY, keyboardTop) - 10 - y`; when that room is under 300 and the room above (`anchor.minY - 10 - (bounds.minY
-+ 10)`) is larger, above: height `min(h, roomAbove)`, `y = anchor.minY - 10 - height`; else height `min(h, max(0,
-roomBelow))`; `x = rightToLeft ? anchor.maxX - width : anchor.minX`, clamped to `[bounds.minX, bounds.maxX - width]`.
-The anchor is the union of the line's selection rects from the `/` to the caret (Correction 7), in the frame guide's
-coordinates; the panel's constraints are its frame plus `contentOffset`, against `contentLayoutGuide`, so a scroll the
-page makes (`revealCaret`) carries it with the line. The strip's constraints are inactive at regular width and the
-panel's at compact; the list's inset to `followKeyboard` is the strip's only.
-
-**Tests** (`CaretListPlacementTests`; row height 44, rows 9; bounds (0, 0, 1024, 768), keyboardTop 768):
-- `below_the_slash_with_room`: anchor (100, 200, 2, 22): (100, 232, 280, 352).
-- `above_it_near_the_bottom`: anchor (100, 600, 2, 22): (100, 238, 280, 352).
-- `shifted_inside_at_the_right_edge`: anchor (900, 200, 2, 22): x 744.
-- `right_to_left_ends_at_the_slash`: anchor (500, 200, 2, 22): x 222.
-- `a_docked_keyboard_sends_it_above`: keyboardTop 400, anchor (100, 200, 2, 22): (100, 10, 280, 180).
-- `three_hundred_sixty_wide_at_the_accessibility_sizes`: width 360.
-
-**Tests** (`CaretListRegularTests`, on screen; `Screen.editing(width: 1024, height: 768)` and
-`window.traitOverrides.horizontalSizeClass = .regular` before the first focus):
-- `at_regular_width_the_list_is_a_panel_below_the_slash`: `/` at `w`'s end: `form` `.regular`; its frame in the frame
-  guide's coordinates `regularFrame(...)` from the same inputs (within 0.5).
-- `it_stays_at_the_slash_as_he_types`: then `head`: the frame's `minX` unchanged.
-- `a_scroll_he_makes_closes_it`: the list's delegate's `scrollViewWillBeginDragging`: `slash` nil.
-- `a_scroll_of_the_page_s_own_carries_it`: `setContentOffset` by 40 with no drag: open; its frame in content
-  coordinates unchanged.
-- `a_trait_change_moves_it`: open; the override set to `.compact`: `form` `.compact`, on the keyboard guide; back to
-  `.regular`: the panel.
-- `at_compact_width_in_a_wide_window_it_is_the_strip`: override `.compact`, 1024 wide: the strip, a scroll he makes
-  keeps it.
-- `the_keys_work_at_regular_width`: ↓ and Return pick `Bullet List`.
-
-- [ ] **Step 1:** The tests. Both commands fail (no panel yet). **Commit** `test(native): the slash list at the caret
-  at regular width (red)`.
-- [ ] **Step 2:** The code. `CaretListPlacementTests` (`swift test`), `CaretListRegularTests`, `CaretListTests`, all
-  `DaythreadEditorTests` (counts quoted), the Catalyst build. **Commit** `feat(native): the slash list at the caret on
-  iPad and the Mac`.
-
-### Task 9: Editor: VoiceOver and the text sizes
+### Task 8: Editor: VoiceOver and the text sizes
 
 Proven here: the announcement's words, the rows' labels and traits, no focus moved, the sizes' frames. His: VoiceOver
-moving from the line to the rows in order, a double-tap picking (Task 12).
+moving from the line to the rows in order, a double-tap picking (Task 11).
 
 **Files:**
 - Modify: `CaretList.swift` (each cell's `accessibilityTraits`: `.button`, `.notEnabled` when refused, `.selected` when
@@ -1115,19 +1135,21 @@ moving from the line to the rows in order, a double-tap picking (Task 12).
 - `each_row_reads_its_title_and_a_refused_one_is_not_enabled`: the cells' `accessibilityLabel`s the nine titles; at a
   nested line the heading cells' traits hold `.notEnabled`, the others `.button`.
 - `the_highlighted_row_is_selected`: `Task`'s traits hold `.selected`; after ↓, `Bullet List`'s, not `Task`'s.
-- `at_the_accessibility_sizes_the_strip_holds_two_and_a_half_rows`: `category: .accessibilityExtraExtraExtraLarge`:
-  `rowHeight` above Step 1's `.large` figure (Task 4); the strip's height `compactHeight(… accessibilitySizes: true …)`,
-  at most 2.5 rows.
-- `at_the_accessibility_sizes_the_panel_is_360_wide`: regular, the same category: width 360.
+- `at_the_accessibility_sizes_the_panel_holds_two_and_a_half_rows` (Correction 15): `category:
+  .accessibilityExtraExtraExtraLarge`, 390×844, no keyboard: `rowHeight` above Task 4 Step 1's `.large` figure; the
+  panel `min(360, 350) = 350` wide and its height `frame(… accessibilitySizes: true …)`'s, at least `min(9, 2.5) ×
+  rowHeight` where the room allows; each drawn cell's title label not truncated (its `intrinsicContentSize` height
+  within its cell).
+- `at_the_accessibility_sizes_a_wide_window_s_panel_is_360_wide`: 1024×768, the same category: width 360.
 - `a_text_size_change_while_open_places_it_again`: open at `.large`, the window's category set to `.extraExtraLarge`:
-  once `Screen.wait` sees the change, `rowHeight` larger and the strip's height from it.
+  once `Screen.wait` sees the change, `rowHeight` larger and the panel's frame `frame(...)`'s from it.
 
 - [ ] **Step 1:** The tests. The hosted command fails. **Commit** `test(native): the slash list for VoiceOver and the
   text sizes (red)`.
 - [ ] **Step 2:** The code. `CaretListAccessTests`, all `DaythreadEditorTests` (counts quoted), the Catalyst build.
   **Commit** `feat(native): the slash list for VoiceOver and the text sizes`.
 
-### Task 10: The cost: M2, M3, M10, M1 turn about (exempt)
+### Task 9: The cost: M2, M3, M10, M1 turn about (exempt)
 
 **Exempt** (measurements): each new bar shown to fail once with its limit turned to 0.001 ms (not committed).
 
@@ -1146,16 +1168,19 @@ nothing else.
   time), and the same 50 in a line with no `/`; each to the list laid out; the median of each and their difference,
   bar 2 ms. Asserts `slash` was open through the first and nil through the second.
 - **The count rule** (Task 5's test) quoted.
+- **A scroll with the list open** (Correction 14): the 300-line page, the list open, 60 `setContentOffset` steps of
+  4 pt without animation, each to `layoutIfNeeded` returned; the median beside the same 60 with the list closed, bar 1
+  ms between them; `caretListPlacements` 60 more.
 - **M1, turn about** (Global Constraints' procedure): main at Task 1's merge in a detached worktree with its own derived
   data (free disk checked first), the head; the three typing tests; nine pairs over three sittings at least. Per test:
   the mean of head minus main, its standard error, the signs, every median beside its bar. **Expected:** within noise;
   the suspects on a miss are `absorb`'s `TypedRead` (a struct of a `String`) and `keyCommands`' delegate call.
 
-- [ ] **Step 1:** The bars shown to bite; M10, M2, M3; the turn about. Every number under "Cost, measured, Task 10".
+- [ ] **Step 1:** The bars shown to bite; M10, M2, M3; the turn about. Every number under "Cost, measured, Task 9".
   The main worktree and its derived data removed.
 - [ ] **Step 2: Commit** `test(native): the cost of the slash list`.
 
-### Task 11: On the simulator against 3750: the looks, the whole run in its parts, the record (exempt)
+### Task 10: On the simulator against 3750: the looks, the whole run in its parts, the record (exempt)
 
 **Exempt** (Global Constraints): green at once; the looks test seen to fail once against the rule it pins made dead
 (not committed), recorded.
@@ -1169,11 +1194,12 @@ says so).
 
 **Looks** (real screen, iPhone 17, default and largest size by launch argument, light and dark by
 `XCUIDevice.shared.appearance` put back to `.light` in a synchronous teardown; iPad and the Mac not shown; each
-screenshot described plainly; on 3750, the seed put back): the strip with nine rows under a new line after `Long walk`
-(the caret's line above it, the highlight on `Task`); the strip filtered by `h`; `/` at `Basil`'s end (nested: the
-three headings drawn disabled); at the largest size the strip at 2.5 rows, its rows' titles whole. **Asserts** the rows
-it photographs (titles) and that the focused line's `maxY` is at most the strip's `minY`. Shown to bite with the strip's
-height left out of the inset (not committed): the caret's line under the strip.
+screenshot described plainly; on 3750, the seed put back): the panel with nine rows below a new line after `Long
+walk` (the highlight on `Task`); the panel filtered by `h`; the panel above a `/` typed in a line just over the
+keyboard; `/` at `Basil`'s end (nested: the three headings drawn disabled); at the largest size the panel at least 2.5
+rows, its rows' titles whole. **Asserts** the rows it photographs (titles) and, in each, that the panel's frame is
+inside the window, at least 10 pt clear of the keyboard and of the `/`'s line. Shown to bite with the flip above made
+dead (not committed): the panel near the keyboard is cut to under a row or runs under it.
 
 - [ ] **Step 1:** The looks; screenshots under `tests/evidence/native-phase-1f2/` (seeded data only).
 - [ ] **Step 2:** The whole run (Global Constraints): the app's unit tests, `--part a`, `--part b`, each its own taking
@@ -1181,25 +1207,26 @@ height left out of the inset (not committed): the caret's line under the strip.
   rebalanced (one commit) and the moved classes run again in their new part.
 - [ ] **Step 3:** The docs. **Commit** `docs(native): slice 1f.2 seen on the simulator`; `Status` updated.
 
-### Task 12: On his data
+### Task 11: On his data
 
 Rulings a person would notice, each his to overrule:
-- **Ruling 1 (D77)**: on the phone the list is a strip on the keyboard, not a menu floating at the caret as on the web.
+- **Correction 13 (D77's phone half, overruled by the controller)**: on the phone the list is the web's panel at the
+  `/`, which can cover the lines around it, not a strip on the keyboard; the page does not move when it opens.
+- **Correction 14**: a scroll does not close it; it moves with its line, as on the web.
 - **Rulings 2 and 3**: titles only (no icons, no group labels); `/xyz` hides the list and Return splits the line.
 - **D94, Correction 8**: in a nested line the heading rows are dimmed and cannot be picked.
 - **Ruling 9**: a tap inside the query keeps the list (the web closes it).
-- **Ruling 11**: opening the list near the keyboard scrolls the page up so his line stays above the strip.
 - **Ruling 7**: only a typed `/` opens it (a full-width `／` does not).
 
 Hand checks, each one line:
 - On his iPhone: `/` in a line with words, then `Heading 2` (inserted after); `/todo` and Return at the bottom of a long
-  page; the strip in landscape; at the largest text size.
+  page (the panel above the `/`); in landscape; at the largest text size; a scroll with it open.
 - Pinyin: `/` typed while composing, and a pick tapped while composing.
 - A paste of a lone `/` into a line: no list (Correction 5).
 - VoiceOver: `9 choices` heard; swipe from the line to the rows in order; a double-tap on a row picks; the line keeps
   the focus.
-- On an iPad: the panel at the `/`, ↑ ↓ Return Escape on a hardware keyboard, the floating keyboard, Slide Over (the
-  strip), a scroll closes the panel.
+- On an iPad: the panel at the `/` (the phone's figures in portrait, the desktop's from 900 wide), ↑ ↓ Return Escape
+  on a hardware keyboard, the floating keyboard, Slide Over, a scroll with it open.
 - On the Mac: the panel, the keys, a click on a row.
 
 ## Order and independence
@@ -1208,8 +1235,9 @@ Hand checks, each one line:
   about 5 minutes).
 - **Task 3** may start at once from `780df7fe` beside Task 1 (Core only; it takes `NewBlock.Kind`, not `SlashList`). No
   simulator.
-- **Task 4** may start at once from `780df7fe` beside Tasks 1 and 3 (editor only). The simulator: the editor suites
-  (about 15 minutes), the app's unit tests (about 13), the Catalyst build (10).
+- **Task 4** may start at once from `780df7fe` beside Tasks 1 and 3 (editor only; the panel at every width, the work of
+  the old Tasks 4 and 8). The simulator: the editor suites (about 15 minutes), the app's unit tests (about 13), the
+  Catalyst build (10).
 - **Task 2** on main after Task 1's merge (the controller gives the commit). No simulator.
 - **Task 5** on the merge of Tasks 2, 3 and 4 (a commit id). The simulator: the editor suites (15), the Catalyst build
   (10).
@@ -1217,14 +1245,11 @@ Hand checks, each one line:
   one `SlashUITests` run (10).
 - **Task 7** on Task 6's `feat` commit. The simulator: the probe (10), the editor suites (15), the Catalyst build (10),
   one `SlashUITests` run (10).
-- **Task 8** may be built beside Task 7, on Task 6's `feat` commit (it changes the placement, the trait registration and
-  `ListTouches`; Task 7 the top of `line(_:didPress:)`, `LineInput` and `LineTextView`); merged after 7 by commit id.
-  The simulator: the editor suites (15), the Catalyst build (10).
-- **Task 9** on the merge of 7 and 8. The simulator: the editor suites (15), the Catalyst build (10).
-- **Task 10** after 9: three sittings, each one taking of the lock with nothing else running (about 90 minutes in all).
-- **Task 11** after 10: the looks (about 30 minutes) and the whole run in its three runs (about 80 minutes); never across
+- **Task 8** on Task 7's `feat` commit. The simulator: the editor suites (15), the Catalyst build (10).
+- **Task 9** after 8: three sittings, each one taking of the lock with nothing else running (about 90 minutes in all).
+- **Task 10** after 9: the looks (about 30 minutes) and the whole run in its three runs (about 80 minutes); never across
   00:00 to 01:00.
-- **Task 12** is his, after the pull request merges.
+- **Task 11** is his, after the pull request merges.
 - **Beside slice 1f.3b's Core work** (`DateReading`, its web pull request), which touches none of these files. 1f.3b's
   `@` list reuses `CaretList` and `showCaretList` (Task 4) and the key routing (Task 7) as they are.
 
@@ -1255,7 +1280,7 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
 
 ### Task 5, the count rule
 
-### Task 10, M2, M3, M10, M1 turn about
+### Task 9, M2, M3, M10, a scroll with the list open, M1 turn about
 
 ## Decisions made while building
 
@@ -1280,5 +1305,3 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
 ### Task 10
 
 ### Task 11
-
-### Task 12
