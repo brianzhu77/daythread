@@ -21,6 +21,7 @@ public enum DateList {
       .date(title: DateLabels.pickerLabel(reading.date, yearOf: anchor), badge: badge, reading: reading)
     }
     if query.isEmpty {
+      // Fewer than four near 9999-12-31: a day past the year 9999 is no date (`adding` answers nil).
       return (0..<4).compactMap { anchor.adding(days: $0) }.map { date in
         row(DateReading(date: date, time: nil, used: 0), badge: DateLabels.relativeDay(date, today: today))
       }

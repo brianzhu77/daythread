@@ -5754,8 +5754,8 @@ and "type a date after `@` on a device and watch for a dropped frame" is on the 
 closed** a keystroke reads no date, builds no list and lays out nothing (counted). M10 is met: the `@` check's medians
 are 0.0001 to 0.0002 ms for `x`, 0.0008 to 0.0020 for `@` and 0.0010 to 0.0026 for `明天` ending a composition, against a
 bar of 0.1. **M1 turn about passes** (nine pairs over three sittings): the mean of head minus main is +0.042 ms (SE
-0.014) on 300 lines, +0.020 (0.010) on 10 lines and +0.069 (0.038) on the chip line, none above 0.1. Every median is
-under its bar. A keystroke with the `@` list open measures only a row not yet shown (Ruling 7 fell, P18). The first `@`
+0.014) on 300 lines, +0.020 (0.010) on 10 lines and +0.069 (0.038) on the chip line, none above 0.1. Every M10 and
+M1 median is under its bar. A keystroke with the `@` list open measures only a row not yet shown (Ruling 7 fell, P18). The first `@`
 of a page costs 2.7 to 4.3 ms more than a measured one, because it builds a measuring list for the four days (P20).*
 
 ### 19.10 Shared cases

@@ -5,7 +5,9 @@ import Testing
 /// A token put in a line's words with plain words after it (`InlineContent.insertToken`), and the chip made only over
 /// `@query`.
 @Suite struct InsertTokenTests {
-  private static let token: JSONValue = .object(["type": .string("dateMention"), "props": .object(["eventId": .string("e1")])])
+  private static let token: JSONValue = .object([
+    "type": .string("dateMention"), "props": .object(["eventId": .string("e1")]),
+  ])
   private static let tokenJSON = #"{"type":"dateMention","props":{"eventId":"e1"}}"#
   private static let other = #"{"type":"pageMention","props":{"pageId":"p2"}}"#
 
