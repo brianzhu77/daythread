@@ -194,11 +194,13 @@
 
         #expect(try tap("Fri, Nov 27", on: screen))
 
+        // The pick leaves nothing open (measured: no undo group, nothing to undo, and the same after 0.2 s of turns).
         #expect(!undoing.canUndo)
-        _ = screen.wait(0.2) { false }
+        #expect(undoing.groupingLevel == 0)
         typedIn.insertText("x")
         #expect(screen.wait { undoing.canUndo }, "typing after the chip left nothing to undo")
-        _ = screen.wait(0.2) { false }
+        // The typing's undo group stays open until the run loop ends the event: undone then, it is `x` alone.
+        #expect(screen.wait { undoing.groupingLevel == 0 }, "the typing's undo group stayed open")
         undoing.undo()
         _ = screen.list
         #expect(try stored("p", on: screen) == "[\(chipJSON("e1", "2026-11-27")),\(plainSpace)]")
