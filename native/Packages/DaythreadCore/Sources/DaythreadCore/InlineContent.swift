@@ -316,3 +316,58 @@ extension InlineContent {
     return (left, right)
   }
 }
+
+// MARK: - A token put in
+
+extension InlineContent {
+  /// `range` replaced by `token`, then `text` as a plain run (`{"type":"text","text":…,"styles":{}}`) joined to the run
+  /// after it only when that run's fields besides `text` are those; a run or link straddling a seam split, nothing else
+  /// merged. The range is clamped and snapped to whole characters as `replace` does. Returns the UTF-16 offset after
+  /// `text`.
+  public mutating func insertToken(_ token: JSONValue, replacing range: Range<Int>, followedBy text: String) -> Int {
+    let units = Array(plain.utf16)
+    var lower = min(max(range.lowerBound, 0), units.count)
+    var upper = range.isEmpty ? lower : min(max(range.upperBound, lower), units.count)
+    lower = Self.snapDown(lower, in: units)
+    upper = range.isEmpty ? lower : Self.snapUp(upper, in: units)
+
+    let (before, rest) = Self.split(items, at: lower)
+    var after = Self.split(rest, at: upper - lower).1
+    if !text.isEmpty {
+      // ProseMirror's `schema.text(after)` carries no marks, so the words join only a plain run, never a styled one.
+      if case .text(let words, let raw)? = after.first, Self.isPlain(raw) {
+        after[0] = .text(text + words, raw: Self.plainRaw(text + words))
+      } else {
+        after.insert(.text(text, raw: Self.plainRaw(text)), at: 0)
+      }
+    }
+    items = before + [.token(token)] + after
+    original = .none
+    return lower + 1 + text.utf16.count
+  }
+
+  /// The web's `withDateChip`: `range` (`@query`) replaced by the chip and `DateChip.tail`'s words. Nil, unchanged, when
+  /// `range` is outside the words or does not start at `@` or `＠`. Returns the caret.
+  public mutating func makeDateChip(replacing range: Range<Int>, reading: DateReading, eventId: String) -> Int? {
+    guard holdsAtQuery(range) else { return nil }
+    let units = Array(plain.utf16)
+    let query = units[(range.lowerBound + 1)..<range.upperBound]
+    let rest = String(decoding: query.dropFirst(max(reading.used, 0)), as: UTF16.self)
+    let next = range.upperBound < units.count ? Unicode.Scalar(units[range.upperBound]) : nil
+    let chip = DateChip.make(date: reading.date, time: reading.time, eventId: eventId)
+    return insertToken(chip, replacing: range, followedBy: DateChip.tail(rest: rest, next: next))
+  }
+
+  /// Whether `range` lies in the words and starts at `@` or `＠` (U+FF20).
+  func holdsAtQuery(_ range: Range<Int>) -> Bool {
+    let units = Array(plain.utf16)
+    guard range.lowerBound >= 0, range.upperBound <= units.count, !range.isEmpty else { return false }
+    return units[range.lowerBound] == 0x40 || units[range.lowerBound] == 0xFF20
+  }
+
+  /// The web's `isPlain`: no fields but `type`, `text` and `styles`, and `styles` an empty object.
+  private static func isPlain(_ raw: JSONObject) -> Bool {
+    raw.keys.allSatisfy { $0 == "type" || $0 == "text" || $0 == "styles" }
+      && raw["styles"]?.objectValue?.keys.isEmpty == true
+  }
+}

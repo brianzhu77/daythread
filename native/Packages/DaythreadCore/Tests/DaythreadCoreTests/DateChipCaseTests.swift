@@ -18,7 +18,7 @@ import Testing
   @Test(arguments: try Fixtures.madeCases())
   func every_made_case_writes_the_web_s_chip(entry: JSONObject) throws {
     let name = try #require(entry["name"]?.stringValue)
-    let bounds = try #require(entry["range"]?.arrayValue?.compactMap(\.intValue), "range: \(name)")
+    let bounds = (entry["range"]?.arrayValue ?? []).compactMap(\.intValue)
     try #require(bounds.count == 2, "range: \(name)")
     let picked = try Self.readingOf(entry, name)
     let eventId = try #require(entry["eventId"]?.stringValue, "eventId: \(name)")

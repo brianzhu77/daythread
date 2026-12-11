@@ -50,7 +50,7 @@ import Testing
     let query = try #require(entry["query"]?.stringValue, "query: \(name)")
     let today = try Self.day(entry["today"], "today: \(name)")
     let pageDate = entry["pageDate"]?.stringValue.flatMap { LocalDate($0) }
-    let composing = try #require(entry["composing"]?.boolValue, "composing: \(name)")
+    let composing = try #require(entry["composing"]?.boolValue as Bool?, "composing: \(name)")
 
     let listed = DateList.items(query: query, today: today, pageDate: pageDate, composing: composing)
 
