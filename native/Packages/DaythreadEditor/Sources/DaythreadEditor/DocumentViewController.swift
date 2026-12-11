@@ -2410,7 +2410,15 @@
     /// after the chip and its words in the same turn (measured, Task 5 Step 1), and the text view's own undo emptied
     /// (D97): an undo would put `@query` back over a chip the page holds.
     private func drawMadeChip(in line: LineTextView, caret: EditablePage.Caret) {
-      guard let page = editedPage, let workspace, let id = line.rowID, let words = page.content(of: id) else { return }
+      guard let page = editedPage, let workspace, let id = line.rowID, let words = page.content(of: id) else {
+        // The page holds the chip but the line cannot be drawn from it alone: the page is drawn again, as a `/` pick
+        // draws it, rather than left showing `@query` over a chip.
+        assertionFailure("a chip made in a line the page cannot draw on its own")
+        if let workspace, let pageID = shownPageID {
+          restructure(from: line, caret: caret, selectionLength: 0, pageID: pageID, workspace: workspace)
+        }
+        return
+      }
       // The row learns its words, as `typed(in:caret:)` does when only a line's words changed.
       if let before = rowsByID[id],
         let row = BlockRows.rows(for: page.blocks, in: workspace, index: heldIndex(of: workspace)).first(where: {
