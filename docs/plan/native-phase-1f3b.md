@@ -1519,6 +1519,30 @@ Guards, green against any `pickDate` that refuses: `the_hint_row_picks_nothing` 
 
 ### Task 6
 
+**Built.** `line(_:didPress:)` gains, after the `/` branch, the `@` one: Return, nothing marked, the `@` list open at
+the line (`dateListIsShown(at:)`, which is `dateList?.row == line.rowID`: the list closes rather than hides, so open is
+shown): the host's highlighted row picked (`pickDate`) and the key taken; with none highlighted (the hint alone, which
+`CaretList` never highlights) `closeDateList()` and the Return goes on as the line's. So `pickDate` is never called
+while text is marked nor on the hint (Task 5's two open findings are not leaned on); its body is unchanged.
+`lineTextViewListIsOpen`, `movesList` and `ClosesList` answer for whichever list is open (Ruling 10: at most one);
+`moveDateList(_:)` is `CaretList.move`. `listTakesKeys` asks the delegate first (Ruling 16).
+
+**Tests and bites (not committed; the tree put back byte for byte, checked against a saved patch).** Red: the hosted
+suite did not compile (`dateListIsShown`); the UI test failed at the server's wait after the key, every check before it
+(the one row, `isSelected`, `@tomorrow 3pm` on the server with no chip) passing. With the feature dead (the delegate's
+`|| dateListIsShown` and the `@` Return branch taken out, the new functions kept so the suite compiles), three tests
+fail (`return_picks…` 7 issues, `the_arrows_move…` 10, `escape_closes…` 2) and four are green at once, guard tests:
+`return_on_the_hint_closes_and_splits` (bites with the hint path made `return true`: list open, no split),
+`while_marked_the_keys_are_the_input_method_s` (bites with `listTakesKeys` not checking the marked range: ↓ ↑ taken,
+Escape offered), `with_no_list_the_keys_are_the_line_s` (bites with `lineTextViewListIsOpen` always true: Escape
+offered, ↑ stays in the line), `backspacing_the_at_closes_and_return_splits_again` (bites with Task 4's close on the
+`@` gone made a plain `return`: not closed, no split). The brief's "the list open on the hint (`m` may still read)":
+measured, `@m` committed reads as the hint alone, and the test asserts it. UI bite: the `@` branch of `line(_:didPress:)` removed,
+`testReturnAtTheDateListMakesAChip` fails ("the server does not hold tomorrow's chip at 15:00 and a space after Review
+the notes after 10.0 s"). Counts: `KeyTests` 17, `JumpTests` 20, `InputMethodTests` 28, `SlashKeyTests` 18 before and
+after; all `DaythreadEditorTests` 678 in 47 suites before, 685 in 48 after; `ChipsUITests` 9 (5 passed, the 4 looks
+skipped on request).
+
 ### Task 7
 
 ### Task 8
