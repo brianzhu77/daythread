@@ -14,7 +14,7 @@ import Testing
     let name = try #require(entry["name"]?.stringValue)
     let query = try #require(entry["query"]?.stringValue, "query: \(name)")
     let anchor = try #require(entry["anchor"]?.stringValue.flatMap { LocalDate($0) }, "anchor: \(name)")
-    let expectedMayRead = try #require(entry["mayRead"]?.boolValue, "mayRead: \(name)")
+    let expectedMayRead = try #require(entry["mayRead"]?.boolValue as Bool?, "mayRead: \(name)")
 
     let found = DateReading.read(query, anchor: anchor)
 

@@ -1291,6 +1291,23 @@ Built (the builder's notes):
 
 ### Task 2
 
+- `DateReading` is a port by hand over UTF-16 units, no `NSRegularExpression`. Each of the web's patterns that could
+  backtrack into another match (`monthWord`'s `\b`, the `M/D[/Y]` day and year, the month word's day, ordinal and year,
+  the 12-hour time's hour and minute, the 24-hour time's three hour forms) tries its alternatives in the order
+  JavaScript's engine tries them; patterns with no backtracking that can change the match read maximal runs.
+- Checked beyond the 56 shared cases by a differential run, not committed: 385,164 generated queries (random pieces,
+  and dates followed by every shape of time, spaces, `a.m.` and tails) over six anchors, read by the web's
+  `readDate`/`mayRead` under Node and by the port. Zero differences, except the one class below.
+- The one deliberate difference: where the web writes a date that is no `yyyy-MM-dd`, the port reads nothing. The web's
+  `iso` pads the year to two digits only and `Date.UTC` builds the years 100 to 9999 and beyond, so `Nov 2, 0123`
+  (also reached by `Nov 20123`: day 2, year 0123) reads on the web as `123-11-02`, and `tomorrow` on 9999-12-31 as
+  `10000-01-01`. No `LocalDate` holds either, so `real` keeps the years 1000 to 9999 and a shift past 9999 reads as
+  nil (the web's years 0 to 99, which `Date.UTC` reads as 19xx, are already not real there). The differential run met
+  4,429 such queries, all on the anchors 0100-01-01 and 9999-12-30 or with a written year under 1000; none is a case.
+- `mayRead`'s `toLowerCase()` is `lowercased()`, as the brief says; every other fold is ASCII only.
+- The red commit's `#require(entry["mayRead"]?.boolValue, …)` warned that a `Bool?` requirement is ambiguous; the feat
+  commit writes it `as Bool?` (the test's meaning unchanged).
+
 ### Task 3
 
 ### Task 4
