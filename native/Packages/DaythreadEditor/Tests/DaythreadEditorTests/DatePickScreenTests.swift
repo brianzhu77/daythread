@@ -245,6 +245,28 @@
         #expect(!screen.controller.isComposing)
       }
 
+      /// Ruling 3: while text is marked nothing can be picked, though the commit leaves a date: the commit is made and
+      /// the list stays open on what it lists, for him to pick from.
+      @Test func a_pick_on_the_hint_while_marked_commits_and_picks_nothing_when_a_date_is_left() throws {
+        let screen = try editing()
+        let typedIn = try screen.focus(Row.p.rawValue)
+        type("@tomorro", in: typedIn)
+        var reports: [String] = []
+        screen.controller.onChange = { document, _ in reports.append(document) }
+        typedIn.setMarkedText("w", selectedRange: NSRange(location: 1, length: 0))
+        #expect(screen.controller.dateList?.items == [.hint], "while marked only the hint")
+
+        #expect(!screen.controller.pickDate(0))
+
+        #expect(reports.count == 1, "the commit's report alone")
+        #expect(try screen.words()[Row.p.rawValue] == "@tomorrow")
+        #expect(reports.allSatisfy { !$0.contains("dateMention") })
+        #expect(typedIn.markedTextRange == nil)
+        #expect(!screen.controller.isComposing)
+        #expect(screen.controller.caretList?.rows.map(\.title) == ["Fri, Nov 27"])
+        #expect(screen.controller.caretList?.isHidden == false)
+      }
+
       /// Ruling 6: the row picked is read again from the words in the line at the pick, never kept from before.
       @Test func a_pick_reads_the_row_as_shown() throws {
         let screen = try editing()
