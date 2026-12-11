@@ -1323,6 +1323,53 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
 
 ### Task 4
 
+- **Step 1, measured (Correction 9's premise is false on iOS 26.5).** A hosted probe (not committed) on `iPhone 17,
+  OS=26.5`: a `UICollectionViewListCell` with `UIListContentConfiguration.cell()` text `Heading 2` and
+  `.listPlainCell()`, in a `.plain` list with no separators. At `.large` in a 280-wide list: `systemLayoutSizeFitting`
+  height **52.0**, the layout's row height 52.0, its content view fitted 52.0; the configuration's margins (15, 16, 15,
+  8), the label 20.33 tall at y 16. At `.accessibilityExtraExtraExtraLarge` in a 350-wide list: **93.33** (fitted, laid
+  out and content view alike; the label 63.33 tall at y 15, so 15 + 63.33 + 15). At `.large` the row is the system's
+  minimum list row height (the content wants about 50.3), not 44. The builder stopped here, as Step 1 says, and built
+  nothing on it. With 52-point rows the phone's cap (372 in the brief's case) holds about 7.2 rows and the wide cap (420)
+  about 8.1.
+- **Ruled (controller, ledger R10):** Step 1: 52.0 pt at .large, 93.33 at accessibilityExtraExtraExtraLarge;
+  Correction 9's premise (44) is false; the controller ruled the measured height stands (ledger R10), margins
+  untouched, caps as Correction 15. `CaretList.rowHeight` is measured from a cell inside a list of its own (a lone cell
+  fits to a meaningless 112), cached per size category; `the_panel_is_placed_by_the_web_s_rule` pins 52 within 0.5. The
+  fourteen pure cases keep 44 and 100 as inputs.
+- **The host's rule for the keyboard (from the measure below):** `keyboardTop` in the visible bounds is
+  `keyboardLayoutGuide.layoutFrame.minY - contentOffset.y`, read at each placement.
+- **A refused row drawn enabled, caught by `a_refused_row_is_drawn_disabled`.** With the cell's automatic updates on,
+  the system's own `updated(for:)` of the content (its state not disabled) ran after the registration's draw and gave
+  the refused row the label colour again (measured: `labelColor` against the expected `tertiaryLabelColor`). The rows
+  turn the cell's automatic content and background updates off and draw both in their `configurationUpdateHandler`
+  alone, the background clear unless selected or highlighted (so the highlight keeps the system's selected look).
+- **Counts:** `swift test` in the editor 57 tests in 7 suites (14 of them `CaretListPlacementTests`); all
+  `DaythreadEditorTests` 508 tests in 35 suites before, 536 in 37 after (1 known issue both times);
+  `-only-testing:DaythreadTests` 914 Swift tests in 65 suites and 39 XCTests (6 skipped) both times, the run before
+  failing once on `DayLineTests.a_line_gone_by_the_jump_says_couldnt_find_that_line` (a timed-out wait at
+  `DayLineTests.swift:356`, on the base, nothing of this task's) and the run after passing whole.
+- **Fix round 1.** A scroll with the list shown placed it twice a frame, measured by
+  `it_moves_with_its_line_as_the_page_scrolls` (after `setContentOffset` and the layout: 2). `scrollViewDidScroll`
+  places as Correction 14 names it; `viewDidLayoutSubviews` places only when an input of the placement changed since the
+  last (the line's rect, the bounds, the top inset, the keyboard's top, the rows, the row height, the offset): 1.
+  A touch on the shown panel is the panel's: `caretListHolds(_:)` is asked by `takesTapUnderTheLastLine` (which the
+  tap-under-the-lines recognizer's `gestureRecognizerShouldBegin` and its action both call) and by `heldForLift` (the
+  drag's items). Tested hosted through those two functions with the panel over a short page's empty space, and the
+  drag's items for a row under the panel; the recognizer's delegate itself is not driven (it reads a touch's
+  location), Task 6's real-touch test carries a short-page case. `hideCaretList` drops `onPick`.
+  Four accessibility-size placement cases added, each shown to bite (not committed): the `max(cap, 2.5 × row)` rule
+  deleted failed `wide_at_the_accessibility_sizes_the_cap_grows_to_two_and_a_half_rows`,
+  `on_a_tall_phone_the_cap_grows_under_the_half` and `nothing_is_taller_than_six_hundred`; the under-900 half limit
+  deleted failed `on_the_phone_two_and_a_half_rows_still_stop_at_half_the_visible_height`; `MAX_HEIGHT` deleted failed
+  `nothing_is_taller_than_six_hundred`. `the_list_stays_in_front_of_the_rows` with the `bringSubviewToFront` line
+  removed (not committed): failed (`screen.list.subviews.last === panel`, `CaretListTests.swift:161`).
+- Measured beside it: the collection view's `keyboardLayoutGuide.layoutFrame` is in its bounds coordinates and moves
+  with `contentOffset` at once, without a layout pass (no keyboard, 390 by 844: minY 778 at offset -62, 818 after
+  `setContentOffset` by 40), as `frameLayoutGuide.layoutFrame` does; so the keyboard's top in the visible bounds is
+  `keyboardLayoutGuide.layoutFrame.minY - contentOffset.y` measured from the frame's top (840 here before and after the
+  scroll: the frame's 844 less the bottom safe area of 4; the top inset is 62).
+
 ### Task 5
 
 ### Task 6
