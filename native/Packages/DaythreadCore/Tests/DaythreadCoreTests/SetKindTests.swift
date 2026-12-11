@@ -17,12 +17,12 @@ import Testing
   }
 
   @Test func a_line_becomes_each_kind_keeping_its_words_colours_and_nested_lines() throws {
-    let cases: [(NewBlock.Kind, String, String?)] = [
-      (.bullet, "bulletListItem", nil),
-      (.numbered(start: nil), "numberedListItem", nil),
-      (.quote, "quote", nil),
+    let cases: [(NewBlock.Kind, String)] = [
+      (.bullet, "bulletListItem"),
+      (.numbered(start: nil), "numberedListItem"),
+      (.quote, "quote"),
     ]
-    for (target, type, level) in cases {
+    for (target, type) in cases {
       var page = dayPage(plan())
 
       let result = page.setKind(target, of: "p")
@@ -33,7 +33,7 @@ import Testing
       #expect(stored.type == type, "\(type)")
       #expect(InlineContent(stored.content).plain == "Plan", "\(type)")
       #expect(stored.props["textColor"]?.stringValue == "red", "\(type)")
-      #expect(stored.props["level"].map { JSON.write($0) } == level, "\(type)")
+      #expect(stored.props["level"] == nil, "\(type)")
       #expect(stored.children.map(\.id) == ["c"], "\(type)")
       #expect(page.document != Lines.document(plan()), "\(type)")
     }

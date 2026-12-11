@@ -154,6 +154,37 @@ import Testing
       ])
   }
 
+  @Test func a_nested_heading_that_is_the_kind_picked_only_loses_the_query() {
+    let parent = Lines.line(
+      "g", "bulletListItem", "Garden",
+      children: [Lines.line("h", "heading", props: heading(1), "/h1")])
+    var page = world(parent)
+    let document = page.document
+
+    #expect(page.canPick(.heading(level: 1), in: "h", removing: 0..<3))
+    #expect(!page.canPick(.heading(level: 2), in: "h", removing: 0..<3))
+
+    let caret = page.pick(.heading(level: 1), in: "h", removing: 0..<3)
+
+    #expect(caret == Caret(block: "h", offset: 0))
+    #expect(Lines.outline(page) == ["g bulletListItem 'Garden'", "  h heading ''"])
+    #expect(Lines.find("h", in: page.blocks)?.props["level"]?.intValue == 1)
+    #expect(page.document != document)
+  }
+
+  @Test func a_line_picked_after_a_nested_line_stays_nested() {
+    var page = nestedWorld
+
+    let caret = page.pick(.bullet, in: "s", removing: 6..<9)
+
+    #expect(caret == Caret(block: "n1", offset: 0))
+    #expect(
+      Lines.outline(page).prefix(4) == [
+        "g bulletListItem 'Garden'", "  d bulletListItem '/h1'", "  s bulletListItem 'Basil '",
+        "  n1 bulletListItem ''",
+      ])
+  }
+
   @Test func the_range_must_start_at_a_slash() {
     var page = world(Self.b)
     let document = page.document
