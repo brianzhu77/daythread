@@ -1904,9 +1904,13 @@ run below was inside the simulator's lock with its watchdog, after the free-disk
    "passes with `first` empty" was measured false); with the date list offering only its first row's action, the new
    expectation `first.prefix(4).map(\.name) == fourDays` was the one failure.
 4. **The badges follow a live width change (Minor 3).** `viewDidLayoutSubviews` shows the date rows again when the
-   width has crossed 900 points since they were shown (`dateRowsShownWide`), the highlight kept. Red: narrowed from
+   width has crossed 900 points since they were shown (`dateRowsShownWide`). Red: narrowed from
    1024 to 390 with nothing typed, the row kept `3:00 PM` (`secondary == [nil]` and the cell's value failed); the test
-   now also widens back and asserts the badge returns. Green after the fix.
+   now also widens back and asserts the badge returns. Green after the fix. As the re-review found: the highlight is
+   not kept at a crossing, though the call asks for it (`CaretList.show` keeps it only while the rows' words are the
+   same, and a crossing changes every badge), so it returns to the first row; the test's `highlighted == 0` is on a
+   one-row list and cannot fail. Left as it is (the controller's ruling P36); the fix is to keep the highlight by
+   title, with a test on the four days and the highlight moved, red first.
 5. **`DayLineTests.a_line_gone_by_the_jump_says_couldnt_find_that_line`.** (a) Repeated: one build, then twenty
    `test-without-building` runs of `DayLineTests` in one taking of the lock: 20 passed, 0 failed (load 40 to 94).
    Perturbed (not committed): `day.drawn()` right after the tap, in the tap's job, so an update pass falls between it and
