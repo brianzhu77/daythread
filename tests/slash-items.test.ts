@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { en } from '@blocknote/core/locales'
-import { slashItems, slashMenuWords } from '../src/domain/slash-items.ts'
+import { libraryMenuItem, slashItems, slashLibraryKeys, slashMenuWords } from '../src/domain/slash-items.ts'
 
 const titles = (query: string, options: { onTemplate: boolean; smartNotesOn: boolean }) => slashItems(query, options).map(item => item.title)
 const everything = ['Task', 'Page', 'Link to page', 'Database', 'Button', 'Synced block', 'Bullet List', 'Heading 2', 'Heading 1', 'Heading 3', 'Quote', 'Numbered List', 'Body', 'Separator', 'Image', 'File', 'CSV']
@@ -41,4 +41,21 @@ test('slash items: each item carries its group', () => {
   assert.equal(groups['Heading 2'], 'Suggested')
   assert.equal(groups['CSV'], 'Other')
   assert.equal(groups['Heading 1'], en.slash_menu.heading.group)
+})
+
+// The mapping layer: the menu keeps what BlockNote puts on a default item (its shortcut `badge`, its `onItemClick`).
+test('library menu item: keeps the default item\'s badge and click, takes the icon, drops the subtext', () => {
+  const click = () => {}
+  const defaults = slashLibraryKeys.map(key => ({ key, title: key, subtext: 'second line', badge: `badge-${key}`, onItemClick: click }))
+  for (const key of slashLibraryKeys) {
+    const item = libraryMenuItem(defaults, key, 'icon')
+    assert.equal(item.badge, `badge-${key}`)
+    assert.equal(item.onItemClick, click)
+    assert.equal(item.icon, 'icon')
+    assert.equal(item.subtext, undefined)
+  }
+})
+
+test('library menu item: a key BlockNote does not emit throws, naming the key', () => {
+  assert.throws(() => libraryMenuItem([{ key: 'paragraph', onItemClick: () => {} }], 'divider', 'icon'), /divider/)
 })

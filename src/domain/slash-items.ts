@@ -51,3 +51,12 @@ export function slashItems(query: string, options: { onTemplate: boolean; smartN
   ]
   return filterSuggestionItems(items, query)
 }
+
+/** The menu's item for one of BlockNote's default items: the whole default item (its shortcut `badge`, its `onItemClick`,
+ *  whatever else BlockNote puts on it) with the app's icon and no second line. A key BlockNote does not emit throws when the
+ *  menu is built, not when the row is clicked. */
+export function libraryMenuItem<T extends { key: string }, I>(defaults: readonly T[], key: string, icon: I): Omit<T, 'subtext' | 'icon'> & { subtext: undefined; icon: I } {
+  const found = defaults.find(item => item.key === key)
+  if (!found) throw new Error(`BlockNote has no slash item "${key}"`)
+  return { ...found, subtext: undefined, icon }
+}

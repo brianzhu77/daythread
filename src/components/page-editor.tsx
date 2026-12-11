@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom'
 import type { EditorView } from '@tiptap/pm/view'
 import { closeHistory, isHistoryTransaction, undo as historyUndo, redo as historyRedo } from '@tiptap/pm/history'
 import { type BlockNoteEditor, BlockNoteSchema, blockToNode, defaultBlockSpecs, defaultInlineContentSpecs, docToBlocks, editorHasBlockWithType, insertOrUpdateBlockForSlashMenu } from '@blocknote/core'
-import { appSlashWords, slashItems, slashLibraryKeys, slashMenuWords, type SlashKey } from '../domain/slash-items'
+import { appSlashWords, libraryMenuItem, slashItems, slashLibraryKeys, slashMenuWords, type SlashKey } from '../domain/slash-items'
 import { SideMenuExtension, SuggestionMenu } from '@blocknote/core/extensions'
 import { en } from '@blocknote/core/locales'
 import { Button, toast } from '@heroui/react'
@@ -181,8 +181,8 @@ const dateMention = createReactInlineContentSpec({ type: 'dateMention', propSche
 const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, image: bodyImageSpec(), file: bodyFileSpec(), task, sourceChecklist, pageLink, database, button, [syncedBlockType]: syncedBlock, [smartNoteBlockType]: smartNote }, inlineContentSpecs: { ...defaultInlineContentSpecs, pageRef, dateMention } })
 // B4 (F13): a plain line is "Body" and the divider is "Separator", in the / menu and the toolbar's line-type menu alike.
 /** The blocks the `/` menu offers from BlockNote's list, each with this app's icon. */
-/** What a `/` item keeps in this file: its icon and what a pick does (the words and their order are slash-items.ts's). */
-type MenuEntry = { icon: ReactElement; onItemClick: () => void }
+/** What a `/` item keeps besides its words (slash-items.ts's): the icon and what a pick does; a library item keeps all BlockNote gave it. */
+type MenuEntry = { icon: ReactElement; onItemClick: () => void; badge?: string }
 const slashIcons: Record<(typeof slashLibraryKeys)[number], ReactElement> = {
   heading: <HeadingIcon level={1} />, heading_2: <HeadingIcon level={2} />, heading_3: <HeadingIcon level={3} />,
   image: <ImageIcon />, file: <PaperclipIcon />, paragraph: <BodyIcon />, bullet_list: <BulletListIcon />, numbered_list: <NumberedListIcon />, quote: <QuoteIcon />, divider: <SeparatorIcon />,
@@ -3021,8 +3021,10 @@ export function PageEditor({ page, workspace }: { page: Page; workspace: Workspa
         // Titles only, no second line (Brian 1ac6784b: no descriptions). Their order, words and groups are slash-items.ts's.
         // BlockNote 0.56 gives each default item its `key`, which its types do not declare.
         const defaults = getDefaultReactSlashMenuItems(editor) as (ReturnType<typeof getDefaultReactSlashMenuItems>[number] & { key: string })[]
-        const library = Object.fromEntries(defaults.filter(item => item.key in slashIcons).map(item => [item.key, { icon: slashIcons[item.key as keyof typeof slashIcons], onItemClick: item.onItemClick }]))
-        const libraryItem = (key: (typeof slashLibraryKeys)[number]): MenuEntry => ({ ...library[key], ...(key === 'divider' ? { onItemClick: () => { const line = editor.getTextCursorPosition().block; insertSeparator(editor, line, !inlineText(line.content) || inlineText(line.content) === '/') } } : {}) })
+        const libraryItem = (key: (typeof slashLibraryKeys)[number]) => {
+          const item = libraryMenuItem(defaults, key, slashIcons[key])
+          return key === 'divider' ? { ...item, onItemClick: () => { const line = editor.getTextCursorPosition().block; insertSeparator(editor, line, !inlineText(line.content) || inlineText(line.content) === '/') } } : item
+        }
         const taskItem = { ...appSlashWords.task, icon: <CheckboxIcon />, onItemClick: () => {
           const currentBlock = editor.getTextCursorPosition().block
           const currentId = currentBlock.id
