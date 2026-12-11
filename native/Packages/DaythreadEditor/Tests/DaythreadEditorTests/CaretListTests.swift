@@ -5,10 +5,8 @@
 
   @testable import DaythreadEditor
 
-  /// The `/` list's titles, in the web's order (the strings table of slice 1f.2).
-  private let slashTitles = [
-    "Task", "Bullet List", "Heading 2", "Heading 1", "Heading 3", "Quote", "Numbered List", "Body", "Separator",
-  ]
+  /// The `/` list's titles, in the web's order.
+  private let slashTitles = SlashList.all.map(\.title)
 
   private func slashRows(refused: Set<Int> = []) -> [CaretList.Row] {
     slashTitles.enumerated().map { index, title in
