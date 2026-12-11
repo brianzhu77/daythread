@@ -5198,10 +5198,18 @@ system list cells (title, an optional secondary text on the trailing side), fed 
 (`SlashList.items(query:onDayPage:)`, `DateList.items(query:anchor:composing:)`). The line keeps the keyboard and its
 marked text.
 
+*As built (1f.2): the `/` list's function is `SlashList.items(query:)`, with no page argument (plan 1f.2, Correction 2).*
+
 *Its host.* `DocumentViewController.view` is the collection view (`loadView`, `:473`), so the list is a subview of the
 collection view laid out against its `frameLayoutGuide` (so it does not scroll with the rows) and its
 `keyboardLayoutGuide`, as `keyboardEdge` already is (`:478-487`); the document view controller owns and lays it out,
 and keeps it in front of the cells when the list adds subviews.
+
+*As built (1f.2): `loadView` had moved to `DocumentViewController.swift:518` (read at `780df7fe`; plan 1f.2, Correction
+11). The panel is laid out in the list's content coordinates, so it moves with its line as the page scrolls and is
+placed again at each scroll (Correction 14); the keyboard's top is read from `keyboardLayoutGuide` at each placement.
+The host is made at the first `/` he types, never before it (Ruling 14, kept by the controller's ruling R19 when M2 was
+missed). The panel's touches are its own: the page's tap under the last line and the row drag refuse a point on it.*
 
 *Keys.* Return comes by two ways and both are routed: the software and hardware Return reach
 `textView(_:shouldChangeTextIn:)` first (`line(_:shouldReplace:with:)`, `:1309-1314`), which calls
@@ -5211,6 +5219,11 @@ highlighted row instead of `pageTakes`. ↑ and ↓ go to the list from `LineTex
 when nothing is marked; while text is marked they stay with the input method's candidates. Escape is a key command
 added while a list is open.
 
+*As built (1f.2): Return picks, ↑ and ↓ move the highlight, Escape closes; while text is marked those keys are the
+input method's and the Escape command is not offered at all. With nothing listed the list is hidden, not closed, and
+Return and the arrows are the line's (plan 1f.2, Ruling 3). A redraw with the same query keeps the highlight he arrowed
+to; a new query puts it back on the first row he can pick (Ruling 6).*
+
 *Triggers.* A trigger is looked for after a change the line reports as typed (`lineTextDidChange`, `:1323`) and
 never after a paste, a drop or a commit made from outside: `LineTextView.replaceSoon` (`:125`, paste) and `flatten`
 (`DocumentViewController.swift:1674`) set a flag,
@@ -5219,6 +5232,12 @@ marked no list opens (`/` and `@` committed by pinyin open once the composition 
 caret is the trigger; the web's `composing` gate, `:3021`, `:1704`); a list already open stays and shows the web's
 "keep typing" row for `@`.
 
+*As built (1f.2): the trigger is read from the change the line just took, never from the characters before the caret:
+the words inserted are exactly `/`, or a composition ends with `/` (plan 1f.2, Correction 4, Ruling 7). Only his typed
+`/` opens the list: not a paste (the flag is set around the plain `super.paste` too, Correction 5), a cleaned drop,
+marked text, an undo or a redo. A dropped lone `/` that needs no cleaning does open it (no hook exists around the
+system's drop): an accepted difference. The line numbers above had moved (Correction 11).*
+
 - **Horizontally compact (the phone, and iPad in Slide Over or a narrow split).** The list sits on the keyboard: pinned
   to `keyboardLayoutGuide`'s top (the bar is part of the keyboard's frame once 1f.4 adds it, so the list is above it),
   across the readable width, rows of the system's height (44 pt at the default size), at most 4.5 rows. Its height is
@@ -5226,13 +5245,26 @@ caret is the trigger; the web's `composing` gate, `:3021`, `:1704`); a list alre
   1.5 rows: in landscape on the smallest phone (iPhone SE, about 120 pt above the keyboard and bar) that is 1.5 rows,
   scrolling. `followKeyboard` (`:1865`) adds the list's height to the bottom inset so `revealCaret` (`:1879`) keeps
   the caret's line above it; the list never covers that line.
+  *As built (1f.2): overruled by the controller (plan 1f.2, Correction 13): on the phone too the list is the web's
+  panel at the `/`, never a strip on the keyboard; nothing joins the bottom inset, and `followKeyboard` and
+  `revealCaret` are unchanged. The rows are the system's list rows, 52 pt at the default size, not 44 (measured;
+  Correction 9, ruled R10); on the phone the panel shows about seven of the nine and scrolls. The web's caps stay:
+  `min(280, width - 40)` wide, at most `min(380, half the visible height)` tall (Correction 15). It may cover lines near
+  the `/`, never the `/`'s own line, and stays at least 10 pt clear of it and of the keyboard (measured on the
+  simulator).*
 - **Horizontally regular (iPad, the Mac).** The list floats at the caret's rect, 280 pt wide, below the caret unless
   under 300 pt of room (the web's rule), at most 8 rows, in the system's popover material and shadow; it follows the
   caret's rect after each keystroke and after `revealCaret`'s own scroll (`:1333`, `:1879-1890`, which scrolls while he
   types), and closes only on a scroll he makes (`scrollViewWillBeginDragging`). With iPad's floating keyboard the
   keyboard guide does not cover the list, which is placed by the caret alone.
+  *As built (1f.2): the same panel at every width, 280 pt wide and at most 420 tall from 900 pt wide (plan 1f.2,
+  Correction 15). It is placed against the words from the `/` to the caret, not the caret, so it does not slide with
+  each letter (Correction 7); no scroll closes it, his or the page's (Correction 14). iPad and the Mac are his hand
+  checks.*
 - **Which form where.** The list follows the size class (a trait change while it is open moves it); the bar follows the
   device (§19.7): an iPhone has the accessory bar, an iPad the shortcuts bar in every size class.
+  *As built (1f.2): one placement, the web's, at every width; the size class changes only its figures, and a trait
+  change places it again (plan 1f.2, Correction 13, Ruling 17).*
 
 **Differences, and why.** On the phone the list is a strip on the keyboard, not at the caret: the intent
 (`native-app.md:210-211`) and the thumb's reach, and the caret's line is never covered. It is not a presented
@@ -5240,9 +5272,20 @@ caret is the trigger; the web's `composing` gate, `:3021`, `:1704`); a list alre
 the text, while the list must let him keep typing (D77). Not determined: whether a popover with `passthroughViews`
 would keep the line's hardware keys on iPad; what would determine it: one hosted test sending a key with a popover up.
 
+*As built (1f.2): overruled (plan 1f.2, Correction 13): on the phone the list is at the `/`, as the web's phone menu is.
+D77's other half stands: a view the document owns, never first responder, not a presentation.*
+
 **VoiceOver.** On open the count is announced ("9 choices"); each row is an element with its title, its badge as the
 value; the line keeps the focus, the rows follow it in order; a double-tap on a row picks it. **Dynamic Type.** Rows
 grow with the size; at the accessibility sizes the phone shows 2.5 rows and iPad's list grows to 360 pt wide.
+
+*As built (1f.2): VoiceOver hears `9 choices` once, at open (`1 choice` for one; plan 1f.2, Ruling 15); each row is a
+button with its title, not enabled when refused, selected while highlighted; a `/` row has no badge and no value
+(Correction 12). The order is the system's, by frame (measured: a panel above the line is read before the rows it
+covers), so the line holding the `/` offers each pickable row as a custom action while the list is open (ruled R18).
+At the accessibility sizes the panel is `min(360, width - 40)` wide at every width and its height cap is at least 2.5
+rows, still within half the visible height on the phone (Correction 15). `Numbered List` wraps from AX3 at 280 wide, so
+the panel's height comes from the rows as laid out.*
 
 **The `/` list.** In the web's order (`:3021-3073`), only what the app makes (D79): Task (`todo`, `task`, `任务`), then
 the suggested Bullet List and Heading 2, then Heading 1, Heading 3, Quote, Numbered List, Body (`p`, `paragraph`,
@@ -5255,6 +5298,10 @@ after (`getDefaultSlashMenuItems.ts:58-96`); Task makes `NewBlock.make(.todo, �
 the page's role and plan date (`:63`); Separator follows the web's `insertSeparator`. Opens on `/` typed at any
 position, not while composing, not in a to-do row; from `+` on the bar (§19.7).
 
+*As built (1f.2): it opens on a `/` he types (plan 1f.2, Correction 4), never on one pasted or put back by an undo or a
+redo; `+` is 1f.4's. A heading row is refused (drawn disabled) also where the pick would insert it after a nested line
+(Correction 8).*
+
 *Core's change of kind, built in 1f.2.* The only code that changes a line's kind is inside the private
 `applyShortcut` (`EditablePage+Shortcuts.swift:15-38`: `NewBlock.make`, the colours and alignment kept, the content
 set). 1f.2 lifts it into a public `EditablePage.setKind(_:of:)`, used by the shortcut, `/` and Aa, returning nil when
@@ -5264,6 +5311,9 @@ where `canHoldHeading` fails (the line has a parent or children), for `/` as for
 `EditablePage+Nesting.swift:13`): it is ported from the web's Aa (`page-editor.tsx:2300-2307`) into `setKind`. The
 typed `# ` keeps the web's input rule, which does not check. `/` Task on a non-empty line inserts a new to-do after it,
 which is not a change of kind.
+
+*As built (1f.2): no heading is refused for a role: the web's `isRoleHeading` is always false (plan 1f.2, Correction
+1).*
 
 ### 19.6 `@` and date chips (1f.3a drawn, 1f.3b made)
 
@@ -5569,6 +5619,10 @@ the paste flag), the key routing's one optional, and with 1f.4 the bar's state (
 at a caret move the copy of the page asked by `press` for indent and outdent). All of it is measured inside M1 and
 apart as M10. With a list open each keystroke also runs the filter and one diffable apply of at most 13 rows.
 
+*As built (1f.2): the trigger check reads the change the line just took (the words inserted compared with `/`, then
+flags, then one dictionary read), never the two characters before the caret (plan 1f.2, Correction 4); with the list
+closed a keystroke builds, lays out and filters nothing (counted, plan 1f.2, "Cost, measured", Task 5).*
+
 | | Measured | Bar | Missed |
 |---|---|---|---|
 | **M1** Typing, 10 and 300 lines, the `linked` workspace, a chip in the typed line and one in every tenth row (`measureTyping`, `native/Tests/TypingFeelTests.swift`) | median per keystroke to the list laid out, Debug, simulator, main and the head turn about, three pairs, one session (§18.9's procedure; main gets the fixture as a test-only patch in a detached worktree) | The head's median within main's on the same run plus the spread (the largest difference between main's pair medians); section 18's 4.0065 ms and 10.56 ms are printed beside it, not judged | The sub-slice stops; the trigger check and the chip's image are the first suspects |
@@ -5604,6 +5658,24 @@ of +0.051 ms (standard error 0.095; 4 up, 5 down) and on 10 lines -0.012 ms (5 u
 8.694 against 9.010. The controller ruled it no miss of the slice; cost if wrong: at most about 0.3 ms a keystroke on
 a 300-line page, still 1.8 ms under the bar (plan 1f.1, "Cost, measured", Task 11).
 
+*As built (1f.2), beside M2, M3, M10 and M1 (plan 1f.2, "Cost, measured", Task 9):* **M2 was missed**: the median of 20
+fresh screens read 19.22, 18.78 and 18.82 ms in three runs against 16 (18.47 with the host built hidden at the page's
+first draw, measured and reverted). It now passes, at 10.06, 14.24 and 11.05 (and 10.85 and 11.25 in two later runs),
+with the measured heights kept in one store for the process, keyed by the size category, the legibility weight, the
+horizontal size class, the width and the row's words (ruled R19). The host is NOT built before the first `/`: the
+"Missed" column's fallback was not taken (Ruling 14). **M3 is measured in the editor** (`SlashCostTests`: the median
+of 50 keystrokes with the list open against the same keystrokes with it closed; Correction 6), **and its bar of 2 ms
+between them was missed**: 3.57 to 4.26 ms over eight runs (4.11, 3.60, 3.57 at `9bae7a17`; 3.66, 3.83, 3.93 at
+`c24b64c6`; 4.22 at `fa237b13`; 4.26 at `9f7cfa6b`), ruled accepted (R20): the cost is the system list applying a
+changed set of rows and configuring their cells, and a bounded look moved nothing. The test now holds the list-open
+keystroke to 8.33 ms absolute (one frame at 120 Hz; measured 7.00 to 7.58) and prints the difference every run.
+**M10 passes**: the trigger check's medians 0.0000 to 0.0001 ms for `x` and 0.0007 to 0.0017 for `/`, against 0.1.
+**A scroll with the list open passes**: one placement a step (60 of 60, none closed), the difference 0.11 to 0.69 ms
+against 1. **M1 turn about passes** (the list closed; nine pairs over three sittings): the mean of head minus main
++0.0292 ms (standard error 0.0221) on 300 lines, +0.0058 (0.0149) on 10 lines and +0.0197 (0.0199) on the chip line, no
+mean above 0.1; every run of both sides missed the 10-line test's own bar (4.06 to 4.21 against 4.0065, main as often
+as the head) on a machine loaded by others.
+
 ### 19.10 Shared cases
 
 Under `fixtures/core/`, exported by `scripts/export-core-fixtures.ts` from the web's own functions, each with its
@@ -5636,6 +5708,10 @@ control's event by hand does not prove a touch reaches it):
 - 1f.1: `testHoldingALineMovesIt` (`press(forDuration:thenDragTo:)` on a line without the caret),
   `testTheGripMovesTheCaretsLine`, `testHoldingTheCircleStillOpensTheMenu`, `testUndoPutsTheMoveBack`.
 - 1f.2: `testSlashListPicksHeadingByTouch`; `testSlashListPicksByReturn` (the simulator's hardware keyboard).
+  *As built (1f.2): both run with the simulator's software keyboard up: `typeKey(.downArrow, modifierFlags: [])`
+  arrives as a hardware key and reaches the line's key command, and Return is the keyboard's (`typeText("\n")`); Escape
+  is not delivered with the software keyboard up, so it is proven hosted and by his hand check (plan 1f.2, Correction
+  10, measured in Task 7). `SlashUITests` (server 3750, part `a`) also holds `testTheSlashListLooks`, on request.*
 - 1f.3a: `testTappingAChipOpensItsDay` on an edited row and `testTappingAChipOnAShownPageOpensItsDay` on a row only
   shown. *As built (1f.3a): the second is not built, as no live page shows such a row (plan 1f.3a, Correction 1);
   `ChipsUITests` (server 3751) also holds `testPressingAPillMovesItsLine` and `testTheChipsReadAsTheirLabels`.*
@@ -5649,6 +5725,11 @@ shared simulator and records the run in the task's evidence.
 **Looked at on the real screen at the largest text size (AX5), light and dark**: a chip in a heading, a body line and
 a to-do row; a chip wider than the line; the phone's list with 2.5 rows and the caret's line above it; the bar with
 items enabled and disabled; a section lifted, and the drop line at depth 0 and 2.
+
+*As built (1f.2): the phone's list is the panel at the `/` (plan 1f.2, Correction 13), below or above its line as the
+placement gives, not a strip under the caret's line; looked at by `testTheSlashListLooks`
+(`TEST_RUNNER_DAYTHREAD_SLASH_LOOKS=1`) at the default and the largest size, light and dark, with at least 2.5 rows
+asserted at the largest (screenshots in `tests/evidence/native-phase-1f2/`).*
 
 **What the simulator cannot show.** Haptics; the lift's feel at 120 Hz; Brian's own pinyin habits (the simulator's
 Chinese keyboard is checked, not his); iPad's floating shortcuts bar with a Magic Keyboard; the Mac's click on a chip
@@ -5691,6 +5772,9 @@ An estimate for the planner, who decides.
   view and its compact placement (landscape, the smallest phone); the trigger check and the paste flag; the key routing
   (Return in `line(_:didPress:)`, ↑ ↓ only with nothing marked, Escape); the regular placement and its close on his
   scroll; picking (the query removed, replace or insert, Task, Separator); VoiceOver, sizes, M2, M3, M10, M1.
+  *As built (1f.2): eleven tasks (plan 1f.2). One placement at every width, the web's panel at the `/`, so no compact
+  strip and no regular placement of its own (Correction 13); no scroll closes it (Correction 14); the pick before the
+  key routing (Correction 3); M3 measured in the editor (Correction 6).*
 - **1f.3b** (7): the web's pull request for `dateItems`, `withDateChip`, `dates/reading.json`, `lists/at.json` and
   `chips/made.json`; `DateReading`; `insertToken` and `DateChip.make`; the `@` list's opening, the composition's rules
   and reopening; picking, the rest and the space, the stack cleared; its real-touch test; M4, M1.
