@@ -2338,12 +2338,17 @@
     /// The row at `index` of the open `@` list picked (Ruling 6): his composition committed, the words read into the
     /// page, the list read again from the line, then `makeDateChip(in: row, replacing: trigger..<caret, reading:,
     /// eventId: makeEventID())`; the list closed, the line drawn again (Ruling 8), its undo emptied (D97), reported
-    /// once, `onTyped`. False, nothing changed, when the row is the hint, no longer listed, or the page refuses.
+    /// once, `onTyped`. False, no chip made, when the row is the hint, the words read list another row at `index`, or
+    /// the page refuses; what was committed or read is reported, and the list stays on what the words list.
     @discardableResult
     func pickDate(_ index: Int) -> Bool {
       guard let opened = dateList, opened.items.indices.contains(index) else { return false }
-      // While he composes the list shows only the hint, which stands for the rows his committed words will list.
-      if !opened.composing, case .hint = opened.items[index] { return false }
+      // The hint is no choice, and while he composes it is all the list shows: nothing can be picked then (Ruling 3).
+      // A pick asked for while marked still commits, so the list shows what his words list.
+      if case .hint = opened.items[index] {
+        if opened.composing { commitComposition() }
+        return false
+      }
       // Unconditionally, as `pickSlash`: it returns at once when nothing composes. Its read may close the list.
       commitComposition()
       guard let line = lineView(for: opened.row), line.isFirstResponder, line.markedTextRange == nil, line.isEditable,
