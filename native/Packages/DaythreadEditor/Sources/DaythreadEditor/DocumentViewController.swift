@@ -638,7 +638,7 @@
     /// What the line's list actions were made for: the list, its row and the rows it showed.
     private struct ListActionsKey: Equatable {
       let row: String
-      let dates: Bool
+      let list: OpenList
       let rows: [CaretList.Row]
     }
 
@@ -1356,28 +1356,23 @@
       screen?.dayAsked(date)
     }
 
-    // Opening one list closes the other (Ruling 10): at most one of them answers.
-
     func lineTextViewListIsOpen(_ line: LineTextView) -> Bool {
-      guard let screen else { return false }
-      return screen.slashListIsShown(at: line) || screen.dateListIsShown(at: line)
+      screen?.openList(at: line) != nil
     }
 
     func lineTextView(_ line: LineTextView, movesList direction: LineTextView.Direction) {
-      guard let screen else { return }
-      if screen.slashListIsShown(at: line) {
-        screen.moveSlash(direction)
-      } else if screen.dateListIsShown(at: line) {
-        screen.moveDateList(direction)
+      switch screen?.openList(at: line) {
+      case .slash: screen?.moveSlash(direction)
+      case .date: screen?.moveDateList(direction)
+      case nil: break
       }
     }
 
     func lineTextViewClosesList(_ line: LineTextView) {
-      guard let screen else { return }
-      if screen.slashListIsShown(at: line) {
-        screen.closeSlash()
-      } else if screen.dateListIsShown(at: line) {
-        screen.closeDateList()
+      switch screen?.openList(at: line) {
+      case .slash: screen?.closeSlash()
+      case .date: screen?.closeDateList()
+      case nil: break
       }
     }
 
@@ -2032,6 +2027,22 @@
       if dateList != nil, line.text == line.syncedText { readDateList(in: line) }
     }
 
+    // MARK: the list open at a line
+
+    /// The list at the caret whose keys and actions are a line's: one at most, since opening one closes the other
+    /// (Ruling 10).
+    enum OpenList {
+      case slash, date
+    }
+
+    /// Which list is open at `line` with rows shown, if any: the `/` list while it lists something, the `@` list while
+    /// it is open.
+    func openList(at line: LineTextView) -> OpenList? {
+      if slashListIsShown(at: line) { return .slash }
+      if dateListIsShown(at: line) { return .date }
+      return nil
+    }
+
     // MARK: the `/` list
 
     /// After `read`, when no list is open: the change just read opens it when it was his typed `/`. Marked text
@@ -2089,18 +2100,14 @@
     /// shows rows there, named by its title (R18). VoiceOver asks for them at every read of the line: they are made
     /// once per rows shown (Ruling 15), so the same rows answer the same objects.
     func listActions(at line: LineTextView) -> [UIAccessibilityCustomAction] {
-      let dates: Bool
-      if slashListIsShown(at: line) {
-        dates = false
-      } else if dateListIsShown(at: line) {
-        dates = true
-      } else {
-        return []
-      }
-      guard let caretList, let row = line.rowID else { return [] }
-      let key = ListActionsKey(row: row, dates: dates, rows: caretList.rows)
+      guard let list = openList(at: line), let caretList, let row = line.rowID else { return [] }
+      let key = ListActionsKey(row: row, list: list, rows: caretList.rows)
       if let made = listActionsMade, made.key == key { return made.actions }
-      let actions = dates ? dateListActions(at: line) : slashListActions(at: line)
+      let actions =
+        switch list {
+        case .slash: slashListActions(at: line)
+        case .date: dateListActions(at: line)
+        }
       listActionsMade = (key, actions)
       return actions
     }
@@ -2467,21 +2474,25 @@
     /// text, Tab does nothing. True when the key was taken; Return and Tab always are, so neither is typed. A key taken
     /// on a line he can type in is typing (`onTyped`); a Backspace not taken is told as the deletion it makes.
     fileprivate func line(_ line: LineTextView, didPress key: EditablePage.Key) -> Bool {
-      // Return with the list's rows shown and nothing marked picks the highlighted row, or nothing when every row is
-      // refused (Ruling 5): the line takes no Return under a list he is looking at. `pickSlash` tells his typing.
-      if key == .returnKey, line.markedTextRange == nil, slashListIsShown(at: line) {
-        if let highlighted = caretList?.highlighted { pickSlash(highlighted) }
-        return true
-      }
+      // Return with the `/` list's rows shown and nothing marked picks the highlighted row, or nothing when every row
+      // is refused (Ruling 5): the line takes no Return under a list he is looking at. `pickSlash` tells his typing.
       // At the `@` list, nothing marked (so `pickDate` commits nothing first): the highlighted date is picked and the
       // line takes no Return. The hint alone is never highlighted: the list closes and Return is the line's, splitting
       // the words as typed (Ruling 4, the web's `keepTyping`).
-      if key == .returnKey, line.markedTextRange == nil, dateListIsShown(at: line) {
-        if let highlighted = caretList?.highlighted {
-          pickDate(highlighted)
+      if key == .returnKey, line.markedTextRange == nil {
+        switch openList(at: line) {
+        case .slash:
+          if let highlighted = caretList?.highlighted { pickSlash(highlighted) }
           return true
+        case .date:
+          if let highlighted = caretList?.highlighted {
+            pickDate(highlighted)
+            return true
+          }
+          closeDateList()
+        case nil:
+          break
         }
-        closeDateList()
       }
       let typedIn = line.isEditable
       let taken = pageTakes(key, in: line)
