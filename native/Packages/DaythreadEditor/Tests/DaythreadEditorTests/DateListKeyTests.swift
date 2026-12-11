@@ -191,6 +191,24 @@
         #expect(screen.controller.document?.contains("dateMention") == false)
       }
 
+      /// The same through the keyboard's own path: the line's delegate told of Return (a hardware Return, or the
+      /// software key's newline the line turns into a key), not only a typed newline.
+      @Test func return_on_the_hint_through_the_line_s_key_closes_and_splits() throws {
+        let screen = try editing()
+        let typedIn = try screen.focus(Row.p.rawValue)
+        type("@Nov", in: typedIn)
+        #expect(screen.controller.dateList?.items == [.hint])
+        #expect(highlighted(screen) == nil)
+        let lineDelegate = try #require(typedIn.delegate as? LineTextViewDelegate)
+
+        #expect(lineDelegate.lineTextView(typedIn, didPress: .returnKey), "the page did not take Return")
+
+        #expect(screen.controller.dateList == nil)
+        #expect(isClosed(screen))
+        #expect(try screen.words() == ["@Nov", "", "Call", "Pay "])
+        #expect(screen.controller.document?.contains("dateMention") == false)
+      }
+
       @Test func escape_closes_and_keeps_the_words() throws {
         let screen = try editing()
         let typedIn = try screen.focus(Row.p.rawValue)
