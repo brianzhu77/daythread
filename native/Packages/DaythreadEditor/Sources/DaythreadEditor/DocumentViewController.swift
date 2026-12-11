@@ -1323,6 +1323,10 @@
       screen.closeSlash()
     }
 
+    func lineTextViewListActions(_ line: LineTextView) -> [UIAccessibilityCustomAction] {
+      screen?.slashListActions(at: line) ?? []
+    }
+
     /// A tap on a date chip's pill asks for its day; any other text item (a page reference's token) does what it did.
     func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
       guard let line = textView as? LineTextView, case .textAttachment = textItem.content,
@@ -2019,6 +2023,28 @@
       caretList?.move(direction)
     }
 
+    /// The order VoiceOver reads the panel in is the system's, by frame (above the line it comes before the rows it
+    /// covers), so the line offers each row that can be picked as a custom action while the list shows rows there,
+    /// named by its title (R18). Performed, it picks that item if it is still listed and can be picked.
+    func slashListActions(at line: LineTextView) -> [UIAccessibilityCustomAction] {
+      guard slashListIsShown(at: line), let opened = slash, let caretList, caretList.rows.count == opened.items.count
+      else { return [] }
+      return zip(opened.items, caretList.rows).filter { $0.1.pickable }.map { item, _ in
+        UIAccessibilityCustomAction(name: item.title) { [weak self] _ in
+          self?.pickSlash(item, in: opened.row) ?? false
+        }
+      }
+    }
+
+    /// `item` picked as a tap on its row would, if the list still shows it in `row` and it can be picked; true when the
+    /// pick happened.
+    private func pickSlash(_ item: SlashList.Item, in row: String) -> Bool {
+      guard let opened = slash, opened.row == row, let caretList, caretList.rows.count == opened.items.count,
+        let index = opened.items.firstIndex(of: item), caretList.rows[index].pickable
+      else { return false }
+      return pickSlash(index)
+    }
+
     /// Closes the list and hides the host (Ruling 9's rules call it).
     func closeSlash() {
       slash = nil
@@ -2044,8 +2070,9 @@
     /// screen read into the page (as `pageTakes` does), then `pick(item.kind, in: row, removing: trigger..<caret)`; the
     /// list closed, the page drawn again with the caret where the pick put it (`restructure`, which clears the line's
     /// undo, D97), reported once, `onTyped`. Nothing when the page refuses it, the list stays.
-    func pickSlash(_ index: Int) {
-      guard let opened = slash, opened.items.indices.contains(index) else { return }
+    @discardableResult
+    func pickSlash(_ index: Int) -> Bool {
+      guard let opened = slash, opened.items.indices.contains(index) else { return false }
       // The row as he saw it: the commit below reads the query again and may list other rows.
       let kind = opened.items[index].kind
       // Unconditionally: it returns at once when nothing composes, and ends a composition whose marked text went
@@ -2054,27 +2081,28 @@
       commitComposition()
       guard let line = lineView(for: opened.row), line.isFirstResponder, line.markedTextRange == nil, line.isEditable,
         editableIDs.contains(opened.row)
-      else { return }
+      else { return false }
       let pasted = holdingReports { line.applyPendingReplacement() }
       guard line.rowID == opened.row, line.isFirstResponder else {
         if pasted { report() }
-        return
+        return false
       }
       let read = absorb(line) != nil || pasted
       lastRead = nil
-      guard var page = editedPage, let workspace, let pageID = shownPageID else { return }
+      guard var page = editedPage, let workspace, let pageID = shownPageID else { return false }
       let caret = line.selectedRange
       guard caret.length == 0, caret.location > opened.trigger,
         let placed = page.pick(kind, in: opened.row, removing: opened.trigger..<caret.location)
       else {
         if read { report() }
-        return
+        return false
       }
       editedPage = page
       closeSlash()
       restructure(from: line, caret: placed, selectionLength: 0, pageID: pageID, workspace: workspace)
       report()
       onTyped?()
+      return true
     }
 
     /// Ruling 9's rules, read off `line` as it is now: closed when the line is not the list's or has given the

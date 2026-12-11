@@ -1571,6 +1571,10 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
   phone) it comes before the rows it covers, several swipes back from the line. The page's rows under the panel stay in
   the tree. Nothing was built on the order (no reordering of the page's elements); it is left as measured, a concern
   for the controller and his check (Task 11).
+- **Ruled (controller, R18):** the order stays the system's (by frame), no `accessibilityElements` override; so that a
+  pick never depends on it, the line holding the `/` offers each pickable row as a custom action, named by its title,
+  first, while the list shows rows (built only when VoiceOver asks; an action whose item is no longer listed or
+  pickable answers false and changes nothing).
 - **Measured: the nine rows at every size** (a hosted probe, not committed: the panel's own list, all nine rows laid
   out, `UIListContentConfiguration.cell()`), heights in points, the one-word row first: `.large` 52 at 280, 350 and
   360 wide, none wraps; `.extraExtraExtraLarge` 59, none wraps; AX1 (`accessibilityMedium`) 63.67, none; AX2 69.67,
@@ -1614,6 +1618,19 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
   before, 68 in 8 after. The Mac Catalyst build succeeds. The cells' label and selected state are now the cell's own
   (`RowCell`), which the UI tests read: `SlashUITests` alone (`ui-test.sh -only-testing:DaythreadUITests/SlashUITests`)
   2 tests, passed. Nothing outside the editor package changed: no `DaythreadTests` run.
+- **Fix round 1 (R18).** `LineTextViewDelegate.lineTextViewListActions` (one call from the line's
+  `accessibilityCustomActions` getter) returns `slashListActions(at:)`: while the list shows rows in that line's row,
+  one action per pickable row, named by its title, before the row's own actions and the chips' days; performed, it
+  finds its item in the list as it is then (same row, still listed, still pickable) and calls `pickSlash` (now
+  answering whether it picked), else answers false. Nothing is built on open, filter or keystroke. New tests (red
+  against round 0's code): `while_open_the_line_offers_its_pickable_rows_first`, `after_a_query_only_the_listed_rows`,
+  `closed_hidden_or_in_another_row_the_line_offers_none_of_the_list_s` (no list actions), `performing_a_row_s_action_picks_it`
+  and `an_action_whose_row_is_gone_does_nothing` (no such action), `a_chip_s_day_still_follows_the_rows` failed;
+  `the_announced_words_for_one_and_for_nine` passed (the words were right, only unreached). The two and a half rows
+  check now takes its room in the visible bounds on the side placed. Counts: `CaretListAccessTests` 16; with
+  `SlashKeyTests`, `SlashPickScreenTests`, `SlashOpenTests`, `RowActionsTests`, `ChipTapTests`, `RowVoiceOverTests`
+  and `InputMethodTests` 130 tests in 9 suites, passed; all `DaythreadEditorTests` 607 in 42 (1 known issue); the
+  editor's `swift test` 68 in 8; the Mac Catalyst build succeeds. No UI test reads the line's custom actions: no UI run.
 
 ### Task 9
 

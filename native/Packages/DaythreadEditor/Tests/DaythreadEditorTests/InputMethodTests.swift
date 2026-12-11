@@ -782,5 +782,8 @@
       screen.lineTextView(line, movesList: direction)
     }
     func lineTextViewClosesList(_ line: LineTextView) { screen.lineTextViewClosesList(line) }
+    func lineTextViewListActions(_ line: LineTextView) -> [UIAccessibilityCustomAction] {
+      screen.lineTextViewListActions(line)
+    }
   }
 #endif

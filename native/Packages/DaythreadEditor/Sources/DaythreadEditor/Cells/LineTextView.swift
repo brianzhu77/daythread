@@ -31,6 +31,9 @@
     func lineTextView(_ line: LineTextView, movesList direction: LineTextView.Direction)
     /// Escape with the list open and nothing marked: it closes, the text kept.
     func lineTextViewClosesList(_ line: LineTextView)
+    /// VoiceOver's actions for the list open at this line's caret: one per row that can be picked, in order; none when
+    /// no list shows rows here.
+    func lineTextViewListActions(_ line: LineTextView) -> [UIAccessibilityCustomAction]
   }
 
   /// A row's words: a text view on TextKit 2 that does not scroll and adds no inset of its own, so the row's margins
@@ -100,9 +103,14 @@
       }
     }
 
-    /// What was set (a to-do's row actions), followed by one action per day the line's chips name.
+    /// The open list's rows first (what he just asked for, R18), then what was set (a to-do's row actions), then one
+    /// action per day the line's chips name. The list's are made only when asked, which a keystroke never does.
     override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
-      get { chipActions.isEmpty ? rowActions : (rowActions ?? []) + chipActions }
+      get {
+        let listed = lineDelegate?.lineTextViewListActions(self) ?? []
+        let own = chipActions.isEmpty ? rowActions : (rowActions ?? []) + chipActions
+        return listed.isEmpty ? own : listed + (own ?? [])
+      }
       set { rowActions = newValue }
     }
 

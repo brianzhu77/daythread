@@ -323,10 +323,14 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   that can be picked, wrapping, the caret staying where it is; Escape closes the list and keeps his words (it is a key
   only while the list shows). While words are being composed the keys are the input method's (Return only commits).
   While the query lists nothing (the list hidden) and once it is closed, every key is the line's: Return splits it.
-  VoiceOver: the list's opening is announced once with the count of rows listed (`9 choices`; `1 choice` for one),
-  and nothing more is said as he filters; no screen or layout change is posted, so VoiceOver stays on the line. Each
-  row reads its title and is a button, a row that cannot be picked is also not enabled, and the highlighted row is
-  selected. Sizes: the rows are the system list cell's at every text size (93.33 points at the largest accessibility
+  VoiceOver: the list's opening is announced once with the count of rows listed (`9 choices`; the list always opens
+  with all nine, so only `9 choices` is heard today), and nothing more is said as he filters; no screen or layout
+  change is posted, so VoiceOver stays on the line. The panel is read where it sits on the page (measured: the page's
+  rows are read by their frames, top to bottom), so above the line it comes before the rows it covers; so that a pick
+  never depends on that order, the line offers each row that can be picked as a custom action while the list shows
+  rows, named by its title, before the line's own actions and its chips' days (also while he composes: the pick
+  commits his words first). Each row reads its title and is a button, a row that cannot be picked is also not enabled
+  (and has no action on the line), and the highlighted row is selected. Sizes: the rows are the system list cell's at every text size (93.33 points at the largest accessibility
   size, measured); a title that wraps there (`Numbered List`, two lines from the third accessibility size in 280
   points, at the largest in 350 and 360) makes its row taller, and the panel's height comes from the rows as laid
   out, under the same caps. A change of the text size while it is open measures the rows again and places it again.
