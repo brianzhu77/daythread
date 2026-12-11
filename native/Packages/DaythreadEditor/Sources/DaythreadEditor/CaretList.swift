@@ -35,6 +35,17 @@
     private var dataSource: UICollectionViewDiffableDataSource<Int, Item>!
     /// One row's height by size category, measured once each.
     private var rowHeights: [UIContentSizeCategory: CGFloat] = [:]
+    /// Each row's height as laid out, by size category, width and words, measured once each.
+    private var laidOutHeights: [LaidOut: CGFloat] = [:]
+    /// The shown rows' height as laid out, for the size category and width it was summed at; nil when the rows change.
+    private var shownRowsHeight: (category: UIContentSizeCategory, width: CGFloat, height: CGFloat)?
+
+    private struct LaidOut: Hashable {
+      let category: UIContentSizeCategory
+      let width: CGFloat
+      let title: String
+      let secondary: String?
+    }
 
     private static var listConfiguration: UICollectionLayoutListConfiguration {
       var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
@@ -44,8 +55,35 @@
       return configuration
     }
 
-    private static func makeRegistration() -> UICollectionView.CellRegistration<UICollectionViewListCell, Row> {
+    /// A row for VoiceOver: its title, a button, not enabled when refused, selected when highlighted (Rulings 5 and 6),
+    /// read off the cell's state whenever VoiceOver asks.
+    private final class RowCell: UICollectionViewListCell {
+      var row: Row?
+
+      override var accessibilityLabel: String? {
+        get { row?.title }
+        set {}
+      }
+
+      override var accessibilityValue: String? {
+        get { row?.secondary }
+        set {}
+      }
+
+      override var accessibilityTraits: UIAccessibilityTraits {
+        get {
+          var traits: UIAccessibilityTraits = .button
+          if row?.pickable == false { traits.insert(.notEnabled) }
+          if isSelected { traits.insert(.selected) }
+          return traits
+        }
+        set {}
+      }
+    }
+
+    private static func makeRegistration() -> UICollectionView.CellRegistration<RowCell, Row> {
       UICollectionView.CellRegistration { cell, _, row in
+        cell.row = row
         // Drawn here alone: the system's own update would draw a refused row enabled again.
         cell.automaticallyUpdatesContentConfiguration = false
         cell.automaticallyUpdatesBackgroundConfiguration = false
@@ -121,18 +159,25 @@
     }
 
     /// Shows `rows`, applying a snapshot only when they changed; the highlight goes to the first row that can be
-    /// picked.
-    func show(_ rows: [Row]) {
+    /// picked (Ruling 6: at every change of the query). `keepingHighlight`: the query is the one shown (a redraw of the
+    /// page under it), so the highlight stays where he moved it while the same rows are shown and it can be picked.
+    func show(_ rows: [Row], keepingHighlight: Bool = false) {
+      let kept = keepingHighlight && Self.sameWords(rows, self.rows) && highlighted.map { rows[$0].pickable } == true
       if rows != self.rows {
         self.rows = rows
+        shownRowsHeight = nil
         var snapshot = NSDiffableDataSourceSnapshot<Int, Item>()
         snapshot.appendSections([0])
         snapshot.appendItems(rows.enumerated().map { index, row in Item(index: index, row: row) })
         dataSource.apply(snapshot, animatingDifferences: false)
         applies += 1
       }
-      highlighted = rows.firstIndex(where: \.pickable)
+      if !kept { highlighted = rows.firstIndex(where: \.pickable) }
       drawHighlight()
+    }
+
+    private static func sameWords(_ one: [Row], _ other: [Row]) -> Bool {
+      one.count == other.count && zip(one, other).allSatisfy { $0.title == $1.title && $0.secondary == $1.secondary }
     }
 
     /// The next row that can be picked that way, wrapping; the row scrolled into view as little as it can.
@@ -168,31 +213,64 @@
       if abs(offset - list.contentOffset.y) > 0.5 { list.setContentOffset(CGPoint(x: 0, y: offset), animated: false) }
     }
 
-    /// One row's height at the current traits: a system list cell holding one line, measured, cached per size
-    /// category. Measured in a list of its own, as a cell outside a list takes no list row height.
+    /// One row's height at the current traits: a system list cell holding one short word, measured, cached per size
+    /// category. The unit of the caps (two and a half rows at the accessibility sizes).
     var rowHeight: CGFloat {
       let category = traitCollection.preferredContentSizeCategory
       if let known = rowHeights[category] { return known }
+      let measured = measure([Self.unitRow], width: CaretListPlacement.width).first ?? 0
+      if measured > 0 { rowHeights[category] = measured }
+      return measured
+    }
+
+    private static let unitRow = Row(title: "Task", secondary: nil, pickable: true)
+
+    /// The shown rows' height laid out `width` wide at the current traits: at the accessibility sizes a title can wrap
+    /// (`Numbered List` measured two lines from the third of them in 280 points) and make its row taller than
+    /// `rowHeight`. Each row is measured once per size category and width; the sum is kept while the rows stay.
+    func rowsHeight(width: CGFloat) -> CGFloat {
+      let category = traitCollection.preferredContentSizeCategory
+      if let shown = shownRowsHeight, shown.category == category, shown.width == width { return shown.height }
+      func key(_ row: Row) -> LaidOut {
+        LaidOut(category: category, width: width, title: row.title, secondary: row.secondary)
+      }
+      var missing: [Row] = []
+      for row in rows where laidOutHeights[key(row)] == nil && !missing.contains(where: { key($0) == key(row) }) {
+        missing.append(row)
+      }
+      if !missing.isEmpty {
+        let heights = measure(missing, width: width)
+        for (row, height) in zip(missing, heights) where height > 0 { laidOutHeights[key(row)] = height }
+      }
+      let height = rows.reduce(0) { $0 + (laidOutHeights[key($1)] ?? rowHeight) }
+      shownRowsHeight = (category, width, height)
+      return height
+    }
+
+    /// `rows` laid out by the system in a list of their own `width` wide (a lone cell fits to a meaningless height),
+    /// tall enough that every row is laid out rather than estimated.
+    private func measure(_ rows: [Row], width: CGFloat) -> [CGFloat] {
       let sizer = UICollectionView(
-        frame: CGRect(x: 0, y: 0, width: max(bounds.width, CaretListPlacement.width), height: 400),
+        frame: CGRect(x: 0, y: 0, width: width, height: CGFloat(rows.count) * 1000),
         collectionViewLayout: UICollectionViewCompositionalLayout.list(using: Self.listConfiguration))
       sizer.alpha = 0
       sizer.isUserInteractionEnabled = false
       sizer.accessibilityElementsHidden = true
       let registration = Self.makeRegistration()
-      let source = UICollectionViewDiffableDataSource<Int, Row>(collectionView: sizer) { view, indexPath, row in
-        view.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: row)
+      let source = UICollectionViewDiffableDataSource<Int, Item>(collectionView: sizer) { view, indexPath, item in
+        view.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: item.row)
       }
-      var snapshot = NSDiffableDataSourceSnapshot<Int, Row>()
+      var snapshot = NSDiffableDataSourceSnapshot<Int, Item>()
       snapshot.appendSections([0])
-      snapshot.appendItems([Row(title: "Task", secondary: nil, pickable: true)])
+      snapshot.appendItems(rows.enumerated().map { index, row in Item(index: index, row: row) })
       source.apply(snapshot, animatingDifferences: false)
       insertSubview(sizer, at: 0)
       sizer.layoutIfNeeded()
-      let measured = sizer.layoutAttributesForItem(at: IndexPath(item: 0, section: 0))?.frame.height ?? 0
+      let heights = rows.indices.map { index in
+        sizer.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame.height ?? 0
+      }
       sizer.removeFromSuperview()
-      if measured > 0 { rowHeights[category] = measured }
-      return measured
+      return heights
     }
 
     // MARK: the list's delegate

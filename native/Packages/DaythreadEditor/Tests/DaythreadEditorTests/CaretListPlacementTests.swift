@@ -14,12 +14,26 @@ import Testing
   private let wideKeyboardTop: CGFloat = 768
 
   private func placed(
-    rows: Int = 9, rowHeight: CGFloat = 44, accessibilitySizes: Bool = false, anchor: CGRect, bounds: CGRect,
-    keyboardTop: CGFloat, rightToLeft: Bool = false
+    rows: Int = 9, rowHeight: CGFloat = 44, rowsHeight: CGFloat? = nil, accessibilitySizes: Bool = false,
+    anchor: CGRect, bounds: CGRect, keyboardTop: CGFloat, rightToLeft: Bool = false
   ) -> CGRect {
     CaretListPlacement.frame(
-      rows: rows, rowHeight: rowHeight, accessibilitySizes: accessibilitySizes, anchor: anchor, bounds: bounds,
-      keyboardTop: keyboardTop, rightToLeft: rightToLeft)
+      rows: rows, rowHeight: rowHeight, rowsHeight: rowsHeight, accessibilitySizes: accessibilitySizes,
+      anchor: anchor, bounds: bounds, keyboardTop: keyboardTop, rightToLeft: rightToLeft)
+  }
+
+  /// At the largest sizes a title can wrap (`Numbered List` measured 155.33 tall where a one-line row is 93.33): the
+  /// rows as laid out set the height, the cap of two and a half one-line rows still holds.
+  @Test func rows_that_wrap_make_it_taller_under_the_same_cap() {
+    let anchor = CGRect(x: 16, y: 200, width: 30, height: 22)
+    let oneRow = placed(
+      rows: 1, rowHeight: 93.33, rowsHeight: 155.33, accessibilitySizes: true, anchor: anchor, bounds: phone,
+      keyboardTop: 844)
+    #expect(oneRow == CGRect(x: 16, y: 232, width: 350, height: 155.33))
+    // Nine rows, one of them wrapped: 8 × 93.33 + 155.33 = 902, held to the cap, min(380, 372) = 372.
+    let nine = placed(
+      rowHeight: 93.33, rowsHeight: 902, accessibilitySizes: true, anchor: anchor, bounds: phone, keyboardTop: 844)
+    #expect(nine.height == 372)
   }
 
   // MARK: a phone's width

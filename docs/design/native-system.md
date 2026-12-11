@@ -195,6 +195,8 @@
 | Search; Search Blocked by; No options yet | The picker's search field (a `UISearchController` stacked under the title; its Cancel is the system's), its VoiceOver label, and the words shown when the to-do has nothing to offer and nothing is typed. A query with no match is an empty list, no words |
 | Waits on this one, Would make a loop through Order tiles (deleted), Would make a loop through a to-do (deleted) | An option that would close a loop: greyed (the tertiary colour) with its reason, not tappable. The row is the system's value cell: the reason stands at the row's trailing end on the words' line (seen so on the simulator's screen for `Waits on this one`, slice 1e.3b's Task 8), not under the words |
 | Blocked by Buy paint, Unblocked, 2 blockers taken off, Blockers changed | The Tasks screen's notice after the picker: the server's receipt; for an `already-applied` answer, which has none, the same words composed from the change sent (the one added's title from the reading the picker showed). 8 seconds, with `Undo` while the server's slot holds it, said once the sheet has gone. A refused or failed change, one whose to-do is gone by then, or one the app-wide gate refuses says `Not done · your text is kept`; closing it with nothing changed (nothing ticked, or a tick taken back) sends nothing and says nothing |
+| Task, Bullet List, Heading 2, Heading 1, Heading 3, Quote, Numbered List, Body, Separator | The rows of the `/` list at the caret (slice 1f.2), in this order, titles only: the web's `/` menu (`slash-items.ts`). VoiceOver reads each title as the row's label |
+| 9 choices, 1 choice | Spoken by VoiceOver once when the `/` list opens (slice 1f.2): the count of rows listed, refused ones included; never shown |
 
 The sign-in lines are the web's (`src/routes/sign-in.tsx`).
 
@@ -321,6 +323,17 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   that can be picked, wrapping, the caret staying where it is; Escape closes the list and keeps his words (it is a key
   only while the list shows). While words are being composed the keys are the input method's (Return only commits).
   While the query lists nothing (the list hidden) and once it is closed, every key is the line's: Return splits it.
+  VoiceOver: the list's opening is announced once with the count of rows listed (`9 choices`; the list always opens
+  with all nine, so only `9 choices` is heard today), and nothing more is said as he filters; no screen or layout
+  change is posted, so VoiceOver stays on the line. The panel is read where it sits on the page (measured: the page's
+  rows are read by their frames, top to bottom), so above the line it comes before the rows it covers; so that a pick
+  never depends on that order, the line offers each row that can be picked as a custom action while the list shows
+  rows, named by its title, before the line's own actions and its chips' days (also while he composes: the pick
+  commits his words first). Each row reads its title and is a button, a row that cannot be picked is also not enabled
+  (and has no action on the line), and the highlighted row is selected. Sizes: the rows are the system list cell's at every text size (93.33 points at the largest accessibility
+  size, measured); a title that wraps there (`Numbered List`, two lines from the third accessibility size in 280
+  points, at the largest in 350 and 360) makes its row taller, and the panel's height comes from the rows as laid
+  out, under the same caps. A change of the text size while it is open measures the rows again and places it again.
 - **Separator:** one hairline in the system's separator colour.
 - **Placeholder:** a `rectangle.dashed` symbol and the block's name in secondary colour.
 - **Guest row** (slice 1d.2a; today's draft's suggestions): a list cell that is no line of the page. The system's

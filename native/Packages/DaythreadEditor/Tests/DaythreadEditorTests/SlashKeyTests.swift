@@ -203,6 +203,55 @@
         #expect(screen.controller.caretList?.rows.map(\.title) == SlashList.items(query: "h").map(\.title))
       }
 
+      /// While he composes the line offers no Escape command at all (Chinese input is his daily use): only with
+      /// nothing marked is it there.
+      @Test func while_marked_the_line_offers_no_escape_command() throws {
+        let screen = try Screen.editing(keyPage())
+        let typedIn = try screen.focus(Row.p.rawValue)
+        typedIn.insertText("/")
+        #expect(isShown(screen))
+        #expect(hasEscape(typedIn), "nothing marked: the list's Escape")
+
+        typedIn.setMarkedText("h", selectedRange: NSRange(location: 1, length: 0))
+        #expect(typedIn.markedTextRange != nil)
+        #expect(isShown(screen), "the list stays while he composes")
+        #expect(!hasEscape(typedIn), "an Escape command offered while text is marked")
+
+        typedIn.unmarkText()
+        #expect(typedIn.markedTextRange == nil)
+        #expect(isShown(screen))
+        #expect(hasEscape(typedIn), "the composition ended: the list's Escape again")
+      }
+
+      /// Ruling 6: the highlight goes back to the first row at a change of the query only. A redraw from outside that
+      /// leaves the query and its rows as they were keeps it where he moved it.
+      @Test func a_redraw_keeps_the_highlight_and_a_new_query_resets_it() throws {
+        let screen = try Screen.editing(keyPage())
+        let typedIn = try screen.focus(Row.p.rawValue)
+        type("/he", in: typedIn)
+        #expect(screen.controller.caretList?.rows.map(\.title) == ["Heading 2", "Heading 1", "Heading 3"])
+        try screen.press(typedIn, down)
+        try screen.press(typedIn, down)
+        #expect(highlighted(screen) == 2)
+
+        let changed = [
+          block("p", "paragraph", text: "/he"), block("w", "paragraph", text: "Called"),
+          block("g", "bulletListItem", text: "Garden", children: [block("n", "paragraph", text: "Basil")]),
+        ]
+        screen.controller.replace(document: Document.write(changed), in: try makeWorkspace())
+        _ = screen.list
+        #expect(try screen.line(Row.w.rawValue).text == "Called")
+        #expect(screen.controller.redrawnRows.contains("w"))
+        #expect(isShown(screen))
+        #expect(highlighted(screen) == 2, "the redraw moved the highlight")
+        #expect(screen.controller.caretList?.list.indexPathsForSelectedItems == [IndexPath(item: 2, section: 0)])
+
+        // `/hea` lists the same three rows, but the query changed.
+        typedIn.insertText("a")
+        #expect(screen.controller.caretList?.rows.map(\.title) == ["Heading 2", "Heading 1", "Heading 3"])
+        #expect(highlighted(screen) == 0, "a new query keeps the highlight")
+      }
+
       @Test func backspacing_the_slash_closes_the_list_and_return_splits_again() throws {
         let screen = try Screen.editing(keyPage())
         let typedIn = try screen.focus(Row.p.rawValue)

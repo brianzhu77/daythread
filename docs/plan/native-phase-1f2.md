@@ -1555,6 +1555,83 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
 
 ### Task 8
 
+- **Measured first: the accessibility order.** Hosted (an uncommitted probe walking the tree from the page's view with
+  the list open): with no assistive technology running the tree is empty: the page's collection view, the panel, its
+  list and the window all answer `accessibilityElementCount() == 0` and `accessibilityElements == nil`, and the cells
+  have no label and no traits of their own (`isVoiceOverRunning` false). So a hosted test cannot say the order; what it
+  shows is the subviews' order, the panel last, after the cells and the scroll indicators. Measured instead through
+  XCUITest's tree (an uncommitted probe in `SlashUITests` on 3750, `iPhone 17, OS=26.5`, default size, the keyboard up:
+  `/` in a new line after `Long walk`, the panel above it at (57, 147, 280, 379), the line at y 521): the page's
+  collection view lists its children **by their frames, top to bottom**, and the panel is one of them, between the rows
+  whose tops lie above and below its top: `TODO`, `Pack the bags`, `Hold my circle`, `Events` (y 112.3), then the
+  panel's list (`caretList`, its cells `Task` (Selected) … `Body`, the eight laid out), then `9:30 AM, Standup, in
+  Notes` (y 168.7), … `Long walk`, `/` (the line, y 521), `Notes`, … So VoiceOver reads the list in its place on
+  screen: when it lies **below** the line (its top 10 points under the line's words, above the next row's top) the next
+  swipe from the line is its first row; when it lies **above** the line (near the keyboard, the common case on the
+  phone) it comes before the rows it covers, several swipes back from the line. The page's rows under the panel stay in
+  the tree. Nothing was built on the order (no reordering of the page's elements); it is left as measured, a concern
+  for the controller and his check (Task 11).
+- **Ruled (controller, R18):** the order stays the system's (by frame), no `accessibilityElements` override; so that a
+  pick never depends on it, the line holding the `/` offers each pickable row as a custom action, named by its title,
+  first, while the list shows rows (built only when VoiceOver asks; an action whose item is no longer listed or
+  pickable answers false and changes nothing).
+- **Measured: the nine rows at every size** (a hosted probe, not committed: the panel's own list, all nine rows laid
+  out, `UIListContentConfiguration.cell()`), heights in points, the one-word row first: `.large` 52 at 280, 350 and
+  360 wide, none wraps; `.extraExtraExtraLarge` 59, none wraps; AX1 (`accessibilityMedium`) 63.67, none; AX2 69.67,
+  none; AX3 78: `Numbered List` wraps to two lines, 126, at 280 (not at 350 or 360); AX4 86.33: `Numbered List` 142.33
+  at 280 (one line at 350 and 360); AX5 93.33: `Numbered List` 155.33 at 280, 350 and 360. No other title wraps; no
+  title is cut (the cell grows). 280 is the panel's width at the accessibility sizes in a 320-point window
+  (`min(360, 320 - 40)`), 350 in a 390-point one, 360 from 400. Nine rows at AX5 lay out to 902 against 9 × 93.33 = 840.
+- **So the panel's height comes from the rows as laid out.** `CaretListPlacement.frame` takes `rowsHeight` (optional:
+  the pure cases keep `rows × rowHeight`); `rowHeight`, the one-word row, stays the caps' unit (two and a half rows),
+  so the caps hold. `CaretList.rowsHeight(width:)` measures each shown row once per size category and width in a list
+  of its own (as `rowHeight` does), tall enough that every row is laid out rather than estimated, and keeps the sum
+  while the rows stay: a placement (a scroll frame) costs one comparison when nothing changed. The width is
+  `CaretListPlacement.panelWidth(accessibilitySizes:in:)`, which the frame uses too. Before it, `/num` at AX5 placed a
+  panel 93.33 tall over its one row of 155.33 (`at_the_largest_size_a_title_that_wraps_makes_the_panel_taller`).
+- **VoiceOver.** The rows are a `CaretList.RowCell` (a `UICollectionViewListCell`) whose `accessibilityLabel` is the
+  title, `accessibilityValue` the secondary text (nil for `/`, Correction 12), and `accessibilityTraits` read off the
+  cell when asked: `.button`, `.notEnabled` added when refused, `.selected` while highlighted. The count is spoken by
+  `announce` once, in `openSlashIfTyped` (`9 choices`; `1 choice` for one): nothing per keystroke with no list, nothing
+  as he filters. No `.screenChanged` or `.layoutChanged` is posted with the list.
+- **The text size.** `rowHeight` and the rows are cached by size category, so a new category measures them again; the
+  existing content size registration's next turn (`revealCaretAfterTextSizeChange`) lays the page out and places the
+  list again. `a_text_size_change_while_open_places_it_again` passed before the change as well (the page's layout after
+  the change placed it, `viewDidLayoutSubviews` seeing new inputs); the explicit placement is the brief's.
+- **Carried from Task 7's review.** (1) `LineTextView.keyCommands` adds Escape only while the list takes keys
+  (`listTakesKeys`: nothing marked): while he composes no Escape command is offered at all
+  (`while_marked_the_line_offers_no_escape_command`). (2) `CaretList.show(_:keepingHighlight:)`: `readSlash` passes
+  `keepingHighlight` when the query is the one shown (a redraw, `afresh`); the highlight stays when the rows' words are
+  the same and the highlighted row can still be picked, and goes back to the first pickable row at any change of the
+  query, even one listing the same rows (`/he` then `/hea`; `a_redraw_keeps_the_highlight_and_a_new_query_resets_it`).
+- **Red:** the hosted command and `swift test` failed to compile, `extra argument 'rowsHeight' in call`
+  (`CaretListAccessTests.swift:66`, `CaretListPlacementTests.swift:21`). Run with that argument removed (not
+  committed): 6 of 24 failed: `opening_says_how_many_choices` (`spoken == ["9 choices"]`, at open and after `h`),
+  `each_row_reads_its_title_and_a_refused_one_is_not_enabled` (no labels, no `.button`, no `.notEnabled`),
+  `the_highlighted_row_is_selected`, `at_the_largest_size_a_title_that_wraps_makes_the_panel_taller` (the panel under
+  its row's height), `while_marked_the_line_offers_no_escape_command`, `a_redraw_keeps_the_highlight_and_a_new_query_resets_it`
+  (`highlighted == 2`); the focus test, the two size tests on width and the text size test passed already.
+- **Counts:** `CaretListAccessTests` 9 tests; with `SlashKeyTests`, `CaretListTests`, `SlashOpenTests` and
+  `SlashPickScreenTests` 67 tests in 6 suites, passed. All `DaythreadEditorTests` 588 tests in 41 suites before, 600 in
+  42 after (1 known issue both times; the 12 new: 9 here, 2 in `SlashKeyTests`, 1 placement case);
+  `a_keystroke_with_the_list_closed_builds_lays_out_and_filters_nothing` green. The editor's `swift test` 67 in 8
+  before, 68 in 8 after. The Mac Catalyst build succeeds. The cells' label and selected state are now the cell's own
+  (`RowCell`), which the UI tests read: `SlashUITests` alone (`ui-test.sh -only-testing:DaythreadUITests/SlashUITests`)
+  2 tests, passed. Nothing outside the editor package changed: no `DaythreadTests` run.
+- **Fix round 1 (R18).** `LineTextViewDelegate.lineTextViewListActions` (one call from the line's
+  `accessibilityCustomActions` getter) returns `slashListActions(at:)`: while the list shows rows in that line's row,
+  one action per pickable row, named by its title, before the row's own actions and the chips' days; performed, it
+  finds its item in the list as it is then (same row, still listed, still pickable) and calls `pickSlash` (now
+  answering whether it picked), else answers false. Nothing is built on open, filter or keystroke. New tests (red
+  against round 0's code): `while_open_the_line_offers_its_pickable_rows_first`, `after_a_query_only_the_listed_rows`,
+  `closed_hidden_or_in_another_row_the_line_offers_none_of_the_list_s` (no list actions), `performing_a_row_s_action_picks_it`
+  and `an_action_whose_row_is_gone_does_nothing` (no such action), `a_chip_s_day_still_follows_the_rows` failed;
+  `the_announced_words_for_one_and_for_nine` passed (the words were right, only unreached). The two and a half rows
+  check now takes its room in the visible bounds on the side placed. Counts: `CaretListAccessTests` 16; with
+  `SlashKeyTests`, `SlashPickScreenTests`, `SlashOpenTests`, `RowActionsTests`, `ChipTapTests`, `RowVoiceOverTests`
+  and `InputMethodTests` 130 tests in 9 suites, passed; all `DaythreadEditorTests` 607 in 42 (1 known issue); the
+  editor's `swift test` 68 in 8; the Mac Catalyst build succeeds. No UI test reads the line's custom actions: no UI run.
+
 ### Task 9
 
 ### Task 10
