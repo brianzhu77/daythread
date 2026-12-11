@@ -45,7 +45,14 @@ these disagrees with the code, the code wins, and this plan says so under Correc
 1f.2). **Two pull requests**: Task 1 alone (it touches `src/` and deploys), then Tasks 2 to 10 on one branch cut from
 main once Task 1 is merged.
 
-**Status (2026-12-11):** planned; nothing built.
+**Status (2026-12-11):** Tasks 1 to 9 built. Task 1 is the web's pull request (274). Tasks 2 to 8 built the `@` list,
+the pick, the keys, VoiceOver and the sizes, and measured the cost. M4 is undetermined on this machine (P29): it was
+missed in most runs with the bar at 8.33 ms, and the swing between runs is larger than the bar. The bar stays committed,
+and a check on a device is on his list. Task 9 checked the slice on the simulator against 3751 (`testTheDateListLooks`,
+on request; `tests/evidence/native-phase-1f3b/`): the four days below an `@` and above one, one row, the hint, the
+panel above a line just over the keyboard, and the chip just made, at the default and the largest size, light and dark.
+`ChipsUITests` passes as a class. The whole run in its five runs is the controller's, once, on the slice's final head
+(P26), and its counts and times go in the pull request and `native/README.md`. Task 10 is his.
 
 ## Global Constraints
 
@@ -1787,5 +1794,84 @@ not changed (placement is 1f.2's).
   - No change for fairness: the probe found nothing in the test that accumulates.
 
 ### Task 9
+
+- **Step 2 is not this task's (controller's ruling P26).** The whole run in its five runs is the controller's, run once
+  on the slice's final head. `native/README.md` keeps one marked line for the parts' times
+  (`TO FILL, measured on the final head: see the pull request`). This task ran only the looks test on request and
+  `ChipsUITests` as a class without the looks gate.
+- **`testTheDateListLooks`** (`ChipsUITests`, on request with `TEST_RUNNER_DAYTHREAD_DATE_LIST_LOOKS=1`; one test that
+  covers four looks, as `SlashUITests/testTheSlashListLooks` does). The four looks are the default and the largest size
+  (the app's launch argument) in light and dark (`XCUIDevice`, put back to light in a synchronous teardown). Each look
+  is three launches, with the page put back after each, as the slash looks put theirs back:
+  - First launch: `@` in a new line after `Review the notes` (the four days), then `tomorrow 3pm` (one row), then
+    Return (the chip, checked on the server at 15:00).
+  - Second launch: `@` in a new line after the page's last line, just over the keyboard (the panel above it, asserted),
+    then `Nov` (the hint).
+  - Third launch (fix round 1): a new line after `Review the notes` brings the keyboard up and scrolls the page to its
+    end; then `@` in the seed's empty line under `Events`, which then stands high on the screen (the panel below it,
+    asserted at both sizes: its top below the line's bottom).
+
+  Each shot asserts the rows shown by their titles (all of them at the default size; at the largest, at least two, each
+  title whole), the first highlighted, and no badge. It also asserts the panel is inside the window, 10 points inside
+  its sides, and 10 points clear of the keyboard and of the `@`'s line. The seed is read through `server.document(of:)`:
+  a main-actor test cannot send `self` to `chipsSeedDocument()` (the compiler's region check).
+- **Runs** (each inside the lock with a watchdog of 30 minutes, after the free-disk check). The looks on request:
+  `Test Case '-[DaythreadUITests.ChipsUITests testTheDateListLooks]' passed (321.956 seconds)`, 374 s with the build
+  (13:06 to 13:12 MST). `ui-test.sh -only-testing:DaythreadUITests/ChipsUITests` without the looks gates:
+  `Executed 10 tests, with 5 tests skipped and 0 failures`, `** TEST SUCCEEDED **`, 164 s. The 5 skipped are the four
+  chips looks and this looks test, each on request.
+  Fix round 1, with the third launch: the looks on request, `Test Case
+  '-[DaythreadUITests.ChipsUITests testTheDateListLooks]' passed (534.008 seconds)`, 589 s with the build (13:47 to
+  13:57 MST; every frame the same as in the run at 13:35 to 13:45 that took the `four-days-below-*` shots, which had
+  the below assertion at the default size only). The class without the looks gates: `Executed 10 tests, with 5 tests
+  skipped and 0 failures (0 unexpected) in 106.018 (106.027) seconds`, `** TEST SUCCEEDED **`, 154 s with the build.
+- **Where the four days open.** On the chips seed a new line after `Review the notes` opens the panel above it,
+  because it sits just over the keyboard (the page ends three lines later; as Task 5 measured: the panel at (57, 318,
+  280 x 208), the line at (57, 537, 329 x 20.33), the keyboard's top at 583). A line higher up opens it below. The
+  seed's empty line under `Events`, tapped with the keyboard already up, stands at (57, 268.33, 329 x 20.33) at the
+  default size, and the panel opens below it at (57, 299.33, 280 x 208). At the largest size the line is at (109, 215,
+  277 x 63.33) and the panel opens below it too, at (32, 289, 360 x 267): two rows whole and the third cut by its
+  edge. These are the `four-days-below-*` looks (fix round 1). The first draft of this entry said no line of this seed
+  could stand high enough; that was wrong. A first try tapped that line with the page at its top, and there it sat at
+  (57, 477.33) and the panel opened above it (the test's below assertion failed, as it should).
+- **At the largest size on the iPhone 17 every date title fits one line.** The panel is 360 points wide in the
+  402-point window, and each date row is 93.33 points tall. The panel (32, 126, 360 x 357), bounded by the room above
+  the line, shows three whole rows and part of a fourth. P23's "about 2.4 rows" was measured in a 390-point window
+  (350 wide, two-line rows of 160.67); it is not what this phone shows. The design's note says both.
+- **The hint row is no cell for XCUITest**: it reads as static text (Ruling 4), so the test finds it among the panel's
+  static texts, asserts its value `Nov 20 · Fri · 3pm`, that it is not highlighted, and that the panel holds no cell.
+- **The page's last line** is reached by a tap 8 points above the bottom of its own frame, at its trailing edge.
+  `startLineAtTheEnd` tapped the middle of the wrapped line's right edge, which put the caret before `early`; its Return
+  then split the line (the first run, put back by the class's restore).
+- **Shown to bite** (not committed; the file put back from a saved copy, and `git status` showed no change under
+  `native/Packages`). `CaretListPlacement.frame`'s flip was made dead (`if false, roomBelow < roomWanted, …`, so the
+  panel always goes below). The looks test then failed at its first look: `ChipsUITests.swift:363: … XCTAssertTrue
+  failed - the list's first row Fri, Dec 11, four-days-after-review-default-light`. The line was at (57, 537, 329 x
+  20.33) and the keyboard's top at 583. Below the line that leaves 583 - 10 - 567.33 = 5.67 points of panel, which is
+  under one row. No `caretList` element was in the tree. At `3a35e161` line 363 is `let first = …` and the assertion is
+  at 364: after the bite was seen, and after all runs, the class's doc comment gained one line (the mention of the `@`
+  and `DATE_LIST_LOOKS`), which moved every later line down by one.
+- **Shown to bite, the clearance** (fix round 1; not committed, the file put back from the saved copy, and `git diff`
+  showed no change under `native/Packages`). `CaretListPlacement.offset`, the gap between the panel and its line, was
+  set from 10 to 0. The panel stays shown, but it now touches its line. The looks test failed at its first look, on
+  `checkThePanel`'s clearance assertion: `ChipsUITests.swift:458: error: … XCTAssertTrue failed - the panel (57.0,
+  328.0, 280.0, 208.0) clear of the at's line (57.0, 537.0, 329.0, 20.33333333333337),
+  four-days-after-review-default-light` (99 s with the build, 13:47 MST).
+- **Docs.** `docs/design/native-phase-1.md` has "As built (1f.3b)" notes, and no original sentence was rewritten:
+  - §19.5: the date list's function and the measured store (Corrections 1 and 6, Ruling 7 fallen, P18 to P20); the
+    trigger and the reopening (Correction 7, Rulings 1 to 3 and 11, P13, P17); VoiceOver, the badge and the largest
+    size (Rulings 4 and 9, Correction 10, P23).
+  - §19.6: Core (Corrections 4 to 6, Rulings 12 and 13, P10); the pick and the undo (Correction 12, Ruling 8, D97);
+    Differences (Correction 10).
+  - §19.8: D83 (Correction 10) and D91 (Corrections 3 and 4). These two are beyond the brief's list: the Corrections
+    overrule them.
+  - §19.9: M4 (Correction 8; undetermined, P29), M10 and M1. Fix round 1 rewrote this note: it first said
+    "ruled met (P25)", a ruling withdrawn after this task was dispatched.
+  - §19.10: Corrections 1 and 2.
+  - §19.11: Correction 9 and the looks test.
+  - §19.13: ten tasks.
+
+  `docs/plan/native-parity.md` changes the date chip's row (made in 1f.3b, with what differs). The row "`@` and `[[`
+  menus … absent" now names `[[` alone.
 
 ### Task 10

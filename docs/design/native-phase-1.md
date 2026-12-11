@@ -5200,6 +5200,15 @@ marked text.
 
 *As built (1f.2): the `/` list's function is `SlashList.items(query:)`, with no page argument (plan 1f.2, Correction 2).*
 
+*As built (1f.3b): the `@` list's function is `DateList.items(query:today:pageDate:composing:)`: the web's `dateItems`
+reads both the page's date and today, so the anchor (`pageDate ?? today`) is not an argument of its own (plan 1f.3b,
+Correction 1); today is the account's day, never the device's (Correction 6). The `@` list is on the same host
+(`CaretList`, `showCaretList`) and the same placement as `/`; opening one list closes the other (Ruling 10). A date row
+is measured as itself, as a `/` row is, and the measured heights are one store capped at 256 entries (forgotten whole
+past it); one measuring list is kept while a list is shown and dropped when it is hidden. This replaced the plan's
+single sizing row (Ruling 7), which measured inexact (controller's rulings P18 and P19). So the first `@` of a page pays
+one list build, 2.7 to 4.3 ms in a Debug build, as the first `/` pays its own (P20).*
+
 *Its host.* `DocumentViewController.view` is the collection view (`loadView`, `:473`), so the list is a subview of the
 collection view laid out against its `frameLayoutGuide` (so it does not scroll with the rows) and its
 `keyboardLayoutGuide`, as `keyboardEdge` already is (`:478-487`); the document view controller owns and lays it out,
@@ -5240,6 +5249,15 @@ marked text, an undo or a redo. A dropped lone `/` that needs no cleaning does o
 system's drop): an accepted difference. The line numbers above had moved (Correction 11). `changeIsPasted` is not
 cleared by the trigger check: it is set for the length of a paste or a cleaned drop (`whilePasting`), which puts it back
 as it found it, and the trigger check only reads it (the fix wave).*
+
+*As built (1f.3b): `@` (or `＠`) opens the date list when typed at a line's start or after anything but a word
+character (`A`–`Z`, `a`–`z`, `0`–`9`, `.`, `_`, `%`, `+`, `-`, `@`, `＠`), in every line the app edits, a to-do included
+(plan 1f.3b, Ruling 1). While text is marked no list opens, and an open one shows `Keep typing a date` alone (Ruling 3).
+§19 named one more rule of the web's: after a composition, a line ending in `@word` that reads, or may still read, as a
+date opens the list over that word (`reopenDateListAfterComposition`). It is ported (Correction 7, Ruling 11) and follows
+the web's expression exactly: `@a@b` reopens nothing (the plan's case was wrong; controller's ruling P13). It does not
+run while the `/` list is open, and a redraw with the date list open reads its rows again (P17). Once the query cannot
+become a date the list closes and the words stay (Ruling 2).*
 
 - **Horizontally compact (the phone, and iPad in Slide Over or a narrow split).** The list sits on the keyboard: pinned
   to `keyboardLayoutGuide`'s top (the bar is part of the keyboard's frame once 1f.4 adds it, so the list is above it),
@@ -5293,6 +5311,17 @@ At the accessibility sizes the panel is `min(360, width - 40)` wide at every wid
 rows, still within half the visible height on the phone (Correction 15). `Numbered List` wraps from AX3 at 280 wide, so
 the panel's height comes from the rows as laid out.*
 
+*As built (1f.3b): the `@` list announces `4 choices` at open, counting the date rows (`1 choice` for one), or `Keep
+typing a date` when it opens on the hint alone (plan 1f.3b, Ruling 9). A date row's badge exists only at regular width,
+from 900 points (Correction 10), and is then its value. The hint row is the system's subtitle cell drawn disabled, read
+as static text with its subtitle as the value, never highlighted (Ruling 4). While the list is open the line offers each
+date row as a custom action named by its title, and keeps the same action objects while the rows stay the same (R18,
+Ruling 15). At the largest text size, in a 390-point window, a date title wraps to two lines in the 350-point panel
+(160.67 points a row), so the phone's panel, capped at 380 points, shows about 2.4 date rows and scrolls. 1f.2's floor
+of 2.5 one-line rows is met, and no title is cut (controller's ruling P23). On the iPhone 17 (402 points) the panel is
+360 wide and each title fits one line (93.33 points a row): three whole rows and part of a fourth show above a line
+near the keyboard (seen in `tests/evidence/native-phase-1f3b/`).*
+
 **The `/` list.** In the web's order (`:3021-3073`), only what the app makes (D79): Task (`todo`, `task`, `任务`), then
 the suggested Bullet List and Heading 2, then Heading 1, Heading 3, Quote, Numbered List, Body (`p`, `paragraph`,
 `body`, `text`, `正文`), Separator (`divider`, `hr`, `line`, `horizontal rule`, `separator`, `---`, `分隔线`), with
@@ -5344,6 +5373,16 @@ ahead (`date-reading.ts:46-129`). `DateLabels` ports `chipLabel`, `pickerLabel` 
 it; `DateChip.make(date:time:eventId:)` builds the token's JSON in the web's key order. The event id is
 `UUID().uuidString.lowercased()`, the web's form.
 
+*As built (1f.3b): `insertToken(_:replacing:followedBy:)` (plan 1f.3b, Correction 5) takes the words written after the
+chip too. They are a plain run, joined only to a plain run after it, as the web's `schema.text(after)` is. It returns the
+caret after them. `DateChip.tail` gives those words (the unread rest, then a space unless white space follows);
+`InlineContent.makeDateChip` and `EditablePage.makeDateChip(in:replacing:reading:eventId:)` make the chip in a line. The
+chip is written exactly as the web's `withDateChip` writes it, held by `chips/made.json`, whose shapes the controller
+measured from the web editor first (Correction 4). The list reads against the page's date, or the account's today on a
+page with no date, not the device's day (Correction 6). The event id is made at the pick (Ruling 13). DateReading reads
+nothing for a year outside 1000 to 9999, where the web writes a malformed date (controller's ruling P10), and `@下周一`
+reads nothing, as on the web (Ruling 12).*
+
 **Native, which rows (1f.3a).** Pills are drawn on day pages and document pages, edited or not (D95). Two paths make a
 row's words (`DocumentViewController.swift:736-741`): an edited row by `InlineAttributedText.make(InlineContent, …)`,
 which marks each token with `InlineToken`; a row only shown by `make(JSONValue, …)` (`InlineAttributedText.swift:23`),
@@ -5390,6 +5429,14 @@ Backspace removes the chip and he types the words again. A registered undo that 
 was weighed and left out: the text view's earlier entries would sit on text the page rewrote. The same clear follows a
 style toggle (1f.4) and a change of kind (as `restructure` already clears, `:1415-1416`).
 
+*As built (1f.3b): as written. A pick (a tap, Return on the highlighted row, or VoiceOver's action) commits his
+composition first, reads the row again from the line's words, and makes the chip through the page. The chip is drawn by
+the line's own redraw (`redrawLine`), not `restructure` (plan 1f.3b, Correction 12, Ruling 8). Then the caret goes after
+the chip and its words, the line's undo is emptied (D97), and one change is reported. The step "the configuration applied
+at once" needed no call of its own: `redrawLine` already applies it in the same turn (plan 1f.3b, Decisions, Task 5).
+Return with only the hint shown closes the list and is the line's Return (Ruling 4). Undo after a chip does not give back
+`@tomorrow` (Task 10's hand check).*
+
 **The tap.** A tap on the chip opens its day through the host (`DayViewController.open(_:)`, `:1962`), a composition
 committed and editing ended first, as `openEvent` (`:832-846`), via a new `onDateTapped?(LocalDate)`. On an edited row
 the spike (§19.3, item 11) picks the path: the text view's text-item API (`textView(_:primaryActionFor:defaultAction:)`
@@ -5417,6 +5464,10 @@ is cut, as now.
 **Differences, and why.** The phone's `@` rows carry no right label, as `styles.css:217-235` (D83); iPad and the Mac
 show it. "Composing" is `markedTextRange != nil`. **Right to left.** The pill draws the symbol on the leading side of
 its words in the line's writing direction.
+
+*As built (1f.3b): the badge follows the web's width rule, not the device: it shows when the visible width is at least
+900 points (`CaretListPlacement.wideFrom`), as the web hides it under 900 px (plan 1f.3b, Correction 10). So an iPad in
+portrait (834 points) shows none, as the web there does; an iPad in landscape and the Mac show it.*
 
 ### 19.7 The formatting bar and styles (1f.4)
 
@@ -5541,6 +5592,8 @@ cut.
 
 **D83. The `@` list opens, fills and closes by `maybeOpenLinkList` and `dateItems`; the phone's rows carry no right
 label.** The web's code over b27 §1 (Correction 3). *Cost if wrong*: one secondary text.
+*As built (1f.3b): "the phone's rows carry no right label" is the web's width rule (plan 1f.3b, Correction 10): no badge
+under 900 points of visible width, an iPad in portrait included; from 900 points it shows.*
 
 **D84. A chip is made as `chooseDate` makes it**: a fresh lowercase UUID, `time` `""` for none, the unread rest as text
 after it, a space unless whitespace follows. *Cost if wrong*: none.
@@ -5574,6 +5627,11 @@ until B42 is.
 **D91. The web lifts three things into `src/domain` for their cases, its behaviour unchanged**: the `/` items
 (`slashItems`), `dateItems`, and `chooseDate`'s content change (`withDateChip`). `dropAt` stays as it is (DOM
 geometry); the app's landing is tested by its own cases. *Cost if wrong*: one web pull request.
+*As built (1f.3b): `dateItems` went to `src/components/date-items.ts`, because its words come from
+`src/components`, and `src/domain` imports nothing from there. `withDateChip` and `chipTail` went to
+`src/domain/date-chip.ts` (plan 1f.3b, Correction 3). The web makes a chip in ProseMirror, so no web function wrote a
+chip into stored words. `chipTail` is the web's own decision, and its `chooseDate` calls it. `withDateChip` applies that
+decision to the stored words, and its cases were measured from the web editor first (Correction 4).*
 
 Added after the builder check (§19.16):
 
@@ -5682,6 +5740,24 @@ against 1. **M1 turn about passes** (the list closed; nine pairs over three sitt
 mean above 0.1; every run of both sides missed the 10-line test's own bar (4.06 to 4.21 against 4.0065, main as often
 as the head) on a machine loaded by others.
 
+*As built (1f.3b), beside M4, M10 and M1 (plan 1f.3b, "Cost, measured", Tasks 4 and 8):* **M4's bar is one 120 Hz frame,
+8.33 ms absolute** (Debug, simulator), not "the head's M1 median plus 2 ms" (Correction 8, as 1f.2's R20 held M3). It is
+measured over the first 50 queries of `dates/reading.json`, each put in place of the last with the list open. **M4 is
+undetermined on this machine** (the controller's ruling P29). It was missed in most runs (6 of 10 in Task 8's record
+with the bar at 8.33 ms), and its first pass swung by about twice between runs at like loads (6.46 and 13.22 ms at load
+averages of 26 and 30), a swing larger than the bar. Nothing in the date list's path was shown to grow with keystrokes.
+Its own stages (`DateList.items`, the rows' apply, `rowsHeight`, the placement) cost 0.8 to 2.9 ms a keystroke, and the
+rows' apply, 0.6 to 2.3 ms, is the largest of them. A cost that grows with a line's length is not ruled out: a probe's
+line of 214 characters rose in both of its runs, by 2.5 ms in one under a climbing load and by 0.1 ms in the other.
+After Task 8's fix round one gated run passed, with M4's first pass at 5.4452 ms. The bar stays committed, not loosened,
+and "type a date after `@` on a device and watch for a dropped frame" is on the hand-check list. **With the lists
+closed** a keystroke reads no date, builds no list and lays out nothing (counted). M10 is met: the `@` check's medians
+are 0.0001 to 0.0002 ms for `x`, 0.0008 to 0.0020 for `@` and 0.0010 to 0.0026 for `明天` ending a composition, against a
+bar of 0.1. **M1 turn about passes** (nine pairs over three sittings): the mean of head minus main is +0.042 ms (SE
+0.014) on 300 lines, +0.020 (0.010) on 10 lines and +0.069 (0.038) on the chip line, none above 0.1. Every median is
+under its bar. A keystroke with the `@` list open measures only a row not yet shown (Ruling 7 fell, P18). The first `@`
+of a page costs 2.7 to 4.3 ms more than a measured one, because it builds a measuring list for the four days (P20).*
+
 ### 19.10 Shared cases
 
 Under `fixtures/core/`, exported by `scripts/export-core-fixtures.ts` from the web's own functions, each with its
@@ -5695,6 +5771,12 @@ README entry and checked in CI by `--check`:
 - `lists/at.json`: `{ query, anchor, composing, items: [{ title, badge, date, time, pickable }] | null }`, `dateItems`.
 - `chips/made.json`: `{ content, range, reading, eventId, after }`, `withDateChip` (the event id given, so the cases are
   stable), the rest after the chip and the space rule included.
+
+  *As built (1f.3b): `lists/at.json` is `{ name, query, today, pageDate, composing, items: [DateItem] | null }`, a
+  `DateItem` being `{ kind: 'date', title, badge, reading: { date, time, used } }` or `{ kind: 'hint', title, subtext }`.
+  The web's `dateItems` reads both days, the anchor is `pageDate ?? today`, and `pickable` is the item's kind (plan
+  1f.3b, Correction 1). `chips/made.json` gains `name` and `caret` (the line offset after the chip and what follows it),
+  and its `range` is `[start, end]` in UTF-16 units (Correction 2). `dates/reading.json` is as written.*
 - `lines/move.json`: `{ document, moving, target: { id, place }, after | null }`, `moveInTree`: a heading landing
   nested, a target inside what is held, a move that changes nothing, a to-do keeping its props.
 - `lines/sections.json`: `{ document, id, held }`, `sectionRange`.
@@ -5722,6 +5804,13 @@ control's event by hand does not prove a touch reaches it):
   shown. *As built (1f.3a): the second is not built, as no live page shows such a row (plan 1f.3a, Correction 1);
   `ChipsUITests` (server 3751) also holds `testPressingAPillMovesItsLine` and `testTheChipsReadAsTheirLabels`.*
 - 1f.3b: `testAtTomorrowMakesAChip` (typed on the simulator's keyboard).
+  *As built (1f.3b): typed in English after `useKeyboard(.english)`, in `ChipsUITests` against the chips seed (server
+  3751, part `b`). The chip's day is checked against the seed's `DAYTHREAD_TODAY` plus one, never the device's clock
+  (plan 1f.3b, Correction 9). Chinese is not typed by XCUITest: it is proven by the shared cases, by hosted tests driving
+  `setMarkedText` and `unmarkText`, and by his hand check. Beside it, `testReturnAtTheDateListMakesAChip` (Return at
+  `@tomorrow 3pm`) and, on request, `testTheDateListLooks` (`TEST_RUNNER_DAYTHREAD_DATE_LIST_LOOKS=1`): the four days,
+  one row, the hint, the panel above a line just over the keyboard and the chip just made, at the default and the
+  largest size, light and dark (screenshots in `tests/evidence/native-phase-1f3b/`).*
 - 1f.4: one per bar item: `testAaTurnsALineIntoAHeading`, `testPlusOpensTheSlashList`, `testIndentAndOutdent`,
   `testUndoAndRedo`, `testHideKeyboard`.
 
@@ -5784,6 +5873,10 @@ An estimate for the planner, who decides.
 - **1f.3b** (7): the web's pull request for `dateItems`, `withDateChip`, `dates/reading.json`, `lists/at.json` and
   `chips/made.json`; `DateReading`; `insertToken` and `DateChip.make`; the `@` list's opening, the composition's rules
   and reopening; picking, the rest and the space, the stack cleared; its real-touch test; M4, M1.
+  *As built (1f.3b): ten tasks (plan 1f.3b): the web's pull request; `DateReading`; `DateList`, `DateChip` and
+  `insertToken`; the `@` list on 1f.2's host; the pick and its real-touch test; the keys and theirs; VoiceOver, the
+  sizes and the badge by width; the cost; the looks; his checks. Two real-touch tests, the tap and Return (Correction
+  9).*
 - **1f.4** (9): the style toggle in Core and its cases; the system's B/I/U actions overridden, strike and code keys,
   the Mac's bindings verified (D99); the block keys with ⇧⌘9; the edit menu's items; the Mac's Format menu; the toolbar
   and its items with one real-touch test each; Aa's menu and `+`'s to-do rule; iPad's shortcuts bar; the enabled states

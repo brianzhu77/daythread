@@ -3,7 +3,8 @@ import XCTest
 /// A date chip's pill by a real touch, on the chips server (`native/scripts/ui-test.sh`, port 3751): a tap on it opens
 /// its day, the keyboard put away, though the caret was in another line (Review Focus 1); a long press on it lifts its
 /// row, as one on its words does (fix 1: the pill starts no drag of its own); VoiceOver reads each chip as its pill's
-/// words; and, on request, the pills as they look (`TEST_RUNNER_DAYTHREAD_CHIPS_LOOKS=1`).
+/// words; `@` makes a chip by a tap and by Return; and, on request, the pills as they look
+/// (`TEST_RUNNER_DAYTHREAD_CHIPS_LOOKS=1`) and the `@` list as it looks (`TEST_RUNNER_DAYTHREAD_DATE_LIST_LOOKS=1`).
 ///
 /// Each test reads today's page as the seed wrote it in `setUp` and has it put back when it ends (`ChipsSeed.swift`); a
 /// restore that does not land stops the class. Only `testPressingAPillMovesItsLine` moves anything (and moves it back);
@@ -236,6 +237,246 @@ final class ChipsUITests: XCTestCase, ChipsSeedTests, LinesSeedTests {
       (content[1]["styles"] as? [String: Any])?.isEmpty == true
     else { return false }
     return true
+  }
+
+  // MARK: The date list's looks, on request
+
+  /// The `@` list on the real screen, kept as screenshots for a person to judge (on request:
+  /// `TEST_RUNNER_DAYTHREAD_DATE_LIST_LOOKS=1`; slice 1f.3b, Task 9), at the default and the largest text size (the
+  /// app's launch argument), light and dark (`XCUIDevice`, put back to light in a synchronous teardown, pass or fail).
+  /// Each look is three fresh launches, the seed put back after each: `@` in a new line after `Review the notes` (the
+  /// four days from the seed's today, the first highlighted), then `tomorrow 3pm` typed (one row), then Return (the chip
+  /// made, the caret after it); `@` in a new line after the page's last line, just over the keyboard (the panel above
+  /// it), then `Nov` typed (the hint); and `@` in the seed's empty line under `Events`, high on the screen (the panel
+  /// below it, at both sizes). Where the panel lies is the placement's: each shot asserts the rows it shows by
+  /// their titles, with no badge (a phone is under the web's 900 points), the panel inside the window and at least 10
+  /// points clear of the keyboard and of the `@`'s line. All four days are asserted whole at the default size; at the
+  /// largest the panel is bounded by the room beside the line and the list scrolls, so at least the first two are
+  /// asserted whole (the floor; the iPhone 17 shows three and part of a fourth).
+  @MainActor
+  func testTheDateListLooks() async throws {
+    guard ProcessInfo.processInfo.environment["DAYTHREAD_DATE_LIST_LOOKS"] == "1" else {
+      throw XCTSkip("on request: TEST_RUNNER_DAYTHREAD_DATE_LIST_LOOKS=1")
+    }
+    addTeardownBlock { XCUIDevice.shared.appearance = .light }
+    // Read through the server here, not `chipsSeedDocument()`: a main-actor test cannot send `self` to it.
+    let server = try chipsServer()
+    let seed = try await server.document(of: try Self.chipsPage)
+    for largest in [false, true] {
+      for dark in [false, true] {
+        XCUIDevice.shared.appearance = dark ? .dark : .light
+        try await dateListLooks(largest: largest, dark: dark, seed: seed)
+      }
+    }
+  }
+
+  @MainActor
+  private func dateListLooks(largest: Bool, dark: Bool, seed: String) async throws {
+    let named = "\(largest ? "largest" : "default")-\(dark ? "dark" : "light")"
+    let today = try Wrapper.today()
+    let server = try chipsServer()
+    let page = try Self.chipsPage
+    let fourDays = (0..<4).map { Words.nextDayLabel(today, adding: $0) }
+    let tomorrowsTitle = Words.nextDayLabel(today, adding: 1)
+
+    // The four days, one row, the chip made, in a new line after `Review the notes`.
+    var app = try launchForLooks(largest: largest)
+    XCTAssertTrue(app.buttons[dayHeader(today)].waitForExistence(timeout: 30), "today's title, \(named)")
+    let review = line(endingWith: " Review the notes", in: app)
+    bringOnScreen(review, in: app)
+    // At the largest size the line wraps to three lines, the last one `notes`: the tap goes at that line's end.
+    review.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: largest ? 0.9 : 0.5)).tap()
+    XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard up and settled, \(named)")
+    app.useKeyboard(.english)
+    XCTAssertTrue(
+      app.focusedLine.waitForValue("\(Words.nextDayLabel(today, adding: -1)) Review the notes", timeout: 5),
+      "the caret in Review the notes, \(named)")
+    app.focusedLine.typeText("\n")
+    XCTAssertTrue(app.focusedLine.waitForValue("", timeout: 5), "a new line after Review the notes, \(named)")
+    app.focusedLine.typeText("@")
+    lookAtTheDates(fourDays, largest: largest, in: app, "four-days-after-review-\(named)")
+    app.focusedLine.typeText("tomorrow 3pm")
+    lookAtTheDates([tomorrowsTitle], largest: largest, in: app, "tomorrow-3pm-\(named)")
+
+    app.focusedLine.typeText("\n")
+    let tomorrow = Words.iso(today, adding: 1)
+    try await server.requireSoon("tomorrow's chip at 15:00 and a space after Review the notes, \(named)", timeout: 10) {
+      guard let made = Self.contentAfterReview(in: try await server.document(of: page)) else { return false }
+      return Self.isAChipAndASpace(made, on: tomorrow, at: "15:00")
+    }
+    let panel = app.collectionViews["caretList"]
+    XCTAssertTrue(panel.cells.firstMatch.waitForNonExistence(timeout: 5), "the list gone after the pick, \(named)")
+    let madeLine = app.focusedLine
+    let reads = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "value BEGINSWITH %@", "Tomorrow · 3 PM"), object: madeLine)
+    XCTAssertEqual(XCTWaiter.wait(for: [reads], timeout: 5), .completed, "the new line reads its chip, \(named)")
+    XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard kept, \(named)")
+    XCTAssertTrue(framed(madeLine, in: app), "the chip's line on screen above the keyboard, \(named)")
+    print("the look chip-made-\(named): the line \(madeLine.frame), keyboard top \(app.keyboards.firstMatch.frame.minY)")
+    // The caret blinks: three shots a third of a second apart, the one showing it kept as evidence.
+    shootTheCaret("chip-made-\(named)")
+    try await putTheChipsSeedBack(seed, closing: app, named)
+
+    // The panel above an `@` typed in a line just over the keyboard (the page's last line), then the hint for `Nov`.
+    app = try launchForLooks(largest: largest)
+    XCTAssertTrue(app.buttons[dayHeader(today)].waitForExistence(timeout: 30), "today's title, \(named)")
+    // The page's last line wraps (to three lines at the default size): the tap goes at its last line's end, 8 points
+    // above its bottom, so Return makes a new line after it rather than splitting it.
+    let longLine = line(endingWith: " and leave early", in: app)
+    bringOnScreen(longLine, in: app)
+    let longWords = longLine.value as? String ?? ""
+    longLine.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 1)).withOffset(CGVector(dx: 0, dy: -8)).tap()
+    XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard up and settled, \(named)")
+    app.useKeyboard(.english)
+    XCTAssertTrue(app.focusedLine.waitForValue(longWords, timeout: 5), "the caret in the page's last line, \(named)")
+    app.focusedLine.typeText("\n")
+    XCTAssertTrue(app.focusedLine.waitForValue("", timeout: 5), "a new line at the page's end, \(named)")
+    XCTAssertTrue(app.line(longWords).exists, "the last line kept whole before the new line, \(named)")
+    app.focusedLine.typeText("@")
+    let above = lookAtTheDates(fourDays, largest: largest, in: app, "four-days-above-the-keyboard-\(named)")
+    XCTAssertLessThan(above.panel.maxY, above.atLine.minY, "the panel above the `@`'s line, \(named)")
+    app.focusedLine.typeText("Nov")
+    lookAtTheHint(in: app, "nov-hint-\(named)")
+    try await putTheChipsSeedBack(seed, closing: app, named)
+
+    // The four days below an `@`: the seed's one empty line (under `Events`). With the page at its top that line sits
+    // low (the panel opens above it). So the caret goes first to the end of `Review the notes` and Return makes a new
+    // line there, which brings the keyboard up and scrolls the page to its end; the line under `Events` then stands
+    // high on the screen, and a tap puts the caret in it with the keyboard kept.
+    // The panel opens below it at both sizes (at the largest, two rows whole and the third cut by the panel's edge).
+    app = try launchForLooks(largest: largest)
+    XCTAssertTrue(app.buttons[dayHeader(today)].waitForExistence(timeout: 30), "today's title, \(named)")
+    let reviewAgain = line(endingWith: " Review the notes", in: app)
+    bringOnScreen(reviewAgain, in: app)
+    reviewAgain.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: largest ? 0.9 : 0.5)).tap()
+    XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard up and settled, \(named)")
+    app.useKeyboard(.english)
+    app.focusedLine.typeText("\n")
+    XCTAssertTrue(app.focusedLine.waitForValue("", timeout: 5), "a new line after Review the notes, \(named)")
+    // The new line has the caret; the other empty line is the one under `Events`.
+    let emptyLine = app.textViews.matching(
+      NSPredicate(format: "value == %@ AND hasKeyboardFocus == false", "")).firstMatch
+    bringOnScreen(emptyLine, in: app)
+    emptyLine.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard still up and settled, \(named)")
+    XCTAssertTrue(app.focusedLine.waitForValue("", timeout: 5), "the caret in the empty line under Events, \(named)")
+    app.focusedLine.typeText("@")
+    let below = lookAtTheDates(fourDays, largest: largest, in: app, "four-days-below-\(named)")
+    XCTAssertGreaterThanOrEqual(
+      below.panel.minY, below.atLine.maxY, "the panel \(below.panel) below the `@`'s line \(below.atLine), \(named)")
+    try await putTheChipsSeedBack(seed, closing: app, named)
+  }
+
+  /// The app on the chips server, at the largest text size when `largest` (the app's launch argument), not launched.
+  @MainActor
+  private func launchForLooks(largest: Bool) throws -> XCUIApplication {
+    let app = XCUIApplication.daythread(server: try chipsServer().base, store: Wrapper.storeName())
+    if largest {
+      app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+    }
+    app.launch()
+    return app
+  }
+
+  /// Waits for the `@` list to show `titles` (the first ones of them at the largest size), then checks the panel and
+  /// keeps a screenshot named `name`. Asserts: the rows wholly inside the panel, top to bottom, are `titles`' first ones,
+  /// all of them at the default size and two at least at the largest, each title whole in its row; the first
+  /// highlighted; no badge; the panel inside the window, at least 10 points inside its sides (R21) and clear of the
+  /// keyboard and of the `@`'s line. Returns the panel's and the line's frames.
+  @MainActor
+  @discardableResult
+  private func lookAtTheDates(
+    _ titles: [String], largest: Bool, in app: XCUIApplication, _ name: String
+  ) -> (panel: CGRect, atLine: CGRect) {
+    let panel = app.collectionViews["caretList"]
+    let first = panel.cells.matching(NSPredicate(format: "label == %@", titles[0])).firstMatch
+    XCTAssertTrue(first.waitForExistence(timeout: 5), "the list's first row \(titles[0]), \(name)")
+    let others = panel.cells.matching(NSPredicate(format: "NOT (label IN %@)", titles)).firstMatch
+    XCTAssertTrue(others.waitForNonExistence(timeout: 5), "the list holds only \(titles), \(name)")
+    let (panelFrame, atLine) = checkThePanel(panel, in: app, name)
+
+    let shownRows = panel.cells.allElementsBoundByIndex
+      .filter { panelFrame.insetBy(dx: -0.5, dy: -0.5).contains($0.frame) }
+      .sorted { $0.frame.minY < $1.frame.minY }
+    let shown = shownRows.map(\.label)
+    let wanted = largest ? min(2, titles.count) : titles.count
+    XCTAssertGreaterThanOrEqual(shown.count, wanted, "\(wanted) rows wholly in the panel \(panelFrame), \(name): \(shown)")
+    XCTAssertEqual(shown, Array(titles.prefix(shown.count)), "the rows shown, top to bottom, \(name)")
+    XCTAssertTrue(first.isSelected, "\(titles[0]) highlighted, \(name)")
+    for shownRow in shownRows {
+      let title = shownRow.staticTexts[shownRow.label]
+      XCTAssertTrue(title.exists, "\(shownRow.label)'s title drawn, \(name)")
+      XCTAssertTrue(
+        shownRow.frame.insetBy(dx: -0.5, dy: -0.5).contains(title.frame),
+        "\(shownRow.label)'s title \(title.frame) whole in its row \(shownRow.frame), \(name)")
+    }
+    let badges = ["Today", "Tomorrow", "in 2 days", "in 3 days", "All day", "3:00 PM"]
+    let badge = panel.staticTexts.matching(NSPredicate(format: "label IN %@", badges)).firstMatch
+    XCTAssertFalse(badge.exists, "no badge under the web's 900 points, \(name)")
+    print("the look \(name): panel \(panelFrame), the at's line \(atLine), keyboard top "
+      + "\(app.keyboards.firstMatch.frame.minY), rows shown \(shown) \(shownRows.map(\.frame))")
+    keepScreenshot(name)
+    return (panelFrame, atLine)
+  }
+
+  /// Waits for the `@` list to show the hint alone (`Keep typing a date`), then checks it is wholly in the panel and not
+  /// highlighted, checks the panel as `lookAtTheDates` does, and keeps a screenshot named `name`.
+  @MainActor
+  private func lookAtTheHint(in app: XCUIApplication, _ name: String) {
+    let panel = app.collectionViews["caretList"]
+    // The hint row reads as static text (Ruling 4), so it is no cell: the row is the first static text so named, its
+    // value the subtitle.
+    let hint = panel.staticTexts.matching(NSPredicate(format: "label == %@", "Keep typing a date")).firstMatch
+    XCTAssertTrue(hint.waitForExistence(timeout: 5), "the hint row, \(name)")
+    XCTAssertEqual(hint.value as? String, "Nov 20 · Fri · 3pm", "the hint's subtitle, \(name)")
+    XCTAssertEqual(panel.cells.count, 0, "no date row beside the hint, \(name)")
+    let (panelFrame, atLine) = checkThePanel(panel, in: app, name)
+    XCTAssertTrue(
+      panelFrame.insetBy(dx: -0.5, dy: -0.5).contains(hint.frame),
+      "the hint \(hint.frame) wholly in the panel \(panelFrame), \(name)")
+    XCTAssertFalse(hint.isSelected, "the hint is never highlighted, \(name)")
+    print("the look \(name): panel \(panelFrame), the at's line \(atLine), keyboard top "
+      + "\(app.keyboards.firstMatch.frame.minY), the hint \(hint.frame) value \(String(describing: hint.value))")
+    keepScreenshot(name)
+  }
+
+  /// The keyboard settled (the page may move under it), then the panel's frame against the window, the keyboard and the
+  /// `@`'s line (the focused line). Returns the panel's and the line's frames.
+  @MainActor
+  private func checkThePanel(_ panel: XCUIElement, in app: XCUIApplication, _ name: String) -> (CGRect, CGRect) {
+    XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard settled, \(name)")
+    let window = app.windows.firstMatch.frame
+    let keyboardTop = app.keyboards.firstMatch.frame.minY
+    let atLine = app.focusedLine.frame
+    let panelFrame = panel.frame
+    XCTAssertTrue(window.contains(panelFrame), "the panel \(panelFrame) inside the window \(window), \(name)")
+    XCTAssertTrue(
+      panelFrame.minX >= window.minX + 10 - 0.5 && panelFrame.maxX <= window.maxX - 10 + 0.5,
+      "the panel \(panelFrame) at least 10 points inside the window's sides \(window), \(name)")
+    XCTAssertLessThanOrEqual(
+      panelFrame.maxY, keyboardTop - 10, "the panel \(panelFrame) clear of the keyboard at \(keyboardTop), \(name)")
+    XCTAssertTrue(
+      panelFrame.minY >= atLine.maxY + 10 || panelFrame.maxY <= atLine.minY - 10,
+      "the panel \(panelFrame) clear of the at's line \(atLine), \(name)")
+    return (panelFrame, atLine)
+  }
+
+  /// Ends the app once its change reached the server, and puts today's page back as the seed wrote it, for the next
+  /// look (the class's own restore runs once, when the test ends).
+  @MainActor
+  private func putTheChipsSeedBack(_ seed: String, closing app: XCUIApplication, _ name: String) async throws {
+    let server = try chipsServer()
+    let page = try Self.chipsPage
+    try await server.requireSoon("the look's change saved, \(name)") {
+      try await !server.document(of: page).utf8.elementsEqual(seed.utf8)
+    }
+    app.terminate()
+    if try await !server.document(of: page).utf8.elementsEqual(seed.utf8) {
+      try await server.requireSave(pageId: page, document: seed)
+    }
+    try await server.requireSoon("today's chips page as the seed wrote it, \(name)") {
+      try await server.document(of: page).utf8.elementsEqual(seed.utf8)
+    }
   }
 
   // MARK: The looks, on request
