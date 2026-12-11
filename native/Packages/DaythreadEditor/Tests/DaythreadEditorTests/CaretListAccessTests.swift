@@ -22,13 +22,13 @@
 
   /// Every label under `view`, depth first.
   @MainActor
-  private func labels(in view: UIView) -> [UILabel] {
+  func labels(in view: UIView) -> [UILabel] {
     ((view as? UILabel).map { [$0] } ?? []) + view.subviews.flatMap { labels(in: $0) }
   }
 
   /// The list's cell for `index`, scrolled into the panel first: cells out of view are not made.
   @MainActor
-  private func rowCell(_ panel: CaretList, _ index: Int) throws -> UICollectionViewCell {
+  func rowCell(_ panel: CaretList, _ index: Int) throws -> UICollectionViewCell {
     let rowList = panel.list
     let indexPath = IndexPath(item: index, section: 0)
     rowList.scrollToItem(at: indexPath, at: .centeredVertically, animated: false)
@@ -38,7 +38,7 @@
 
   /// The rows as drawn: the list's content height once every row has been laid out.
   @MainActor
-  private func drawnRowsHeight(_ panel: CaretList) throws -> CGFloat {
+  func drawnRowsHeight(_ panel: CaretList) throws -> CGFloat {
     for index in panel.rows.indices { _ = try rowCell(panel, index) }
     let rowList = panel.list
     rowList.setContentOffset(CGPoint(x: 0, y: -rowList.adjustedContentInset.top), animated: false)
@@ -83,7 +83,7 @@
 
   /// No title is cut: each drawn cell's title label holds its words at its width, inside its cell.
   @MainActor
-  private func expectNoTitleCut(_ panel: CaretList, _ index: Int) throws {
+  func expectNoTitleCut(_ panel: CaretList, _ index: Int) throws {
     let cell = try rowCell(panel, index)
     let title = panel.rows[index].title
     let label = try #require(labels(in: cell.contentView).first { $0.text == title }, "\(title)'s label")
