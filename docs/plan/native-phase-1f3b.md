@@ -1307,6 +1307,12 @@ Built (the builder's notes):
 - `mayRead`'s `toLowerCase()` is `lowercased()`, as the brief says; every other fold is ASCII only.
 - The red commit's `#require(entry["mayRead"]?.boolValue, …)` warned that a `Bool?` requirement is ambiguous; the feat
   commit writes it `as Bool?` (the test's meaning unchanged).
+- Review round 1 (guard assertions, green at once; each confirmed against the web's `readDate`/`mayRead` under Node first,
+  each shown to bite by a mutation not committed): `tomorrow\r\n3pm` (web: 2026-11-27, 15:00, used 13) fails at
+  `crlf?.used == 13` when `used` counts Characters; `ſun` (web: nil, false) and `tueſ` (web: 2026-12-01, used 3, false)
+  fail four expectations when the word match folds by `uppercased()`; `today` + U+212A (web: the anchor, used 5, false)
+  fails `kelvin?.date` and `kelvin?.used` when `ends` folds by `lowercased()`; `2/29` from 2024-03-01 (web: 2028-02-29)
+  fails when `nextMonthDay` tries three years ahead.
 
 ### Task 3
 
