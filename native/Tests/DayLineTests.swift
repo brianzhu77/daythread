@@ -330,8 +330,6 @@ private func lineWorld(revision: Int = 1, links: [Link] = allLinks, measureOnTom
 
   // MARK: A line gone by the jump
 
-  // Rests on the main queue running its jobs first in, first out (the tap, then the kept state); were that order to
-  // change, the test fails loudly (the tap's check would see the row gone, and nothing is said).
   @Test func a_line_gone_by_the_jump_says_couldnt_find_that_line() async throws {
     let relay = StateRelay()
     let h = try await harness(relay: relay)
@@ -348,10 +346,19 @@ private func lineWorld(revision: Int = 1, links: [Link] = allLinks, measureOnTom
     #expect(h.model.workspace?.revision == 1)
 
     // The tap is checked against the state drawn (its line is there), then the model takes the state kept back, both
-    // before the screen next draws: tomorrow opens on the state without the row. The main actor runs its jobs in the
-    // order they were queued, the tap's first.
-    Task { @MainActor in item.performWithSender(nil, target: nil) }
+    // before the screen next draws: tomorrow opens on the state without the row. The day screen is out of its window
+    // meanwhile, so no update pass can draw tomorrow between the two whatever order the main actor runs its jobs in
+    // (one that did took the jump on the state with the row, and said nothing); back in it, its first draw takes the
+    // jump.
+    let navigation = try #require(day.screen.navigationController)
+    navigation.pushViewController(UIViewController(), animated: false)
+    try await soon { day.screen.viewIfLoaded?.window == nil }
+    item.performWithSender(nil, target: nil)
+    #expect(day.screen.pendingJump?.blockId == "measure", "the tap was refused")
     relay.release()
+    try await soon { h.model.workspace?.revision == 2 }
+    #expect(day.notice == nil, "said before tomorrow was drawn")
+    navigation.popViewController(animated: false)
 
     try await soon { day.notice == notFound }
     #expect(day.notice == notFound)
