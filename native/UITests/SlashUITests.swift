@@ -103,4 +103,76 @@ final class SlashUITests: XCTestCase, LinesSeedTests {
     XCTAssertEqual(app.focusedLine.value as? String, "", "the caret in the picked line")
     XCTAssertTrue(headingRow.waitForNonExistence(timeout: 5), "the list's row gone")
   }
+
+  /// Waits up to `timeout` seconds for `cell` to be drawn selected (the list's highlight, Ruling 6).
+  @MainActor
+  private func waitUntilSelected(_ cell: XCUIElement, timeout: TimeInterval) -> Bool {
+    let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: cell)
+    return XCTWaiter.wait(for: [selected], timeout: timeout) == .completed
+  }
+
+  /// The caret at the end of `Long walk`, Return, `/sub`: the list shows `Heading 2` highlighted and `Heading 3`; the
+  /// down arrow, sent as a hardware key with the software keyboard up, moves the highlight to `Heading 3`, and the
+  /// keyboard's Return picks it: the server holds a heading of level 3 with no words after `Long walk`, and nothing
+  /// else changes there (Return did not split the line).
+  @MainActor
+  func testSlashListPicksByReturn() async throws {
+    let server = try linesServer()
+    let page = try Self.linesPage
+    let seedLines = try await server.lines(of: page)
+    XCTAssertEqual(Self.afterWalk(seedLines)?.type, "heading", "the seed: Notes after Long walk")
+
+    let app = try openToday()
+    let walk = app.line("Long walk")
+    bringOnScreen(walk, in: app)
+    walk.tapAtTheEnd()
+    XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard up and settled")
+    app.useKeyboard(.english)
+    app.focusedLine.typeText("\n")
+    app.focusedLine.typeText("/sub")
+
+    let panel = app.collectionViews["caretList"]
+    let secondRow = panel.cells.matching(NSPredicate(format: "label == %@", "Heading 2")).firstMatch
+    let thirdRow = panel.cells.matching(NSPredicate(format: "label == %@", "Heading 3")).firstMatch
+    XCTAssertTrue(secondRow.waitForExistence(timeout: 5), "the list's Heading 2 row")
+    XCTAssertTrue(thirdRow.waitForExistence(timeout: 5), "the list's Heading 3 row")
+    XCTAssertEqual(panel.cells.count, 2, "the rows of /sub")
+
+    // Before the key: Heading 2 highlighted, not Heading 3, and the new line a bullet on the server.
+    XCTAssertTrue(waitUntilSelected(secondRow, timeout: 5), "Heading 2 highlighted at the start")
+    XCTAssertFalse(thirdRow.isSelected, "Heading 3 highlighted before the key")
+    try await server.waitForLines(of: page, timeout: 10, "a bullet /sub right after Long walk") { lines in
+      guard let made = Self.afterWalk(lines) else { return false }
+      return made.type == "bulletListItem" && made.words == "/sub"
+    }
+
+    app.focusedLine.typeKey(.downArrow, modifierFlags: [])
+
+    XCTAssertTrue(waitUntilSelected(thirdRow, timeout: 5), "the down arrow moved the highlight to Heading 3")
+    XCTAssertFalse(secondRow.isSelected, "Heading 2 still highlighted")
+
+    app.focusedLine.typeText("\n")
+
+    try await server.waitForLines(of: page, timeout: 10, "a heading with no words right after Long walk") { lines in
+      guard let made = Self.afterWalk(lines) else { return false }
+      return made.type == "heading" && made.words.isEmpty
+    }
+    let stored = try await server.document(of: page)
+    let blocks = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(stored.utf8)) as? [[String: Any]])
+    let walkIndex = try XCTUnwrap(blocks.firstIndex { block in
+      (block["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined() == "Long walk"
+    })
+    let props = try XCTUnwrap(blocks[walkIndex + 1]["props"] as? [String: Any])
+    XCTAssertEqual(props["level"] as? Int, 3)
+    // Exactly the pick: the seed's lines with the heading after Long walk, no line split off.
+    let held = try await server.lines(of: page)
+    var wanted = seedLines.map { "\($0.type) \($0.words)" }
+    let walkLine = try XCTUnwrap(seedLines.firstIndex { $0.words == "Long walk" })
+    wanted.insert("heading ", at: walkLine + 1)
+    XCTAssertEqual(held.map { "\($0.type) \($0.words)" }, wanted)
+
+    XCTAssertEqual(app.keyboards.count, 1, "the line keeps the keyboard")
+    XCTAssertEqual(app.focusedLine.value as? String, "", "the caret in the picked line")
+    XCTAssertTrue(thirdRow.waitForNonExistence(timeout: 5), "the list's row gone")
+  }
 }
