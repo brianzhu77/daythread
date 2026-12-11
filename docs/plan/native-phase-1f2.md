@@ -1337,12 +1337,12 @@ order; milliseconds.
     Ruling 14's `caretList == nil` before the first `/`, pinned by `SlashOpenTests` and Task 5's count test.) Reverted;
     nothing further changed: the next step (measuring the heights at the host's build, or sharing the caches across
     screens) is the controller's.
-- **M3 misses** (3.6 to 4.1 (this round's three runs; all eight: 3.57 to 4.26) against 2). **Breakdown, measured (the probe, median of 50, the list's rows alternating
+- **M3 misses** (3.6 to 4.1 (the first round's three runs; all eight: 3.57 to 4.26) against 2). **Breakdown, measured (the probe, median of 50, the list's rows alternating
   five and nine):** the filter `SlashList.items(query:)` 0.008; `rowsHeight` after a change of rows 0.021 (the cached
   sum); the host's `show` (the diffable apply, the cells reconfigured, the highlight selected) with the panel's list
   laid out 2.66; with the frame changed (260 and 358 points) and the page laid out 2.73. So the named suspects
   `rowsHeight` and the filter are not it; the apply and the cells' reconfiguration and layout are about 2.7 of the
-  3.6 to 4.1 (this round's three runs; all eight: 3.57 to 4.26); the rest (nine `canPick`, the placement's inputs, the anchor's selection rects) was not split. Nothing
+  3.6 to 4.1 (the first round's three runs; all eight: 3.57 to 4.26); the rest (nine `canPick`, the placement's inputs, the anchor's selection rects) was not split. Nothing
   was changed: a change beyond a cache is the controller's.
 - **The bars bite.** With every limit turned to 0.001 ms (not committed, the file put back, `cmp` equal): M2, M3 and
   the scroll failed (`median(firstOpens) < 0.001`, `difference < 0.001` twice); **M10 did not**: its medians (0.0000
@@ -1886,7 +1886,8 @@ order; milliseconds.
   synchronous teardown block), each a fresh launch, sixteen screenshots in `tests/evidence/native-phase-1f2/`. The
   placement is the rule's, not forced: a new line after `Long walk` lands right above the keyboard and the panel opens
   ABOVE it (as Task 6 measured); the panel BELOW its line is the new line after `Slept well` near the top of the
-  screen. Frames in points (window 402 by 874, the keyboard's top 583 in every look):
+  screen. Frames in points (window 402 by 874, the keyboard's top 583 in every look) (round 0; superseded by Round 1
+  below: x 32 and 112; the panel does clip):
 
   | look | default | largest |
   |---|---|---|
@@ -1900,7 +1901,7 @@ order; milliseconds.
   of the `/`'s line; in `nested-basil` each shown heading row not enabled and the others enabled; at the largest size
   the panel at least 2.5 of its shortest row tall (357 and 238.33 against 233.33) and each shown row's title inside
   its row.
-- **Seen, each file read:** light and dark alike, the panel is a rounded card with a soft shadow on the material, the
+- **Seen, each file read** (round 0; superseded by Round 1 below: x 32 and 112; the panel does clip): light and dark alike, the panel is a rounded card with a soft shadow on the material, the
   highlighted row in the system's grey selection, titles only in the body style; the page's lines show beside it and
   around it, and the `/`'s line and its caret are never under it. In `nested-basil` the three heading rows are drawn
   in the tertiary grey, `Task`, `Bullet List`, `Quote` and `Numbered List` in the label colour. At the largest size the
@@ -1954,26 +1955,36 @@ order; milliseconds.
   - Whether a paste of a lone `/` opens nothing on a device.
   - At the largest text size the panel 10 pt clear of the screen's right edge (R21).
   - The scroll indicators flashed once when the nine rows open (R22), not again as he types the query.
+  - A cut last row above a page line (R24): does it read as one line?
 - **The controller's rulings, round 1:**
   - **R21:** the panel keeps 10 pt from the bounds' left and right edges whenever it fits, in both writing directions
-    (over the port of the web's `shift()` with no padding); a panel too wide for that is centred.
+    (over the port of the web's `shift()` with no padding).
   - **R22:** when the list opens with rows taller than the panel, its scroll indicators are flashed once; at open only.
   - **R23:** `DayRowSheetsUITests.test_day_row_sheets_looks` fixed on this branch, test code only.
+  - **R24:** the part-shown last row stays as the system list draws it, cut at the panel's edge; the panel's height is
+    not snapped to whole rows (the web's menu cuts its last row the same way; the remedy if wrong is a height snapped to
+    whole rows and a half, one function in `CaretListPlacement`).
+  - **R25:** `c706f0a2` keeps its `fix(native):` prefix (main carries 76 `fix(native):` commits; history is not
+    rewritten).
+  - The two parentheses in Task 9's M3 bullet were authorised by the controller (Task 9's deferred minor, carried to
+    this task), and now read "the first round's three runs".
 - **Round 1, as built:**
   - **The cut row (concern 1) was not a clipping fault.** The panel's material clips (`clipsToBounds`, a 13 pt
     continuous corner) and so does the list inside it (read off the views in a hosted probe). Read pixel by pixel at
     3x, round 0's `after-slept-well-default-light` and `-largest-light` show `Heading 3`'s (and `Heading 2`'s) glyphs
     cut flat at the panel's bottom edge, with the page's `Cherry tomatoes` (`Garden`) cut flat just under it: the
     two halves meet at the faint border and read as one line drawn past the panel. Nothing changed for it; a hosted
-    guard was added (`CaretListTests.the_rows_are_clipped_to_the_rounded_panel_and_its_shadow_is_not`: the view
-    holding the list clips with a 13 pt continuous corner and is the panel's bounds, the panel unclipped and drawing
-    the shadow, a row across the bottom draws nothing past it), green from its first run. The looks test can assert
+    guard was added (`CaretListTests.the_rows_are_clipped_to_the_rounded_panel_and_its_shadow_is_not`), green from its
+    first run: it proves the structure that clips (a view holding the list masks to its bounds with a 13 pt continuous
+    corner and is the panel's bounds; the panel itself unclipped, drawing the shadow), not the drawn look, which the
+    retaken screenshots show. The looks test can assert
     nothing more of it without pixels: the retaken screenshots are the proof.
   - **R21** in `CaretListPlacement.frame` (`sideMargin` 10). Cases changed: `shifted_inside_at_the_right_edge` 110 to
     100, `wide_shifted_inside` 744 to 734; added: the 360-wide panel in a 402 window anchored at 42 sits at 32, a panel
     that fits is unmoved (57; right to left 22), a `/` near the left edge pulled to 10 and no further (both directions,
     and 30 in bounds starting at 20), right to left at the right edge 100. Before, a panel wider than the bounds was
-    pushed flush with the right edge; the panel's width leaves 20 each side, so the centring is a guard only. The looks
+    pushed flush with the right edge; the panel's width leaves 20 each side, so the centring is a guard only, and it
+    has no test: `frame` works the width out itself (at most the bounds' width less 40), so no input reaches it. The looks
     test asserts the panel at least 10 pt inside the window's sides.
   - **R22:** `showCaretList(opening:)`, passed by the typed `/`'s open only; when the rows as laid out are taller than
     the placed panel, `CaretList.flashIndicators()` flashes at the next layout (`indicatorFlashes` counts). Hosted:
