@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+  import DaythreadCore
   import UIKit
 
   /// The list at the caret: a view the document owns, never first responder (D77's standing half). A system list of
@@ -13,6 +14,11 @@
       /// The trailing text of a row (`@`'s badge, 1f.3b); nil for every `/` row.
       let secondary: String?
       let pickable: Bool
+      /// The line under the title (the hint row's); drawn as the system's subtitle cell, read as the row's value.
+      var subtitle: String? = nil
+      /// The row whose height this one takes (a date row: `DateList.sizingTitle`), so a row whose words change with
+      /// each keystroke is measured once (Ruling 7); nil: measured as itself.
+      var sizedAs: String? = nil
     }
 
     /// A row where it stands, so two rows alike are two items.
@@ -43,11 +49,12 @@
     private var shownRowsHeight: (traits: Traits, width: CGFloat, height: CGFloat)?
 
     /// What a row's measured height depends on besides its width and words (a list cell's margins differ by
-    /// horizontal size class).
+    /// horizontal size class; a height is rounded to the display's pixels).
     private struct Traits: Hashable {
       let category: UIContentSizeCategory
       let legibilityWeight: UILegibilityWeight
       let horizontalSizeClass: UIUserInterfaceSizeClass
+      let displayScale: CGFloat
     }
 
     private struct LaidOut: Hashable {
@@ -55,13 +62,17 @@
       let width: CGFloat
       let title: String
       let secondary: String?
+      let subtitle: String?
     }
 
     /// Each row's height as laid out, measured once for the process: every screen's list shares them (R19), so a
-    /// new screen's first `/` builds no measuring list for a size, weight, size class and width already measured.
-    /// Unbounded but small (categories × weights × size classes × widths × ten rows); a later list of his own words
-    /// in `CaretList` must cap it.
+    /// new screen's first `/` builds no measuring list for a size, weight, size class, scale and width already
+    /// measured. Bounded: the `/` rows are ten fixed titles, and the `@` list's dates are measured as one sizing row
+    /// (`Row.sizedAs`) beside its one hint, however many dates he types (Ruling 7).
     private static var laidOutHeights: [LaidOut: CGFloat] = [:]
+
+    /// The measured heights kept for the process (tests).
+    static var measuredHeightsCount: Int { laidOutHeights.count }
 
     /// Empties the shared heights (tests that count the measuring lists).
     static func forgetMeasuredHeights() {
@@ -71,7 +82,7 @@
     private var traits: Traits {
       Traits(
         category: traitCollection.preferredContentSizeCategory, legibilityWeight: traitCollection.legibilityWeight,
-        horizontalSizeClass: traitCollection.horizontalSizeClass)
+        horizontalSizeClass: traitCollection.horizontalSizeClass, displayScale: traitCollection.displayScale)
     }
 
     private static var listConfiguration: UICollectionLayoutListConfiguration {
@@ -93,7 +104,7 @@
       }
 
       override var accessibilityValue: String? {
-        get { row?.secondary }
+        get { row?.secondary ?? row?.subtitle }
         set {}
       }
 
@@ -126,9 +137,16 @@
       var drawnState = state
       // A refused row is drawn as the system draws a disabled one (Ruling 5).
       if !row.pickable { drawnState.isDisabled = true }
-      var content = row.secondary == nil ? UIListContentConfiguration.cell() : UIListContentConfiguration.valueCell()
+      var content: UIListContentConfiguration
+      if let subtitle = row.subtitle {
+        // The hint (Ruling 4): the system's subtitle cell, drawn disabled as a row that cannot be picked is.
+        content = .subtitleCell()
+        content.secondaryText = subtitle
+      } else {
+        content = row.secondary == nil ? .cell() : .valueCell()
+        content.secondaryText = row.secondary
+      }
       content.text = row.title
-      content.secondaryText = row.secondary
       cell.contentConfiguration = content.updated(for: drawnState)
       // Clear on the panel's material, but the system's selected look for the highlighted row (Ruling 6).
       var background = UIBackgroundConfiguration.listPlainCell().updated(for: drawnState)
@@ -220,7 +238,10 @@
     }
 
     private static func sameWords(_ one: [Row], _ other: [Row]) -> Bool {
-      one.count == other.count && zip(one, other).allSatisfy { $0.title == $1.title && $0.secondary == $1.secondary }
+      one.count == other.count
+        && zip(one, other).allSatisfy {
+          $0.title == $1.title && $0.secondary == $1.secondary && $0.subtitle == $1.subtitle
+        }
     }
 
     /// The next row that can be picked that way, wrapping; the row scrolled into view as little as it can.
@@ -259,8 +280,7 @@
     /// One row's height at the current traits: a system list cell holding one short word, measured once per size
     /// category and weight for the process. The unit of the caps (two and a half rows at the accessibility sizes).
     var rowHeight: CGFloat {
-      let unit = LaidOut(
-        traits: traits, width: CaretListPlacement.width, title: Self.unitRow.title, secondary: Self.unitRow.secondary)
+      let unit = unitKey
       if let known = Self.laidOutHeights[unit] { return known }
       let measured = measure([Self.unitRow], width: CaretListPlacement.width).first ?? 0
       if measured > 0 { Self.laidOutHeights[unit] = measured }
@@ -269,19 +289,36 @@
 
     private static let unitRow = Row(title: "Task", secondary: nil, pickable: true)
 
+    private var unitKey: LaidOut {
+      LaidOut(
+        traits: traits, width: CaretListPlacement.width, title: Self.unitRow.title, secondary: Self.unitRow.secondary,
+        subtitle: nil)
+    }
+
     /// The shown rows' height laid out `width` wide at the current traits: at the accessibility sizes a title can wrap
     /// (`Numbered List` measured two lines from the third of them in 280 points) and make its row taller than
-    /// `rowHeight`. Each row is measured once per size category, weight and width for the process; the sum is kept
-    /// while the rows stay.
+    /// `rowHeight`. Each row is measured once per size category, weight, scale and width for the process (a row
+    /// `sizedAs` another as that one); the sum is kept while the rows stay.
     func rowsHeight(width: CGFloat) -> CGFloat {
       let traits = traits
       if let shown = shownRowsHeight, shown.traits == traits, shown.width == width { return shown.height }
       func key(_ row: Row) -> LaidOut {
-        LaidOut(traits: traits, width: width, title: row.title, secondary: row.secondary)
+        let measured = Self.measuredAs(row)
+        return LaidOut(
+          traits: traits, width: width, title: measured.title, secondary: measured.secondary,
+          subtitle: measured.subtitle)
       }
       var missing: [Row] = []
-      for row in rows where Self.laidOutHeights[key(row)] == nil && !missing.contains(where: { key($0) == key(row) }) {
+      for row in rows.map(Self.measuredAs)
+      where Self.laidOutHeights[key(row)] == nil && !missing.contains(where: { key($0) == key(row) }) {
         missing.append(row)
+      }
+      // The unit row is measured 280 wide: at that width, with rows to measure anyway, in the same list (a new size or
+      // scale builds one measuring list, not two).
+      if !missing.isEmpty, width == CaretListPlacement.width, Self.laidOutHeights[unitKey] == nil,
+        !missing.contains(where: { key($0) == unitKey })
+      {
+        missing.append(Self.unitRow)
       }
       if !missing.isEmpty {
         let heights = measure(missing, width: width)
@@ -290,6 +327,13 @@
       let height = rows.reduce(0) { $0 + (Self.laidOutHeights[key($1)] ?? rowHeight) }
       shownRowsHeight = (traits, width, height)
       return height
+    }
+
+    /// The row whose height `row` takes: its sizing row (with the sizing badge when it shows a badge), or itself.
+    private static func measuredAs(_ row: Row) -> Row {
+      guard let sizedAs = row.sizedAs else { return row }
+      return Row(
+        title: sizedAs, secondary: row.secondary == nil ? nil : DateList.sizingBadge, pickable: row.pickable)
     }
 
     /// `rows` laid out by the system in a list of their own `width` wide (a lone cell fits to a meaningless height),

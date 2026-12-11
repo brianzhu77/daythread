@@ -1219,6 +1219,16 @@ scale in the measured key (Task 4), the measured store's cap (Task 4), a hosted 
 
 ### Task 4, the count rule
 
+`DateListOpenTests.a_keystroke_with_the_lists_closed_reads_no_date` (hosted, iPhone 17 on iOS 26.5, `.large`, 390
+wide): 20 characters ` and then, and then ` typed at the end of `Call` on a fresh screen: `caretList` nil (no host
+made), `dateReadRuns` 0, `caretListPlacements` 0. Then `@` typed (the list opened: one `DateList.items` run, its
+rows applied and placed) and closed with `closeDateList()`; 20 more characters: `dateReadRuns`, `CaretList.applies`
+and `caretListPlacements` each unchanged (difference 0), `dateList` nil. `typing_dates_measures_no_row_twice`: after
+`@` and `1/` (the hint), nine readings `1/1` to `1/9` (`Fri, Jan 1, 2027` to `Sat, Jan 9, 2027`, each a new title),
+each typed and deleted: `CaretList.measuringListsBuilt` and `CaretList.measuredHeightsCount` unchanged (difference
+0). `the_display_scale_is_in_the_measured_key`: a scale changed from 3 to 2 with the list open builds exactly one
+measuring list (the sizing row and the unit row together, below). Counts of work, not times; the bars are Task 8's.
+
 ### Task 8, M4, M10, M1 turn about
 
 ## Decisions made while building
@@ -1341,6 +1351,66 @@ Built (the builder's notes):
   failed (`space-before-styled-words`); put back, `git diff` showed only this task's lines.
 
 ### Task 4
+
+- **Step 1, measured** (uncommitted probe, iPhone 17 simulator on iOS 26.5, both through a real `CaretList`'s
+  `rowsHeight(width:)` and through a bare system list of the same configuration; the two agreed to the point):
+
+  | Size | Width | `Wed, Sep 30, 2026` (sizing) | `Thu, Nov 26` | `Tue, Jan 5, 2027` | sizing + `365 days ago` | `Thu, Nov 26` + badge | `Tue, Jan 5, 2027` + badge | hint (subtitle, disabled) |
+  |---|---|---|---|---|---|---|---|---|
+  | `.large` | 280 | 52 | 52 | 52 | 74.67 | 52 | 52 | 68.33 |
+  | `.large` | 360 | 52 | 52 | 52 | 52 | 52 | 52 | 68.33 |
+  | `.accessibilityMedium` | 280 | 63.67 | 63.67 | 63.67 | 101.33 | 101.33 | 101.33 | 93.67 |
+  | `.accessibilityMedium` | 360 | 63.67 | 63.67 | 63.67 | 101.33 | 101.33 | 101.33 | 93.67 |
+  | `.accessibilityExtraExtraExtraLarge` | 280 | 155.33 | 155.33 | 155.33 | 284.67 | 284.67 | 284.67 | 272 |
+  | `.accessibilityExtraExtraExtraLarge` | 360 | 155.33 | **93.33** | 155.33 | 222.67 | **160.67** | 222.67 | 272 |
+
+  No date title is taller than the sizing row at any size measured, so Ruling 7 stands as written. It is not always
+  equal: at the largest size, 360 wide, a title without a year (`Thu, Nov 26`) fits one line (93.33) where the sizing
+  row wraps (155.33), so a panel of year-less rows there is measured up to 62 points a row taller than its rows (the
+  four days: 4 × 155.33 is capped at 380 anyway, the rows 373, 7 points of panel under them; one row: 62 points).
+  And at `.large`, 280 wide, the sizing row with its badge wraps (74.67) where a real date row with a badge measured
+  52: only at the wide figures (900 points and more), where the panel takes 22.67 points a row more than it needs.
+  Neither cuts a row; both are for the controller (Ruling 7's sizing row is his to change).
+- **Ruling 11's `@a@b` case: the brief's expected `(2, b)` is not the web's.** The web's expression
+  (`page-editor.tsx:1736`) finds no match in `@a@b` (run with node: `null`): the second `@` follows `a`, a word
+  character, and the query after the first may hold no `@`. `AtTrigger.reopening` follows the web and Ruling 11's own
+  expression; `AtTriggerTests` asserts nil for `@a@b` and `x @a@b`, and `(3, b)` for `@a @b` (also checked with
+  node). For the controller to confirm.
+- `dateListOpening`'s gates: `dateList == nil`, the inserted words (`@`, `＠`, or a read that ends a composition),
+  the Bool flags and the line's state (as `slashOpening`'s), then `AtTrigger.trigger`, then `AtTrigger.reopening`
+  only on a read that ends a composition. The reopening's scan runs after the Bool flags, not before them (the Global
+  Constraints' order puts it beside the words' check): the same answer, and the cheaper gates first.
+- `lineTextDidChange` reads the open lists first (`readSlash`, then `readDateList`), then the openings (`/`, then
+  `@`), and consumes the read once at the end unless still marking (1f.2's behaviour for `/` unchanged; the `/`
+  list's read was cleared up front before, which would have kept a pinyin `@` from opening the date list while the
+  `/` list was open). **A `/` typed while the `@` list is open does not open the `/` list** (`@11/20` is a date on
+  its way): `openSlashIfTyped` is gated on `dateList == nil` (Ruling 10's "never both", the `@` list keeping its query).
+  Typing `@` with the `/` list open opens the date list and closes the `/` list (`opening_one_list_closes_the_other`).
+- `readDateList` reads `DateList.items` again when the query or whether text is marked changed (a commit keeps the
+  words and changes `composing`); the selection's report and the text's report of one keystroke run it once.
+- The anchor: `DateList.items(query:today: today ?? pageDate, pageDate: pageDate, …)`; no list when both are nil.
+- The pick: `showCaretList`'s `onPick` is `{ _ in }` until Task 5's `pickDate`. `makeEventID` is made
+  (`{ UUID().uuidString.lowercased() }`) and not called yet. No announcement at open (Ruling 9 is Task 7's), and the
+  hint's `.staticText` trait is Task 7's; the hint's subtitle is the row's `accessibilityValue` already (the row's
+  doc comment says so).
+- **The measured key** gains the display scale and the subtitle; a row `sizedAs` another is keyed and measured as
+  `Row(title: sizedAs, secondary: secondary == nil ? nil : DateList.sizingBadge)`. **The unit row is measured in the
+  same list as the rows when the panel is 280 wide and both are missing** (`rowsHeight` is now worked before
+  `rowHeight` in `caretListInputs`): without it a display-scale change with the list open built two measuring lists
+  (the unit row's and the sizing row's; measured, `the_display_scale_is_in_the_measured_key` failed `before + 1`),
+  where the brief's test asks one. At the accessibility sizes (panel 350 or 360 wide) they are still two.
+- The test page adds `e`, an empty paragraph after `c`: the brief's "a new `@` in `p`'s next line" needs a line
+  whose words end as `@下周一` (`w` holds `Call`, and `Call@` opens nothing).
+- Guard tests, each shown to bite with its rule made dead (one run, not committed; `git diff` afterwards showed only
+  this task's lines): `!line.isMarkingText` taken out of `dateListOpening` →
+  `while_his_composition_commits_no_read_opens_it` failed (a read inside the commit's first report opened);
+  `measuredAs` returning the row itself → `typing_dates_measures_no_row_twice` failed (both counts); the display
+  scale left out of the key → `the_display_scale_is_in_the_measured_key` failed (no measuring list built);
+  `zPosition` 1001 not set → `the_panel_draws_above_the_tint_and_the_drop_line` failed.
+  `while_his_composition_commits_no_read_opens_it` is added in the feat commit (green at once, a guard): 1f.2's Task
+  5 minor ("the `isMarkingText` gate pinned by nothing") pinned for `@` by asking `dateListOpening` from inside the
+  commit's first report (`onComposingChange(false)`, `isMarkingText` true, nothing marked); the brief's
+  `setMarkedText("@")` case cannot reach that gate (a line holding marked text gives the page no read).
 
 ### Task 5
 

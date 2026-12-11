@@ -340,6 +340,21 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   size, measured); a title that wraps there (`Numbered List`, two lines from the third accessibility size in 280
   points, at the largest in 350 and 360) makes its row taller, and the panel's height comes from the rows as laid
   out, under the same caps. A change of the text size while it is open measures the rows again and places it again.
+  The `@` list (slice 1f.3b; the web's date list, `date-items.ts`) is the same panel, placed the same way, at the `@`.
+  It opens when he types `@` or `＠` in any line he can type in, a to-do's included, at the line's start or after
+  anything but a letter, a digit or one of `. _ % + - @ ＠` (a chip before it counts as no letter), or when a
+  composition commits one; a composition that commits an `@word` which reads, or may still read, as a date (`＠明天`)
+  opens it over that word. Pasted words, a change from outside, marked text, an undo or a redo open nothing; opening
+  it closes the `/` list, and a `/` typed in its query is the date's. It reads the words from the `@` to the caret
+  against the page's day (today's on a page with none): with nothing typed, four rows, the page's day and the three
+  after it (`Thu, Nov 26`, the year only when not the page's); with a date read, that one row (`Fri, Nov 27`); on the
+  way to one (`Nov`, `11/`), and while words are being composed, the one row `Keep typing a date` over
+  `Nov 20 · Fri · 3pm`, the system's subtitle cell in its disabled state, never highlighted and never picked. From a
+  width of 900 points a date row also shows its badge as the row's value, as the web does (none on a phone or an iPad in portrait). Once
+  the words can no longer become a date (`@brian`) it closes and his words stay; it also closes by the `/` list's
+  rules (the caret out of the query or the line, a selection, the `@` gone, editing ended, another page). Each date
+  row is measured as one sizing row (`Wed, Sep 30, 2026`), so typing dates measures no new row. The panel draws over
+  the tint and the line that shows where a held line lands.
 - **Separator:** one hairline in the system's separator colour.
 - **Placeholder:** a `rectangle.dashed` symbol and the block's name in secondary colour.
 - **Guest row** (slice 1d.2a; today's draft's suggestions): a list cell that is no line of the page. The system's
