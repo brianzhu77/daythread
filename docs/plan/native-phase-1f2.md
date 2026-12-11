@@ -1286,6 +1286,20 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
 
 ### Task 1
 
+- **The fixture's "nine" is the app's subset, asserted by the script.** `lists/slash.json` carries every item the web lists
+  (with smart notes off); the script holds each case's titles among the app's nine (Task, Bullet List, Heading 2,
+  Heading 1, Heading 3, Quote, Numbered List, Body, Separator) to the brief's table and the count to 24.
+- **`page-editor.tsx` keeps icons and `onItemClick`s only.** `slashIcons` is now keyed by BlockNote's own item `key`
+  (not by title), the library's items are found by `key` (BlockNote 0.56 sets it at runtime; its types do not declare it,
+  so one cast in `getItems` says so), and `getItems` returns `slashItems(...)` mapped by `key` through `itemOf:
+  Record<SlashKey, MenuEntry>`, so the typecheck refuses a key with no item. Title, aliases and group of every row come
+  from `slash-items.ts`. A library item no longer carries BlockNote's `key` or `subtext` into the menu (the menu reads
+  neither; `subtext` was `undefined` before too).
+- **Step 6 (the look on port 3761) is the controller's**, not run here: the same rows, order, icons and groups, and `/h2`
+  listing `Heading 2` alone, are asserted in `tests/slash-items.test.ts` and the fixture, not looked at in a browser.
+- **Counts:** `npm test` 1535 tests, 1521 pass, 14 skipped, 0 fail before; 1541 tests, 1527 pass, 14 skipped, 0 fail
+  after. The Core's `swift test` 590 tests in 75 suites before, 591 in 76 after.
+
 ### Task 2
 
 ### Task 3
