@@ -1302,6 +1302,10 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
 
 ### Task 2
 
+- **The filter** compares the lowercased title and aliases with the lowercased query through `NSString.range(of:options: .literal)`, so it is UTF-16 code units without canonical equivalence; the empty query returns `all` before any search (`range(of: "")` finds nothing, JavaScript's `includes("")` is true). The query is not trimmed. Swift's `lowercased()` agrees with `toLowerCase()` on every word and query of the 24 cases (`TASK`, `任务`, `Body`, `Heading 2`); the two differ only for special-casing (for example a capital I with a dot), which no word here holds.
+- **The tests** read the cases by name (`@Test(arguments:)` over the names), so the argument is a `String`; the test constants are named `entry`, `wanted`, `listed`, `made`, `everything` (none is a function's name).
+- **Counts:** the Core's `swift test` 617 tests in 78 suites before, 621 in 79 after (four test functions; the parameterised one counts once).
+
 ### Task 3
 
 - `EditablePage.markChanged()` (internal, in `EditablePage.swift`) is new: `changed` is private to that file and
