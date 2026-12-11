@@ -1,0 +1,860 @@
+[
+  {
+    "name": "everything",
+    "query": "",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Task",
+        "aliases": [
+          "todo",
+          "task",
+          "任务"
+        ]
+      },
+      {
+        "title": "Page",
+        "aliases": [
+          "page",
+          "subpage",
+          "页面"
+        ]
+      },
+      {
+        "title": "Link to page",
+        "aliases": [
+          "link",
+          "[[",
+          "链接",
+          "引用"
+        ]
+      },
+      {
+        "title": "Database",
+        "aliases": [
+          "database",
+          "table",
+          "db",
+          "chart",
+          "dashboard",
+          "数据库",
+          "表格",
+          "图表",
+          "仪表盘"
+        ]
+      },
+      {
+        "title": "Button",
+        "aliases": [
+          "button",
+          "按钮"
+        ]
+      },
+      {
+        "title": "Synced block",
+        "aliases": [
+          "synced",
+          "sync",
+          "同步"
+        ]
+      },
+      {
+        "title": "Bullet List",
+        "aliases": [
+          "ul",
+          "li",
+          "list",
+          "bulletlist",
+          "bullet list"
+        ]
+      },
+      {
+        "title": "Heading 2",
+        "aliases": [
+          "h2",
+          "heading2",
+          "subheading"
+        ]
+      },
+      {
+        "title": "Heading 1",
+        "aliases": [
+          "h",
+          "heading1",
+          "h1"
+        ]
+      },
+      {
+        "title": "Heading 3",
+        "aliases": [
+          "h3",
+          "heading3",
+          "subheading"
+        ]
+      },
+      {
+        "title": "Quote",
+        "aliases": [
+          "quotation",
+          "blockquote",
+          "bq"
+        ]
+      },
+      {
+        "title": "Numbered List",
+        "aliases": [
+          "ol",
+          "li",
+          "list",
+          "numberedlist",
+          "numbered list"
+        ]
+      },
+      {
+        "title": "Body",
+        "aliases": [
+          "p",
+          "paragraph",
+          "body",
+          "text",
+          "正文"
+        ]
+      },
+      {
+        "title": "Separator",
+        "aliases": [
+          "divider",
+          "hr",
+          "line",
+          "horizontal rule",
+          "separator",
+          "---",
+          "分隔线"
+        ]
+      },
+      {
+        "title": "Image",
+        "aliases": [
+          "image",
+          "imageUpload",
+          "upload",
+          "img",
+          "picture",
+          "media",
+          "url"
+        ]
+      },
+      {
+        "title": "File",
+        "aliases": [
+          "file",
+          "upload",
+          "embed",
+          "media",
+          "url"
+        ]
+      },
+      {
+        "title": "CSV",
+        "aliases": [
+          "csv",
+          "import",
+          "tsv",
+          "导入"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "h",
+    "query": "h",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Database",
+        "aliases": [
+          "database",
+          "table",
+          "db",
+          "chart",
+          "dashboard",
+          "数据库",
+          "表格",
+          "图表",
+          "仪表盘"
+        ]
+      },
+      {
+        "title": "Heading 2",
+        "aliases": [
+          "h2",
+          "heading2",
+          "subheading"
+        ]
+      },
+      {
+        "title": "Heading 1",
+        "aliases": [
+          "h",
+          "heading1",
+          "h1"
+        ]
+      },
+      {
+        "title": "Heading 3",
+        "aliases": [
+          "h3",
+          "heading3",
+          "subheading"
+        ]
+      },
+      {
+        "title": "Body",
+        "aliases": [
+          "p",
+          "paragraph",
+          "body",
+          "text",
+          "正文"
+        ]
+      },
+      {
+        "title": "Separator",
+        "aliases": [
+          "divider",
+          "hr",
+          "line",
+          "horizontal rule",
+          "separator",
+          "---",
+          "分隔线"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "head",
+    "query": "head",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Heading 2",
+        "aliases": [
+          "h2",
+          "heading2",
+          "subheading"
+        ]
+      },
+      {
+        "title": "Heading 1",
+        "aliases": [
+          "h",
+          "heading1",
+          "h1"
+        ]
+      },
+      {
+        "title": "Heading 3",
+        "aliases": [
+          "h3",
+          "heading3",
+          "subheading"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "h2",
+    "query": "h2",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Heading 2",
+        "aliases": [
+          "h2",
+          "heading2",
+          "subheading"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "heading-2-by-title",
+    "query": "heading 2",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Heading 2",
+        "aliases": [
+          "h2",
+          "heading2",
+          "subheading"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "li",
+    "query": "li",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Link to page",
+        "aliases": [
+          "link",
+          "[[",
+          "链接",
+          "引用"
+        ]
+      },
+      {
+        "title": "Bullet List",
+        "aliases": [
+          "ul",
+          "li",
+          "list",
+          "bulletlist",
+          "bullet list"
+        ]
+      },
+      {
+        "title": "Numbered List",
+        "aliases": [
+          "ol",
+          "li",
+          "list",
+          "numberedlist",
+          "numbered list"
+        ]
+      },
+      {
+        "title": "Separator",
+        "aliases": [
+          "divider",
+          "hr",
+          "line",
+          "horizontal rule",
+          "separator",
+          "---",
+          "分隔线"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "list",
+    "query": "list",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Bullet List",
+        "aliases": [
+          "ul",
+          "li",
+          "list",
+          "bulletlist",
+          "bullet list"
+        ]
+      },
+      {
+        "title": "Numbered List",
+        "aliases": [
+          "ol",
+          "li",
+          "list",
+          "numberedlist",
+          "numbered list"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "to",
+    "query": "to",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Task",
+        "aliases": [
+          "todo",
+          "task",
+          "任务"
+        ]
+      },
+      {
+        "title": "Link to page",
+        "aliases": [
+          "link",
+          "[[",
+          "链接",
+          "引用"
+        ]
+      },
+      {
+        "title": "Button",
+        "aliases": [
+          "button",
+          "按钮"
+        ]
+      },
+      {
+        "title": "Separator",
+        "aliases": [
+          "divider",
+          "hr",
+          "line",
+          "horizontal rule",
+          "separator",
+          "---",
+          "分隔线"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "task-in-chinese",
+    "query": "任务",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Task",
+        "aliases": [
+          "todo",
+          "task",
+          "任务"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "task-upper-case",
+    "query": "TASK",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Task",
+        "aliases": [
+          "todo",
+          "task",
+          "任务"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "separator-in-chinese",
+    "query": "分隔线",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Separator",
+        "aliases": [
+          "divider",
+          "hr",
+          "line",
+          "horizontal rule",
+          "separator",
+          "---",
+          "分隔线"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "three-dashes",
+    "query": "---",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Separator",
+        "aliases": [
+          "divider",
+          "hr",
+          "line",
+          "horizontal rule",
+          "separator",
+          "---",
+          "分隔线"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "hr",
+    "query": "hr",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Separator",
+        "aliases": [
+          "divider",
+          "hr",
+          "line",
+          "horizontal rule",
+          "separator",
+          "---",
+          "分隔线"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "body-in-chinese",
+    "query": "正文",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Body",
+        "aliases": [
+          "p",
+          "paragraph",
+          "body",
+          "text",
+          "正文"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "body-by-title",
+    "query": "Body",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Body",
+        "aliases": [
+          "p",
+          "paragraph",
+          "body",
+          "text",
+          "正文"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "text",
+    "query": "text",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Body",
+        "aliases": [
+          "p",
+          "paragraph",
+          "body",
+          "text",
+          "正文"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "q",
+    "query": "q",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Quote",
+        "aliases": [
+          "quotation",
+          "blockquote",
+          "bq"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "sub",
+    "query": "sub",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Page",
+        "aliases": [
+          "page",
+          "subpage",
+          "页面"
+        ]
+      },
+      {
+        "title": "Heading 2",
+        "aliases": [
+          "h2",
+          "heading2",
+          "subheading"
+        ]
+      },
+      {
+        "title": "Heading 3",
+        "aliases": [
+          "h3",
+          "heading3",
+          "subheading"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "p",
+    "query": "p",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Page",
+        "aliases": [
+          "page",
+          "subpage",
+          "页面"
+        ]
+      },
+      {
+        "title": "Link to page",
+        "aliases": [
+          "link",
+          "[[",
+          "链接",
+          "引用"
+        ]
+      },
+      {
+        "title": "Body",
+        "aliases": [
+          "p",
+          "paragraph",
+          "body",
+          "text",
+          "正文"
+        ]
+      },
+      {
+        "title": "Separator",
+        "aliases": [
+          "divider",
+          "hr",
+          "line",
+          "horizontal rule",
+          "separator",
+          "---",
+          "分隔线"
+        ]
+      },
+      {
+        "title": "Image",
+        "aliases": [
+          "image",
+          "imageUpload",
+          "upload",
+          "img",
+          "picture",
+          "media",
+          "url"
+        ]
+      },
+      {
+        "title": "File",
+        "aliases": [
+          "file",
+          "upload",
+          "embed",
+          "media",
+          "url"
+        ]
+      },
+      {
+        "title": "CSV",
+        "aliases": [
+          "csv",
+          "import",
+          "tsv",
+          "导入"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "one",
+    "query": "1",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Heading 1",
+        "aliases": [
+          "h",
+          "heading1",
+          "h1"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a-space",
+    "query": " ",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Link to page",
+        "aliases": [
+          "link",
+          "[[",
+          "链接",
+          "引用"
+        ]
+      },
+      {
+        "title": "Synced block",
+        "aliases": [
+          "synced",
+          "sync",
+          "同步"
+        ]
+      },
+      {
+        "title": "Bullet List",
+        "aliases": [
+          "ul",
+          "li",
+          "list",
+          "bulletlist",
+          "bullet list"
+        ]
+      },
+      {
+        "title": "Heading 2",
+        "aliases": [
+          "h2",
+          "heading2",
+          "subheading"
+        ]
+      },
+      {
+        "title": "Heading 1",
+        "aliases": [
+          "h",
+          "heading1",
+          "h1"
+        ]
+      },
+      {
+        "title": "Heading 3",
+        "aliases": [
+          "h3",
+          "heading3",
+          "subheading"
+        ]
+      },
+      {
+        "title": "Numbered List",
+        "aliases": [
+          "ol",
+          "li",
+          "list",
+          "numberedlist",
+          "numbered list"
+        ]
+      },
+      {
+        "title": "Separator",
+        "aliases": [
+          "divider",
+          "hr",
+          "line",
+          "horizontal rule",
+          "separator",
+          "---",
+          "分隔线"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "nothing",
+    "query": "xyz",
+    "onTemplate": false,
+    "items": []
+  },
+  {
+    "name": "page",
+    "query": "page",
+    "onTemplate": false,
+    "items": [
+      {
+        "title": "Page",
+        "aliases": [
+          "page",
+          "subpage",
+          "页面"
+        ]
+      },
+      {
+        "title": "Link to page",
+        "aliases": [
+          "link",
+          "[[",
+          "链接",
+          "引用"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "template-p",
+    "query": "p",
+    "onTemplate": true,
+    "items": [
+      {
+        "title": "Link to page",
+        "aliases": [
+          "link",
+          "[[",
+          "链接",
+          "引用"
+        ]
+      },
+      {
+        "title": "Body",
+        "aliases": [
+          "p",
+          "paragraph",
+          "body",
+          "text",
+          "正文"
+        ]
+      },
+      {
+        "title": "Separator",
+        "aliases": [
+          "divider",
+          "hr",
+          "line",
+          "horizontal rule",
+          "separator",
+          "---",
+          "分隔线"
+        ]
+      },
+      {
+        "title": "Image",
+        "aliases": [
+          "image",
+          "imageUpload",
+          "upload",
+          "img",
+          "picture",
+          "media",
+          "url"
+        ]
+      },
+      {
+        "title": "File",
+        "aliases": [
+          "file",
+          "upload",
+          "embed",
+          "media",
+          "url"
+        ]
+      }
+    ]
+  }
+]
