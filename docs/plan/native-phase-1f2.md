@@ -1290,6 +1290,19 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
 
 ### Task 3
 
+- `EditablePage.markChanged()` (internal, in `EditablePage.swift`) is new: `changed` is private to that file and
+  `setKind` and `pick` live in another. It sets `changed` and clears `lastShortcut`.
+- The typed shortcut now sets the emptied words, then calls `changeKind(at:to:)`; `ShortcutTests` unchanged (8 tests
+  before and after). Its behaviour is the same: it never checks `canHoldHeading`.
+- `makeDivider(of:at:replacing:)` looks at the sibling after the line in both modes (the divider is inserted
+  after the line, or takes its place).
+- `canPick` for a heading whose line already is that heading (emptied by the pick) skips `canHoldHeading`: the pick
+  then only removes the query. A nested heading line is stored by the web too; this keeps the pick from refusing it.
+- `pick` and `setKind` refuse a heading by the line's path alone (top level, no nested lines): a line under a
+  parent that is not a drawn kind cannot be found by `editablePath`, so it is refused earlier.
+- A range is refused when it is empty, past the line's length, or does not start at `0x2F` of `InlineContent.plain`
+  (a chip is one unit, `U+FFFC`).
+
 ### Task 4
 
 ### Task 5
