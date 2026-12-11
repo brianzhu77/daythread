@@ -1481,6 +1481,10 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
   'DocumentViewController' has no member 'pickSlash'`; the UI test failed at its wait after the tap (`SlashUITests.swift:84`,
   the line after `Long walk` still `bulletListItem "/"` after 10 s) with the frame checks before it passing.
   **Bite** (not committed, put back by hand): `didSelectItemAt` with `onPick` removed failed the UI test the same way.
+- **Counts:** `SlashPickScreenTests` 7 tests (passed at the first green run); all `DaythreadEditorTests` 568 tests in 39
+  suites before, 575 in 40 after (1 known issue both times); the editor's `swift test` 67 in 8 both times; the Mac
+  Catalyst build succeeds; `-only-testing:DaythreadTests` at the head 914 Swift tests in 65 suites (1 known issue,
+  `SoonTests`' own) and 39 XCTests (6 skipped), passed; `SlashUITests` 1 test, passed.
 
 ### Task 7
 
