@@ -5251,7 +5251,8 @@ system's drop): an accepted difference. The line numbers above had moved (Correc
   Correction 9, ruled R10); on the phone the panel shows about seven of the nine and scrolls. The web's caps stay:
   `min(280, width - 40)` wide, at most `min(380, half the visible height)` tall (Correction 15). It may cover lines near
   the `/`, never the `/`'s own line, and stays at least 10 pt clear of it and of the keyboard (measured on the
-  simulator).*
+  simulator). It keeps 10 pt from the screen's left and right edges whenever it fits (plan 1f.2, R21; the web's
+  `shift()` keeps none), and when it opens with more rows than it shows its scroll indicators are flashed once (R22).*
 - **Horizontally regular (iPad, the Mac).** The list floats at the caret's rect, 280 pt wide, below the caret unless
   under 300 pt of room (the web's rule), at most 8 rows, in the system's popover material and shadow; it follows the
   caret's rect after each keystroke and after `revealCaret`'s own scroll (`:1333`, `:1879-1890`, which scrolls while he
@@ -5259,8 +5260,9 @@ system's drop): an accepted difference. The line numbers above had moved (Correc
   keyboard guide does not cover the list, which is placed by the caret alone.
   *As built (1f.2): the same panel at every width, 280 pt wide and at most 420 tall from 900 pt wide (plan 1f.2,
   Correction 15). It is placed against the words from the `/` to the caret, not the caret, so it does not slide with
-  each letter (Correction 7); no scroll closes it, his or the page's (Correction 14). iPad and the Mac are his hand
-  checks.*
+  each letter (Correction 7); no scroll closes it, his or the page's (Correction 14). It keeps 10 pt from the window's
+  left and right edges whenever it fits (R21), and flashes its scroll indicators once when it opens with rows hidden
+  (R22). iPad and the Mac are his hand checks.*
 - **Which form where.** The list follows the size class (a trait change while it is open moves it); the bar follows the
   device (§19.7): an iPhone has the accessory bar, an iPad the shortcuts bar in every size class.
   *As built (1f.2): one placement, the web's, at every width; the size class changes only its figures, and a trait

@@ -1952,5 +1952,50 @@ order; milliseconds.
   - VoiceOver: `9 choices` heard whole after the typed `/`, the rows where the panel sits, the line's custom actions
     picking.
   - Whether a paste of a lone `/` opens nothing on a device.
+  - At the largest text size the panel 10 pt clear of the screen's right edge (R21).
+  - The scroll indicators flashed once when the nine rows open (R22), not again as he types the query.
+- **The controller's rulings, round 1:**
+  - **R21:** the panel keeps 10 pt from the bounds' left and right edges whenever it fits, in both writing directions
+    (over the port of the web's `shift()` with no padding); a panel too wide for that is centred.
+  - **R22:** when the list opens with rows taller than the panel, its scroll indicators are flashed once; at open only.
+  - **R23:** `DayRowSheetsUITests.test_day_row_sheets_looks` fixed on this branch, test code only.
+- **Round 1, as built:**
+  - **The cut row (concern 1) was not a clipping fault.** The panel's material clips (`clipsToBounds`, a 13 pt
+    continuous corner) and so does the list inside it (read off the views in a hosted probe). Read pixel by pixel at
+    3x, round 0's `after-slept-well-default-light` and `-largest-light` show `Heading 3`'s (and `Heading 2`'s) glyphs
+    cut flat at the panel's bottom edge, with the page's `Cherry tomatoes` (`Garden`) cut flat just under it: the
+    two halves meet at the faint border and read as one line drawn past the panel. Nothing changed for it; a hosted
+    guard was added (`CaretListTests.the_rows_are_clipped_to_the_rounded_panel_and_its_shadow_is_not`: the view
+    holding the list clips with a 13 pt continuous corner and is the panel's bounds, the panel unclipped and drawing
+    the shadow, a row across the bottom draws nothing past it), green from its first run. The looks test can assert
+    nothing more of it without pixels: the retaken screenshots are the proof.
+  - **R21** in `CaretListPlacement.frame` (`sideMargin` 10). Cases changed: `shifted_inside_at_the_right_edge` 110 to
+    100, `wide_shifted_inside` 744 to 734; added: the 360-wide panel in a 402 window anchored at 42 sits at 32, a panel
+    that fits is unmoved (57; right to left 22), a `/` near the left edge pulled to 10 and no further (both directions,
+    and 30 in bounds starting at 20), right to left at the right edge 100. Before, a panel wider than the bounds was
+    pushed flush with the right edge; the panel's width leaves 20 each side, so the centring is a guard only. The looks
+    test asserts the panel at least 10 pt inside the window's sides.
+  - **R22:** `showCaretList(opening:)`, passed by the typed `/`'s open only; when the rows as laid out are taller than
+    the placed panel, `CaretList.flashIndicators()` flashes at the next layout (`indicatorFlashes` counts). Hosted:
+    1 after `/` in 390x844, still 1 after `h` and after a redraw, nothing made by a keystroke with the list closed; 0
+    for two rows opened in a 390x1200 window (nine rows never fit: every cap is 420 or less against 468).
+  - **R23, the cause:** the rotation branch runs only when the simulator turns the app. In every recorded run before
+    this slice it did not (1f.3a's whole run: `DraftUITests` landscape skipped in part a, "two landscape tests" in
+    part b; 1e.3c: "the simulator did not turn the app"), so the `upright` wait was never reached. In this slice's
+    runs the same simulator (`iPhone 17`, iOS 26.5, the only one of that name on 26.5) turns the app: `DraftUITests`
+    and `RowUITests` landscape passed, only `MorningUITests`' skipped. Turned, the landscape touches open `Fix the
+    door`'s line (the page's designed jump), `Stop repeating`'s row leaves the screen and is not kept, and back upright
+    the wait never sees it. Not the seed (3749's dates change a tag's weekday word, no row), not the jump (1e.3c's
+    rule), not a merged slice. Why the simulator turns now is not established. The test now waits for the window
+    upright, scrolls to the top and `reach`es the row before reading its width; alone: passed, 520 s.
+  - **Runs at `54e9478b`**, each inside the lock with its watchdog, the clock between 03:16 and 04:56, free disk 63 GB
+    or more: all `DaythreadEditorTests` 624 tests in 44 suites passed (1 known issue, `PillTests`), 275 s; `swift
+    test` 72 in 8 suites; the Catalyst build succeeded. `SlashCostTests` with the budget on: M10 median 0.0000 ms
+    (none) and 0.0007 ms (`/`) against 0.1; M2 11.95 ms against 16 (no measuring list built, 7 cells each); M3 open
+    7.06 ms against 8.33 (closed 3.37, difference 3.68, R20); the scroll 1.23 open, 0.89 closed, difference 0.34 against
+    1. The looks again: passed, 471 s with the build; the default panel at x 57 (`nested-basil` 112, was 112.67), the
+    largest at x 32 to 392; the sixteen screenshots replaced. The whole run: app unit tests 836 s (914 Swift tests in
+    65 suites, 1 known issue; 39 XCTests, 6 skipped), passed; `--part a` 1751 s (72 tests, 1 skipped), passed;
+    `--part b` 1907 s (71 tests, 10 skipped), passed, `test_day_row_sheets_looks` among them with the app turned.
 
 ### Task 11
