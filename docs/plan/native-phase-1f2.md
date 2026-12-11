@@ -1397,6 +1397,16 @@ order; milliseconds.
     with nested lines turns from refused to allowed for the headings with no change of structure. Nothing changed.
   - **Kept: nothing.** M3 stays at 3.66, 3.83, 3.93 against 2 (the three runs of round 1 above); the bar's fate is the
     controller's.
+- **M3: missed: 3.57 to 4.11 against 2 (Correction 6); ruled accepted, R20; the bar kept by the test is 8.33 ms
+  absolute.** The six differences: 4.11, 3.60, 3.57 (the code at `9bae7a17`), 3.66, 3.83, 3.93 (`c24b64c6`); the
+  list-open medians beside them: 7.57, 7.02, 7.11, 7.00, 7.30, 7.37. The test is now
+  `a_keystroke_with_the_list_open_is_within_a_frame`: the list-open median under 8.33 ms (one frame at 120 Hz); it
+  prints the closed median and the difference every run. Shown to bite once (the limit 0.001 ms, not committed, put
+  back, `cmp` equal): `median(open) < 0.001` failed at `SlashCostTests.swift:201`.
+- **Round 2, `SlashCostTests` once more** (the code at `c24b64c6` with the renamed test; load average 50), passed, ms:
+  M10 `x` 0.0001, `/` 0.0017 (bar 0.1); M2 median of 20 fresh screens 10.85 (bar 16), the unmeasured first 35.91, min
+  8.91, max 47.99, reopen 5.60; M3 open 7.58 (bar 8.33), closed 3.36, difference 4.22 (Correction 6's 2, accepted
+  missed: this run is above the six's range); scroll open 1.12, closed 0.94, difference 0.18 (bar 1), 60 placements.
 - **M1, turn about** (the list closed): main at `f415a912` (Task 1's merge, `origin/main`) in a detached worktree in the
   builder's scratch folder with its own derived data, the head at `9bae7a17` plus this task's test file (nothing of
   the app changed), each built once (`build-for-testing`), then `test-without-building` with the budget variable and
@@ -1813,6 +1823,16 @@ order; milliseconds.
   end with the instrumentation removed; the editor's `swift test` 68 in 8; the Mac Catalyst build succeeds;
   `SlashUITests` alone (`ui-test.sh -only-testing:DaythreadUITests/SlashUITests`, on 3750, from 01:00) 2 tests,
   passed.
+- **Ruled (controller, R20).** Correction 6's bar (a keystroke with the list open within 2 ms of one without) is not
+  met: 3.6 to 4.1 ms over six runs. The cost is the system list applying a changed set of rows and configuring their
+  cells (the bounded look moved nothing); removing it means drawing the rows without the system's list cells, which
+  this slice does not do. What he feels is the whole keystroke with the list open, about 7.0 to 7.6 ms on a loaded
+  machine, under one frame at 120 Hz (8.33 ms). So the test is `a_keystroke_with_the_list_open_is_within_a_frame`,
+  its bar the list-open median under 8.33 ms; the closed median and the difference are still measured and printed
+  every run, and no longer fail it. *Cost if wrong:* on a slower device a keystroke in the list's query could drop a
+  frame at 120 Hz; the remedy is rows drawn without the system's list cells, a slice of its own.
+- **Counts (round 2):** all `DaythreadEditorTests` without the budget variable 616 tests in 44 suites (1 known issue)
+  before and after (the test renamed, none added); the editor's `swift test` 68 in 8.
 
 ### Task 10
 

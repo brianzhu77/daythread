@@ -148,8 +148,10 @@
 
       /// M3 (Correction 6): on the 300-line page, 50 keystrokes alternating `h` and a backspace after a `/` (the list
       /// open throughout, its rows changing each time), each to the page's list laid out; then the same 50 in the line
-      /// with no `/`. The median of each and their difference, bar 2 ms.
-      @Test func a_keystroke_with_the_list_open_is_within_two_milliseconds() throws {
+      /// with no `/`. The median of each and their difference, printed; bar: the list-open median under a frame at 120 Hz.
+      // Correction 6's 2 ms difference was measured at 3.6 to 4.1 and ruled accepted (R20, the plan's Task 9): the cost
+      // is the system list's apply and cells. What he feels is the whole keystroke, so the bar is one 120 Hz frame.
+      @Test func a_keystroke_with_the_list_open_is_within_a_frame() throws {
         let screen = try Screen.editing(longPage())
         let controller = screen.controller
         let typedIn = try caretInLine150(of: screen)
@@ -194,8 +196,9 @@
         print(
           "M3: 50 keystrokes (h, backspace) on 300 lines in line 150, to the list laid out: the list open runs"
             + " \(milliseconds(open)), median \(shown(median(open))) ms; closed runs \(milliseconds(closed)),"
-            + " median \(shown(median(closed))) ms; difference \(shown(difference)) ms (bar 2 ms)")
-        #expect(difference < 2, "ms, a keystroke with the list open beside one with it closed")
+            + " median \(shown(median(closed))) ms; difference \(shown(difference)) ms (Correction 6's 2 ms,"
+            + " accepted missed, R20); the open median's bar 8.33 ms")
+        #expect(median(open) < 8.33, "ms, a keystroke with the list open, one frame at 120 Hz")
       }
 
       /// A scroll with the list open (Correction 14): the 300-line page, the list open in line 150, 60 steps of 4
