@@ -1280,6 +1280,14 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
 
 ### Task 5, the count rule
 
+- `a_keystroke_with_the_list_closed_builds_lays_out_and_filters_nothing` (on `iPhone 17, OS=26.5`): 20 characters
+  (` and then and then a`, one `insertText` each) typed in `w` on a fresh screen: `caretList` nil (no host made),
+  `slashFilterRuns` 0, `caretListPlacements` 0. Then `/` typed (the list opens: the host made, one placement at least)
+  and deleted (closed), and 20 more characters: `CaretList.applies`, `caretListPlacements` and `slashFilterRuns` each
+  unchanged across the 20 (a difference of 0 each), `slash` nil. Counts of work, not times; the times are Task 9's.
+- A scroll with the list closed costs what it did before this task: `pageDidScroll`'s one `caretListAnchor != nil`
+  check. `slash` adds no check there (a hidden list, Ruling 3, has no anchor either).
+
 ### Task 9, M2, M3, M10, a scroll with the list open, M1 turn about
 
 ## Decisions made while building
@@ -1371,6 +1379,48 @@ the `DraftUITests.swift:400` / `:1167` ordering, if either flakes (Global Constr
   scroll: the frame's 844 less the bottom safe area of 4; the top inset is 62).
 
 ### Task 5
+
+- **The gates run in the Global Constraints' order** (the pre-flight ruling over the brief's list): in
+  `lineTextDidChange`, after `read`, `slash == nil`; then `slashOpening`: the inserted words compared with `"/"` (or,
+  for a read that ends a composition, their last character), then the flags (`isMarkingText`, `isGivingUpKeyboard`,
+  `leavingPage`, `committingFromOutside`, `changeIsPasted`, `isFirstResponder`, the line still the read's row), the
+  `editableIDs` set read, then the one dictionary read (`rowsByID`, a to-do opens nothing), then
+  `SlashTrigger.trigger` with the line's words and selection. It takes no page and walks nothing.
+- **`lastRead` is consumed at every report but one**: committed marked text is reported twice, inside
+  `super.unmarkText` (`isMarkingText` still set) and after it. A read made in the first is kept for the second (the
+  marking gate refuses it there), so a pinyin commit ending in `/` opens the list. Otherwise `lineTextDidChange`
+  clears it whatever the answer, as do a key the page takes (`pageTakes`, after its own `absorb`) and a line ending
+  editing (its commit is read there): a read never outlives its report. `commitHeld` calls no `absorb`, so a
+  composition merged with a held change stores nothing (Ruling 8).
+- **The paste flag** wraps all of `paste(_:)` (the plain `super.paste` and the cleaned `insertText`), `replacePending`'s
+  `replace`, and `flatten`'s two writes. `flatten` runs inside `absorb`, after the change, so its flag is down by the
+  time the gates read it; it is set as the brief says, and the words it makes are never a lone `/` anyway (a lone `/`
+  needs no cleaning). A drop of a lone `/` (no cleaning, the system's own drop) is not flagged: it opens the list.
+- **The rows** are `SlashList.items(query:)` (counted in `slashFilterRuns`), each `pickable` from
+  `canPick(kind, in: row, removing: trigger..<caret)` against the page, anchored at `trigger..<caret`. The open lists
+  `SlashList.all` with no filter run. `onPick` does nothing (Task 6).
+- **Read only when the query changed.** A typed change reports its selection BEFORE `read` has given the page its
+  words, so `canPick` would refuse every row against the page's shorter line: `lineSelectionDidChange` reads the list
+  only when the line's text is what the page last synced (`text == syncedText`), and the change's own report reads it.
+  A read whose query is the one read last runs no filter and shows nothing again, except after a redraw (`afresh`),
+  when the page under the rows may have changed (a sync nesting the line refuses the headings).
+- **Ruling 3, as built:** a query that lists something sets `usefulLength` to its UTF-16 length; one that lists nothing
+  hides the host (`hideCaretList`) and keeps `slash` with no items, until its length is more than `usefulLength + 3`,
+  which closes it (`/h2xyz` hidden, `/h2xyzw` closed).
+- **Close paths:** `readSlash` closes on the line not being the list's row or not holding the keyboard (another line's
+  `textViewDidBeginEditing` reads it), a selection, the caret at or before the `/`, the `/` gone from its offset;
+  `lineDidEndEditing` closes it; `show(page:)` and `edit(page:)` of another page close it first; every `redraw` of the
+  edited page reads it again (`readSlashAfterRedraw`), closing it when the row has no line shown. **A row scrolled far
+  off while the list is open:** the cell is given to another row only through `LineBlockCell.releaseLine` (from
+  `prepareForReuse`, or `setWords` with another row id before the id changes), which resigns the line first:
+  `textViewDidEndEditing` reaches `lineDidEndEditing`, which closes the list before the line is bound to another row,
+  so the host never holds a line of another row. A hand-shown list (`CaretListTests`, no `slash`) is closed by none of
+  these.
+- `CaretListTests` reads its titles from `SlashList.all`. In `SlashOpenTests` a key path inside `#expect`
+  (`allSatisfy(\.pickable)`) failed to compile ("call can throw"); written as a closure.
+- **Counts:** the editor's `swift test` 61 tests in 7 suites before, 67 in 8 after. All `DaythreadEditorTests` 542 tests
+  in 37 suites (1 known issue) before, 562 in 39 after (1 known issue; the parameterised test counts once). The Mac
+  Catalyst build succeeds.
 
 ### Task 6
 

@@ -186,7 +186,7 @@
         let end = position(from: start, offset: pending.range.length),
         let replaced = textRange(from: start, to: end)
       else { return }
-      replace(replaced, withText: pending.words)
+      whilePasting { replace(replaced, withText: pending.words) }
       // The caret goes after the words, as it does after typing them.
       selectedRange = NSRange(location: pending.range.location + (pending.words as NSString).length, length: 0)
     }
@@ -222,12 +222,25 @@
 
     /// Pasted words go in as one line, without object replacement characters.
     override func paste(_ sender: Any?) {
-      guard let words = UIPasteboard.general.string, Self.needsCleaning(words) else {
-        super.paste(sender)
-        return
+      whilePasting {
+        guard let words = UIPasteboard.general.string, Self.needsCleaning(words) else {
+          super.paste(sender)
+          return
+        }
+        let cleaned = Self.cleaned(words)
+        if !cleaned.isEmpty { insertText(cleaned) }
       }
-      let cleaned = Self.cleaned(words)
-      if !cleaned.isEmpty { insertText(cleaned) }
+    }
+
+    /// True while words come in by a paste or a drop's cleaning: no list opens from them (Correction 5).
+    private(set) var changeIsPasted = false
+
+    /// Runs `body` with `changeIsPasted` set.
+    func whilePasting(_ body: () -> Void) {
+      let was = changeIsPasted
+      changeIsPasted = true
+      body()
+      changeIsPasted = was
     }
 
     /// A chip goes to the pasteboard as its words: its attachment's character is not words.
