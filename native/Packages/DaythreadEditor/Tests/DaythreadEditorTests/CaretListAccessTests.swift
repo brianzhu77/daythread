@@ -209,9 +209,15 @@
         let rowsHeight = try drawnRowsHeight(shown)
         let expected = try webPlacement(screen, shown, typedIn, rowsHeight: rowsHeight)
         #expect(near(shownFrame(screen, shown), expected), "\(shownFrame(screen, shown)) is not \(expected)")
+        // The room on the side it was placed, in the visible bounds' coordinates.
         let page = screen.list
-        let room = min(page.bounds.height, page.keyboardLayoutGuide.layoutFrame.minY - page.contentOffset.y) - 10
-          - (shown.frame.minY)
+        let offsetY = page.contentOffset.y
+        let visible = shownFrame(screen, shown)
+        let lineMid = typedIn.convert(typedIn.bounds, to: page).midY - offsetY
+        let bottom = min(page.bounds.height, page.keyboardLayoutGuide.layoutFrame.minY - offsetY)
+        let room =
+          visible.minY >= lineMid
+          ? bottom - 10 - visible.minY : visible.maxY - (page.adjustedContentInset.top + 10)
         #expect(shown.frame.height >= min(2.5 * shown.rowHeight, room) - 0.5, "\(shown.frame.height)")
 
         for index in shown.rows.indices { try expectNoTitleCut(shown, index) }
@@ -250,6 +256,113 @@
         typedIn.insertText("/")
         _ = screen.list
         #expect(abs(try panel(screen).frame.width - 360) <= 0.5)
+      }
+
+      @Test func the_announced_words_for_one_and_for_nine() {
+        #expect(DocumentViewController.choices(1) == "1 choice")
+        #expect(DocumentViewController.choices(9) == "9 choices")
+      }
+
+      // MARK: the rows as the line's custom actions (R18)
+
+      private func actionNames(_ line: LineTextView) -> [String] {
+        line.accessibilityCustomActions?.map(\.name) ?? []
+      }
+
+      private func action(_ line: LineTextView, _ name: String) throws -> UIAccessibilityCustomAction {
+        try #require(line.accessibilityCustomActions?.first { $0.name == name }, "no action \(name)")
+      }
+
+      @Test func while_open_the_line_offers_its_pickable_rows_first() throws {
+        let screen = try Screen.editing(accessPage())
+        let typedIn = try screen.focus(Row.p.rawValue)
+        typedIn.insertText("/")
+        #expect(actionNames(typedIn) == slashTitles)
+
+        try screen.press(typedIn, UIKeyCommand.inputEscape)
+        let nested = try screen.focus(Row.n.rawValue)
+        nested.insertText("/")
+        #expect(actionNames(nested) == slashTitles.filter { !$0.hasPrefix("Heading") }, "a refused row has none")
+      }
+
+      @Test func after_a_query_only_the_listed_rows() throws {
+        let screen = try Screen.editing(accessPage())
+        let typedIn = try screen.focus(Row.p.rawValue)
+        type("/he", in: typedIn)
+        #expect(actionNames(typedIn) == ["Heading 2", "Heading 1", "Heading 3"])
+        // Offered while he composes too: the pick commits first (Ruling 10).
+        typedIn.setMarkedText("a", selectedRange: NSRange(location: 1, length: 0))
+        #expect(actionNames(typedIn) == ["Heading 2", "Heading 1", "Heading 3"])
+      }
+
+      @Test func closed_hidden_or_in_another_row_the_line_offers_none_of_the_list_s() throws {
+        let screen = try Screen.editing(accessPage())
+        let call = try screen.focus(Row.w.rawValue)
+        #expect(actionNames(call).allSatisfy { !slashTitles.contains($0) }, "closed")
+        type("/xyz", in: call)
+        #expect(screen.controller.slash != nil && screen.controller.caretList?.isHidden == true)
+        #expect(actionNames(call).allSatisfy { !slashTitles.contains($0) }, "hidden")
+
+        let typedIn = try screen.focus(Row.p.rawValue)
+        typedIn.insertText("/")
+        #expect(actionNames(typedIn) == slashTitles)
+        #expect(try actionNames(screen.line(Row.w.rawValue)).allSatisfy { !slashTitles.contains($0) }, "another row")
+      }
+
+      @Test func performing_a_row_s_action_picks_it() throws {
+        let screen = try Screen.editing(accessPage())
+        let typedIn = try screen.focus(Row.p.rawValue)
+        type("/h", in: typedIn)
+        var reports = 0
+        screen.controller.onChange = { _, _ in reports += 1 }
+        let heading2 = try action(typedIn, "Heading 2")
+
+        #expect(heading2.actionHandler?(heading2) == true)
+
+        let first = try screen.blocks()[0]
+        #expect(first.type == "heading")
+        #expect(first.props["level"]?.intValue == 2)
+        #expect(InlineContent(first.content).plain == "", "the query removed")
+        #expect(screen.controller.slash == nil)
+        #expect(reports == 1)
+      }
+
+      @Test func an_action_whose_row_is_gone_does_nothing() throws {
+        let screen = try Screen.editing(accessPage())
+        let typedIn = try screen.focus(Row.p.rawValue)
+        typedIn.insertText("/")
+        let task = try action(typedIn, "Task")
+        typedIn.insertText("h")
+        #expect(screen.controller.caretList?.rows.map(\.title).contains("Task") == false)
+        let before = screen.controller.document
+        var reports = 0
+        screen.controller.onChange = { _, _ in reports += 1 }
+
+        #expect(task.actionHandler?(task) == false)
+
+        #expect(screen.controller.document == before)
+        #expect(reports == 0)
+        #expect(screen.controller.slash != nil)
+        #expect(typedIn.text == "/h")
+      }
+
+      @Test func a_chip_s_day_still_follows_the_rows() throws {
+        let chipped = Block(
+          id: "a", type: "paragraph",
+          content: .array([
+            .object([
+              "type": .string("dateMention"),
+              "props": .object(["eventId": .string("e-1"), "date": .string("2026-11-27"), "time": .string("15:00")]),
+            ]),
+            run(" Call Sam"),
+          ]))
+        let screen = try Screen.editing([chipped], today: "2026-11-26")
+        let line = try screen.focus(0)
+        #expect(actionNames(line) == ["Fri, Nov 27"])
+        line.insertText("/")
+        let listed = try panel(screen).rows.filter(\.pickable).map(\.title)
+        #expect(!listed.isEmpty)
+        #expect(actionNames(line) == listed + ["Fri, Nov 27"])
       }
 
       @Test func a_text_size_change_while_open_places_it_again() throws {
