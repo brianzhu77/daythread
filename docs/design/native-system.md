@@ -196,7 +196,10 @@
 | Waits on this one, Would make a loop through Order tiles (deleted), Would make a loop through a to-do (deleted) | An option that would close a loop: greyed (the tertiary colour) with its reason, not tappable. The row is the system's value cell: the reason stands at the row's trailing end on the words' line (seen so on the simulator's screen for `Waits on this one`, slice 1e.3b's Task 8), not under the words |
 | Blocked by Buy paint, Unblocked, 2 blockers taken off, Blockers changed | The Tasks screen's notice after the picker: the server's receipt; for an `already-applied` answer, which has none, the same words composed from the change sent (the one added's title from the reading the picker showed). 8 seconds, with `Undo` while the server's slot holds it, said once the sheet has gone. A refused or failed change, one whose to-do is gone by then, or one the app-wide gate refuses says `Not done · your text is kept`; closing it with nothing changed (nothing ticked, or a tick taken back) sends nothing and says nothing |
 | Task, Bullet List, Heading 2, Heading 1, Heading 3, Quote, Numbered List, Body, Separator | The rows of the `/` list at the caret (slice 1f.2), in this order, titles only: the web's `/` menu (`slash-items.ts`). VoiceOver reads each title as the row's label |
-| 9 choices, 1 choice | Spoken by VoiceOver once when the `/` list opens (slice 1f.2): the count of rows listed, refused ones included; never shown |
+| 9 choices, 1 choice | Spoken by VoiceOver once when the `/` list opens (slice 1f.2): the count of rows listed, refused ones included; never shown. From slice 1f.3b also when the `@` list opens, counting its date rows (`4 choices`, `1 choice`) |
+| Thu, Nov 26, Fri, Nov 27, Tue, Jan 5, 2027 | A date row of the `@` list (slice 1f.3b): the web's `pickerLabel` of its day against the page's day (today's on a page with none). VoiceOver reads it as the row's label, and while the list shows it the line offers it as a custom action of that name |
+| Today, Tomorrow, in 2 days, in 3 days, 6 days ago, All day, 3:00 PM | A date row's badge (slice 1f.3b), from a visible width of 900 points only (the web hides it under 900 px): the four days' `relativeDay`, or one date read's `rowTime`. Drawn as the row's trailing value; VoiceOver reads it as the row's value |
+| Keep typing a date, Nov 20 · Fri · 3pm | The `@` list's hint row (slice 1f.3b), not a choice: the system's subtitle cell in its disabled state, read by VoiceOver as static text, its label the title and its value the line under it. Spoken alone as the announcement when the list opens on it |
 
 The sign-in lines are the web's (`src/routes/sign-in.tsx`).
 
@@ -367,6 +370,19 @@ width it was built at, and loaded afresh each measure. A redraw of the page read
   chip and its words, the keyboard up. The list closes and the page saves the pick once (with words being composed,
   the commit first: two saves); nothing of the list is saved before the pick. The line's undo is emptied at the pick,
   so an undo never puts `@tomorrow` back over a chip the page holds; what he types after it can be undone as before.
+  VoiceOver at the `@` list: its opening is announced once with the count of date rows (`4 choices`, `1 choice`), or
+  `Keep typing a date` when it opens on the hint alone (a composition that commits `＠12月`); nothing is said as the
+  query changes, and no screen or layout change is posted, so VoiceOver stays on the line. Each date row reads its
+  title, is a button, and the highlighted one is selected; at the web's wide figures (from 900 points) its badge
+  (`Today`, `in 2 days`, `3:00 PM`) is its value, read after the title, and under them it has none. The hint is
+  static text, read as `Keep typing a date` with the value `Nov 20 · Fri · 3pm`, never a button. While the list shows
+  dates the line offers each as a custom action named by its title (`Sat, Nov 28`), before the line's own actions;
+  performed, it picks that row as a tap does, and only while the list still shows the rows it was offered with. The
+  hint offers none. For both lists the actions are made once for the rows shown: VoiceOver asking again while the
+  rows are the same gets the same actions. At the accessibility sizes a date title that wraps (`Thu, Nov 26` takes
+  two lines at the largest size in 350 points, 160.67 points a row, measured) makes its row taller and is never cut;
+  the panel takes the `/` list's caps (on a phone 380 points at most, two and a half one-line rows at least), so there
+  it shows about two and a third such rows and scrolls.
 - **Separator:** one hairline in the system's separator colour.
 - **Placeholder:** a `rectangle.dashed` symbol and the block's name in secondary colour.
 - **Guest row** (slice 1d.2a; today's draft's suggestions): a list cell that is no line of the page. The system's

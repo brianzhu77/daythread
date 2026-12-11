@@ -138,7 +138,8 @@
     }
 
     /// A row for VoiceOver: its title, a button, not enabled when refused, selected when highlighted (Rulings 5 and 6),
-    /// read off the cell's state whenever VoiceOver asks.
+    /// read off the cell's state whenever VoiceOver asks. The `@` list's hint is no choice but words to read: static
+    /// text, its subtitle the value (1f.3b's Ruling 4).
     private final class RowCell: UICollectionViewListCell {
       var row: Row?
 
@@ -154,6 +155,7 @@
 
       override var accessibilityTraits: UIAccessibilityTraits {
         get {
+          if row?.subtitle != nil { return .staticText }
           var traits: UIAccessibilityTraits = .button
           if row?.pickable == false { traits.insert(.notEnabled) }
           if isSelected { traits.insert(.selected) }
