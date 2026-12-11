@@ -359,8 +359,9 @@
       // No discoverability title: the app shows no words of its own the web does not.
       let menu = UIKeyCommand(input: "/", modifierFlags: .command, action: #selector(showRowMenu))
       var commands = [tab, shiftTab, up, down, menu]
-      // Escape is a key only while a list is open at the caret; otherwise it stays the system's.
-      if lineDelegate?.lineTextViewListIsOpen(self) == true {
+      // Escape is a key only while a list at the caret takes keys; otherwise it stays the system's. While he composes it
+      // is not offered at all: the input method's (`listTakesKeys`).
+      if listTakesKeys {
         commands.append(UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(closeList)))
       }
       for command in commands { command.wantsPriorityOverSystemBehavior = true }

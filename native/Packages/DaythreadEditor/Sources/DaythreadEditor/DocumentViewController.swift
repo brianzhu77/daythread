@@ -549,6 +549,11 @@
     }
 
     @objc private func revealCaretAfterTextSizeChange() {
+      // The list at the caret: its rows measured again at the new size, and placed again by them.
+      if caretListAnchor != nil {
+        collectionView.layoutIfNeeded()
+        placeCaretList()
+      }
       guard let line = focusedLine else { return }
       collectionView.layoutIfNeeded()
       revealCaret(of: line, animated: false)
@@ -610,6 +615,8 @@
     private struct CaretListInputs: Equatable {
       let rows: Int
       let rowHeight: CGFloat
+      /// The rows as laid out at the panel's width.
+      let rowsHeight: CGFloat
       let accessibilitySizes: Bool
       let anchor: CGRect
       let bounds: CGRect
@@ -619,14 +626,18 @@
     }
 
     /// Shows `rows` at `anchor` (UTF-16, from the `/` to the caret) of `line`; no rows hides the view, which stays made.
-    func showCaretList(_ rows: [CaretList.Row], anchor: NSRange, in line: LineTextView, onPick: @escaping (Int) -> Void) {
+    /// `keepingHighlight`: the same query shown again (`CaretList.show`).
+    func showCaretList(
+      _ rows: [CaretList.Row], anchor: NSRange, in line: LineTextView, keepingHighlight: Bool = false,
+      onPick: @escaping (Int) -> Void
+    ) {
       guard !rows.isEmpty else {
         hideCaretList()
         return
       }
       let host = caretList ?? makeCaretList()
       host.onPick = onPick
-      host.show(rows)
+      host.show(rows, keepingHighlight: keepingHighlight)
       host.isHidden = false
       caretListAnchor = (line, anchor)
       placeCaretList()
@@ -674,7 +685,8 @@
       caretListPlacements += 1
       placedWith = inputs
       let placed = CaretListPlacement.frame(
-        rows: inputs.rows, rowHeight: inputs.rowHeight, accessibilitySizes: inputs.accessibilitySizes,
+        rows: inputs.rows, rowHeight: inputs.rowHeight, rowsHeight: inputs.rowsHeight,
+        accessibilitySizes: inputs.accessibilitySizes,
         anchor: inputs.anchor, bounds: inputs.bounds, keyboardTop: inputs.keyboardTop, rightToLeft: inputs.rightToLeft)
       caretList.frame = placed.offsetBy(dx: inputs.offset.x, dy: inputs.offset.y)
     }
@@ -686,12 +698,15 @@
       let list = collectionView
       let offset = list.contentOffset
       let top = list.adjustedContentInset.top
+      let accessibilitySizes = list.traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+      let bounds = CGRect(x: 0, y: top, width: list.bounds.width, height: list.bounds.height - top)
+      let width = CaretListPlacement.panelWidth(accessibilitySizes: accessibilitySizes, in: bounds)
       // The guide's frame is in the list's bounds, which move with the offset at once (measured, Task 4).
       return CaretListInputs(
-        rows: caretList.rows.count, rowHeight: caretList.rowHeight,
-        accessibilitySizes: list.traitCollection.preferredContentSizeCategory.isAccessibilityCategory,
+        rows: caretList.rows.count, rowHeight: caretList.rowHeight, rowsHeight: caretList.rowsHeight(width: width),
+        accessibilitySizes: accessibilitySizes,
         anchor: line.convert(rect(of: shownAt.range, in: line), to: list).offsetBy(dx: -offset.x, dy: -offset.y),
-        bounds: CGRect(x: 0, y: top, width: list.bounds.width, height: list.bounds.height - top),
+        bounds: bounds,
         keyboardTop: list.keyboardLayoutGuide.layoutFrame.minY - offset.y,
         rightToLeft: line.effectiveUserInterfaceLayoutDirection == .rightToLeft, offset: offset)
     }
@@ -1963,6 +1978,13 @@
       let opened = SlashState(row: typed.row, trigger: trigger, query: "", usefulLength: 0, items: SlashList.all)
       slash = opened
       showSlashRows(opened, in: line)
+      // VoiceOver hears the count once, at open (Ruling 15); its focus stays on the line.
+      announce(Self.choices(opened.items.count))
+    }
+
+    /// The words VoiceOver hears when the list opens: the count of rows listed, refused ones included.
+    static func choices(_ count: Int) -> String {
+      count == 1 ? "1 choice" : "\(count) choices"
     }
 
     /// Where `read` opens the list in `line` (the `/`'s offset), or nil; no side effect, and no read of the page: the
@@ -2004,7 +2026,8 @@
     }
 
     /// The listed items at the `/`, each refused when the page would refuse its pick there (`canPick`).
-    private func showSlashRows(_ state: SlashState, in line: LineTextView) {
+    /// `keepingHighlight`: the query is the one shown, drawn again over a page that changed.
+    private func showSlashRows(_ state: SlashState, in line: LineTextView, keepingHighlight: Bool = false) {
       let caret = line.selectedRange.location
       let removing = state.trigger..<caret
       let rows = state.items.map { item in
@@ -2014,7 +2037,7 @@
       }
       showCaretList(
         rows, anchor: NSRange(location: state.trigger, length: caret - state.trigger), in: line,
-        onPick: { [weak self] index in self?.pickSlash(index) })
+        keepingHighlight: keepingHighlight, onPick: { [weak self] index in self?.pickSlash(index) })
     }
 
     /// The row at `index` of the open list picked: his composition committed first (Ruling 10), the words waiting and on
@@ -2071,7 +2094,8 @@
       else { return closeSlash() }
       let query = words.substring(
         with: NSRange(location: state.trigger + 1, length: caret.location - state.trigger - 1))
-      if query != state.query {
+      let queryChanged = query != state.query
+      if queryChanged {
         state.query = query
         slashFilterRuns += 1
         let listed = SlashList.items(query: query)
@@ -2089,7 +2113,8 @@
       if state.items.isEmpty {
         hideCaretList()
       } else {
-        showSlashRows(state, in: line)
+        // Ruling 6: the highlight goes back to the first row at a change of the query only.
+        showSlashRows(state, in: line, keepingHighlight: !queryChanged)
       }
     }
 

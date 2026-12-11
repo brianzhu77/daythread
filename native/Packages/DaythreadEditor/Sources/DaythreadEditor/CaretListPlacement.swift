@@ -19,15 +19,22 @@ enum CaretListPlacement {
   static let roomWanted: CGFloat = 300
   static let maxHeight: CGFloat = 600
 
+  /// The panel's width in `bounds` (the visible bounds).
+  static func panelWidth(accessibilitySizes: Bool, in bounds: CGRect) -> CGFloat {
+    min(accessibilitySizes ? widthAtAccessibilitySizes : width, bounds.width - sideRoom)
+  }
+
   /// The panel's frame in the visible bounds' coordinates. `anchor` is the union of the line's rects from the `/` to
   /// the caret; `bounds` the visible bounds (Ruling 11); `keyboardTop` the keyboard guide's top in the same coordinates.
+  /// `rowHeight` is one row of one line, the caps' unit; `rowsHeight` the rows as laid out at the panel's width (a title
+  /// that wraps makes its row taller), `rows × rowHeight` when not given.
   static func frame(
-    rows: Int, rowHeight: CGFloat, accessibilitySizes: Bool, anchor: CGRect, bounds: CGRect, keyboardTop: CGFloat,
-    rightToLeft: Bool
+    rows: Int, rowHeight: CGFloat, rowsHeight: CGFloat? = nil, accessibilitySizes: Bool, anchor: CGRect,
+    bounds: CGRect, keyboardTop: CGFloat, rightToLeft: Bool
   ) -> CGRect {
     guard rows > 0 else { return .zero }
     let wide = bounds.width >= wideFrom
-    let panelWidth = min(accessibilitySizes ? widthAtAccessibilitySizes : width, bounds.width - sideRoom)
+    let panelWidth = panelWidth(accessibilitySizes: accessibilitySizes, in: bounds)
     let half = bounds.height / 2
     var cap = wide ? wideMaxHeight : min(phoneMaxHeight, half)
     if accessibilitySizes {
@@ -36,7 +43,7 @@ enum CaretListPlacement {
       cap = max(cap, rowsAtAccessibilitySizes * rowHeight)
       if !wide { cap = min(cap, half) }
     }
-    let wanted = min(CGFloat(rows) * rowHeight, cap, maxHeight)
+    let wanted = min(rowsHeight ?? CGFloat(rows) * rowHeight, cap, maxHeight)
     // `placeBelowUnlessCramped`: below the trigger unless the room there is under MIN_HEIGHT and there is more above;
     // the keyboard's top bounds the room below as the web's `bottomRoom` does.
     let below = anchor.maxY + offset
