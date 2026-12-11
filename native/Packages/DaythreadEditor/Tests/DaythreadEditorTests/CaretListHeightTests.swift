@@ -16,10 +16,11 @@
         [block("p", "paragraph", text: nil)]
       }
 
-      /// A fresh screen `width` wide at `category`, bold or not, with `/` typed in `p`: the measuring lists its first
-      /// open built, and the panel's frame.
+      /// A fresh screen `width` wide at `category`, bold or not, in the window's horizontal size class or `sizeClass`,
+      /// with `/` typed in `p`: the measuring lists its first open built, and the panel's frame.
       private func firstOpen(
-        width: CGFloat = 390, category: UIContentSizeCategory = .large, bold: Bool = false
+        width: CGFloat = 390, category: UIContentSizeCategory = .large, bold: Bool = false,
+        sizeClass: UIUserInterfaceSizeClass? = nil
       ) throws -> (built: Int, frame: CGRect) {
         let screen = try Screen.editing(emptyLine(), width: width, category: category)
         defer {
@@ -31,6 +32,10 @@
           screen.window.traitOverrides.legibilityWeight = .bold
           #expect(screen.wait { screen.list.traitCollection.legibilityWeight == .bold })
         }
+        if let sizeClass {
+          screen.window.traitOverrides.horizontalSizeClass = sizeClass
+          #expect(screen.wait { screen.list.traitCollection.horizontalSizeClass == sizeClass })
+        }
         _ = screen.list
         let typedIn = try screen.focus(0)
         let before = CaretList.measuringListsBuilt
@@ -38,6 +43,7 @@
         _ = screen.list
         let panel = try #require(screen.controller.caretList)
         #expect(panel.traitCollection.legibilityWeight == (bold ? .bold : .regular))
+        if let sizeClass { #expect(panel.traitCollection.horizontalSizeClass == sizeClass) }
         #expect(!panel.isHidden)
         #expect(panel.rows.count == 9)
         return (CaretList.measuringListsBuilt - before, panel.frame)
@@ -78,6 +84,16 @@
         _ = try firstOpen()
         let bold = try firstOpen(bold: true)
         #expect(bold.built > 0)
+      }
+
+      @Test func another_horizontal_size_class_measures_again() throws {
+        CaretList.forgetMeasuredHeights()
+        // The same panel width (350 at the accessibility sizes in a 390-point window) in both size classes.
+        let compact = try firstOpen(category: .accessibilityLarge, sizeClass: .compact)
+        let regular = try firstOpen(category: .accessibilityLarge, sizeClass: .regular)
+        #expect(compact.built > 0)
+        #expect(regular.frame.width == compact.frame.width)
+        #expect(regular.built > 0, "a list in another size class has other cell margins")
       }
     }
   }
