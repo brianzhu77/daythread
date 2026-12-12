@@ -954,7 +954,21 @@ Taken into this slice: 1f.3b's fix wave item 4, the highlight kept by title acro
 
 ### Task 5
 
+- Runs (each alone inside the lock): the two new suites with the four key suites, 38.2 s of tests
+  (`✔ Test run with 88 tests in 7 suites passed after 38.211 seconds.`); all of `DaythreadEditorTests` 4 min 31 s
+  (19:06:30 to 19:11:01, `passed after 261.726 seconds`); the Catalyst build 6 s (warm); one `BarUITests` run alone
+  about 1 min 7 s with its servers, the test itself 17.9 s (`passed (17.907 seconds)`). Nothing of the keystroke path
+  changed: `keyCommands` returns ten more commands made once (`styleKeyCommands`, lazy), no reading on a keystroke.
+
 ### Task 6
+
+- Runs (each alone inside the lock): `FormatMenuTests` red 16 s (compile error); green 19 s
+  (`✔ Test run with 3 tests in 2 suites passed after 4.960 seconds.`); the Catalyst build about 20 s, then 3 s warm
+  (`** BUILD SUCCEEDED **`); the probe about 3 s from launch to its own exit; all of `DaythreadEditorTests` 4 min 35 s
+  (19:26:35 to 19:31:10, `Test run with 724 tests in 53 suites passed after 264.001 seconds with 1 known
+  issue.`: 721 in 52 before, and this task's 3 in one new suite); `swift test` in the editor package
+  `✔ Test run with 79 tests in 9 suites passed after 0.069 seconds.` Nothing of the keystroke path changed: the menu is
+  built once by the system in `buildMenu`, on the Mac only.
 
 ### Task 7
 
@@ -1086,7 +1100,164 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
 
 ### Task 5
 
+- **Step 1, measured before anything was built** (probes not committed; `git diff` clean after each).
+  - **(a) Catalyst's default menus** (`AppDelegate.buildMenu(with:)` walking `builder.menu(for: .root)`, built for
+    Catalyst, run once as the brief says with `-DaythreadStoreName probe-03883050-CCCB-4534-A214-4CC12B64F66A`; it
+    exited by itself inside `buildMenu` within 1 s; its three store files `probe-03883050-….store`, `-shm`, `-wal` were
+    then removed by their full paths, nothing else touched). The printed lines for the keys asked about:
+    `PROBE-KEY /com.apple.menu.root/Format/Font/com.apple.menu.text-style | "Bold" | cmd+b [U+0062] | toggleBoldface:`,
+    `… | "Italic" | cmd+i [U+0069] | toggleItalics:`, `… | "Underline" | cmd+u [U+0075] | toggleUnderline:`;
+    `PROBE-KEY /com.apple.menu.root/File/com.apple.menu.document | "Duplicate" | shift+cmd+S [U+0053] | duplicate:`;
+    `PROBE-KEY /com.apple.menu.root/Edit/com.apple.menu.dynamic.…/Find | "Use Selection for Find" | cmd+e [U+0065] |
+    useSelectionForFind:`. No line holds ⌥⌘0 to ⌥⌘3, ⇧⌘7 to ⇧⌘9 or ⌥⌘Q (the only `q` is
+    `"Quit Daythread" | cmd+q | terminate:`; every `opt+cmd` key is `h`, `f`, `c`, `v` or `opt+shift+cmd+v`). So:
+    ⌘B, ⌘I, ⌘U the expected yes (the system's actions; the Mac keeps them); ⇧⌘S **bound** (Duplicate): strike has no
+    key on the Mac; ⌘E bound (Use Selection for Find), no key on the Mac either way (D99); the eight block keys
+    **free**: the Mac's items carry them (Task 6). `StyleKeys` holds exactly this (`keptOnMac`). Hand check left: AppKit
+    may add "Quit and Keep Windows" (⌥⌘Q) as Quit's alternate outside `UIMenuBuilder`'s tree, which this probe cannot
+    see.
+  - **(b) ⌘B reaches the overridden `toggleBoldface(_:)` on the phone: yes.** The probe override inserted `[CB]`,
+    `canPerformAction` answered true for B/I/U over a selection (`allowsEditingTextAttributes` false); a double tap on
+    `walk`, then `typeKey("b", modifierFlags: .command)`: `PROBE start value=Long walk`, then
+    `PROBE after cmd-B value=Long [CB]`. The line binds no key of its own for B/I/U.
+  - **(c) The system's B/I/U come into the edit menu: yes.** `suggestedActions` over the double-tapped `walk`
+    (`PROBE-MENU range {5, 4}`) holds, after the `standard-edit`, `replace` and `open` groups,
+    `menu title="Format" id=com.apple.menu.format inline=false` with `menu title="Text Style"
+    id=com.apple.menu.text-style inline=true` (`command title="Bold" action=toggleBoldface:`, `"Italic"
+    toggleItalics:`, `"Underline" toggleUnderline:`), `Writing Direction` and `"More…" _showTextFormattingOptions:`;
+    then `lookup`, `learn`, `Speech`, `share`. The first page of the menu on screen read `["Cut", "Copy", "Replace…",
+    "AutoFill"]`. So Strike and Code go into the group that holds Bold, after Underline.
+  - **(d) ⇧⌘7 and ⌥⌘1 reach key commands of input `"7"` with `[.shift, .command]` and `"1"` with
+    `[.alternate, .command]`: yes.** `PROBE after shift-cmd-7 value=Long [CB][S7]`,
+    `PROBE after opt-cmd-1 value=Long [CB][S7][A1]`. No second input is added.
+  - **(e) Two lines' `undoManager` are not the same object.** `PROBE-E focused first: first=_UITextUndoManager
+    -1596074887623322068 second=_UITextUndoManager -5005364118994107736 window=NSUndoManager -4522168829067104481
+    same=false`, and the same after the second line took the keyboard: each line has its own. The bar reads the
+    focused line's (Ruling 10).
+- **Built.** `LineTextView` overrides `toggleBoldface(_:)`, `toggleItalics(_:)`, `toggleUnderline(_:)` and adds
+  `@objc toggleStrike(_:)`, `toggleCode(_:)`, `setLineStyle(_ sender: UICommand)` (the style from the command's
+  `propertyList`, a `LineStyle.rawValue`) and `validate(_:)` (`.on` for the line's own style). `canPerformAction`: the
+  five toggles when `isEditable`, nothing marked and a non-empty selection; `setLineStyle` when editable, nothing
+  marked and the delegate's `canSet`. Off Catalyst the line binds ⇧⌘S, ⌘E and the eight block keys (each
+  `wantsPriorityOverSystemBehavior`, no title), made once (`styleKeyCommands`). The actions themselves do not refuse a
+  composition: the screen commits it first, so a Mac item reached while he composes commits then acts
+  (`a_block_key_while_he_composes_commits_first`).
+- **The screen.** `toggle(_:in:)` and `setLineStyle(_:in:)` share `readyForChange` (commit, `applyPendingReplacement`
+  held, `absorb`, as `pickSlash` does). The toggle draws the line in place through `drawWordsInPlace`, the part of
+  `drawMadeChip` it shares (the row learns its words, `redrawLine`, the height), keeps the selection exactly, sets the
+  typing attributes, empties the line's undo, reports once. The kind goes through `setKind` and `restructure` with the
+  selection kept. `canSetLineStyle` is `lineStyle(of:) == style || canSetKind(style.kind, of:)` (Ruling 4: the line's
+  own style is taken and does nothing; on a to-do only ⇧⌘9 is taken).
+- **The edit menu's items are `UIAction`s, not `UICommand`s.** A `UICommand` performed with
+  `performWithSender(nil, target: nil)` in the hosted test changed nothing (measured: the first run of
+  `the_edit_menu_gains_strike_and_code_over_a_selection` failed at `EditMenuTests.swift:86` and `:91`, the line still
+  `plain words`); each `UIAction` calls the line's own action (`line.perform(StyleKeys.action(style))`), so the menu,
+  the keys and the Mac's items still call one set of actions (Ruling 15). Where no menu holds the system's Bold, the
+  five go in one inline group at the menu's end (`without_the_system_s_styles_the_five_go_at_the_end`).
+- **`StyleKeys` is public** (`StyleKey`'s `input`, `modifiers`, `keptOnMac`; `key(_:)` for each `InlineStyle` and
+  `LineStyle`; `action(_:)`; `setLineStyle`), so Task 6 builds the Format menu from it in the app's `AppDelegate`.
+- **Tests beyond the brief:** `command_e_codes_the_selection`, `italic_and_underline_through_the_system_s_actions`,
+  `the_block_keys_are_the_line_s`, `a_block_key_while_he_composes_commits_first`, `the_line_s_own_style_is_checked`,
+  `the_keys_each_style_has` (`StyleKeyTests`, 14 tests); `without_the_system_s_styles_the_five_go_at_the_end`
+  (`EditMenuTests`, 3). `a_block_key_keeps_the_page_s_rules` also presses ⌥⌘1 on a heading of level 1 (Ruling 4).
+  `InputMethodTests`' `RefusesOneResign` passes the four new delegate methods on.
+- **Red.** The editor's tests did not compile (first errors: `InputMethodTests.swift:788:82: error: no exact matches in
+  call to instance method 'lineTextView'`, `:793:73: error: value of type 'any LineTextViewDelegate' has no member
+  'lineTextViewStyle'`). `BarUITests.testCommandBMakesTheSelectionBold` failed:
+  `Launch.swift:578: error: … failed: caught error: "the server does not hold walk bold on the server after 10.0 s"`.
+- **Green.** `StyleKeyTests`, `EditMenuTests`, `KeyTests`, `InputMethodTests`, `SlashKeyTests`, `DateListKeyTests`:
+  `✔ Test run with 88 tests in 7 suites passed after 38.211 seconds.` All of `DaythreadEditorTests`:
+  `Test run with 721 tests in 52 suites passed after 261.726 seconds with 1 known issue.` (before this slice 703 in 50;
+  Task 1's one, and this task's 17 in two new suites). `swift test` in the editor package:
+  `✔ Test run with 79 tests in 9 suites passed after 0.061 seconds.` The Catalyst build: `** BUILD SUCCEEDED **`.
+  `BarUITests/testCommandBMakesTheSelectionBold`: `passed (17.907 seconds)` (a first run was discarded: `The test
+  runner crashed before establishing connection`, before any test began).
+- **The bite** (the override made `override func toggleBoldface(_ sender: Any?) {}`, not committed, put back):
+  `failed: caught error: "the server does not hold walk bold on the server after 10.0 s"`.
+
 ### Task 6
+
+- **Built.** `FormatMenu` (`DaythreadEditor/FormatMenu.swift`): `groups()` gives two inline `UIMenu`s
+  (`app.daythread.format.line-styles`, `app.daythread.format.text-styles`), the eight line styles (action
+  `StyleKeys.setLineStyle`, `propertyList` the style's `rawValue`) then the five text styles (action
+  `StyleKeys.action(_:)`: Bold, Italic, Underline the system's `toggleBoldface:`, `toggleItalics:`,
+  `toggleUnderline:`). Each item is a `UIKeyCommand` with `StyleKeys`' key where `keptOnMac`, else a plain
+  `UICommand`: Strike and Code carry no key on the Mac, the other eleven do. `build(into:)` is
+  `builder.replaceChildren(ofMenu: .format) { _ in groups() }`. `AppDelegate.buildMenu(with:)` calls super, then, on
+  Catalyst only and for `builder.system == .main` only, `FormatMenu.build(into:)`. The check of the line's own style
+  is the line's `validate(_:)` (Task 5); nothing of `LineTextView`, `StyleKeys` or `DocumentViewController` changed.
+- **The item in the hosted test.** `UIApplication.shared.sendAction(_:to:from:for:)` delivers nothing in the hosted
+  package test (measured: `false` with a nil target, the first green run failing at `FormatMenuTests.swift:77`
+  `Expectation failed: sent`; `false` again with the line as the target, `:79`), as Task 5 found for a `UICommand`'s
+  `performWithSender`. So `a_line_style_item_sets_the_kind` asks the focused line's `target(forAction:withSender:)`
+  for the item's action with the item as sender (the responder chain's own question, through `canPerformAction`),
+  expects the line, and performs the item's action on it with the item as sender. Changed in the `feat` commit, after
+  the red.
+- **Red.** `FormatMenuTests.swift:15:21: error: cannot find 'FormatMenu' in scope`, `** TEST FAILED **`.
+- **The probe (Step 2), run once, not committed** (`git checkout` of `AppDelegate.swift` after, `git status` clean):
+  the feat's `buildMenu` printing the Format menu's tree after `FormatMenu.build`, then a one-shot block on the main
+  queue two seconds after launch walking AppKit's main menu by key-value coding (`NSClassFromString("NSApplication")`,
+  `sharedApplication`, `mainMenu`, `itemArray`, `title`, `keyEquivalent`, `keyEquivalentModifierMask`, `alternate`,
+  `action` through its getter, `submenu`; no AppKit import), then `exit(0)` (a five-second backstop on another queue
+  never fired). Launched directly with `-DaythreadServerURL http://127.0.0.1:9 -DaythreadStoreName
+  probe-1F8EFC6F-EB8B-4CC8-83CF-D85994453776`; it exited by itself, status 0, about 3 s after launch. Its three store
+  files (`~/Library/Application Support/Daythread/probe-1F8EFC6F-EB8B-4CC8-83CF-D85994453776.store`, `-shm`, `-wal`)
+  and the `default.profraw` it wrote into the worktree were then removed by their full paths; nothing else touched.
+  - **The UIKit tree:** the root's children `["Daythread", "File", "Edit", "Format", "View", "Window", "Help"]`;
+    `Format` (`com.apple.menu.format`) holds exactly the two inline groups, no `Font` or `Text` submenu:
+    `key "Body" input=0 mods=1572864 action=setLineStyle: plist=body`, `"Heading 1" input=1`, `"Heading 2" input=2`,
+    `"Heading 3" input=3` (each `mods=1572864`, ⌥⌘), `"Bullet" input=8 mods=1179648` (⇧⌘), `"Numbered" input=7`,
+    `"To-do" input=9` (⇧⌘), `"Quote" input=q mods=1572864`; then `key "Bold" input=b mods=1048576
+    action=toggleBoldface:`, `"Italic" input=i … toggleItalics:`, `"Underline" input=u … toggleUnderline:`,
+    `command "Strike" action=toggleStrike:`, `command "Code" action=toggleCode:`.
+  - **AppKit's main menu** (`UINSHostMenu`), every item with a key equivalent, as printed (modifiers decoded for ⌃⌥⇧⌘ only; an
+    empty `mods=` is the Globe key's bit, not decoded):
+    ```
+    /Daythread/Hide Daythread | key="h" [U+0068] mods=cmd alternate=false action=hide:
+    /Daythread/Hide Others | key="h" [U+0068] mods=opt+cmd alternate=false action=hideOtherApplications:
+    /Daythread/Quit Daythread | key="q" [U+0071] mods=cmd alternate=false action=terminate:
+    /File/Close | key="w" [U+0077] mods=cmd alternate=false action=performClose:
+    /File/Close All | key="w" [U+0077] mods=opt+cmd alternate=true action=closeAll:
+    /File/Duplicate | key="s" [U+0073] mods=shift+cmd alternate=false action=duplicate:
+    /Edit/Undo | key="z" [U+007A] mods=cmd alternate=false action=undo:
+    /Edit/Redo | key="z" [U+007A] mods=shift+cmd alternate=false action=redo:
+    /Edit/Cut | key="x" [U+0078] mods=cmd alternate=false action=cut:
+    /Edit/Copy | key="c" [U+0063] mods=cmd alternate=false action=copy:
+    /Edit/Paste | key="v" [U+0076] mods=cmd alternate=false action=paste:
+    /Edit/Paste and Match Style | key="v" [U+0076] mods=opt+shift+cmd alternate=false action=pasteAndMatchStyle:
+    /Edit/Select All | key="a" [U+0061] mods=cmd alternate=false action=selectAll:
+    /Edit/Find/Find… | key="f" [U+0066] mods=cmd alternate=false action=find:
+    /Edit/Find/Find & Replace | key="f" [U+0066] mods=opt+cmd alternate=false action=findAndReplace:
+    /Edit/Find/Find Next | key="g" [U+0067] mods=cmd alternate=false action=findNext:
+    /Edit/Find/Find Previous | key="g" [U+0067] mods=shift+cmd alternate=false action=findPrevious:
+    /Edit/Find/Use Selection for Find | key="e" [U+0065] mods=cmd alternate=false action=useSelectionForFind:
+    /Edit/Spelling and Grammar/Show Spelling and Grammar | key=":" [U+003A] mods=cmd alternate=false action=showGuessPanel:
+    /Edit/Spelling and Grammar/Check Document Now | key=";" [U+003B] mods=cmd alternate=false action=checkSpelling:
+    /Edit/Emoji & Symbols | key=" " [U+0020] mods=cmd alternate=false action=orderFrontCharacterPalette:
+    /Edit/Emoji & Symbols | key=" " [U+0020] mods=ctrl+cmd alternate=false action=orderFrontCharacterPalette:
+    /Edit/Emoji & Symbols | key="e" [U+0065] mods= alternate=false action=orderFrontCharacterPalette:
+    /Format/Body | key="0" [U+0030] mods=opt+cmd alternate=false action=setLineStyle:
+    /Format/Heading 1 | key="1" [U+0031] mods=opt+cmd alternate=false action=setLineStyle:
+    /Format/Heading 2 | key="2" [U+0032] mods=opt+cmd alternate=false action=setLineStyle:
+    /Format/Heading 3 | key="3" [U+0033] mods=opt+cmd alternate=false action=setLineStyle:
+    /Format/Bullet | key="8" [U+0038] mods=shift+cmd alternate=false action=setLineStyle:
+    /Format/Numbered | key="7" [U+0037] mods=shift+cmd alternate=false action=setLineStyle:
+    /Format/To-do | key="9" [U+0039] mods=shift+cmd alternate=false action=setLineStyle:
+    /Format/Quote | key="q" [U+0071] mods=opt+cmd alternate=false action=setLineStyle:
+    /Format/Bold | key="b" [U+0062] mods=cmd alternate=false action=toggleBoldface:
+    /Format/Italic | key="i" [U+0069] mods=cmd alternate=false action=toggleItalics:
+    /Format/Underline | key="u" [U+0075] mods=cmd alternate=false action=toggleUnderline:
+    /View/Show Sidebar | key="s" [U+0073] mods=ctrl+cmd alternate=false action=toggleSidebar:
+    /View/Enter Full Screen | key="f" [U+0066] mods= alternate=false action=toggleFullScreen:
+    /View/Enter Full Screen | key="f" [U+0066] mods=ctrl+cmd alternate=false action=toggleFullScreen:
+    /Window/Minimize | key="m" [U+006D] mods=cmd alternate=false action=performMiniaturize:
+    /Help/Daythread Help | key="?" [U+003F] mods=cmd alternate=false action=showHelp:
+    ```
+    **⌥⌘Q on the Mac: free.** The only items on `q` are Quit (⌘Q, `terminate:`) and the menu's own Quote
+    (⌥⌘Q); no alternate is on `q`. No other item holds ⌥⌘0 to ⌥⌘3 or ⇧⌘7 to ⇧⌘9, and none of the Format items' keys is
+    bound twice. Left for the hand checks: the menu was read two seconds after launch with no window closed and no
+    modifier held; AppKit could still add an item later (for example on the menu's opening), which this probe cannot
+    see.
 
 ### Task 7
 
