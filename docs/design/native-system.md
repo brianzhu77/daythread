@@ -399,10 +399,13 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   capsules. The toolbar sets its capsules at their natural width, centred, and does not shrink them, so the bar keeps
   the default text size at every text size (its view's `maximumContentSizeCategory`; at the accessibility sizes a long
   press on an item shows the system's own large-content viewer with its symbol and label) and its capsules are chosen
-  from the width it is laid out at, never at a keystroke: `[Aa +] [outdent indent] [undo redo] [hide keyboard]` from
-  398 points (390 wide), `[Aa + outdent indent] [undo redo] [hide keyboard]` from 391, `[Aa + outdent indent undo redo]
-  [hide keyboard]` from 382, one capsule from 378, and below that one capsule at the small symbol scale (360 wide), so
-  every capsule is at least 4 points from the window's sides on a 375-, 390-, 393- and 402-point phone. Aa opens a menu
+  from the width it is laid out at in its window, never at a keystroke: `[Aa +] [outdent indent] [undo redo] [hide
+  keyboard]` from 398 points (390 wide), `[Aa + outdent indent] [undo redo] [hide keyboard]` from 390.34,
+  `[Aa + outdent indent undo redo] [hide keyboard]` from 382, one capsule from 377.34, one capsule at the small symbol
+  scale (360 wide) from 368, and below 368 (Display Zoom's 320 and 347) five items, `[Aa + outdent indent] [hide
+  keyboard]` (270 wide), Undo and Redo left out: the seven cannot be drawn narrower by the toolbar's own means, and
+  the system's undo gestures and the hardware keys remain (P28). Every capsule is at least 4 points from the window's
+  sides at every width from 320 points. Aa opens a menu
   of the eight line styles (`Body`, `Heading 1`, `Heading 2`, `Heading 3`, `Bullet`, `Numbered`, `To-do`, `Quote`),
   the line's own checked, the others off where the page would refuse them; `+` opens the `/` list at the caret with
   nothing typed, off in a to-do and over a selection. Outdent and Indent are off where the page would not nest or
