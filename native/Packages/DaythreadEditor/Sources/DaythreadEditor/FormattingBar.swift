@@ -21,15 +21,20 @@
   /// on the Mac.
   enum BarPlacement { case accessory, assistantItem, none }
 
-  /// How the phone's toolbar groups its seven items in glass capsules, by the window's width (Task 11, P16). The same
-  /// items, labels, symbols, actions and order in every layout; nothing hidden.
+  /// How the phone's toolbar groups its items in glass capsules, by the window's width (Task 11, the controller's P16
+  /// and P28). The same seven items, labels, symbols, actions and order in every layout from 368 points; below that,
+  /// five (P28).
   ///
   /// The toolbar lays its capsules out at their natural width, centred, and never shrinks them (it keeps 8 points
   /// at each side while they fit). Measured at the default text size (the bar's cap), the widest reading of each over
-  /// 375 to 402 points: four capsules 390, three 382.34, two 374, one 369.34, one with small symbols 360. A layout
-  /// is taken when it leaves at least 4 points clear at each side; each merge of two capsules saves their 12-point gap
-  /// and part of their padding. Neighbouring capsules merge from the left, so outdent stays with indent and undo with
-  /// redo, and hide keyboard, which acts on the keyboard rather than the line, stays apart until one capsule.
+  /// 320 to 402 points: four capsules 390, three 382.34, two 374, one 369.34, one with small symbols 360, five items
+  /// in two capsules 270. A layout is taken when it leaves at least 4 points clear at each side; each merge of two
+  /// capsules saves their 12-point gap and part of their padding. Neighbouring capsules merge from the left, so outdent
+  /// stays with indent and undo with redo, and hide keyboard, which acts on the keyboard rather than the line, stays
+  /// apart until one capsule. Below 368 points (a phone with Display Zoom: 320 and 347) the seven cannot be drawn
+  /// whole by the toolbar's own means: one capsule at the small scale is 360 points with any symbol weight or size,
+  /// item width or space between items (the system's buttons stay 38 points with their spacing), so Undo and Redo are
+  /// left out there, the one case where items are (P28); the system's undo gestures and the hardware keys remain.
   enum BarLayout: CaseIterable {
     /// `[Aa +] [outdent indent] [undo redo] [hide keyboard]`.
     case fourCapsules
@@ -41,13 +46,16 @@
     case oneCapsule
     /// The seven in one capsule, at the small symbol scale.
     case oneSmallCapsule
+    /// `[Aa + outdent indent] [hide keyboard]`: Undo and Redo left out (P28). Fits from 278 points, below every iOS 26
+    /// window.
+    case fiveItems
 
     /// The least clear space at each side of the window.
     static let clearance: CGFloat = 4
 
-    /// The first layout, fewest merges first, that fits `width`; one small capsule below them all.
+    /// The first layout, fewest merges first, that fits `width`; five items below them all.
     static func fitting(_ width: CGFloat) -> BarLayout {
-      allCases.first { $0.naturalWidth + 2 * clearance <= width } ?? .oneSmallCapsule
+      allCases.first { $0.naturalWidth + 2 * clearance <= width } ?? .fiveItems
     }
 
     /// The capsules' widths laid end to end, gaps included (measured).
@@ -58,29 +66,33 @@
       case .twoCapsules: 374
       case .oneCapsule: 369.34
       case .oneSmallCapsule: 360
+      case .fiveItems: 270
       }
     }
 
-    /// The items' places (0 Aa … 6 hide keyboard) in each capsule.
+    /// The items' places (0 Aa … 6 hide keyboard) in each capsule; a place in none is left out.
     var capsules: [Range<Int>] {
       switch self {
       case .fourCapsules: [0..<2, 2..<4, 4..<6, 6..<7]
       case .threeCapsules: [0..<4, 4..<6, 6..<7]
       case .twoCapsules: [0..<6, 6..<7]
       case .oneCapsule, .oneSmallCapsule: [0..<7]
+      case .fiveItems: [0..<4, 6..<7]
       }
     }
 
     var scale: UIImage.SymbolScale { self == .oneSmallCapsule ? .small : .medium }
   }
 
-  /// The bar's container: tells the bar when it is laid out at a width it was not laid out at before.
+  /// The bar's container: tells the bar when it is laid out in a window at a width it was not laid out at before. It
+  /// is made 320 points wide; outside a window that width is not the keyboard's, so nothing is chosen for it (on the
+  /// screen the keyboard first lays it out in its window at the window's width, measured in Task 11's fix round 1).
   private final class BarAccessory: UIView {
     var widthChanged: ((CGFloat) -> Void)?
     private var laidOutWidth: CGFloat?
 
     override func layoutSubviews() {
-      if bounds.width != laidOutWidth {
+      if window != nil, bounds.width != laidOutWidth {
         laidOutWidth = bounds.width
         widthChanged?(bounds.width)
       }
