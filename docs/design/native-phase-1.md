@@ -5483,6 +5483,13 @@ D98), a space, **outdent** and **indent**, a space, **undo** and **redo** (the l
 on a copy of the page at each caret move and keeps whether it answered a caret; the copy is a value, its cost under
 M10.
 
+*As built (1f.4): the accessory is a plain view holding the toolbar, which UIKit's keyboard otherwise answered with a
+layout feedback loop (plan 1f.4, Decisions, Task 7's fix round). The row facts (Aa's style, whether `+` may open,
+`press` asked on a copy) are read when the caret enters another row and after every redraw, not at each caret move
+(Correction 3). Aa's line's own style is checked and stays on, doing nothing (Ruling 4); `+` is also off over a
+selection (Ruling 2). The seven items stand in the system's glass capsules at the medium symbol scale, and the bar's
+layout follows the width (the Dynamic Type note below).*
+
 The web's `+` calls `openSuggestionMenu('/')` (`page-editor.tsx:3105`), which opens programmatically and does not ask
 `shouldOpen` (`:3075`'s comment), so on the web `+` opens in a to-do row and a pick turns the to-do (B42). The app
 disables `+` in a to-do row (D98). The web's `+` inserts no `/` (the call without `deleteTriggerCharacter` decorates the
@@ -5502,6 +5509,11 @@ trailing: outdent, indent), the system's shortcuts bar, which with a hardware ke
 system draws; undo and redo are already the system's there. **The Mac.** No bar; a Format menu (`UIMenuBuilder`) with
 the eight line styles and the five text styles, each with its key.
 
+*As built (1f.4): iPad's groups are added beside the system's own, which stay (Ruling 9), and are placed on the line
+before it takes the keyboard (`textViewShouldBeginEditing`), then moved to the keyboard holder and back with the
+keyboard (plan 1f.4, Decisions, Task 9's fix round). The Mac's Format menu replaces the system's Font and Text
+submenus (Ruling 13); Strike and Code carry no key there (below).*
+
 **Keys** (hardware keyboard, every device): ⌘B, ⌘I, ⌘U, ⇧⌘S, ⌘E toggle bold, italic, underline, strike, code on the
 selection (BlockNote's keys); ⌥⌘1, ⌥⌘2, ⌥⌘3 headings, ⇧⌘7 numbered, ⇧⌘8 bullet, ⇧⌘9 to-do (BlockNote's check list,
 which the web turns into a task), ⌥⌘0 body (BlockNote's block keys), by `setKind`'s rules. Bold, italic and underline
@@ -5514,12 +5526,34 @@ menu's item only), and strike keeps ⇧⌘S unless the build finds it taken, the
 bindings are "to verify on the Mac build" in 1f.4's first task that touches keys. The edit menu over a selection gains
 strike and code beside the system's B/I/U (`editMenu(for:suggestedActions:)`).
 
+*As built (1f.4): Quote has a key, ⌥⌘Q (Correction 2), free on the Mac. The Mac build's menus bind ⇧⌘S to Duplicate
+and ⌘E to Use Selection for Find, so neither strike nor code has a key there (plan 1f.4, Decisions, Tasks 5 and 6).
+The edit menu is the lines' delegate's `textView(_:editMenuForTextIn:suggestedActions:)` (Correction 1): Strike and
+Code join the system's Bold, Italic and Underline in its Format group, as `UIAction`s calling the line's own actions.*
+
 **Differences, and why.** Aa is a menu, not a 4-by-2 panel: a system control, nothing lost. No Comment and no unsaved
 dot (non-goals). A style key with an empty selection does nothing, where the web toggles a stored mark for the next
 words (D89).
 
 **VoiceOver.** Each item is labelled; a disabled item says so. **Dynamic Type.** The bar's symbols follow the
 system's bar sizing; at the accessibility sizes a long press on an item shows the system's large-content viewer.
+
+*As built (1f.4): the large-content viewer is the system's own. One of ours was built (plan 1f.4, Task 9) and removed in
+Task 9's fix round: with the whole app at an accessibility size the system shows its own from each item's title and
+image, and ours took Aa's lift without opening its menu; no `largeContentSizeImage` is set (with it the system drew
+the symbol small). The bar does not follow the text size, overruling "the bar's symbols follow the system's bar
+sizing" above by the controller's P16 (plan 1f.4, Decisions, Task 11): its view caps it at the default
+(`maximumContentSizeCategory`), since the system's toolbar lays its capsules at their natural width and never shrinks
+them, and at XL and above they grew past a phone's width (400.67 points at XL, 414.67 from XXL); the system's viewer
+still shows with the cap (seen on the screen at XXXL). Its capsules are chosen from the width it is laid out at in its
+window, when that width changes and never at a keystroke: four on a 402-point phone, three at 393 (Aa, `+`, outdent
+and indent in one), two at 390 (undo and redo join them), and one with the small symbol scale at 375, every capsule at
+least 4 points from the window's sides; the same seven items, labels, symbols and order in each. Below 368 points (a
+phone with Display Zoom, 320 and 347) the seven cannot be drawn whole by the toolbar's own means, so the bar shows
+five, Undo and Redo left out, by the controller's P28; the system's undo gestures and the hardware keys remain (plan
+1f.4, Decisions, Task 11, the measured tables). Aa's menu is the system's and follows the text size, by the
+controller's P27: at the largest size its items are 126 points tall and it opens scrolled to `Body`, nearest the bar,
+so the checked style is seen only after a scroll (`tests/evidence/native-phase-1f4/`).*
 
 ### 19.8 Decisions
 
@@ -5683,6 +5717,11 @@ the paste flag), the key routing's one optional, and with 1f.4 the bar's state (
 at a caret move the copy of the page asked by `press` for indent and outdent). All of it is measured inside M1 and
 apart as M10. With a list open each keystroke also runs the filter and one diffable apply of at most 13 rows.
 
+*As built (1f.4): a keystroke refreshes the bar once (its line's `canUndo` and `canRedo`, whether words are selected,
+each item set only when it changes); the row facts are read at another row and after a redraw (Correction 3), and the
+bar's layout only when its width changes (`FormattingBar.layoutChoices`, counted). The figures are the plan's (plan
+1f.4, "Cost, measured" and "Decisions made while building", Task 10).*
+
 *As built (1f.2): the trigger check reads the change the line just took (the words inserted compared with `/`, then
 flags, then one dictionary read), never the two characters before the caret (plan 1f.2, Correction 4); with the list
 closed a keystroke builds, lays out and filters nothing (counted, plan 1f.2, "Cost, measured", Task 5).*
@@ -5781,6 +5820,9 @@ README entry and checked in CI by `--check`:
   nested, a target inside what is held, a move that changes nothing, a to-do keeping its props.
 - `lines/sections.json`: `{ document, id, held }`, `sectionRange`.
 
+  *As built (1f.4): beside these, `styles/toggle.json`, the style toggle's cases made by BlockNote's own `toggleStyles`
+  run headless in the export script (plan 1f.4, Correction 5, Task 2).*
+
 ### 19.11 How 1f is checked
 
 **Unit (Core).** The seven case files; `InlineContent.insertToken` and the style toggle over runs, links and tokens;
@@ -5813,6 +5855,13 @@ control's event by hand does not prove a touch reaches it):
   largest size, light and dark (screenshots in `tests/evidence/native-phase-1f3b/`).*
 - 1f.4: one per bar item: `testAaTurnsALineIntoAHeading`, `testPlusOpensTheSlashList`, `testIndentAndOutdent`,
   `testUndoAndRedo`, `testHideKeyboard`.
+
+  *As built (1f.4): in `BarUITests` (server 3750, part `a`), beside `testCommandBMakesTheSelectionBold` (a real ⌘B),
+  `testTheSlashListStandsAboveTheBar`, and `testTheBarFitsTheScreen` at the default and the largest size; on request
+  `testTheBarLooks` (`TEST_RUNNER_DAYTHREAD_BAR_LOOKS=1`): the bar, Aa's menu open and the `/` list from `+`, at the
+  default and the largest size, light and dark (screenshots in `tests/evidence/native-phase-1f4/`). The phones this
+  simulator is not (375, 390 and 393 points wide) are checked hosted, the bar laid out in a window of that width
+  (`BarFitTests`).*
 
 They do not run in CI (the controller's M10 ruling, `native-phase-1e3c.md:1825-1834`); the builder runs them on the
 shared simulator and records the run in the task's evidence.
@@ -5925,6 +5974,12 @@ toggle beside any of them.
   D77 is questioned.
 - Whether BlockNote's `toggleStyles` runs headless in the export script, for style cases from the web: one attempt in
   1f.4's first task; hand-written cases from the stored form if not.
+
+*As built (1f.4): three of these are answered (plan 1f.4, Decisions, Tasks 2, 5 and 6). Catalyst's default menus bind
+⇧⌘S (Duplicate) and ⌘E (Use Selection for Find); ⌘B, ⌘I and ⌘U are the system's `toggleBoldface:` and its kin, and
+the eight block keys, ⌥⌘Q included, are free. Overriding `toggleBoldface(_:)` and answering `canPerformAction`
+brings the system's Bold, Italic and Underline into the edit menu with `allowsEditingTextAttributes` false.
+BlockNote's `toggleStyles` runs headless (Correction 5).*
 
 ### 19.15 Decisions the user may want to overrule
 

@@ -218,14 +218,37 @@
         #expect(shown.rows.map(\.title) == ["Fri, Nov 27"])
         #expect(shown.rows.map(\.secondary) == [nil], "no badge under 900 points")
         #expect(try rowCell(shown, 0).accessibilityValue == nil)
-        #expect(shown.highlighted == 0)
 
         screen.window.frame = CGRect(x: 0, y: 0, width: 1024, height: 768)
         screen.window.traitOverrides.horizontalSizeClass = .regular
         #expect(screen.wait { screen.list.bounds.width == 1024 })
         #expect(shown.rows.map(\.secondary) == ["3:00 PM"], "the badge back from 900 points")
         #expect(try rowCell(shown, 0).accessibilityValue == "3:00 PM")
-        #expect(shown.highlighted == 0)
+      }
+
+      @Test func the_highlighted_day_stays_across_900_points() throws {
+        let screen = try editing(width: 1024, height: 768)
+        screen.window.traitOverrides.horizontalSizeClass = .regular
+        #expect(screen.wait { screen.list.traitCollection.horizontalSizeClass == .regular })
+        let typedIn = try screen.focus(Row.p.rawValue)
+        typedIn.insertText("@")
+        let shown = try panel(screen)
+        try screen.press(typedIn, UIKeyCommand.inputDownArrow)
+        try screen.press(typedIn, UIKeyCommand.inputDownArrow)
+        #expect(shown.highlighted == 2)
+        #expect(shown.rows.map(\.title) == fourDays)
+
+        screen.window.frame = CGRect(x: 0, y: 0, width: 390, height: 768)
+        screen.window.traitOverrides.horizontalSizeClass = .compact
+        #expect(screen.wait { screen.list.bounds.width == 390 })
+        #expect(shown.rows.map(\.secondary) == [nil, nil, nil, nil], "the badges went")
+        #expect(shown.highlighted == 2, "Sat, Nov 28 stays highlighted")
+
+        screen.window.frame = CGRect(x: 0, y: 0, width: 1024, height: 768)
+        screen.window.traitOverrides.horizontalSizeClass = .regular
+        #expect(screen.wait { screen.list.bounds.width == 1024 })
+        #expect(shown.rows.map(\.secondary) == ["Today", "Tomorrow", "in 2 days", "in 3 days"])
+        #expect(shown.highlighted == 2)
       }
 
       // MARK: the text sizes

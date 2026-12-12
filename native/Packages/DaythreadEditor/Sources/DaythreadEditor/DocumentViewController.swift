@@ -521,6 +521,7 @@
 
     public override func viewDidLoad() {
       super.viewDidLoad()
+      barPlacement = Self.barPlacement(for: UIDevice.current.userInterfaceIdiom)
       keyboardEdge.isHidden = true
       keyboardEdge.isUserInteractionEnabled = false
       keyboardEdge.translatesAutoresizingMaskIntoConstraints = false
@@ -565,7 +566,7 @@
       // The width crossed the badge's with the list open (an iPad turned, a Mac window resized): the rows say so now,
       // not at the next keystroke.
       if let state = dateList, isWideForBadges != dateRowsShownWide, let line = lineView(for: state.row) {
-        showDateRows(state, in: line, keepingHighlight: true)
+        showDateRows(state, in: line, highlight: .keptByTitle)
       }
       guard caretListAnchor != nil, let caretList else { return }
       // Hit-testing follows the subviews' order, not `zPosition`: cells the layout added go under the panel.
@@ -583,6 +584,37 @@
     private(set) var caretList: CaretList?
     /// How many times the list was placed (tests bound it).
     private(set) var caretListPlacements = 0
+
+    // MARK: the formatting bar
+
+    /// Where the bar's items go (Ruling 9): set from the idiom at load; tests set it.
+    var barPlacement: BarPlacement = .none {
+      didSet { if barPlacement != oldValue { barPlacementChanged(from: oldValue) } }
+    }
+    /// What the bar shows; nil while no line has the keyboard.
+    private(set) var barState: BarState?
+    /// How many times the bar's row facts were read (Correction 3: at a new row and after a redraw only).
+    private(set) var barRowReads = 0
+    /// How many times the bar was refreshed (once per keystroke).
+    private(set) var barRefreshes = 0
+    /// The row facts read last; nil once a redraw may have changed them.
+    fileprivate var barRow: BarRowFacts?
+    /// While a restructure redraws and places the caret, the bar is not refreshed: its one refresh comes at the end,
+    /// with the caret placed on its row, so the row facts are read once and are that row's (Ruling P25).
+    private var barHeldForRestructure = false
+    /// The line the bar was refreshed for last, and the undo manager it hears (each line has its own).
+    fileprivate weak var barLine: LineTextView?
+    fileprivate weak var heardUndoManager: UndoManager?
+    /// The bar, made when it is first shown (never on the Mac's placement).
+    var formattingBar: FormattingBar {
+      if let madeFormattingBar { return madeFormattingBar }
+      let made = makeFormattingBar()
+      madeFormattingBar = made
+      return made
+    }
+    private var madeFormattingBar: FormattingBar?
+    /// Whether the bar was made (tests: the Mac's placement makes none).
+    var hasFormattingBar: Bool { madeFormattingBar != nil }
     /// What the shown list is placed against: the line and its words from the `/` to the caret (UTF-16). Nil while the
     /// list is hidden.
     private var caretListAnchor: (line: LineTextView, range: NSRange)?
@@ -598,14 +630,31 @@
       var endsComposition: Bool
     }
 
-    /// The `/` list open in a row: its `/`'s offset, the query read last, the UTF-16 length of the last query that
-    /// listed an item, and the items listed.
+    /// The `/` list open in a row: where its query starts (the `/`'s offset when typed; the caret's when the bar's `+`
+    /// opened it, Ruling 1), the query read last, the UTF-16 length of the last query that listed an item, the items
+    /// listed, and how it was opened.
     struct SlashState: Equatable {
       let row: String
       let trigger: Int
       var query: String
       var usefulLength: Int
       var items: [SlashList.Item]
+      var opener: EditablePage.SlashOpener = .typed
+      /// Opened by `+`: the line's words before `trigger` (UTF-16, a chip one unit), its anchor, as the `/` is a typed
+      /// list's. Nil for a typed list.
+      var prefix: String? = nil
+
+      /// The offset the query starts at: after the `/`, or at `trigger` itself when no `/` was typed.
+      var queryStart: Int { opener == .typed ? trigger + 1 : trigger }
+
+      /// Whether the list still stands where it was opened in `words`: its `/` at `trigger`, or, opened by `+`, the
+      /// words before `trigger` the same. Otherwise the query would be words he did not type there, and it closes.
+      func isAnchored(in words: NSString) -> Bool {
+        switch opener {
+        case .typed: trigger < words.length && words.character(at: trigger) == 0x2F
+        case .button: trigger <= words.length && prefix == words.substring(to: trigger)
+        }
+      }
     }
 
     /// The `/` list open, shown or hidden (Ruling 3); nil while it is closed.
@@ -661,10 +710,10 @@
     }
 
     /// Shows `rows` at `anchor` (UTF-16, from the `/` to the caret) of `line`; no rows hides the view, which stays made.
-    /// `keepingHighlight`: the same query shown again (`CaretList.show`). `opening`: the list just opened; its scroll
+    /// `highlight`: where the highlight goes (`CaretList.show`). `opening`: the list just opened; its scroll
     /// indicators are flashed when its rows are taller than the panel (R22), never at a later show.
     func showCaretList(
-      _ rows: [CaretList.Row], anchor: NSRange, in line: LineTextView, keepingHighlight: Bool = false,
+      _ rows: [CaretList.Row], anchor: NSRange, in line: LineTextView, highlight: CaretList.Highlight = .first,
       opening: Bool = false, onPick: @escaping (Int) -> Void
     ) {
       guard !rows.isEmpty else {
@@ -673,7 +722,7 @@
       }
       let host = caretList ?? makeCaretList()
       host.onPick = onPick
-      host.show(rows, keepingHighlight: keepingHighlight)
+      host.show(rows, highlight: highlight)
       host.isHidden = false
       caretListAnchor = (line, anchor)
       placeCaretList()
@@ -966,6 +1015,8 @@
     /// whatever the page now holds for it.
     private func redraw(pageID: String, pageDate: LocalDate?, in workspace: Workspace) {
       guard let editedPage else { return }
+      // The page's structure may have changed: the bar reads its row facts again, at the end of this redraw.
+      barRow = nil
       var rows = BlockRows.rows(
         for: editedPage.blocks, in: workspace, facts: factsSource(in: workspace, pageDate: pageDate))
       var editable = editedPage.isReadable ? Set(editedPage.textBlocks) : []
@@ -987,6 +1038,8 @@
       // Ruling 8: an open list is read again after every redraw, and closes when its `/` is no longer where it was.
       if slash != nil { readSlashAfterRedraw() }
       if dateList != nil { readDateListAfterRedraw() }
+      // Correction 3: the row facts are read again after every redraw, one from outside included, with no keystroke.
+      if focusedLine != nil { refreshBar() }
     }
 
     /// `pinned`: a row that is not redrawn, however the page or the workspace draws it now.
@@ -1180,11 +1233,14 @@
       return holder
     }()
 
-    private func holdKeyboard(from line: LineTextView) {
+    func holdKeyboard(from line: LineTextView) {
       guard line.isFirstResponder else { return }
       // Where the line is, so a list that scrolls its first responder into view has nothing to scroll to.
       keyboardHolder.frame = line.convert(line.bounds, to: collectionView)
       Self.takeKeyboard(of: line, to: keyboardHolder)
+      // iPad's shortcuts bar keeps Aa and `+` while the holder has the keyboard, as the phone's accessory is kept; the
+      // line that takes the keyboard back takes them back.
+      if barPlacement == .assistantItem { formattingBar.placeGroups(in: keyboardHolder.inputAssistantItem) }
       keyboardHolder.becomeFirstResponder()
     }
 
@@ -1213,7 +1269,7 @@
     }
 
     /// The hold ends: a line has taken the keyboard, or, when none could, it goes down.
-    private func releaseKeyboardHold() {
+    func releaseKeyboardHold() {
       if keyboardHolder.isFirstResponder { keyboardHolder.resignFirstResponder() }
     }
 
@@ -1312,6 +1368,12 @@
       screen?.lineKeptKeyboard(line)
     }
 
+    /// iPad's groups go on the line before it is first responder, so the keyboard reads them as it comes.
+    func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
+      if let line = textView as? LineTextView { screen?.placeBarGroups(on: line) }
+      return true
+    }
+
     func textViewDidBeginEditing(_ textView: UITextView) {
       guard let line = textView as? LineTextView else { return }
       // His line, not a row jumped to, is what the list keeps from now on.
@@ -1378,6 +1440,35 @@
 
     func lineTextViewListActions(_ line: LineTextView) -> [UIAccessibilityCustomAction] {
       screen?.listActions(at: line) ?? []
+    }
+
+    func lineTextView(_ line: LineTextView, toggles style: InlineStyle) {
+      screen?.toggle(style, in: line)
+    }
+
+    func lineTextView(_ line: LineTextView, canSet style: LineStyle) -> Bool {
+      screen?.canSetLineStyle(style, in: line) ?? false
+    }
+
+    func lineTextView(_ line: LineTextView, sets style: LineStyle) {
+      screen?.setLineStyle(style, in: line)
+    }
+
+    func lineTextViewStyle(_ line: LineTextView) -> LineStyle? {
+      screen?.lineStyle(of: line)
+    }
+
+    func lineTextViewAccessory(_ line: LineTextView) -> UIView? {
+      screen?.accessory(for: line)
+    }
+
+    /// Over a selection the edit menu gains Strike and Code beside the system's Bold, Italic and Underline (Correction 1:
+    /// `editMenu(for:suggestedActions:)` is this delegate method).
+    func textView(
+      _ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]
+    ) -> UIMenu? {
+      guard let line = textView as? LineTextView else { return nil }
+      return screen?.editMenu(for: line, suggested: suggestedActions)
     }
 
     /// A tap on a date chip's pill asks for its day; any other text item (a page reference's token) does what it did.
@@ -1800,6 +1891,7 @@
     /// old words back over the moved page (as `restructure` empties it).
     private func forgetLinesUndo() {
       for line in lines { line.undoManager?.removeAllActions() }
+      refreshBar()
     }
 
     // MARK: the lift
@@ -2016,6 +2108,7 @@
       // Marked text set or committed can come here twice, as a change of the text and then as marked text: told once.
       // A commit made by the line's resign, by leaving the page or by the list itself is not his typing.
       if !line.isMarkingText, !line.isGivingUpKeyboard, !leavingPage, !committingFromOutside { onTyped?() }
+      refreshBar(for: line)
     }
 
     fileprivate func lineSelectionDidChange(_ line: LineTextView) {
@@ -2025,6 +2118,16 @@
       // read now, the rows would be refused against the page's line without them.
       if slash != nil, line.text == line.syncedText { readSlash(in: line) }
       if dateList != nil, line.text == line.syncedText { readDateList(in: line) }
+      // A typed change reports its selection before its words are read: its own report refreshes the bar, once. While
+      // text is marked the words are not read and no report follows a selection: one that turns `+` on or off
+      // refreshes it now.
+      if line.text == line.syncedText {
+        refreshBar(for: line)
+      } else if line.markedTextRange != nil, let shown = barState, line === barLine,
+        Self.canInsert(style: shown.style, selection: line.selectedRange) != shown.canInsert
+      {
+        refreshBar(for: line)
+      }
     }
 
     // MARK: the list open at a line
@@ -2051,12 +2154,40 @@
       // A `/` typed in the `@` list's query is the date's (`@11/20`): never both lists (Ruling 10).
       guard dateList == nil, let typed = lastRead, let trigger = slashOpening(in: line, after: typed) else { return }
       lastRead = nil
-      let opened = SlashState(row: typed.row, trigger: trigger, query: "", usefulLength: 0, items: SlashList.all)
+      let opened = SlashState(
+        row: typed.row, trigger: trigger, query: "", usefulLength: 0, items: SlashList.all, opener: .typed)
       slash = opened
       showSlashRows(opened, in: line, opening: true)
       // VoiceOver hears the count once, at open (Ruling 15); its focus stays on the line.
       announce(Self.choices(opened.items.count))
     }
+
+    /// The bar's `+` (§19.7, Rulings 1 to 3): his composition committed and the words waiting read first
+    /// (`readyForChange`), any list open at the caret closed, then the `/` list opened at the caret with nothing typed
+    /// and nothing inserted, its query starting there. Refused (false, nothing opened, what was read reported) in a
+    /// to-do (D98) and over a selection (Ruling 2), read off the line after the commit, whatever the item showed.
+    @discardableResult
+    func openSlashFromButton(in line: LineTextView) -> Bool {
+      guard let ready = readyForChange(line) else { return false }
+      let caret = line.selectedRange
+      guard caret.length == 0, let style = editedPage?.lineStyle(of: ready.id), Self.takesInsert(style) else {
+        if ready.read { report() }
+        return false
+      }
+      if dateList != nil { closeDateList() }
+      if slash != nil { closeSlash() }
+      let opened = SlashState(
+        row: ready.id, trigger: caret.location, query: "", usefulLength: 0, items: SlashList.all, opener: .button,
+        prefix: (line.text as NSString).substring(to: caret.location))
+      slash = opened
+      showSlashRows(opened, in: line, opening: true)
+      announce(Self.choices(opened.items.count))
+      if ready.read { report() }
+      return true
+    }
+
+    /// Whether `+` may open the list in a line of `style`: not in a to-do (D98), whose line takes no other kind.
+    static func takesInsert(_ style: LineStyle) -> Bool { style != .todo }
 
     /// The words VoiceOver hears when the list opens: the count of rows listed, refused ones included.
     static func choices(_ count: Int) -> String {
@@ -2139,20 +2270,20 @@
     }
 
     /// The listed items at the `/`, each refused when the page would refuse its pick there (`canPick`).
-    /// `keepingHighlight`: the query is the one shown, drawn again over a page that changed.
+    /// `highlight`: `.kept` when the query is the one shown, drawn again over a page that changed.
     private func showSlashRows(
-      _ state: SlashState, in line: LineTextView, keepingHighlight: Bool = false, opening: Bool = false
+      _ state: SlashState, in line: LineTextView, highlight: CaretList.Highlight = .first, opening: Bool = false
     ) {
       let caret = line.selectedRange.location
       let removing = state.trigger..<caret
       let rows = state.items.map { item in
         CaretList.Row(
           title: item.title, secondary: nil,
-          pickable: editedPage?.canPick(item.kind, in: state.row, removing: removing) == true)
+          pickable: editedPage?.canPick(item.kind, in: state.row, removing: removing, opener: state.opener) == true)
       }
       showCaretList(
         rows, anchor: NSRange(location: state.trigger, length: caret - state.trigger), in: line,
-        keepingHighlight: keepingHighlight, opening: opening, onPick: { [weak self] index in self?.pickSlash(index) })
+        highlight: highlight, opening: opening, onPick: { [weak self] index in self?.pickSlash(index) })
     }
 
     /// The row at `index` of the open list picked: his composition committed first (Ruling 10), the words waiting and on
@@ -2180,8 +2311,8 @@
       lastRead = nil
       guard var page = editedPage, let workspace, let pageID = shownPageID else { return false }
       let caret = line.selectedRange
-      guard caret.length == 0, caret.location > opened.trigger,
-        let placed = page.pick(kind, in: opened.row, removing: opened.trigger..<caret.location)
+      guard caret.length == 0, caret.location >= opened.queryStart, opened.isAnchored(in: line.text as NSString),
+        let placed = page.pick(kind, in: opened.row, removing: opened.trigger..<caret.location, opener: opened.opener)
       else {
         if read { report() }
         return false
@@ -2195,22 +2326,24 @@
     }
 
     /// Ruling 9's rules, read off `line` as it is now: closed when the line is not the list's or has given the
-    /// keyboard up, its selection is not empty, the caret is not after the `/`, or the `/` is gone from its offset;
-    /// else the query (the words from after the `/` to the caret) is filtered, the rows shown, hidden while nothing is
-    /// listed and closed once the query is more than 3 longer than the last that listed something (Ruling 3). While
-    /// text is marked the rows stay as they are (Ruling 10). `afresh`: the rows are drawn again though the query is the
-    /// same (the page under them changed).
+    /// keyboard up, its selection is not empty, the caret is not after the `/` (or, opened by `+`, is before where it
+    /// opened, Ruling 3), or the list lost its anchor (`isAnchored`: a typed `/` gone from its offset, or the words
+    /// before where `+` opened it changed); else the query (the words from after the `/`, or from
+    /// where `+` opened it, to the caret) is filtered, the rows shown, hidden while nothing is listed and closed once
+    /// the query is more than 3 longer than the last that listed something (Ruling 3). While text is marked the rows
+    /// stay as they are (Ruling 10). `afresh`: the rows are drawn again though the query is the same (the page under
+    /// them changed).
     private func readSlash(in line: LineTextView, afresh: Bool = false) {
       guard var state = slash else { return }
       guard line.rowID == state.row, line.isFirstResponder else { return closeSlash() }
       guard line.markedTextRange == nil else { return }
       let words = line.text as NSString
       let caret = line.selectedRange
-      guard caret.length == 0, caret.location > state.trigger, state.trigger < words.length,
-        words.character(at: state.trigger) == 0x2F
+      guard caret.length == 0, caret.location >= state.queryStart, caret.location <= words.length,
+        state.isAnchored(in: words)
       else { return closeSlash() }
       let query = words.substring(
-        with: NSRange(location: state.trigger + 1, length: caret.location - state.trigger - 1))
+        with: NSRange(location: state.queryStart, length: caret.location - state.queryStart))
       let queryChanged = query != state.query
       if queryChanged {
         state.query = query
@@ -2231,7 +2364,7 @@
         hideCaretList()
       } else {
         // Ruling 6: the highlight goes back to the first row at a change of the query only.
-        showSlashRows(state, in: line, keepingHighlight: !queryChanged)
+        showSlashRows(state, in: line, highlight: queryChanged ? .first : .kept)
       }
     }
 
@@ -2333,7 +2466,7 @@
     /// The listed items at the `@`: a date row its title (and its badge at the web's wide figures, Correction 10),
     /// measured as itself (P18); the hint a subtitle row that cannot be picked (Ruling 4).
     private func showDateRows(
-      _ state: DateListState, in line: LineTextView, keepingHighlight: Bool = false, opening: Bool = false
+      _ state: DateListState, in line: LineTextView, highlight: CaretList.Highlight = .first, opening: Bool = false
     ) {
       let caret = line.selectedRange.location
       let wide = isWideForBadges
@@ -2350,7 +2483,7 @@
       }
       showCaretList(
         rows, anchor: NSRange(location: state.trigger, length: caret - state.trigger), in: line,
-        keepingHighlight: keepingHighlight, opening: opening, onPick: { [weak self] index in self?.pickDate(index) })
+        highlight: highlight, opening: opening, onPick: { [weak self] index in self?.pickDate(index) })
     }
 
     /// The row at `index` of the open `@` list picked (Ruling 6): his composition committed, the words read into the
@@ -2419,7 +2552,18 @@
         }
         return
       }
-      // The row learns its words, as `typed(in:caret:)` does when only a line's words changed.
+      drawWordsInPlace(of: line, id: id, words: words, page: page, workspace: workspace)
+      line.selectedRange = NSRange(location: caret.offset, length: 0)
+      setTypingAttributes(of: line)
+      line.undoManager?.removeAllActions()
+      refreshBar(for: line)
+    }
+
+    /// Only a line's words changed in the page, its row and kind kept: the row learns its words, as
+    /// `typed(in:caret:)` does, and the line is drawn again from them, its height following (a pill, a style).
+    private func drawWordsInPlace(
+      of line: LineTextView, id: String, words: InlineContent, page: EditablePage, workspace: Workspace
+    ) {
       if let before = rowsByID[id],
         let row = BlockRows.rows(for: page.blocks, in: workspace, index: heldIndex(of: workspace)).first(where: {
           $0.id == id
@@ -2428,11 +2572,125 @@
         rowsByID[id] = BlockRow(id: id, kind: before.kind, depth: row.depth, content: row.content)
       }
       redrawLine(line, from: words)
-      // The pill may change the line's height.
       (line.superview as? LineBlockCell)?.lineTextDidChange()
-      line.selectedRange = NSRange(location: caret.offset, length: 0)
+    }
+
+    // MARK: styles
+
+    /// The line he types in, ready for a style or kind change: his composition committed (it returns at once when
+    /// nothing composes), then the words waiting and on screen read into the page, as `pageTakes` does. The row's id,
+    /// and whether anything read must be reported with the change; nil when the line can take no change (it is not a
+    /// line of the page he types in, or lost the keyboard), after reporting what was read.
+    private func readyForChange(_ line: LineTextView) -> (id: String, read: Bool)? {
+      commitComposition()
+      guard line.isFirstResponder, line.markedTextRange == nil, line.isEditable, let id = line.rowID,
+        editableIDs.contains(id)
+      else { return nil }
+      let pasted = holdingReports { line.applyPendingReplacement() }
+      guard line.rowID == id, line.isFirstResponder else {
+        if pasted { report() }
+        return nil
+      }
+      let read = absorb(line) != nil || pasted
+      lastRead = nil
+      return (id, read)
+    }
+
+    /// `style` toggled over the line's selection, as the web's editor toggles it (`toggleStyle`, D89): the line drawn
+    /// again from the page with the selection kept exactly and the typing attributes read again (Ruling 8), the line's
+    /// undo emptied (D97), reported once (with what was read first), `onTyped`. False, nothing changed, at an empty
+    /// caret or when the toggle changes no run (Ruling 5).
+    @discardableResult
+    func toggle(_ style: InlineStyle, in line: LineTextView) -> Bool {
+      guard let ready = readyForChange(line) else { return false }
+      let selection = line.selectedRange
+      guard selection.length > 0, var page = editedPage, let workspace,
+        page.toggleStyle(style, of: ready.id, in: selection.location..<NSMaxRange(selection)),
+        let words = page.content(of: ready.id)
+      else {
+        if ready.read { report() }
+        return false
+      }
+      editedPage = page
+      drawWordsInPlace(of: line, id: ready.id, words: words, page: page, workspace: workspace)
+      line.selectedRange = selection
       setTypingAttributes(of: line)
       line.undoManager?.removeAllActions()
+      refreshBar(for: line)
+      report()
+      onTyped?()
+      return true
+    }
+
+    /// Whether a line style's key or item is taken in the line: where the page would set the kind (`canSetKind`, D90,
+    /// D94), and for the line's own style, which is taken and does nothing (Ruling 4).
+    func canSetLineStyle(_ style: LineStyle, in line: LineTextView) -> Bool {
+      guard let id = line.rowID, editableIDs.contains(id), let page = editedPage else { return false }
+      return page.lineStyle(of: id) == style || page.canSetKind(style.kind, of: id)
+    }
+
+    /// The line's kind set to `style`'s by the page's rules (`setKind`): the page drawn again with the selection kept
+    /// (`restructure`, which empties the line's undo, D97), reported once (with what was read first), `onTyped`. False,
+    /// nothing changed, where the page refuses it or the line already has the style.
+    @discardableResult
+    func setLineStyle(_ style: LineStyle, in line: LineTextView) -> Bool {
+      guard let ready = readyForChange(line) else { return false }
+      // The line's own style as Aa reads it, clamped (a heading of level 5 reads as Heading 3): `setKind` compares the
+      // exact level and would change it.
+      guard var page = editedPage, let workspace, let pageID = shownPageID, page.lineStyle(of: ready.id) != style,
+        page.setKind(style.kind, of: ready.id) != nil
+      else {
+        if ready.read { report() }
+        return false
+      }
+      editedPage = page
+      let selection = line.selectedRange
+      restructure(
+        from: line, caret: EditablePage.Caret(block: ready.id, offset: selection.location),
+        selectionLength: selection.length, pageID: pageID, workspace: workspace)
+      report()
+      onTyped?()
+      return true
+    }
+
+    /// The line's style, checked in a menu.
+    func lineStyle(of line: LineTextView) -> LineStyle? {
+      guard let id = line.rowID, editableIDs.contains(id) else { return nil }
+      return editedPage?.lineStyle(of: id)
+    }
+
+    /// The edit menu over a selection with nothing marked (Ruling 14): the system's, with Strike and Code after its
+    /// Underline in the group that holds its Bold (where Task 5's probe found it, in `Format`), or, when the system
+    /// offers no Bold, all five text styles in one group at the end. Nil, the system's menu as it is, otherwise.
+    func editMenu(for line: LineTextView, suggested: [UIMenuElement]) -> UIMenu? {
+      guard line.isEditable, line.markedTextRange == nil, line.selectedRange.length > 0 else { return nil }
+      // Actions on this line, through the line's own style actions (Ruling 15): the menu was made for its selection.
+      func item(_ style: InlineStyle) -> UIAction {
+        UIAction(title: style.title) { [weak line] _ in line?.perform(StyleKeys.action(style), with: nil) }
+      }
+      let added = [item(.strike), item(.code)]
+      if let withStyles = Self.adding(added, besideBoldIn: suggested) { return UIMenu(children: withStyles) }
+      return UIMenu(children: suggested + [UIMenu(options: .displayInline, children: InlineStyle.allCases.map(item))])
+    }
+
+    /// `elements` with `added` put after the system's Underline in the menu that holds its Bold (at that menu's end
+    /// without an Underline); nil when no menu holds a Bold.
+    private static func adding(_ added: [UIMenuElement], besideBoldIn elements: [UIMenuElement]) -> [UIMenuElement]? {
+      let bold = StyleKeys.action(.bold)
+      let underline = StyleKeys.action(.underline)
+      if elements.contains(where: { ($0 as? UICommand)?.action == bold }) {
+        var children = elements
+        let after = children.lastIndex { ($0 as? UICommand)?.action == underline }.map { $0 + 1 } ?? children.endIndex
+        children.insert(contentsOf: added, at: after)
+        return children
+      }
+      for (index, element) in elements.enumerated() {
+        guard let menu = element as? UIMenu, let inner = adding(added, besideBoldIn: menu.children) else { continue }
+        var children = elements
+        children[index] = menu.replacingChildren(inner)
+        return children
+      }
+      return nil
     }
 
     /// 1f.2's close rules (Ruling 2), read off `line` as it is now: closed when the line is not the list's or has
@@ -2466,7 +2724,7 @@
       } else {
         return
       }
-      showDateRows(state, in: line, keepingHighlight: !changed)
+      showDateRows(state, in: line, highlight: changed ? .first : .kept)
     }
 
     /// The page was drawn again: the list's line is read again, and the list closed when that line is gone.
@@ -2560,6 +2818,7 @@
     ) {
       let selection = NSRange(location: caret.offset, length: selectionLength)
       let held = heldIndex(of: workspace)
+      barHeldForRestructure = true
       let leaving =
         line.rowID.map { id in
           editedPage.map { page in BlockRows.rows(for: page.blocks, in: workspace, index: held).contains { $0.id == id } }
@@ -2579,6 +2838,8 @@
       releaseKeyboardHold()
       line.undoManager?.removeAllActions()
       focusedLine?.undoManager?.removeAllActions()
+      barHeldForRestructure = false
+      refreshBar()
     }
 
     private func report() {
@@ -2602,6 +2863,7 @@
     /// A line that loses the keyboard is no longer composing. Its commit is read here when the text view did not
     /// report it otherwise.
     fileprivate func lineDidEndEditing(_ line: LineTextView) {
+      if focusedLine == nil { barState = nil }
       if let id = line.rowID, id == composingRow, line.markedTextRange == nil { read(line) }
       lastRead = nil
       // Before the line's cell can be given to another row: the host holds the line it is placed at.
@@ -2853,6 +3115,7 @@
         line.selectedRange = NSRange(location: onScreen.location + words.utf16.count, length: 0)
       }
       line.undoManager?.removeAllActions()
+      refreshBar(for: line)
       return words
     }
 
@@ -3113,6 +3376,164 @@
         view.trailingAnchor.constraint(equalTo: trailingAnchor),
         view.bottomAnchor.constraint(equalTo: bottomAnchor),
       ])
+    }
+  }
+
+  // MARK: - The formatting bar
+
+  /// The row facts the bar shows, read once per row and again after a redraw (Correction 3): `press` reads only the
+  /// caret's block, never its offset, so they hold for every caret in the row until the page's structure changes.
+  struct BarRowFacts {
+    let row: String
+    let style: LineStyle?
+    let canOutdent: Bool
+    let canIndent: Bool
+  }
+
+  extension DocumentViewController {
+    /// Ruling 9: the phone's accessory, iPad's shortcuts bar, nothing on the Mac.
+    static func barPlacement(for idiom: UIUserInterfaceIdiom) -> BarPlacement {
+      #if targetEnvironment(macCatalyst)
+        return .none
+      #else
+        switch idiom {
+        case .phone: return .accessory
+        case .pad: return .assistantItem
+        default: return .none
+        }
+      #endif
+    }
+
+    /// The view above the keyboard for `line`: the bar, where it is the phone's accessory.
+    fileprivate func accessory(for line: LineTextView) -> UIView? {
+      barPlacement == .accessory ? formattingBar.accessory : nil
+    }
+
+    /// iPad's groups in the shortcuts bar of the line taking the keyboard (D87), out of the one they were in; they
+    /// share the phone's state and refresh, and the phone's toolbar is never made.
+    fileprivate func placeBarGroups(on line: LineTextView) {
+      guard barPlacement == .assistantItem else { return }
+      formattingBar.placeGroups(in: line.inputAssistantItem)
+    }
+
+    /// Only tests change the placement after load: nothing the old one left stays in a shortcuts bar, and the bar is
+    /// shown for the new one from a fresh read. The keyboard holder takes the placement's accessory at each hold.
+    fileprivate func barPlacementChanged(from old: BarPlacement) {
+      barState = nil
+      barRow = nil
+      if old == .assistantItem, hasFormattingBar { formattingBar.removeGroups() }
+      guard let line = focusedLine else { return }
+      placeBarGroups(on: line)
+      line.reloadInputViews()
+      refreshBar(for: line)
+    }
+
+    fileprivate func makeFormattingBar() -> FormattingBar {
+      FormattingBar(
+        actions: FormattingBar.Actions(
+          lineStyle: { [weak self] style in
+            guard let self, let line = self.focusedLine else { return }
+            self.setLineStyle(style, in: line)
+          },
+          canSet: { [weak self] style in
+            guard let self, let line = self.focusedLine else { return false }
+            return self.canSetLineStyle(style, in: line)
+          },
+          insert: { [weak self] in
+            guard let self, let line = self.focusedLine else { return }
+            self.openSlashFromButton(in: line)
+          },
+          outdent: { [weak self] in self?.nestFromBar(.shiftTab) },
+          indent: { [weak self] in self?.nestFromBar(.tab) },
+          undo: { [weak self] in self?.undoFromBar(redoing: false) },
+          redo: { [weak self] in self?.undoFromBar(redoing: true) },
+          hideKeyboard: { [weak self] in self?.hideKeyboardFromBar() }))
+    }
+
+    /// The bar's cheap refresh, for `line` (the focused line when nil) while it has the keyboard: its undo and redo
+    /// from its own manager (Ruling 10) and whether words are selected; the row facts only at another row or after a
+    /// redraw. Each item is set only where it changes.
+    func refreshBar(for line: LineTextView? = nil) {
+      guard !barHeldForRestructure, barPlacement != .none, let line = line ?? focusedLine, line.isFirstResponder, let id = line.rowID,
+        editableIDs.contains(id), let page = editedPage
+      else { return }
+      barRefreshes += 1
+      let facts: BarRowFacts
+      if let known = barRow, known.row == id {
+        facts = known
+      } else {
+        barRowReads += 1
+        let caret = EditablePage.Caret(block: id, offset: line.selectedRange.location)
+        facts = BarRowFacts(
+          row: id, style: page.lineStyle(of: id), canOutdent: page.canPress(.shiftTab, at: caret),
+          canIndent: page.canPress(.tab, at: caret))
+        barRow = facts
+      }
+      hearUndo(of: line)
+      let state = BarState(
+        style: facts.style, canInsert: Self.canInsert(style: facts.style, selection: line.selectedRange),
+        canOutdent: facts.canOutdent, canIndent: facts.canIndent, canUndo: line.undoManager?.canUndo ?? false,
+        canRedo: line.undoManager?.canRedo ?? false)
+      guard state != barState else { return }
+      barState = state
+      formattingBar.show(state)
+    }
+
+    /// `+` on: a line with a style that takes it, and no words selected (Ruling 2).
+    static func canInsert(style: LineStyle?, selection: NSRange) -> Bool {
+      style.map(takesInsert) == true && selection.length == 0
+    }
+
+    /// The bar hears the undo manager of the line it shows: an undo, a redo or a typing group closed can change what
+    /// it can do without a change of the text the bar is told of at the time.
+    private func hearUndo(of line: LineTextView) {
+      barLine = line
+      let manager = line.undoManager
+      guard manager !== heardUndoManager else { return }
+      let center = NotificationCenter.default
+      let names: [NSNotification.Name] = [.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange, .NSUndoManagerDidCloseUndoGroup]
+      if let heard = heardUndoManager {
+        for name in names { center.removeObserver(self, name: name, object: heard) }
+      }
+      heardUndoManager = manager
+      guard let manager else { return }
+      for name in names {
+        center.addObserver(self, selector: #selector(undoStateMayHaveChanged), name: name, object: manager)
+      }
+    }
+
+    @objc private func undoStateMayHaveChanged() {
+      guard let line = barLine, let state = barState, let manager = line.undoManager,
+        manager.canUndo != state.canUndo || manager.canRedo != state.canRedo
+      else { return }
+      refreshBar(for: line)
+    }
+
+    /// Outdent and Indent: his composition committed and the words waiting read first (`readyForChange`), then the
+    /// key the page takes, as Shift-Tab and Tab. Nothing without a line that has the keyboard (Ruling 16).
+    private func nestFromBar(_ key: EditablePage.Key) {
+      guard let line = focusedLine, let ready = readyForChange(line), let before = editedPage?.document else { return }
+      _ = pageTakes(key, in: line)
+      // A key taken reported the page with what was read; one the page refused reports what was read alone.
+      if editedPage?.document.hasSameCodeUnits(as: before) == false {
+        onTyped?()
+      } else if ready.read {
+        report()
+      }
+    }
+
+    /// Undo and Redo of the focused line's own manager, after the commit.
+    private func undoFromBar(redoing: Bool) {
+      guard let line = focusedLine, let ready = readyForChange(line) else { return }
+      if ready.read { report() }
+      guard let manager = line.undoManager, redoing ? manager.canRedo : manager.canUndo else { return }
+      if redoing { manager.redo() } else { manager.undo() }
+    }
+
+    /// Ruling 11: whatever a resign does follows (the list closes, the line saves).
+    private func hideKeyboardFromBar() {
+      guard focusedLine != nil else { return }
+      view.endEditing(true)
     }
   }
 #endif

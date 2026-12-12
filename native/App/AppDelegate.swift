@@ -1,3 +1,4 @@
+import DaythreadEditor
 import DaythreadSync
 import DaythreadUI
 import Foundation
@@ -26,6 +27,17 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
   ) -> Bool {
     model.start()
     return true
+  }
+
+  // MARK: The menus
+
+  /// On the Mac, the Format menu holds the page's line and text styles (Ruling 13).
+  override func buildMenu(with builder: UIMenuBuilder) {
+    super.buildMenu(with: builder)
+    #if targetEnvironment(macCatalyst)
+      guard builder.system == .main else { return }
+      FormatMenu.build(into: builder)
+    #endif
   }
 
   // MARK: The server
