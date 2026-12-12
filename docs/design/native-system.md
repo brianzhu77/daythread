@@ -388,6 +388,22 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   two lines at the largest size in 350 points, 160.67 points a row, measured) makes its row taller and is never cut;
   the panel takes the `/` list's caps (on a phone 380 points at most, two and a half one-line rows at least), so there
   it shows about two and a third such rows and scrolls.
+- **The formatting bar** (slice 1f.4, D86; the web's phone bar, F16, less Comment and the dot): on the phone, one
+  system `UIToolbar` shared by every line, held in a plain view that is the input accessory of the line that has the
+  keyboard, so it stands on the keyboard's top and comes and goes with it (the keyboard holder carries the same bar while a row is rebuilt, so it
+  stays shown through a change of kind). Plain bar items with the system's look, in this order: `Line style`
+  (`textformat`), `Insert block` (`plus`), a flexible space, `Outdent` (`decrease.indent`), `Indent`
+  (`increase.indent`), a space, `Undo` (`arrow.uturn.backward`), `Redo` (`arrow.uturn.forward`), a space, `Hide
+  keyboard` (`keyboard.chevron.compact.down`); symbols only, at the medium symbol scale, each item labelled with the
+  web's `aria-label`. The toolbar sets its glass groups at their natural width, centred, and does not shrink them: at
+  the default scale the seven items are 419 points wide and a 402-point phone cut the first and last groups at its
+  edges; at the medium scale they are 390. Outdent and
+  Indent are off where the page would not nest or unnest the line (read when the caret enters a row and after the page
+  is drawn again, never at a keystroke), and act as Shift-Tab and Tab; Undo and Redo are the focused line's own undo,
+  off when it has nothing to undo or redo (a change of kind, a style, a chip, a split or a join empties it, D88, D97);
+  Hide keyboard ends editing. Each item commits words being composed first. `Line style` and `Insert block` stand in
+  their places, off, until Aa's menu and `+` are built. The keyboard's top counts the bar, so the list at the caret
+  stands above it. iPad and the Mac have no bar (D87).
 - **Separator:** one hairline in the system's separator colour.
 - **Placeholder:** a `rectangle.dashed` symbol and the block's name in secondary colour.
 - **Guest row** (slice 1d.2a; today's draft's suggestions): a list cell that is no line of the page. The system's

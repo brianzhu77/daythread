@@ -86,6 +86,24 @@ extension LinesSeedTests {
 
   // MARK: Reaching and dragging lines
 
+  /// Drags the page until `element`'s top is within 40 points under the navigation bar, or the page goes no further.
+  @MainActor
+  func bringNearTheTop(_ element: XCUIElement, in app: XCUIApplication) {
+    bringOnScreen(element, in: app)
+    let list = app.collectionViews.firstMatch
+    for _ in 0..<10 {
+      let top = app.navigationBars.firstMatch.frame.maxY
+      let before = element.frame.minY
+      let gap = before - (top + 20)
+      guard gap > 20 else { return }
+      let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+      start.press(
+        forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -min(gap, 300))), withVelocity: .slow,
+        thenHoldForDuration: 0.1)
+      guard element.exists, element.frame.minY < before - 1 else { return }
+    }
+  }
+
   /// Brings the element on screen by its FRAME (a line's text view lies under a control that covers it, so `isHittable`
   /// is no test and `reach` cannot be used), and fails with what it saw when it cannot. See `tryToBringOnScreen`.
   @MainActor

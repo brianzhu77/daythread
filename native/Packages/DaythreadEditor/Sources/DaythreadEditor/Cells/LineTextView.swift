@@ -43,6 +43,8 @@
     func lineTextView(_ line: LineTextView, sets style: LineStyle)
     /// The line's own style, checked in a menu; nil for a line that has none.
     func lineTextViewStyle(_ line: LineTextView) -> LineStyle?
+    /// The view above the keyboard while the line has it: the phone's formatting bar, or nil.
+    func lineTextViewAccessory(_ line: LineTextView) -> UIView?
   }
 
   /// A row's words: a text view on TextKit 2 that does not scroll and adds no inset of its own, so the row's margins
@@ -84,6 +86,12 @@
 
     override var accessibilityValue: String? {
       get { words }
+      set {}
+    }
+
+    /// The screen's bar (§19.7): one toolbar shared by every line, asked for each time the keyboard comes to a line.
+    override var inputAccessoryView: UIView? {
+      get { lineDelegate?.lineTextViewAccessory(self) }
       set {}
     }
 

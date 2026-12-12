@@ -446,8 +446,11 @@
         _ = try focus(screen, lowest)
         let guide = list.keyboardLayoutGuide
         // The input view sits at the foot of the screen, which is taller than this window: the guide's top is the
-        // input view's top.
-        let inputTop = { line.inputView.map { $0.convert($0.bounds, to: nil).minY } ?? .infinity }
+        // input view's top, or the bar's on it once the bar is shown (§19.7).
+        let inputTop = {
+          let shown = line.inputAccessoryView.flatMap { $0.window == nil ? nil : $0 } ?? line.inputView
+          return shown.map { $0.convert($0.bounds, to: nil).minY } ?? .infinity
+        }
         let up = screen.wait {
           screen.window.layoutIfNeeded()
           return abs(list.convert(guide.layoutFrame, to: screen.window).minY - inputTop()) <= 1

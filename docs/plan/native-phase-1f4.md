@@ -972,6 +972,19 @@ Taken into this slice: 1f.3b's fix wave item 4, the highlight kept by title acro
 
 ### Task 7
 
+- Runs (each alone inside the lock): `FormattingBarTests` 7.5 s of tests (`✔ Test run with 10 tests in 2 suites passed
+  after 7.521 seconds.`); with `SlashOpenTests`, `DateListOpenTests` and `KeyTests`, `✔ Test run with 79 tests in 5
+  suites passed after 31.224 seconds.`; all of `DaythreadEditorTests` 5 min 23 s (20:20:13 to 20:25:36, `passed after
+  305.357 seconds`); the Catalyst build 19 s; `BarUITests` alone 2 min 59 s with its servers (the five tests 17.3 s to
+  30.1 s each, about 1 min 57 s together: part a grows by about 1 min 40 s with this task's four). The keystroke path
+  gains one cheap refresh (the focused line's `canUndo`, `canRedo`, its selection's length, a `BarState` compared, no
+  item set when nothing changed) and no row read: pinned by `a_keystroke_reads_no_row_facts_and_a_new_row_reads_them_once`
+  (three keystrokes, `barRowReads` unchanged, `barRefreshes` + 3).
+
+- Fix round 1: all of `DaythreadEditorTests` 5 min 14 s (`passed after 304.577 seconds`); `BarUITests` alone 3 min 13 s
+  with its servers (six tests, 16.1 s to 30.5 s each). The redraw now ends with one bar refresh while a line has the
+  keyboard: one row read per redraw, none per keystroke (the keystroke test's counts unchanged).
+
 ### Task 8
 
 ### Task 9
@@ -1280,6 +1293,144 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
     see.
 
 ### Task 7
+
+- **Step 1, measured before anything was built** (probes not committed; `git status` clean after: a `UIToolbar` subclass
+  given as every line's `inputAccessoryView`, logging `didMoveToWindow`, its seven items labelled as the strings table
+  says; a hosted probe suite and one probe UI test).
+  - **(a) Yes.** Caret at the end of `Long walk` on the lines seed: `PROBE-A indent exists=true toolbars=1`;
+    `PROBE-A toolbar frame=(0.0, 518.0, 402.0, 48.0) keyboard frame=(0.0, 583.0, 402.0, 233.0) window=(0.0, 0.0,
+    402.0, 874.0)`: the system sizes the bar 48 pt tall at the screen's width (402), whatever frame it is given, and
+    `app.keyboards`' frame does not include it. Its seven buttons read `Line style`, `Insert block`, `Outdent`,
+    `Indent`, `Undo`, `Redo`, `Hide keyboard`, each 38 pt tall at y 523.
+  - **(b) Yes: `keyboardLayoutGuide`'s top is the bar's top.** Hosted, the system's keyboard: `PROBE-B system
+    keyboard: guide minY=535.0 height=309.0; bar in window=true minY=535.0 height=48.0 width=402.0` (screen
+    coordinates; the same before and after a Tab and a change of kind). So the caret list's `keyboardTop` is
+    unchanged; `testTheSlashListStandsAboveTheBar` pins it. (With a 300-pt `inputView` standing for the keyboard, the
+    first probe test of the process, the bar never reached a window in 3 s: `bar in window=false`, the guide at the
+    input view's top, 574.)
+  - **(c) Yes: the bar stays through a restructure.** Tab on `b` (no hold: the row is reconfigured):
+    `PROBE-C tab: moves during=[] after=[] focused=b bar in window=true dropped=0`. ⇧⌘9 on the heading `h` (text
+    cell to to-do cell, so `draw` reloads the row and `holdKeyboard` gives the holder the line's accessory, the same
+    toolbar): `PROBE-C todo: moves during=[] after=[] focused=h bar in window=true dropped=0
+    types=["task", "bulletListItem", "task"]`. The toolbar never left its window and the keyboard never went down,
+    so `takeKeyboard`'s existing copy of `inputAccessoryView` is the branch taken; nothing new for the holder.
+- **Built.** `FormattingBar` (`FormattingBar.swift`) holds `BarState`, `BarPlacement` and the toolbar: seven
+  `UIBarButtonItem(primaryAction:)`, each a `UIAction` titled with the label and the symbol of the strings table and
+  `accessibilityLabel` the label, three flexible spaces (D86's order). `show` sets each item's `isEnabled` only when it
+  changes; Aa and `+` are made off and stay off (Task 8); `lineStyleMenu(for:)` returns an empty menu. The items are
+  internal `let`s (`lineStyleItem` … `hideKeyboardItem`) for the tests. `LineTextView.inputAccessoryView` is asked of
+  the delegate (`lineTextViewAccessory`); the controller answers the toolbar for `.accessory`, else nil.
+  `barPlacement` is set in `viewDidLoad` from `UIDevice.current.userInterfaceIdiom` (`.phone` accessory, `.pad`
+  assistant groups, anything else and every Catalyst build none); a change reloads the focused line's input views.
+- **The refresh.** `refreshBar(for:)` runs for a line with the keyboard: from `lineTextDidChange`, from
+  `lineSelectionDidChange` only while `line.text == line.syncedText` (a typed change reports its selection before its
+  words are read, and its own report refreshes: one refresh a keystroke), after each place this code empties a line's
+  undo (`restructure`, `drawMadeChip`, `toggle`, `flatten`, `forgetLinesUndo`), and from the focused line's undo
+  manager's `DidUndoChange`, `DidRedoChange` and `DidCloseUndoGroup` (only when its `canUndo` or `canRedo` differs from
+  what the bar shows). The row facts (`BarRowFacts`: style, `canPress(.shiftTab)`, `canPress(.tab)`) are read when the
+  row differs from the one read last, or after `redraw` cleared them. `canInsert` is style not nil, not To-do, and an
+  empty selection. `barState` goes nil at `lineDidEndEditing` when no line has the keyboard.
+- **The actions.** Outdent and Indent: `readyForChange`, then `pageTakes(.shiftTab / .tab)`; when the page did not
+  change, what was read is reported alone; when it did, `onTyped`. Undo and Redo: `readyForChange`, what was read
+  reported, then the focused line's manager's `undo()` / `redo()` when it can. Hide keyboard: `view.endEditing(true)`.
+  All do nothing without `focusedLine` (Ruling 16). Aa's action is wired to `setLineStyle(_:in:)` on the focused line
+  (nothing calls it yet); `+` does nothing. `holdKeyboard(from:)` and `releaseKeyboardHold()` are internal now (the
+  holder test).
+- **An existing test changed.** `EditingTests.the_line_being_typed_is_not_under_the_keyboard` required the guide's
+  top to be its 300-pt input view's top; with the bar shown on it the guide is the bar's top (the first full run:
+  `↳ the keyboard layout guide starts at 721.0, the input view at 574.0`, read while the keyboard still moved). It now
+  takes the bar's top when the bar is in a window, else the input view's.
+- **The UI tests, as built.** The caret helper drags the page up until the line is clear of the bar before its tap at
+  the line's end (the first green run's `testIndentAndOutdent` tapped `Long walk` lying under the bar, on `Hide
+  keyboard`: `XCTAssertTrue failed - the keyboard up and settled`). `testTheSlashListStandsAboveTheBar` brings
+  `Slept well` near the top and opens the list on a new line after it, so the panel opens below the line and down to
+  the keyboard's top: after `Long walk` (the red commit's form) it opened above the line and could not tell (its bite
+  passed). `bringNearTheTop` moved from `SlashUITests` to `LinesSeed.swift`, unchanged.
+- **Red.** `FormattingBarTests.swift:31:43: error: cannot find type 'BarPlacement' in scope`, `:37:50: error: cannot
+  find type 'FormattingBar' in scope`, `** TEST FAILED **`. `BarUITests`: `testIndentAndOutdent` `XCTAssertTrue
+  failed - the bar's Indent`, `testUndoAndRedo` `- the bar's Undo`, `testHideKeyboard` `- the bar's Hide keyboard`,
+  `testTheSlashListStandsAboveTheBar` `- the bar shown with the list`.
+- **Green.** `FormattingBarTests`: `✔ Test run with 10 tests in 2 suites passed after 7.521 seconds.`; with
+  `SlashOpenTests`, `DateListOpenTests`, `KeyTests`: `✔ Test run with 79 tests in 5 suites passed after 31.224
+  seconds.`; all of `DaythreadEditorTests`: `Test run with 735 tests in 54 suites passed after 305.357 seconds with 1
+  known issue.` (725 in 53 before; this task's 10 in one new suite); `swift test` in the editor package `✔ Test run
+  with 79 tests in 9 suites passed after 0.063 seconds.`; the Catalyst build `** BUILD SUCCEEDED **`; `BarUITests`:
+  `testCommandBMakesTheSelectionBold` `passed (18.951 seconds)`, `testHideKeyboard` `(17.286 seconds)`,
+  `testIndentAndOutdent` `(30.125 seconds)`, `testTheSlashListStandsAboveTheBar` `(28.884 seconds)`,
+  `testUndoAndRedo` `(22.027 seconds)`, `** TEST SUCCEEDED **`.
+- **The bites** (one run, not committed, put back, the controller's file byte-identical to the green one after): the
+  five items' actions made `{}`, and the caret list's `keyboardTop` made `+ 48`. `testIndentAndOutdent`: `caught
+  error: "the server does not hold Long walk under Slept well after 10.0 s"`; `testUndoAndRedo`: `"the server does not
+  hold Long walk again after 10.0 s"`; `testHideKeyboard`: `XCTAssertTrue failed - the keyboard still up`;
+  `testTheSlashListStandsAboveTheBar` (its final form): `XCTAssertLessThanOrEqual failed: ("555.9999999999998") is
+  greater than ("508.0") - the panel (57.0, 313.67, 280.0, 242.33) clear of the bar at 518.0`.
+- **Seen, left for the looks (Task 11).** On the real screen (default size, light) the bar is the system's glass
+  groups, `[Aa +]`, `[outdent indent]`, `[undo redo]`, `[hide keyboard]`, the off items dimmed; the first group's
+  capsule meets the screen's left edge and the last one's runs past the right edge, cut (the toolbar laid out by the
+  system at the keyboard's width; no frame or margin of ours). And UIKit logs `Observation tracking feedback loop
+  detected! … Object receiving repeated [layout] invalidations: <UIKeyboardItemContainerView …>` in the hosted tests
+  whenever a `UIToolbar` is the accessory as keyboards come and go (1904 lines in the whole editor run, 0 before this
+  task; `KeyTests` alone 110 with the bar, 110 with `show` doing nothing, 110 with one item, 110 with an empty
+  toolbar, 0 with a plain `UIView` as the accessory): the system's toolbar's own, no test fails.
+
+- **Fix round 1: the bar cut at the screen's edges.** Measured (hosted, the system keyboard, iPhone 17 402 x 874,
+  not committed): the toolbar as the accessory sat at `(0.0, 535.0, 402.0, 48.0)`, layout margins 16, safe area 0, in
+  `UIKeyboardItemContainerView (0.0, 535.0, 402.0, 339.0)` (margins 8) in `UITrackingWindowView` and
+  `UITextEffectsWindow (0, 0, 402, 874)`; inside it, `UICoreHostingView<RootView>` at the toolbar's frame and the four
+  glass groups at x `-9..101`, `113..231`, `243..351`, `363..411`, the buttons at `Line style (-3.67, w 46.67)` …
+  `Hide keyboard (367.67, w 38)`. XCUI read the same: `Line style (-3.6666666666666643, 523.0, 46.666666666666664,
+  38.0)`, `Hide keyboard (367.6666666666667, 523.0, 38.0, 38.0)`, bar `(0.0, 518.0, 402.0, 48.0)`. So the toolbar fits
+  the screen and its margins are not zero: its items are laid out wider than it. The groups did not move for anything
+  done to the toolbar: in a plain container with margins 16 (toolbar `(16, 535, 370, 48)`) or 60 (`(60, 535, 282,
+  48)`), with toolbar margins 24, with fixed spaces of 12 at both ends, every group stayed at `-9..101` … `363..411`.
+  They moved with what the items need: without Hide keyboard `21..131`, `143..261`, `273..381`; at the medium symbol
+  scale `6..108`, `120..224`, `236..336`, `348..396`; at the small `9..109` … `345..393`. **Cause:** the toolbar sets its
+  glass groups at their natural width (the groups and 12-pt gaps, 419.33 wide here; flexible spaces add nothing) centred
+  on itself, and does not shrink them; 419.33 on 402 overflows 8.67 on each side.
+- **The fix.** Every item's symbol at the medium scale (`UIImage.SymbolConfiguration(scale: .medium)`): the seven
+  are 390 wide, the groups 6 points clear of each edge. The accessory is now a plain view (`FormattingBar.accessory`,
+  the toolbar's height, flexible width) holding the toolbar at its full size (`toolbar` is unchanged, Task 8 reads it
+  and its items): the container does not move the groups, it is kept for the feedback loop (below). Not tried:
+  merging groups (a merge saves about 8 points, a 12-pt gap and two 5-pt paddings less the 14 between two items).
+- **Red** (`4ec857a7`): `testTheBarFitsTheScreen`: `XCTAssertGreaterThanOrEqual failed: ("-3.6666666666666643") is
+  less than ("8.0") - Line style at (-3.6666666666666643, 523.0, 46.666666666666664, 38.0) within 8 of the window's
+  left (bar (0.0, 518.0, 402.0, 48.0): …; Hide keyboard (367.6666666666667, 523.0, 38.0, 38.0))`; with the container
+  alone (no change of scale) the same line with `bar (16.0, 518.0, 370.0, 48.0)`; `the_focused_line_shows_the_bar`
+  did not compile (`accessory`). **Green:** `testTheBarFitsTheScreen` `passed (16.136 seconds)`. Seen on the screen
+  after: the four capsules whole, the first's left edge and the last's right edge each a few points in from the
+  screen's sides; before, the `Aa` capsule ran off the left edge and the hide-keyboard capsule off the right.
+- **The layout feedback loop.** `Observation tracking feedback loop detected! … repeated [layout] invalidations:
+  <UIKeyboardItemContainerView …>`: `KeyTests` alone 110 before, 0 after; `EditingTests` alone 131 before, 0 after;
+  `FormattingBarTests` alone 0; all of `DaythreadEditorTests` 1904 before, 334 after. What is left comes one a test as
+  the keyboard comes back between tests in a long run (`SlashOpenTests`, `DateListOpenTests`, `KeyTests` and
+  `EditingTests` together: 67 with the container, 0 with no accessory at all). Not per keystroke: a hosted test that
+  types twenty characters into the focused line and one that only focuses it log none. The running app logs none: its
+  own log (`log stream --level debug`, the Daythread process only) through `testIndentAndOutdent` held 367,796 lines,
+  1,552 of them UIKit's, and no loop line. Not silenced.
+- **Probes (b) and (c) again, with the container:** `focused b: accessory (0.0, 535.0, 402.0, 48.0) … guide
+  minY=535.0`: the guide's top is the accessory's top. Tab on `b`: `after tab: accessory (0.0, 535.0, 402.0, 48.0)`
+  and in its window; ⇧⌘9 on the heading: `PROBE-CLIP todo: in window during=true after=true focused=h types=["task",
+  "bulletListItem"]` (the holder copies the container). `testTheSlashListStandsAboveTheBar` passes.
+- **Review, Important 1: a redraw from outside left the bar stale.** `redraw` now ends with `refreshBar()` while a line
+  has the keyboard. Red (`b38b147a`, the refresh taken out): `a_change_from_outside_reads_the_row_facts_again`:
+  `Expectation failed: screen.controller.barState?.canOutdent == true`, `shown.outdentItem.isEnabled`,
+  `screen.controller.barState?.canIndent == false`, `!shown.indentItem.isEnabled`. The reviewer's two questions: a
+  `replace` that nests the focused row and keeps its words sets neither its text nor its selection (the test pins
+  both), so nothing refreshed the bar before; one that changes its words sets its text (`redrawLine`), which empties
+  the line's undo and refreshes the bar: after `x` typed and other words from outside, `undoManager.canUndo` is false
+  and `undoItem.isEnabled` is false (`words_from_outside_in_the_focused_line_leave_undo_as_the_line_has_it`, which
+  passed before the fix too). The keystroke test's counts did not move: the Tab step's redraw reads the row once and
+  `restructure`'s own refresh after it finds that read.
+- **Review's test notes, both made:** the seed's `Long walk` read as `seeded.dropFirst(slept + 1).first`; the caret
+  helper stops dragging when the line did not move and asserts the line is clear of the bar before its tap.
+  `EditingTests.the_line_being_typed_is_not_under_the_keyboard` takes the bar's branch: printed `EDIT-BRANCH bar` for
+  both of its measures.
+- **Runs.** `FormattingBarTests`, `SlashOpenTests`, `DateListOpenTests`, `KeyTests`, `EditingTests`: `✔ Test run with
+  117 tests in 6 suites passed after 48.820 seconds.`; all of `DaythreadEditorTests`: `Test run with 737 tests in 54
+  suites passed after 304.577 seconds with 1 known issue.`; `swift test`: `✔ Test run with 79 tests in 9 suites passed
+  after 0.056 seconds.`; Catalyst `** BUILD SUCCEEDED **`; `BarUITests`: the six tests passed, `** TEST SUCCEEDED **`.
+- **Left open:** on a 375-point phone the seven items at the medium scale (390) would overflow again, and at the small
+  scale (384) too; this simulator is the only one allowed, so it is not measured.
 
 ### Task 8
 
