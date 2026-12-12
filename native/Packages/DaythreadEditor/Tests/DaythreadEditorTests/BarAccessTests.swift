@@ -134,6 +134,11 @@
       @Test func ipad_gets_the_groups_and_no_accessory() throws {
         let screen = try barScreen(.assistantItem)
         let unfocused = try screen.line(Row.b.rawValue)
+        // The phone's defaults may be empty: a group of the system's stands in, and must stay where it is.
+        let leadingSentinel = Self.systemGroup("Paste")
+        let trailingSentinel = Self.systemGroup("Redo")
+        unfocused.inputAssistantItem.leadingBarButtonGroups.append(leadingSentinel)
+        unfocused.inputAssistantItem.trailingBarButtonGroups.append(trailingSentinel)
         let systemLeading = unfocused.inputAssistantItem.leadingBarButtonGroups
         let systemTrailing = unfocused.inputAssistantItem.trailingBarButtonGroups
 
@@ -148,6 +153,8 @@
         #expect(leading.last === groups.leading, "Aa and + after the system's leading groups")
         #expect(trailing.count == systemTrailing.count + 1 && zip(trailing.dropFirst(), systemTrailing).allSatisfy { $0 === $1 })
         #expect(trailing.first === groups.trailing, "outdent and indent before the system's trailing groups")
+        #expect(leading.dropLast().last === leadingSentinel, "the system's leading group kept, before Aa")
+        #expect(trailing.dropFirst().first === trailingSentinel, "the system's trailing group kept, after indent")
         #expect(groups.leading.barButtonItems.map(\.accessibilityLabel) == ["Line style", "Insert block"])
         #expect(groups.trailing.barButtonItems.map(\.accessibilityLabel) == ["Outdent", "Indent"])
         // Not the phone's items: an item is in one place at a time.
@@ -197,6 +204,10 @@
         let typedIn = try screen.focus(Row.b.rawValue)
         let shownBar = screen.controller.formattingBar
         #expect(typedIn.inputAccessoryView === shownBar.accessory)
+        let leadingSentinel = Self.systemGroup("Paste")
+        let trailingSentinel = Self.systemGroup("Redo")
+        typedIn.inputAssistantItem.leadingBarButtonGroups.append(leadingSentinel)
+        typedIn.inputAssistantItem.trailingBarButtonGroups.append(trailingSentinel)
 
         screen.controller.barPlacement = .assistantItem
         let groups = shownBar.assistantGroups()
@@ -209,6 +220,8 @@
         #expect(typedIn.inputAccessoryView == nil)
         #expect(!typedIn.inputAssistantItem.leadingBarButtonGroups.contains { $0 === groups.leading })
         #expect(!typedIn.inputAssistantItem.trailingBarButtonGroups.contains { $0 === groups.trailing })
+        #expect(typedIn.inputAssistantItem.leadingBarButtonGroups.last === leadingSentinel, "the system's group taken")
+        #expect(typedIn.inputAssistantItem.trailingBarButtonGroups.last === trailingSentinel, "the system's group taken")
         #expect(screen.controller.barState == nil, "a state shown by no bar")
 
         screen.controller.barPlacement = .accessory
@@ -217,19 +230,63 @@
       }
 
       /// The keyboard holder takes iPad's groups with the keyboard, as it takes the phone's accessory, so the
-      /// shortcuts bar does not change while it holds the keyboard.
+      /// shortcuts bar does not change while it holds the keyboard; the line takes them back with the keyboard, and
+      /// the holder keeps none.
       @Test func the_holder_keeps_ipad_s_groups() throws {
         let screen = try barScreen(.assistantItem)
         let typedIn = try screen.focus(Row.b.rawValue)
         let groups = screen.controller.formattingBar.assistantGroups()
 
         screen.controller.holdKeyboard(from: typedIn)
-        defer { screen.controller.releaseKeyboardHold() }
 
         let holder = try #require(firstResponder(in: screen.window) as? UITextView)
         #expect(!(holder is LineTextView))
         #expect(holder.inputAssistantItem.leadingBarButtonGroups.last === groups.leading)
         #expect(holder.inputAssistantItem.trailingBarButtonGroups.first === groups.trailing)
+
+        let back = try screen.focus(Row.b.rawValue)
+        screen.controller.releaseKeyboardHold()
+
+        #expect(back.isFirstResponder)
+        #expect(back.inputAssistantItem.leadingBarButtonGroups.last === groups.leading, "the line has no Aa back")
+        #expect(back.inputAssistantItem.trailingBarButtonGroups.first === groups.trailing)
+        #expect(!holder.inputAssistantItem.leadingBarButtonGroups.contains { $0 === groups.leading }, "Aa in two bars")
+        #expect(!holder.inputAssistantItem.trailingBarButtonGroups.contains { $0 === groups.trailing })
+      }
+
+      /// The keyboard reads the shortcuts bar as a line takes it: the groups are on the line when it is asked whether
+      /// it may begin, before it is first responder, and on no other line.
+      @Test func the_groups_are_on_the_line_before_it_takes_the_keyboard() throws {
+        let screen = try barScreen(.assistantItem)
+        let first = try screen.focus(Row.a.rawValue)
+        let groups = screen.controller.formattingBar.assistantGroups()
+        let unfocused = try screen.line(Row.b.rawValue)
+
+        let mayBegin = unfocused.delegate?.textViewShouldBeginEditing?(unfocused)
+
+        #expect(mayBegin == true)
+        #expect(!unfocused.isFirstResponder)
+        #expect(unfocused.inputAssistantItem.leadingBarButtonGroups.last === groups.leading)
+        #expect(unfocused.inputAssistantItem.trailingBarButtonGroups.first === groups.trailing)
+        #expect(!first.inputAssistantItem.leadingBarButtonGroups.contains { $0 === groups.leading }, "Aa in two bars")
+      }
+
+      /// The Mac's placement shows no bar: a hold of the keyboard makes none.
+      @Test func on_the_mac_s_placement_a_hold_makes_no_bar() throws {
+        let screen = try barScreen(.none)
+        let typedIn = try screen.focus(Row.b.rawValue)
+
+        screen.controller.holdKeyboard(from: typedIn)
+        screen.controller.releaseKeyboardHold()
+
+        #expect(!screen.controller.hasFormattingBar)
+      }
+
+      /// A group as the system's would be, to see that ours are added beside it.
+      private static func systemGroup(_ title: String) -> UIBarButtonItemGroup {
+        UIBarButtonItemGroup(
+          barButtonItems: [UIBarButtonItem(title: title, style: .plain, target: nil, action: nil)],
+          representativeItem: nil)
       }
 
       private func firstResponder(in view: UIView) -> UIView? {
