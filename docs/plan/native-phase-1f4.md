@@ -1014,6 +1014,14 @@ Taken into this slice: 1f.3b's fix wave item 4, the highlight kept by title acro
   refresh is the same, `show` sets iPad's four items only once they are made and only where they change. On the phone
   nothing more is made; on iPad the phone's toolbar and its container are not made at all. UIKit's layout feedback
   loop line (Task 7) in the whole editor run: 352 (334 at Task 7's fix round; the viewer tests put a bar in a window).
+- Fix round 1 (each alone inside the lock): the bar's four suites `✔ Test run with 35 tests in 5 suites passed after
+  12.191 seconds.`; all of `DaythreadEditorTests` 5 min 30 s (23:25:34 to 23:31:04, `Test run with 760 tests in 57
+  suites passed after 318.400 seconds with 1 known issue.`: two viewer tests out, two tests in); `swift test` `✔ Test
+  run with 79 tests in 9 suites passed after 0.061 seconds.`; the Catalyst build `** BUILD SUCCEEDED **`;
+  `testTheBarFitsTheScreen` `passed (15.859 seconds)` (with the probe, not committed, in the same run). The three
+  probe runs at the largest size each about 2 min 20 s with their servers. Feedback-loop lines in the whole editor
+  run: 352, the same as before the round. Nothing per keystroke changed; a line asked whether it may begin editing
+  places iPad's groups (one comparison on the phone).
 
 ### Task 10
 
@@ -1824,7 +1832,65 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
   row; with a hardware keyboard, the floating bar the system draws; nothing of the phone's bar above the keyboard.
   With VoiceOver on the phone: each item says its label, an off item "dimmed". At an accessibility text size on the
   phone: a long press on an item shows ONE viewer (ours; a second would mean UIKit adds its own at that size) with
-  the label and symbol, and lifting on an item that is on acts.
+  the label and symbol, and lifting on an item that is on acts. (Superseded by fix round 1: the viewer is the
+  system's.)
+
+- **Fix round 1, Important 1: Step 1(b) measured again with the whole app at the size.** A probe UI test (not
+  committed) launched the app with `-UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL` on the
+  lines seed, put the caret at the end of `Long walk`, and long-pressed `Indent`, then `Undo` (after `x`, a caret tap,
+  `s`), then `Line style`, each for 6 s, then tapped `Line style`. XCUI's press holds the main thread and XCUI refuses
+  any other thread (`Must be called on the main thread. (NSInternalInconsistencyException)` from a press on a
+  second thread), so XCUI cannot read the screen or its tree while a press is held: the screen was taken by the host
+  (`xcrun simctl io … screenshot` every 1.2 s), matched to the printed hold times.
+  - **(i) Ours compiled out:** the system shows its own viewer. `PROBE-HOLD indent frame=(179.33, 523.0, 46.0, 38.0)
+    enabled=true start 1797052528.85` … `end 1797052535.92`; the screen at 533.2 (`viewer-system.png`): the rounded
+    panel in the middle of the screen, the indent symbol and `Indent` under it. After the lift: `PROBE-AFTER indent
+    outline=[… "Slept well[Long walk]" …]`, `outdentEnabled=true`: the lift acted, as a tap. `Aa`'s hold
+    (`viewer-aa.png`): the panel with `Aa` and `Line style`; after the lift `PROBE-AFTER aa-hold menu=true` (the menu
+    opened); the quick tap `aa-tap menu=true`.
+  - **(ii) Ours as committed:** one panel, ours (the symbol drawn large, `viewer-ours.png`); no second panel and no
+    change between panels in the shots through the hold. The lift on Indent nested once (the same outline). But the
+    lift on `Aa` opened nothing: `PROBE-AFTER aa-hold menu=false` (ours took the press and does nothing for Aa).
+  - **(iii)** The quick tap on Aa opens the menu in both builds (`aa-tap menu=true`). The Undo check did not tell one
+    action from two in either build: `PROBE-AFTER undo words=Optional(Long walk) redoEnabled=true undoEnabled=false`
+    in both: `x` and `s` were one typing group (the caret tap at the line's end moved nothing), so one undo removes
+    both.
+  - **Branch taken: the system's.** Ours is dropped whole: the interaction, the delegate conformance (`FormattingBar`
+    is a plain class again), `BarItemLargeContent`, `buttonFrames()`, `hasToolbar` kept. And each item's
+    `largeContentSizeImage`: the fixed build's hold (`viewer-fixed.png`) shows the system's panel drawing the symbol
+    large from the item's own image, where with `largeContentSizeImage` set (i) it drew it small. What the system reads:
+    the item's title (the `UIAction`'s, the label) and its image. The hosted viewer tests are removed; XCUI cannot
+    see the panel, so it stays on the hand checks with the screenshots as the record.
+- **Fix round 1, Important 2: the system's groups.** The phone's defaults are not empty: `PROBE-DEFAULTS leading=1
+  trailing=2 items=["Bold", "Italic", "Underline", "Format"]` (printed once, not committed). The tests now put a group
+  standing for the system's into the line's leading and trailing groups first and check it stays, before Aa and after
+  indent, and in `a_change_of_placement_…` that it stays when ours are taken out. Bite (the reviewer's mutation,
+  `assistant.leadingBarButtonGroups = [groups.leading]`): `BarAccessTests.swift:97:9: Expectation failed:
+  leading.count == systemLeading.count + 1 && zip(leading, systemLeading).allSatisfy { $0 === $1 }`, `:101:9: …
+  leading.dropLast().contains { $0 === leadingSentinel }`, `:168:9: …
+  typedIn.inputAssistantItem.leadingBarButtonGroups.contains { $0 === leadingSentinel }`.
+- **Fix round 1, where the groups are placed.** UIKit's documentation of `UITextInputAssistantItem` says nothing on
+  whether a change to the first responder's groups is shown at once, so the groups are now placed in
+  `textViewShouldBeginEditing`, before the line is first responder (nothing on the phone: the placement returns at
+  once). `placeGroups(in:)` takes them out of the shortcuts bar they were in first (`groupsShownIn`), so an item is in
+  one bar at a time: the line before, or the keyboard holder, which gives them back when a line takes the keyboard.
+  `lineDidEndEditing` no longer removes them. A change of placement takes them out wherever they are. The Mac's
+  placement makes no bar: `formattingBar` is made on first use (`hasFormattingBar`), and a hold touches it only under
+  `.assistantItem`. Bites (one run): removal clearing all of the system's groups, the placement back in
+  `textViewDidBeginEditing`, no move out of the bar before, and `_ = formattingBar` on the Mac's hold:
+  `the_groups_are_on_the_line_before_it_takes_the_keyboard`: `:214:9 … leadingBarButtonGroups.last ===
+  groups.leading`; `the_holder_keeps_ipad_s_groups`: `:198:9 … !holder.inputAssistantItem.leadingBarButtonGroups
+  .contains { $0 === groups.leading }`; `ipad_gets_…`: `:120:9 … !typedIn…contains { $0 === groups.leading }`;
+  `on_the_mac_s_placement_a_hold_makes_no_bar`: `:227:9 … !screen.controller.hasFormattingBar`;
+  `a_change_of_placement_…`: `:168:9 … contains { $0 === leadingSentinel }`.
+- **Seen in the probe, not fixed here:** at the largest size `Line style` lies at x -1.33 (`PROBE-HOLD aa
+  frame=(-1.3333333333333384, 523.0, 46.0, 38.0)`): the bar is wider at that size and Aa's capsule is cut at the
+  screen's left edge, the hide-keyboard capsule at its right (the screenshots). `testTheBarFitsTheScreen` checks the
+  default size only. For Task 11's looks.
+- **Left to the hand checks:** at an accessibility size on the phone, a long press on each item shows one panel
+  (the system's) with its symbol and label, a lift on an item that is on acts once (one indent; one undo taken from
+  two separate typing groups), a lift on Aa opens its menu. On an iPad: Aa and `+` appear the first time a line gets
+  the caret, and stay through a change of kind (the holder).
 
 ### Task 10
 
