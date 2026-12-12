@@ -981,6 +981,10 @@ Taken into this slice: 1f.3b's fix wave item 4, the highlight kept by title acro
   item set when nothing changed) and no row read: pinned by `a_keystroke_reads_no_row_facts_and_a_new_row_reads_them_once`
   (three keystrokes, `barRowReads` unchanged, `barRefreshes` + 3).
 
+- Fix round 1: all of `DaythreadEditorTests` 5 min 14 s (`passed after 304.577 seconds`); `BarUITests` alone 3 min 13 s
+  with its servers (six tests, 16.1 s to 30.5 s each). The redraw now ends with one bar refresh while a line has the
+  keyboard: one row read per redraw, none per keystroke (the keystroke test's counts unchanged).
+
 ### Task 8
 
 ### Task 9
@@ -1368,6 +1372,65 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
   whenever a `UIToolbar` is the accessory as keyboards come and go (1904 lines in the whole editor run, 0 before this
   task; `KeyTests` alone 110 with the bar, 110 with `show` doing nothing, 110 with one item, 110 with an empty
   toolbar, 0 with a plain `UIView` as the accessory): the system's toolbar's own, no test fails.
+
+- **Fix round 1: the bar cut at the screen's edges.** Measured (hosted, the system keyboard, iPhone 17 402 x 874,
+  not committed): the toolbar as the accessory sat at `(0.0, 535.0, 402.0, 48.0)`, layout margins 16, safe area 0, in
+  `UIKeyboardItemContainerView (0.0, 535.0, 402.0, 339.0)` (margins 8) in `UITrackingWindowView` and
+  `UITextEffectsWindow (0, 0, 402, 874)`; inside it, `UICoreHostingView<RootView>` at the toolbar's frame and the four
+  glass groups at x `-9..101`, `113..231`, `243..351`, `363..411`, the buttons at `Line style (-3.67, w 46.67)` …
+  `Hide keyboard (367.67, w 38)`. XCUI read the same: `Line style (-3.6666666666666643, 523.0, 46.666666666666664,
+  38.0)`, `Hide keyboard (367.6666666666667, 523.0, 38.0, 38.0)`, bar `(0.0, 518.0, 402.0, 48.0)`. So the toolbar fits
+  the screen and its margins are not zero: its items are laid out wider than it. The groups did not move for anything
+  done to the toolbar: in a plain container with margins 16 (toolbar `(16, 535, 370, 48)`) or 60 (`(60, 535, 282,
+  48)`), with toolbar margins 24, with fixed spaces of 12 at both ends, every group stayed at `-9..101` … `363..411`.
+  They moved with what the items need: without Hide keyboard `21..131`, `143..261`, `273..381`; at the medium symbol
+  scale `6..108`, `120..224`, `236..336`, `348..396`; at the small `9..109` … `345..393`. **Cause:** the toolbar sets its
+  glass groups at their natural width (the groups and 12-pt gaps, 419.33 wide here; flexible spaces add nothing) centred
+  on itself, and does not shrink them; 419.33 on 402 overflows 8.67 on each side.
+- **The fix.** Every item's symbol at the medium scale (`UIImage.SymbolConfiguration(scale: .medium)`): the seven
+  are 390 wide, the groups 6 points clear of each edge. The accessory is now a plain view (`FormattingBar.accessory`,
+  the toolbar's height, flexible width) holding the toolbar at its full size (`toolbar` is unchanged, Task 8 reads it
+  and its items): the container does not move the groups, it is kept for the feedback loop (below). Not tried:
+  merging groups (a merge saves about 8 points, a 12-pt gap and two 5-pt paddings less the 14 between two items).
+- **Red** (`4ec857a7`): `testTheBarFitsTheScreen`: `XCTAssertGreaterThanOrEqual failed: ("-3.6666666666666643") is
+  less than ("8.0") - Line style at (-3.6666666666666643, 523.0, 46.666666666666664, 38.0) within 8 of the window's
+  left (bar (0.0, 518.0, 402.0, 48.0): …; Hide keyboard (367.6666666666667, 523.0, 38.0, 38.0))`; with the container
+  alone (no change of scale) the same line with `bar (16.0, 518.0, 370.0, 48.0)`; `the_focused_line_shows_the_bar`
+  did not compile (`accessory`). **Green:** `testTheBarFitsTheScreen` `passed (16.136 seconds)`. Seen on the screen
+  after: the four capsules whole, the first's left edge and the last's right edge each a few points in from the
+  screen's sides; before, the `Aa` capsule ran off the left edge and the hide-keyboard capsule off the right.
+- **The layout feedback loop.** `Observation tracking feedback loop detected! … repeated [layout] invalidations:
+  <UIKeyboardItemContainerView …>`: `KeyTests` alone 110 before, 0 after; `EditingTests` alone 131 before, 0 after;
+  `FormattingBarTests` alone 0; all of `DaythreadEditorTests` 1904 before, 334 after. What is left comes one a test as
+  the keyboard comes back between tests in a long run (`SlashOpenTests`, `DateListOpenTests`, `KeyTests` and
+  `EditingTests` together: 67 with the container, 0 with no accessory at all). Not per keystroke: a hosted test that
+  types twenty characters into the focused line and one that only focuses it log none. The running app logs none: its
+  own log (`log stream --level debug`, the Daythread process only) through `testIndentAndOutdent` held 367,796 lines,
+  1,552 of them UIKit's, and no loop line. Not silenced.
+- **Probes (b) and (c) again, with the container:** `focused b: accessory (0.0, 535.0, 402.0, 48.0) … guide
+  minY=535.0`: the guide's top is the accessory's top. Tab on `b`: `after tab: accessory (0.0, 535.0, 402.0, 48.0)`
+  and in its window; ⇧⌘9 on the heading: `PROBE-CLIP todo: in window during=true after=true focused=h types=["task",
+  "bulletListItem"]` (the holder copies the container). `testTheSlashListStandsAboveTheBar` passes.
+- **Review, Important 1: a redraw from outside left the bar stale.** `redraw` now ends with `refreshBar()` while a line
+  has the keyboard. Red (`b38b147a`, the refresh taken out): `a_change_from_outside_reads_the_row_facts_again`:
+  `Expectation failed: screen.controller.barState?.canOutdent == true`, `shown.outdentItem.isEnabled`,
+  `screen.controller.barState?.canIndent == false`, `!shown.indentItem.isEnabled`. The reviewer's two questions: a
+  `replace` that nests the focused row and keeps its words sets neither its text nor its selection (the test pins
+  both), so nothing refreshed the bar before; one that changes its words sets its text (`redrawLine`), which empties
+  the line's undo and refreshes the bar: after `x` typed and other words from outside, `undoManager.canUndo` is false
+  and `undoItem.isEnabled` is false (`words_from_outside_in_the_focused_line_leave_undo_as_the_line_has_it`, which
+  passed before the fix too). The keystroke test's counts did not move: the Tab step's redraw reads the row once and
+  `restructure`'s own refresh after it finds that read.
+- **Review's test notes, both made:** the seed's `Long walk` read as `seeded.dropFirst(slept + 1).first`; the caret
+  helper stops dragging when the line did not move and asserts the line is clear of the bar before its tap.
+  `EditingTests.the_line_being_typed_is_not_under_the_keyboard` takes the bar's branch: printed `EDIT-BRANCH bar` for
+  both of its measures.
+- **Runs.** `FormattingBarTests`, `SlashOpenTests`, `DateListOpenTests`, `KeyTests`, `EditingTests`: `✔ Test run with
+  117 tests in 6 suites passed after 48.820 seconds.`; all of `DaythreadEditorTests`: `Test run with 737 tests in 54
+  suites passed after 304.577 seconds with 1 known issue.`; `swift test`: `✔ Test run with 79 tests in 9 suites passed
+  after 0.056 seconds.`; Catalyst `** BUILD SUCCEEDED **`; `BarUITests`: the six tests passed, `** TEST SUCCEEDED **`.
+- **Left open:** on a 375-point phone the seven items at the medium scale (390) would overflow again, and at the small
+  scale (384) too; this simulator is the only one allowed, so it is not measured.
 
 ### Task 8
 
