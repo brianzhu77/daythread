@@ -1380,6 +1380,31 @@
       screen?.listActions(at: line) ?? []
     }
 
+    func lineTextView(_ line: LineTextView, toggles style: InlineStyle) {
+      screen?.toggle(style, in: line)
+    }
+
+    func lineTextView(_ line: LineTextView, canSet style: LineStyle) -> Bool {
+      screen?.canSetLineStyle(style, in: line) ?? false
+    }
+
+    func lineTextView(_ line: LineTextView, sets style: LineStyle) {
+      screen?.setLineStyle(style, in: line)
+    }
+
+    func lineTextViewStyle(_ line: LineTextView) -> LineStyle? {
+      screen?.lineStyle(of: line)
+    }
+
+    /// Over a selection the edit menu gains Strike and Code beside the system's Bold, Italic and Underline (Correction 1:
+    /// `editMenu(for:suggestedActions:)` is this delegate method).
+    func textView(
+      _ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]
+    ) -> UIMenu? {
+      guard let line = textView as? LineTextView else { return nil }
+      return screen?.editMenu(for: line, suggested: suggestedActions)
+    }
+
     /// A tap on a date chip's pill asks for its day; any other text item (a page reference's token) does what it did.
     func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
       guard let line = textView as? LineTextView, case .textAttachment = textItem.content,
@@ -2419,7 +2444,17 @@
         }
         return
       }
-      // The row learns its words, as `typed(in:caret:)` does when only a line's words changed.
+      drawWordsInPlace(of: line, id: id, words: words, page: page, workspace: workspace)
+      line.selectedRange = NSRange(location: caret.offset, length: 0)
+      setTypingAttributes(of: line)
+      line.undoManager?.removeAllActions()
+    }
+
+    /// Only a line's words changed in the page, its row and kind kept: the row learns its words, as
+    /// `typed(in:caret:)` does, and the line is drawn again from them, its height following (a pill, a style).
+    private func drawWordsInPlace(
+      of line: LineTextView, id: String, words: InlineContent, page: EditablePage, workspace: Workspace
+    ) {
       if let before = rowsByID[id],
         let row = BlockRows.rows(for: page.blocks, in: workspace, index: heldIndex(of: workspace)).first(where: {
           $0.id == id
@@ -2428,11 +2463,121 @@
         rowsByID[id] = BlockRow(id: id, kind: before.kind, depth: row.depth, content: row.content)
       }
       redrawLine(line, from: words)
-      // The pill may change the line's height.
       (line.superview as? LineBlockCell)?.lineTextDidChange()
-      line.selectedRange = NSRange(location: caret.offset, length: 0)
+    }
+
+    // MARK: styles
+
+    /// The line he types in, ready for a style or kind change: his composition committed (it returns at once when
+    /// nothing composes), then the words waiting and on screen read into the page, as `pageTakes` does. The row's id,
+    /// and whether anything read must be reported with the change; nil when the line can take no change (it is not a
+    /// line of the page he types in, or lost the keyboard), after reporting what was read.
+    private func readyForChange(_ line: LineTextView) -> (id: String, read: Bool)? {
+      commitComposition()
+      guard line.isFirstResponder, line.markedTextRange == nil, line.isEditable, let id = line.rowID,
+        editableIDs.contains(id)
+      else { return nil }
+      let pasted = holdingReports { line.applyPendingReplacement() }
+      guard line.rowID == id, line.isFirstResponder else {
+        if pasted { report() }
+        return nil
+      }
+      let read = absorb(line) != nil || pasted
+      lastRead = nil
+      return (id, read)
+    }
+
+    /// `style` toggled over the line's selection, as the web's editor toggles it (`toggleStyle`, D89): the line drawn
+    /// again from the page with the selection kept exactly and the typing attributes read again (Ruling 8), the line's
+    /// undo emptied (D97), reported once (with what was read first), `onTyped`. False, nothing changed, at an empty
+    /// caret or when the toggle changes no run (Ruling 5).
+    @discardableResult
+    func toggle(_ style: InlineStyle, in line: LineTextView) -> Bool {
+      guard let ready = readyForChange(line) else { return false }
+      let selection = line.selectedRange
+      guard selection.length > 0, var page = editedPage, let workspace,
+        page.toggleStyle(style, of: ready.id, in: selection.location..<NSMaxRange(selection)),
+        let words = page.content(of: ready.id)
+      else {
+        if ready.read { report() }
+        return false
+      }
+      editedPage = page
+      drawWordsInPlace(of: line, id: ready.id, words: words, page: page, workspace: workspace)
+      line.selectedRange = selection
       setTypingAttributes(of: line)
       line.undoManager?.removeAllActions()
+      report()
+      onTyped?()
+      return true
+    }
+
+    /// Whether a line style's key or item is taken in the line: where the page would set the kind (`canSetKind`, D90,
+    /// D94), and for the line's own style, which is taken and does nothing (Ruling 4).
+    func canSetLineStyle(_ style: LineStyle, in line: LineTextView) -> Bool {
+      guard let id = line.rowID, editableIDs.contains(id), let page = editedPage else { return false }
+      return page.lineStyle(of: id) == style || page.canSetKind(style.kind, of: id)
+    }
+
+    /// The line's kind set to `style`'s by the page's rules (`setKind`): the page drawn again with the selection kept
+    /// (`restructure`, which empties the line's undo, D97), reported once (with what was read first), `onTyped`. False,
+    /// nothing changed, where the page refuses it or the line already has the style.
+    @discardableResult
+    func setLineStyle(_ style: LineStyle, in line: LineTextView) -> Bool {
+      guard let ready = readyForChange(line) else { return false }
+      guard var page = editedPage, let workspace, let pageID = shownPageID, page.setKind(style.kind, of: ready.id) != nil
+      else {
+        if ready.read { report() }
+        return false
+      }
+      editedPage = page
+      let selection = line.selectedRange
+      restructure(
+        from: line, caret: EditablePage.Caret(block: ready.id, offset: selection.location),
+        selectionLength: selection.length, pageID: pageID, workspace: workspace)
+      report()
+      onTyped?()
+      return true
+    }
+
+    /// The line's style, checked in a menu.
+    func lineStyle(of line: LineTextView) -> LineStyle? {
+      guard let id = line.rowID, editableIDs.contains(id) else { return nil }
+      return editedPage?.lineStyle(of: id)
+    }
+
+    /// The edit menu over a selection with nothing marked (Ruling 14): the system's, with Strike and Code after its
+    /// Underline in the group that holds its Bold (where Task 5's probe found it, in `Format`), or, when the system
+    /// offers no Bold, all five text styles in one group at the end. Nil, the system's menu as it is, otherwise.
+    func editMenu(for line: LineTextView, suggested: [UIMenuElement]) -> UIMenu? {
+      guard line.isEditable, line.markedTextRange == nil, line.selectedRange.length > 0 else { return nil }
+      // Actions on this line, through the line's own style actions (Ruling 15): the menu was made for its selection.
+      func item(_ style: InlineStyle) -> UIAction {
+        UIAction(title: style.title) { [weak line] _ in line?.perform(StyleKeys.action(style), with: nil) }
+      }
+      let added = [item(.strike), item(.code)]
+      if let withStyles = Self.adding(added, besideBoldIn: suggested) { return UIMenu(children: withStyles) }
+      return UIMenu(children: suggested + [UIMenu(options: .displayInline, children: InlineStyle.allCases.map(item))])
+    }
+
+    /// `elements` with `added` put after the system's Underline in the menu that holds its Bold (at that menu's end
+    /// without an Underline); nil when no menu holds a Bold.
+    private static func adding(_ added: [UIMenuElement], besideBoldIn elements: [UIMenuElement]) -> [UIMenuElement]? {
+      let bold = StyleKeys.action(.bold)
+      let underline = StyleKeys.action(.underline)
+      if elements.contains(where: { ($0 as? UICommand)?.action == bold }) {
+        var children = elements
+        let after = children.lastIndex { ($0 as? UICommand)?.action == underline }.map { $0 + 1 } ?? children.endIndex
+        children.insert(contentsOf: added, at: after)
+        return children
+      }
+      for (index, element) in elements.enumerated() {
+        guard let menu = element as? UIMenu, let inner = adding(added, besideBoldIn: menu.children) else { continue }
+        var children = elements
+        children[index] = menu.replacingChildren(inner)
+        return children
+      }
+      return nil
     }
 
     /// 1f.2's close rules (Ruling 2), read off `line` as it is now: closed when the line is not the list's or has

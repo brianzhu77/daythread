@@ -34,6 +34,15 @@
     /// VoiceOver's actions for the list open at this line's caret: one per row that can be picked, in order; none when
     /// no list shows rows here.
     func lineTextViewListActions(_ line: LineTextView) -> [UIAccessibilityCustomAction]
+    /// A text style toggled over the line's selection (D89): a key, the edit menu or the Mac's Format menu.
+    func lineTextView(_ line: LineTextView, toggles style: InlineStyle)
+    /// Whether a line style's key or item is taken here: true where the page would set it, and for the line's own style,
+    /// which then does nothing (Ruling 4).
+    func lineTextView(_ line: LineTextView, canSet style: LineStyle) -> Bool
+    /// A line style's key or item: the line's kind set by the page's rules.
+    func lineTextView(_ line: LineTextView, sets style: LineStyle)
+    /// The line's own style, checked in a menu; nil for a line that has none.
+    func lineTextViewStyle(_ line: LineTextView) -> LineStyle?
   }
 
   /// A row's words: a text view on TextKit 2 that does not scroll and adds no inset of its own, so the row's margins
@@ -372,8 +381,64 @@
       if listTakesKeys {
         commands.append(UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(closeList)))
       }
+      // On the Mac the Format menu's items carry these keys, so none is bound twice (Ruling 15).
+      #if !targetEnvironment(macCatalyst)
+        commands += styleKeyCommands
+      #endif
       for command in commands { command.wantsPriorityOverSystemBehavior = true }
       return (super.keyCommands ?? []) + commands
+    }
+
+    /// The style keys the line binds itself: strike, code and the eight block keys (`StyleKeys`). Made once: the
+    /// system asks for `keyCommands` at every key.
+    private lazy var styleKeyCommands: [UIKeyCommand] = {
+      let toggles = InlineStyle.allCases.filter(StyleKeys.lineBindsKey).map { style in
+        let key = StyleKeys.key(style)
+        return UIKeyCommand(input: key.input, modifierFlags: key.modifiers, action: StyleKeys.action(style))
+      }
+      let kinds = LineStyle.allCases.map { style in
+        let key = StyleKeys.key(style)
+        return UIKeyCommand(
+          action: StyleKeys.setLineStyle, input: key.input, modifierFlags: key.modifiers, propertyList: style.rawValue)
+      }
+      return toggles + kinds
+    }()
+
+    // MARK: styles
+
+    /// Bold, italic and underline are the system's actions (⌘B, ⌘I, ⌘U, the edit menu's Format, the Mac's menu); they
+    /// go through the page, which the text view's own attributes never reach (D89).
+    override func toggleBoldface(_ sender: Any?) { lineDelegate?.lineTextView(self, toggles: .bold) }
+
+    override func toggleItalics(_ sender: Any?) { lineDelegate?.lineTextView(self, toggles: .italic) }
+
+    override func toggleUnderline(_ sender: Any?) { lineDelegate?.lineTextView(self, toggles: .underline) }
+
+    @objc func toggleStrike(_ sender: Any?) { lineDelegate?.lineTextView(self, toggles: .strike) }
+
+    @objc func toggleCode(_ sender: Any?) { lineDelegate?.lineTextView(self, toggles: .code) }
+
+    /// A line style's key or menu item; the command's `propertyList` is the style's `rawValue`.
+    @objc func setLineStyle(_ sender: UICommand) {
+      guard let style = Self.lineStyle(of: sender) else { return }
+      lineDelegate?.lineTextView(self, sets: style)
+    }
+
+    /// The line's own style is checked in a menu (Aa's rule, Ruling 4).
+    override func validate(_ command: UICommand) {
+      super.validate(command)
+      guard command.action == StyleKeys.setLineStyle, let style = Self.lineStyle(of: command) else { return }
+      command.state = lineDelegate?.lineTextViewStyle(self) == style ? .on : .off
+    }
+
+    private static func lineStyle(of sender: Any?) -> LineStyle? {
+      ((sender as? UICommand)?.propertyList as? String).flatMap(LineStyle.init(rawValue:))
+    }
+
+    /// A text style is offered over a selection of an editable line with nothing marked: at an empty caret it does
+    /// nothing (D89), and while he composes the key is the input method's.
+    private var takesTextStyle: Bool {
+      isEditable && markedTextRange == nil && selectedRange.length > 0
     }
 
     /// Up or down out of a row.
@@ -386,6 +451,13 @@
       case #selector(closeList): listTakesKeys
       // Not while composing: the key would interrupt the input method's words.
       case #selector(showRowMenu): markedTextRange == nil && lineDelegate?.lineTextViewHasRowMenu(self) == true
+      // Although `allowsEditingTextAttributes` stays false: the page holds the styles, not the text view.
+      case #selector(toggleBoldface(_:)), #selector(toggleItalics(_:)), #selector(toggleUnderline(_:)),
+        #selector(toggleStrike(_:)), #selector(toggleCode(_:)):
+        takesTextStyle
+      case StyleKeys.setLineStyle:
+        isEditable && markedTextRange == nil
+          && Self.lineStyle(of: sender).map { lineDelegate?.lineTextView(self, canSet: $0) == true } == true
       default: super.canPerformAction(action, withSender: sender)
       }
     }
