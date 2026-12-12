@@ -68,13 +68,19 @@
 
       @Test func a_line_style_item_sets_the_kind() throws {
         let screen = try Screen.editing([block("p", "paragraph", text: "plain words")])
-        try screen.focus(0)
+        let typedIn = try screen.focus(0)
         let heading2 = try #require(try commands(0).first { $0.title == "Heading 2" })
 
-        // Sent as the menu sends it: to the first responder, the focused line, which checks it is offered first.
-        let sent = UIApplication.shared.sendAction(heading2.action, to: nil, from: heading2, for: nil)
+        // Sent as the menu sends it: to the responder that offers it, the focused line (its `canPerformAction`), with
+        // the item as the sender. The hosted test's `UIApplication.sendAction` delivers nothing (measured: false with a
+        // nil target and with the line as target), so the item's own action is performed on the responder the chain
+        // finds.
+        let taker = try #require(
+          typedIn.target(forAction: heading2.action, withSender: heading2) as? LineTextView,
+          "the focused line takes the item")
+        #expect(taker === typedIn)
+        _ = taker.perform(heading2.action, with: heading2)
 
-        #expect(sent, "the focused line takes the item")
         let made = try #require(try screen.blocks().first)
         #expect(made.type == "heading" && made.props["level"]?.intValue == 2)
         #expect(InlineContent(made.content).plain == "plain words")
