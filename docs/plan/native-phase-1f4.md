@@ -1037,6 +1037,27 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
 
 ### Task 3
 
+- **The port, as built.** The words are flattened to pieces (a text run with its styles in the schema's order, or a
+  token; each with the link it sits in), cut at the range's two ends (clamped, then widened to whole characters by
+  `InlineContent.wholeCharacters`, now internal). Over the selected text pieces: on when some carry the style and
+  those plus the ones carrying code (for any style but code) cover all of them (`isMarkActive`); no selected text
+  is no change (Ruling 5); tokens count toward nothing (Ruling 7). On: the key is removed. Off: `addToSet`'s rule per
+  piece: a piece already carrying the style is untouched; code replaces every style with `{"code":true}` and drops
+  the link; a code piece takes no other style. No piece changed: false, the words untouched (Ruling 5). Else the
+  whole line is written as Ruling 6 says: consecutive pieces of one link (equal fields besides `content`) gathered in
+  it with its own object kept, equal text neighbours joined, each run `{"type","text","styles"}`, empty runs dropped.
+- **All 22 cases pass with no case-specific rule.** `bold-on-unjoined-runs` comes out `ab`, B`cd` because the two
+  runs now differ; untouched equal neighbours elsewhere in a changed line are joined (Ruling 6).
+- **How the tests compare JSON.** `JSONValue`'s `==` is already sensitive to key order (`JSONObject` compares its
+  `keys` array), and the case test also compares the bytes `JSON.write` gives; `StyleToggleTests` compares
+  `JSON.write` bytes (or, on a page, the block's written bytes and `document`). Shown to bite, not committed: the
+  schema order with `italic` before `bold` failed 4 cases (`underline-orders-the-styles` among them) on both
+  comparisons.
+- **The red's page tests called a mutating toggle inside `#expect`**, which does not compile even once the API
+  exists; the `feat` moved each call into a constant first (the CI-safe form). Two tests added beyond the brief:
+  `a_range_that_begins_after_a_chip` and `a_range_that_begins_after_an_emoji`.
+- **Counts:** the Core 654 tests in 88 suites at the base (59352f45), 662 in 91 after.
+
 ### Task 4
 
 - **One rule for a kind change.** `setKind`'s refusals were all pure guards before its write, so they moved whole into

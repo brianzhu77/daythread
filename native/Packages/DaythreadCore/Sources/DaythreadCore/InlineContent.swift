@@ -31,7 +31,8 @@ public struct InlineContent: Hashable, Sendable {
     }
   }
 
-  private init(items: [Item]) {
+  /// Edited words: `json` writes `items`. (Internal for the other files of this type's editing.)
+  init(items: [Item]) {
     self.items = items
     original = .none
   }
@@ -179,7 +180,7 @@ extension InlineContent {
 
   /// `range` clamped to `units` and widened outward to whole characters; an empty range moves to the character's
   /// start and stays empty.
-  private static func wholeCharacters(_ range: Range<Int>, in units: [UInt16]) -> (lower: Int, upper: Int) {
+  static func wholeCharacters(_ range: Range<Int>, in units: [UInt16]) -> (lower: Int, upper: Int) {
     let lower = min(max(range.lowerBound, 0), units.count)
     let upper = range.isEmpty ? lower : min(max(range.upperBound, lower), units.count)
     let snappedLower = snapDown(lower, in: units)
