@@ -1017,6 +1017,111 @@ Taken into this slice: 1f.3b's fix wave item 4, the highlight kept by title acro
 
 ### Task 10
 
+`BarCostTests` (on request, `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`; hosted, iPhone 17 on iOS 26.5, `.large`, Debug; the
+300-line page, `barPlacement = .accessory`, the caret at the end of line 150). Load averages (`sysctl -n vm.loadavg`)
+before and after each run, 2026-12-11. The base first: all of `DaythreadEditorTests` on `4b9bc49e`, `Test run with 768
+tests in 57 suites passed after 311.483 seconds with 1 known issue.` (22:02 to 22:08, load 2.33 → 3.47).
+
+**M10, the row facts** (100 refreshes that each read the row facts; bar 1 ms): **met in every run.** **M10, the
+keystroke's refresh** (100 refreshes with the row known; bar 0.1 ms): **met in every run.** **M10, a keystroke with the
+bar against one without** (100 pairs turn about, `.accessory` then `.none`, each keystroke `insertText("x")` to the page
+laid out; the median of the differences; bar 0.1 ms): **met in four runs of five, over the bar in one (0.1207 ms, the
+bite run).**
+
+| Run | Load before → after | Row facts (bar 1) | The four reads alone | Refresh (bar 0.1) | Keystroke with / without | With − without, median of pairs (bar 0.1) |
+|---|---|---|---|---|---|---|
+| 1 | 3.35 8.16 13.01 → 13.85 10.66 13.66 | 0.5968 | 0.5885 | 0.0025 | 5.1402 / 4.9803 | 0.0739 |
+| bite | 8.03 9.58 13.09 → 28.02 15.58 15.17 | 0.4465 | 0.2530 | 0.0025 | 4.9328 / 4.8036 | **0.1207** |
+| 2 | 50.23 25.91 19.17 → 41.17 27.52 20.14 | 0.5740 | 0.5192 | 0.0011 | 4.4836 / 4.4978 | 0.0044 |
+| 3 | 41.17 27.52 20.14 → 38.77 29.14 21.07 | 0.6454 | 0.5400 | 0.0010 | 4.3273 / 4.3608 | 0.0395 |
+| 4 | 38.77 29.14 21.07 → 39.98 31.43 22.33 | 0.5773 | 0.5282 | 0.0025 | 4.9596 / 4.8377 | 0.0968 |
+
+The row read is almost all `press` asked twice on a copy of the 300-line page: the four reads alone (the style, two
+`canPress`, `+`'s rule, on an `EditablePage` made from the controller's document) take 0.25 to 0.59 ms of the 0.45 to
+0.65. The refresh with the row known is 1 to 2.5 µs and sets no item. The keystroke pairs' differences (0.004 to 0.12 ms)
+are larger than the refresh itself; what makes up the rest was not measured.
+
+**The counts, asserted in every run:** the 100 timed row-fact refreshes read the row facts 100 times (and the 100
+untimed ones between them, which name the line `l151` for one refresh so the next reads again, 100 more); the 100
+refreshes with the row known read none; the 200 keystrokes refreshed the bar 100 times with it and 0 without, and read
+no row facts. Task 7's counts again on the 300-line page: three keystrokes 0 reads and 3 refreshes, a caret move in the
+row 0, another row 1, back 1. Task 7's own test in the same runs: `✔ Test
+a_keystroke_reads_no_row_facts_and_a_new_row_reads_them_once() passed after 0.219 seconds.` (runs 2 to 4).
+
+**The toggle** (50 toggles of bold over `Line`, each to the page laid out; no bar): 7.76, 8.25, 7.91, 7.94 ms (runs 1
+to 4); every toggle changed the line and kept the selection.
+
+**The reviews' three counts** (no bar of their own; printed and recorded):
+
+1. *Return reads the row facts twice.* One Return at the end of line 150: **2 reads** (redraw's refresh, then the new
+   row's); one Tab: **1** (redraw's; `restructure`'s own refresh finds it). Asserted in every run, and in each of the
+   50 timed Returns with the bar (0 without). A Return with the bar against one without, 50 pairs turn about (the
+   first dropped), each to the page laid out and joined back untimed by a Backspace: **6.17, 6.35, 6.25, 6.13 ms**
+   median of pairs (runs 1 to 4; run 1 with `.accessory` always first, runs 2 to 4 with the order alternating);
+   medians with / without 36.97 / 30.80, 35.36 / 29.75, 36.00 / 29.71, 36.79 / 31.10 ms. The two row reads account for
+   about 1.2 ms of it (0.6 each, above); the other 5 ms was not measured. Read from the code, the likeliest place is
+   the new line taking the keyboard with an input accessory (`place(caretIn:)` makes the new row's text view first
+   responder, which installs the accessory again), but that is not proven.
+2. *A keystroke with a list from `+` open* compares the words before the list with its anchor. `h` typed into the open
+   list, 100 pairs turn about (order alternating, the first dropped), against the same into a typed `/`'s list. Line
+   150 of 8 characters: `+` 4.57 / 4.60 / 4.54 / 4.63 ms, `/` 4.44 / 4.45 / 4.42 / 4.52 ms, median of pairs **0.132,
+   0.138, 0.127, 0.132 ms**. Line 150 of 2,008 characters: `+` 10.61 / 10.60 / 10.65 / 10.69, `/` 10.37 / 10.38 /
+   10.47 / 10.47, median of pairs **0.216, 0.210, 0.207, 0.215 ms**. So about 0.13 ms is there at 8 characters (not
+   the comparison of 8 units) and about 0.08 ms more at 2,000; what the 0.13 is was not measured.
+3. *Aa's menu.* 50 builds of `lineStyleMenu(for:)` in line 150: **1.17, 1.14, 1.22, 1.19 ms** median. Read from the
+   code: `canSet` is asked seven times (the line's own style is checked and not asked), each `canSetKind` on the
+   300-line page. Paid once per opening of the menu, never per keystroke.
+
+**Each new bar shown to bite** (one run, not committed; the file put back, `shasum` the same before and after,
+`01987cca…`): the three limits turned to 0.001 ms. `✘ Test the_bar_s_row_facts_cost_under_a_millisecond() recorded an
+issue at BarCostTests.swift:103:9: Expectation failed: median(runs) < 0.001`; `✘ Test
+the_bar_s_refresh_costs_under_a_tenth_of_a_millisecond() recorded an issue at BarCostTests.swift:172:9: Expectation
+failed: median(refreshes) < 0.001`; `… at BarCostTests.swift:173:9: Expectation failed: median(pairs) < 0.001`;
+`✘ Test run with 2 tests in 2 suites failed after 7.819 seconds with 3 issues.`
+
+**The layout feedback loop line** (`Observation tracking feedback loop detected`): 0 lines in each of the five cost
+runs and in every M1 run below.
+
+**M1, turn about** (`TypingFeelTests`, the three typing tests, ms per keystroke to the list laid out; main `7b0027ea`
+in a detached worktree in the scratch folder with its own derived data, the head `f5bfb9de` (this task's test on
+`4b9bc49e`) with its own; each built once (`build-for-testing`), then `test-without-building` main then head, each
+sitting one taking of the lock with nothing else of ours running; the head with a line focused shows the bar, its
+default on the phone). Five sittings of three pairs: 15 pairs run, **10 valid**. Five pairs lost a side to the
+simulator refusing the launch (`Simulator device failed to launch app.daythread.Daythread.` … `Busy ("Application
+failed preflight checks")`, exit 65, no test run), always the second and third runs of a sitting from sitting 3 on (a
+20-second pause before each launch in sitting 5 did not stop it); a pair with a side lost is dropped whole. Every log
+names only its own tree; no restart.
+
+| Test (bar) | Pairs | Mean head − main | SE | Signs + / − | Miss rule (> 0.1 AND > 2 SE) |
+|---|---|---|---|---|---|
+| 300 lines, line 150 (10.56) | 10 | +0.020 ms | 0.009 | 8 / 2 | no (0.020 ≤ 0.1) |
+| 10 lines, line 5 (4.0065) | 10 | **+0.109 ms** | 0.033 | 10 / 0 | **yes** (0.109 > 0.1 and > 0.066) |
+| 300 lines with a chip (none) | 10 | +0.009 ms | 0.041 | 5 / 5 | no |
+
+| Sitting-pair | 300 main / head | 10 main / head | chip main / head | Load before main → after head |
+|---|---|---|---|---|
+| s1-p1 | 8.199 / 8.180 | 3.599 / 3.713 | 8.516 / 8.401 | 13.41 24.77 21.58 → 7.07 18.23 19.82 |
+| s1-p2 | 8.165 / 8.220 | 3.609 / 3.638 | 8.530 / 8.483 | 7.07 18.23 19.82 → 9.79 17.54 19.43 |
+| s1-p3 | 8.212 / 8.220 | 3.552 / 3.640 | 8.458 / 8.509 | 9.79 17.54 19.43 → 8.01 16.04 18.61 |
+| s2-p1 | 8.129 / 8.123 | 3.557 / 3.614 | 8.565 / 8.367 | 17.61 19.51 19.78 → 8.13 16.42 18.65 |
+| s2-p2 | 8.168 / 8.176 | 3.519 / 3.676 | 8.488 / 8.470 | 8.13 16.42 18.65 → 7.42 14.66 17.63 |
+| s2-p3 | 8.112 / 8.187 | 3.578 / 3.956 | 8.425 / 8.510 | 7.42 14.66 17.63 → 7.55 13.17 16.40 |
+| s3-p3 | 8.154 / 8.156 | 3.557 / 3.689 | 8.465 / 8.500 | 9.77 16.72 17.41 → 7.12 14.32 16.52 |
+| s4-p3 | 8.159 / 8.181 | 3.608 / 3.652 | 8.429 / 8.419 | 10.88 21.40 20.26 → 5.77 15.62 18.27 |
+| s5-p2 | 8.174 / 8.185 | 3.603 / 3.652 | 8.272 / 8.558 | 6.80 15.81 18.20 → 10.31 16.13 17.87 |
+| s5-p3 | 8.094 / 8.135 | 3.589 / 3.634 | 8.438 / 8.455 | 9.40 15.54 17.62 → 7.12 13.33 16.30 |
+
+Every median is under its bar (the highest, 3.956 against 4.0065). **The 10-line test meets the plan's miss rule:
++0.109 ms, 3.3 SE, every pair positive.** One pair (s2-p3, +0.378) carries part of it: without it the nine read
++0.079 ms, SE 0.015, all positive, under the rule's 0.1 floor. Not loosened, not rerun to pass. The suspects the
+brief names: the refresh measured above sets no item and costs 1 to 2.5 µs, so `refreshBar`'s `isEnabled` writes fit
+only if the undo state flips on every keystroke, which was not measured in the app; the undo notifications arrive
+when the typing group closes, on the run loop's turn after the keystroke, outside the timed span. Neither is proven.
+The hosted pairs above (a keystroke with the bar against one without, 0.004 to 0.12 ms) are of the same size as this
+difference, and point at having an accessory at all rather than at the refresh's reads.
+
+The main worktree and both derived-data folders were removed once these were recorded (see Decisions).
+
 ### Task 11
 
 ### Task 12
@@ -1617,6 +1722,33 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
   the label and symbol, and lifting on an item that is on acts.
 
 ### Task 10
+
+- **Built:** `BarCostTests.swift` alone (seven test cases in six tests, on request as `DateListCostTests`); no app code
+  changed. The figures are in "Cost, measured, Task 10".
+- **How a row read is forced without a seam.** The row facts are read when the row differs from the one read last
+  (`barRow`, file-private), so before each timed refresh one untimed refresh runs with the focused line's `rowID` set
+  to `l151` and then back to `l150`. This takes 100 extra row reads, which are counted apart, and adds no hook to the
+  controller. The figure is a whole refresh that reads (what the app pays at a new row). The four reads alone, on an
+  `EditablePage` made from the controller's document, are printed beside it.
+- **The keystroke pairs change the placement untimed** (`barPlacement` `.accessory` ↔ `.none`, which reloads the line's
+  input views). Between keystrokes the run loop turns until the typing group closes, as between his.
+- **Return's pairs are joined back** by an untimed Backspace on the new empty line, so every timed Return is at the end
+  of `Line 150`. From the second run on, the order inside a pair alternates; the first run had `.accessory` always first
+  (its 6.17 ms agrees with the rest).
+- **`+` beside `/`**: each list is opened untimed just before its keystroke and closed after it (`closeSlash`, then
+  Backspace). The words are asserted back each time and no measure ran. The long line is `Line 150 ` and `word`
+  repeated, 2,008 UTF-16 units.
+- **The M1 turn about** used `build-for-testing` once per tree, then `test-without-building`, with the three tests
+  named by `-only-testing:`. The head's editor runs and its app build share one derived data folder
+  (`t10-1f4/dd-head`), and main's is `t10-1f4/dd-main` (the dispatch's names, in place of `native/DerivedData`).
+  Five sittings, not three: launches refused by the simulator (`Application failed preflight checks`) cost five pairs,
+  and the plan asks for nine valid.
+- **A miss, recorded, not fixed:** the 10-line typing test meets the miss rule (+0.109 ms, SE 0.033, 10 of 10 positive),
+  and one run of five read the M10 keystroke pair over its 0.1 ms bar (0.1207). By the plan, a miss stops the plan:
+  the controller's to rule.
+- **Removed at the end** (once the numbers were written): the detached worktree
+  `…/scratchpad/t10-1f4/main-wt` by `git worktree remove` on its path, and `…/scratchpad/t10-1f4/dd-main` and
+  `…/scratchpad/t10-1f4/dd-head` by their paths. Nothing else.
 
 ### Task 11
 
