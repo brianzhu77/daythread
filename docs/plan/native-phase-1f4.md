@@ -1039,6 +1039,30 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
 
 ### Task 4
 
+- **One rule for a kind change.** `setKind`'s refusals were all pure guards before its write, so they moved whole into
+  `canSetKind(_:of:)` and `setKind` now opens with `guard canSetKind(kind, of: block)`; nothing of the rule is written
+  twice. `LineStyleTests.can_set_kind_answers_as_set_kind_does` asks the eight styles' kinds, `.divider` and
+  `.heading(level: 4)` of a paragraph with a nested bullet, the nested bullet, a heading with a nested line, a to-do, a
+  lone paragraph and an unknown id.
+- **`canPress(_:at:)`** is `press` on a copy (`var copy = self`), so it cannot drift from `press`.
+- **`lineStyle(of:)`** reads only lines that hold a caret (`editablePath`), so a divider, a block the app does not draw
+  and an unknown id are nil; a heading's level is clamped to 1...3, a missing level reading 1 (the web's `|| 1`).
+  `checkListItem`, which the web's `styleOf` reads as To-do, holds no caret in the app, so it is nil here.
+- **The opener.** `SlashOpener` is nested in `EditablePage` (`EditablePage.SlashOpener`); `canPick` and `pick` take
+  `opener:` defaulting to `.typed`, so 1f.2's callers in `DocumentViewController` compile unchanged. With `.button`
+  the range need only lie inside the words (it may be empty, and need not start at a `/`); `.typed` keeps the old rule
+  (non-empty, starting at a `/`). `ButtonPickTests` adds two cases beyond the brief: a pick from `+` on an empty line
+  turns the line, and a range outside the words is refused.
+- **The guard `CanPressTests.nesting_reads_no_offset`** was named as a guard in the red commit's message (the red did
+  not compile, as `canPress` did not exist; it was green with the `feat`). Its bite: `indent(at:)`'s first guard made
+  `guard let path = editablePath(of: caret.block), caret.offset == 0 else { return nil }` (not committed, put back,
+  `git diff` clean) failed it with 11 issues, the first
+  `✘ Test nesting_reads_no_offset() recorded an issue at CanPressTests.swift:48:11: Expectation failed: page.canPress(key, at: Caret(block: block, offset: offset)) == atStart`
+  with `↳ b1 .tab 1` (offsets 1 to 5 of `b1` and 1 to 6 of `b2`).
+- **Counts.** The Core before: `Test run with 643 tests in 85 suites passed`; after: `Test run with 654 tests in 88
+  suites passed`. `SetKindTests` 8, `SlashPickTests` 18, `NestingTests` 7 before and after, unchanged; the new
+  `LineStyleTests` 3, `CanPressTests` 2, `ButtonPickTests` 6.
+
 ### Task 5
 
 ### Task 6
