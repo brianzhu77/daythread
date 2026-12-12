@@ -95,6 +95,12 @@ public struct EditablePage: Sendable {
     return result
   }
 
+  /// Whether `press(key, at: caret)` would answer a caret, asked on a copy; the page is not changed.
+  public func canPress(_ key: Key, at caret: Caret) -> Bool {
+    var copy = self
+    return copy.press(key, at: caret) != nil
+  }
+
   /// An empty paragraph after the page's last block, at the top level: where a tap under a page that ends with a
   /// block holding no words (a divider, a database) puts the caret (spec §10.4). Nil when the page is not readable.
   public mutating func appendParagraph() -> Caret? {
