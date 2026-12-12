@@ -602,8 +602,16 @@
     /// The line the bar was refreshed for last, and the undo manager it hears (each line has its own).
     fileprivate weak var barLine: LineTextView?
     fileprivate weak var heardUndoManager: UndoManager?
-    /// The phone's bar, made when a line first asks for it.
-    lazy var formattingBar: FormattingBar = makeFormattingBar()
+    /// The bar, made when it is first shown (never on the Mac's placement).
+    var formattingBar: FormattingBar {
+      if let madeFormattingBar { return madeFormattingBar }
+      let made = makeFormattingBar()
+      madeFormattingBar = made
+      return made
+    }
+    private var madeFormattingBar: FormattingBar?
+    /// Whether the bar was made (tests: the Mac's placement makes none).
+    var hasFormattingBar: Bool { madeFormattingBar != nil }
     /// What the shown list is placed against: the line and its words from the `/` to the caret (UTF-16). Nil while the
     /// list is hidden.
     private var caretListAnchor: (line: LineTextView, range: NSRange)?
@@ -1227,12 +1235,9 @@
       // Where the line is, so a list that scrolls its first responder into view has nothing to scroll to.
       keyboardHolder.frame = line.convert(line.bounds, to: collectionView)
       Self.takeKeyboard(of: line, to: keyboardHolder)
-      // iPad's shortcuts bar keeps Aa and `+` while the holder has the keyboard, as the phone's accessory is kept.
-      if barPlacement == .assistantItem {
-        formattingBar.placeGroups(in: keyboardHolder.inputAssistantItem)
-      } else {
-        formattingBar.removeGroups(from: keyboardHolder.inputAssistantItem)
-      }
+      // iPad's shortcuts bar keeps Aa and `+` while the holder has the keyboard, as the phone's accessory is kept; the
+      // line that takes the keyboard back takes them back.
+      if barPlacement == .assistantItem { formattingBar.placeGroups(in: keyboardHolder.inputAssistantItem) }
       keyboardHolder.becomeFirstResponder()
     }
 
@@ -1360,11 +1365,16 @@
       screen?.lineKeptKeyboard(line)
     }
 
+    /// iPad's groups go on the line before it is first responder, so the keyboard reads them as it comes.
+    func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
+      if let line = textView as? LineTextView { screen?.placeBarGroups(on: line) }
+      return true
+    }
+
     func textViewDidBeginEditing(_ textView: UITextView) {
       guard let line = textView as? LineTextView else { return }
       // His line, not a row jumped to, is what the list keeps from now on.
       screen?.endJumpKeep()
-      screen?.placeBarGroups(on: line)
       screen?.lineSelectionDidChange(line)
       // The caret's line shows its grip where lines drag (not the Mac, D76).
       (line.superview as? LineBlockCell)?.gripShown = screen?.dragsLines ?? false
@@ -2849,8 +2859,6 @@
     /// report it otherwise.
     fileprivate func lineDidEndEditing(_ line: LineTextView) {
       if focusedLine == nil { barState = nil }
-      // An item is in one shortcuts bar at a time: the line that takes the keyboard next is given the groups.
-      if barPlacement == .assistantItem { formattingBar.removeGroups(from: line.inputAssistantItem) }
       if let id = line.rowID, id == composingRow, line.markedTextRange == nil { read(line) }
       lastRead = nil
       // Before the line's cell can be given to another row: the host holds the line it is placed at.
@@ -3396,20 +3404,20 @@
       barPlacement == .accessory ? formattingBar.accessory : nil
     }
 
-    /// iPad's groups in the shortcuts bar of the line taking the keyboard (D87); they share the phone's state and
-    /// refresh, and the phone's toolbar is never made.
+    /// iPad's groups in the shortcuts bar of the line taking the keyboard (D87), out of the one they were in; they
+    /// share the phone's state and refresh, and the phone's toolbar is never made.
     fileprivate func placeBarGroups(on line: LineTextView) {
       guard barPlacement == .assistantItem else { return }
       formattingBar.placeGroups(in: line.inputAssistantItem)
     }
 
-    /// Only tests change the placement after load: nothing the old one left stays on the focused line, and the bar is
-    /// shown for the new one from a fresh read. The keyboard holder takes the placement's bar at each hold.
+    /// Only tests change the placement after load: nothing the old one left stays in a shortcuts bar, and the bar is
+    /// shown for the new one from a fresh read. The keyboard holder takes the placement's accessory at each hold.
     fileprivate func barPlacementChanged(from old: BarPlacement) {
       barState = nil
       barRow = nil
+      if old == .assistantItem, hasFormattingBar { formattingBar.removeGroups() }
       guard let line = focusedLine else { return }
-      if old == .assistantItem { formattingBar.removeGroups(from: line.inputAssistantItem) }
       placeBarGroups(on: line)
       line.reloadInputViews()
       refreshBar(for: line)
