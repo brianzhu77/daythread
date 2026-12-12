@@ -997,6 +997,11 @@ Taken into this slice: 1f.3b's fix wave item 4, the highlight kept by title acro
   report's new branch runs only while the words differ from `syncedText` (text marked) and only refreshes when the
   selection turns `+` on or off.
 
+- Fix round 1: the named suites `✔ Test run with 79 tests in 7 suites passed after 20.678 seconds.`; all of
+  `DaythreadEditorTests` 5 min 27 s (21:39:43 to 21:45:10, `passed after 318.798 seconds`); the Catalyst build 6 s. A
+  keystroke with a list from `+` open now also takes the line's words before `trigger` as a substring and compares it
+  with the anchor (the line's length at most); with no list open nothing is added.
+
 ### Task 9
 
 ### Task 10
@@ -1500,6 +1505,33 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
   `[undo redo]` both dimmed, `[hide keyboard]` on; the first capsule's left edge and the last's right edge a few points
   in from the screen's sides, nothing cut. Aa's open menu, the list from `+` above the bar, the largest size and dark
   were not looked at here (Task 11's looks).
+- **Fix round 1.**
+  - *A list from `+` had no anchor* (review, Important 1): after a redraw from outside it kept only its offsets, so
+    words put before it made its query words he never typed (`plain wordsh` with `a ` put before: the query read `d`,
+    and `pickSlash(0)` removed it). The controller ruled that the list closes, as a typed list closes when its `/`
+    moved. `SlashState` gains `prefix: String?` (the line's words before `trigger` when `+` opened it, UTF-16, a chip
+    one unit) and `isAnchored(in:)` (typed: the `/` at `trigger`; `+`: the words before `trigger` equal to `prefix`).
+    `readSlash` closes a list that is not anchored and `pickSlash` refuses one. Red (`9d5c492f`):
+    `✘ … words_put_before_the_list_from_outside_close_it() recorded an issue at InsertBlockTests.swift:277:9:
+    Expectation failed: isClosed(screen)` (`↳ the list open on Optional("d")`), `:278:9: … pickSlash(0) == false`
+    (`→ true`), `:279:9`; `✘ … an_emoji_and_a_chip_before_the_list() recorded an issue at InsertBlockTests.swift:351:9:
+    Expectation failed: isClosed(screen)` (an emoji before the list replaced by another of the same length).
+  - *What the list does, pinned (guards, green at once):* words after the caret changed from outside, the words before
+    `trigger` the same: the list stays, the caret kept at 6 and the query `h`, and a pick removes only the `h`; right,
+    because what lies between `trigger` and the caret is still what he typed after `+`, all a pick removes. The line
+    removed from outside: the list closes (`readSlashAfterRedraw` finds no line). His own replacement before
+    `trigger` (`replace(_:withText:)` of `plain` by `PLAIN`): the caret goes to 5, before `trigger`, and the caret's
+    rule closes it; a paste or a deletion that reaches before `trigger` moves the caret there too or needs a selection,
+    which closes it first, so the anchor is what catches changes from outside.
+  - *Pins:* crossing 900 points with a list from `+` and `h` typed: placed again (`caretListPlacements` grows) inside
+    the narrow window, `slash` equal to before (opener `.button`, `trigger` 11, query `h`), the same rows. Escape
+    with `he` typed: closed, the words `plain wordshe` kept, nothing reported, the line keeps the keyboard. A `/` typed
+    after `+` is a letter of the `+` list's query (no second list): query `/`, nothing listed, the list hidden and its
+    keys the line's, `pickSlash(0)` false; `hea` after it closes the list at the fourth character past the last query
+    that listed something (1f.2's Ruling 3), the words `plain words/hea` kept.
+  - *Minor:* the selection report's `+` refresh now also requires `line.markedTextRange != nil`, so a keystroke typed
+    over a selection gets one refresh (its own text report's, with the undo state after the change) instead of two;
+    the bar is right in both cases.
 
 ### Task 9
 
