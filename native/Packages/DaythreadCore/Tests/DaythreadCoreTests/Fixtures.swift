@@ -188,6 +188,9 @@ extension Fixtures {
   static func atCases() throws -> [JSONObject] { try cases("lists/at.json") }
   static func madeCases() throws -> [JSONObject] { try cases("chips/made.json") }
 
+  /// The shared cases of a style toggled over a selection (`styles/toggle.json`, BlockNote's own `toggleStyles`).
+  static func toggleCases() throws -> [JSONObject] { try cases("styles/toggle.json") }
+
   /// A shared case file that is one object (`events/rows.json`: its `cases` and its `times`).
   static func object(_ path: String) throws -> JSONObject {
     try #require(try json(path).objectValue)
