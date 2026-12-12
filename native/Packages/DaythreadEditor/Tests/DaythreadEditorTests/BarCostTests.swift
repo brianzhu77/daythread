@@ -117,8 +117,8 @@
       /// selection of one character made and taken away, untimed, out of the line's delegate's hearing), each setting
       /// one item; the same bar. Beside them, in the same run, 100 pairs turn about (order alternating, the first of
       /// 101 dropped): one keystroke into line 150 with the bar (`.accessory`) and one with none (`.none`), each to the
-      /// page laid out, the placement changed untimed before each; the median of the differences against the same
-      /// 0.1 ms. A keystroke refreshes once with the bar, never without, and reads no row facts. The typing group's
+      /// page laid out, the placement changed untimed before each; the median of the differences printed against the
+      /// same 0.1 ms, not asserted (Ruling P24). A keystroke refreshes once with the bar, never without, and reads no row facts. The typing group's
       /// close (which refreshes through the undo notices when the undo state differs) falls outside each span.
       @Test func the_bar_s_refresh_costs_under_a_tenth_of_a_millisecond() throws {
         let screen = try longPage()
@@ -208,11 +208,12 @@
             + " a keystroke to the page laid out: with the bar runs \(milliseconds(withBar)), median"
             + " \(shown(median(withBar))) ms; without runs \(milliseconds(withoutBar)), median"
             + " \(shown(median(withoutBar))) ms; with minus without, median of pairs \(shown(median(pairs))) ms (bar"
-            + " 0.1 ms); refreshes with the bar \(refreshesWithBar), without \(refreshesWithout), row reads"
-            + " \(readsInKeystrokes)")
+            + " 0.1 ms, printed, not asserted: Ruling P24); refreshes with the bar \(refreshesWithBar), without"
+            + " \(refreshesWithout), row reads \(readsInKeystrokes)")
         #expect(median(refreshes) < 0.1, "ms, the keystroke's refresh")
         #expect(median(changing) < 0.1, "ms, a refresh that sets an item")
-        #expect(median(pairs) < 0.1, "ms, a keystroke with the bar beside one without")
+        // Ruling P24: the pairs' median is printed beside the 0.1 ms bar, not asserted. Over five runs it read from
+        // -0.14 to +0.14 ms, wider than the bar, so it would fail one run in five on noise alone.
       }
 
       /// The toggle, printed with no bar: the median of 50 toggles of bold over line 150's first word, each to the page
