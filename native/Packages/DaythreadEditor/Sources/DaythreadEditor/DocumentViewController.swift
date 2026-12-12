@@ -565,7 +565,7 @@
       // The width crossed the badge's with the list open (an iPad turned, a Mac window resized): the rows say so now,
       // not at the next keystroke.
       if let state = dateList, isWideForBadges != dateRowsShownWide, let line = lineView(for: state.row) {
-        showDateRows(state, in: line, keepingHighlight: true)
+        showDateRows(state, in: line, highlight: .keptByTitle)
       }
       guard caretListAnchor != nil, let caretList else { return }
       // Hit-testing follows the subviews' order, not `zPosition`: cells the layout added go under the panel.
@@ -661,10 +661,10 @@
     }
 
     /// Shows `rows` at `anchor` (UTF-16, from the `/` to the caret) of `line`; no rows hides the view, which stays made.
-    /// `keepingHighlight`: the same query shown again (`CaretList.show`). `opening`: the list just opened; its scroll
+    /// `highlight`: where the highlight goes (`CaretList.show`). `opening`: the list just opened; its scroll
     /// indicators are flashed when its rows are taller than the panel (R22), never at a later show.
     func showCaretList(
-      _ rows: [CaretList.Row], anchor: NSRange, in line: LineTextView, keepingHighlight: Bool = false,
+      _ rows: [CaretList.Row], anchor: NSRange, in line: LineTextView, highlight: CaretList.Highlight = .first,
       opening: Bool = false, onPick: @escaping (Int) -> Void
     ) {
       guard !rows.isEmpty else {
@@ -673,7 +673,7 @@
       }
       let host = caretList ?? makeCaretList()
       host.onPick = onPick
-      host.show(rows, keepingHighlight: keepingHighlight)
+      host.show(rows, highlight: highlight)
       host.isHidden = false
       caretListAnchor = (line, anchor)
       placeCaretList()
@@ -2139,9 +2139,9 @@
     }
 
     /// The listed items at the `/`, each refused when the page would refuse its pick there (`canPick`).
-    /// `keepingHighlight`: the query is the one shown, drawn again over a page that changed.
+    /// `highlight`: `.kept` when the query is the one shown, drawn again over a page that changed.
     private func showSlashRows(
-      _ state: SlashState, in line: LineTextView, keepingHighlight: Bool = false, opening: Bool = false
+      _ state: SlashState, in line: LineTextView, highlight: CaretList.Highlight = .first, opening: Bool = false
     ) {
       let caret = line.selectedRange.location
       let removing = state.trigger..<caret
@@ -2152,7 +2152,7 @@
       }
       showCaretList(
         rows, anchor: NSRange(location: state.trigger, length: caret - state.trigger), in: line,
-        keepingHighlight: keepingHighlight, opening: opening, onPick: { [weak self] index in self?.pickSlash(index) })
+        highlight: highlight, opening: opening, onPick: { [weak self] index in self?.pickSlash(index) })
     }
 
     /// The row at `index` of the open list picked: his composition committed first (Ruling 10), the words waiting and on
@@ -2231,7 +2231,7 @@
         hideCaretList()
       } else {
         // Ruling 6: the highlight goes back to the first row at a change of the query only.
-        showSlashRows(state, in: line, keepingHighlight: !queryChanged)
+        showSlashRows(state, in: line, highlight: queryChanged ? .first : .kept)
       }
     }
 
@@ -2333,7 +2333,7 @@
     /// The listed items at the `@`: a date row its title (and its badge at the web's wide figures, Correction 10),
     /// measured as itself (P18); the hint a subtitle row that cannot be picked (Ruling 4).
     private func showDateRows(
-      _ state: DateListState, in line: LineTextView, keepingHighlight: Bool = false, opening: Bool = false
+      _ state: DateListState, in line: LineTextView, highlight: CaretList.Highlight = .first, opening: Bool = false
     ) {
       let caret = line.selectedRange.location
       let wide = isWideForBadges
@@ -2350,7 +2350,7 @@
       }
       showCaretList(
         rows, anchor: NSRange(location: state.trigger, length: caret - state.trigger), in: line,
-        keepingHighlight: keepingHighlight, opening: opening, onPick: { [weak self] index in self?.pickDate(index) })
+        highlight: highlight, opening: opening, onPick: { [weak self] index in self?.pickDate(index) })
     }
 
     /// The row at `index` of the open `@` list picked (Ruling 6): his composition committed, the words read into the
@@ -2466,7 +2466,7 @@
       } else {
         return
       }
-      showDateRows(state, in: line, keepingHighlight: !changed)
+      showDateRows(state, in: line, highlight: changed ? .first : .kept)
     }
 
     /// The page was drawn again: the list's line is read again, and the list closed when that line is gone.

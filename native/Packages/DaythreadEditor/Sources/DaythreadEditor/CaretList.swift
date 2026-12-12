@@ -265,11 +265,26 @@
       setNeedsLayout()
     }
 
-    /// Shows `rows`, applying a snapshot only when they changed; the highlight goes to the first row that can be
-    /// picked (Ruling 6: at every change of the query). `keepingHighlight`: the query is the one shown (a redraw of the
-    /// page under it), so the highlight stays where he moved it while the same rows are shown and it can be picked.
-    func show(_ rows: [Row], keepingHighlight: Bool = false) {
-      let kept = keepingHighlight && Self.sameWords(rows, self.rows) && highlighted.map { rows[$0].pickable } == true
+    /// How `show` places the highlight.
+    enum Highlight: Equatable {
+      /// The first row that can be picked (Ruling 6 of 1f.2: a new query).
+      case first
+      /// Kept while the rows' words are the same (a redraw of the same query).
+      case kept
+      /// Kept while the rows' titles are the same, in order (the width crossed 900 points: only the badges changed).
+      case keptByTitle
+    }
+
+    /// Shows `rows`, applying a snapshot only when they changed, and places the highlight as `highlight` says; a kept
+    /// highlight stays where he moved it only while that row can still be picked.
+    func show(_ rows: [Row], highlight: Highlight = .first) {
+      let same =
+        switch highlight {
+        case .first: false
+        case .kept: Self.sameWords(rows, self.rows)
+        case .keptByTitle: rows.map(\.title) == self.rows.map(\.title)
+        }
+      let kept = same && highlighted.map { rows[$0].pickable } == true
       if rows != self.rows {
         self.rows = rows
         shownRowsHeight = nil
