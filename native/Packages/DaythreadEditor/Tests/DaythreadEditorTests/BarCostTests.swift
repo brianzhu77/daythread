@@ -351,7 +351,7 @@
             + " \(milliseconds(withBar)), median \(shown(median(withBar))) ms, row reads \(Set(readsWithBar));"
             + " without runs \(milliseconds(withoutBar)), median \(shown(median(withoutBar))) ms, row reads"
             + " \(Set(readsWithout)); with minus without, median of pairs \(shown(median(pairs))) ms (no bar)")
-        #expect(returnReads == 2, "a Return reads the row facts in redraw's refresh and in the new row's")
+        #expect(returnReads == 1, "a Return reads the row facts once, with the caret on the new row (Ruling P25)")
         #expect(tabReads == 1, "a Tab reads them once, in redraw's refresh")
         #expect(readsWithBar.allSatisfy { $0 == returnReads })
         #expect(readsWithout.allSatisfy { $0 == 0 })
