@@ -17,8 +17,9 @@ final class BarUITests: XCTestCase, LinesSeedTests {
   }
 
   @MainActor
-  private func openToday() throws -> XCUIApplication {
+  private func openToday(arguments: [String] = []) throws -> XCUIApplication {
     let app = XCUIApplication.daythread(server: try linesServer().base, store: Wrapper.storeName())
+    app.launchArguments += arguments
     app.launch()
     XCTAssertTrue(app.buttons[dayHeader(try Wrapper.today())].waitForExistence(timeout: 30), "today's title")
     XCTAssertTrue(app.line("TODO").waitForExistence(timeout: 30), "today's page")
@@ -187,17 +188,33 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     XCTAssertTrue(app.toolbars.buttons["Hide keyboard"].waitForNonExistence(timeout: 5), "the bar still shown")
   }
 
-  /// The keyboard up at the end of `Long walk`: each of the bar's seven buttons lies inside the window at least 8
-  /// points from its sides, so no capsule is cut at the screen's edge. A screenshot named `the bar` is kept.
+  /// The keyboard up at the end of `Long walk`, at the default text size: the bar fits the screen
+  /// (`assertTheBarFits`). A screenshot named `the bar` is kept.
   @MainActor
   func testTheBarFitsTheScreen() async throws {
-    let app = try openToday()
+    try assertTheBarFits(arguments: [], "the bar")
+  }
+
+  /// The same at the largest text size (the app's launch argument): the bar keeps its default size there, and the
+  /// system's large-content viewer enlarges an item on a long press. A screenshot named `the bar, largest` is kept.
+  @MainActor
+  func testTheBarFitsTheScreenAtTheLargestSize() async throws {
+    try assertTheBarFits(
+      arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"], "the bar, largest")
+  }
+
+  /// The caret at the end of `Long walk`: the bar's seven buttons, in their order, each inside the window with at least
+  /// 9 points to its sides (a glass capsule reaches 5 points past its outer buttons, measured: so each capsule is 4
+  /// points clear), none over another, none under 38 by 38 (the system's own size), the bar above the keyboard.
+  @MainActor
+  private func assertTheBarFits(arguments: [String], _ name: String) throws {
+    let app = try openToday(arguments: arguments)
     caret(atTheEndOf: "Long walk", in: app)
     let toolbar = app.toolbars.firstMatch
     XCTAssertTrue(toolbar.buttons["Hide keyboard"].waitForExistence(timeout: 5), "the bar's Hide keyboard")
     XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard settled")
     let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-    shot.name = "the bar"
+    shot.name = name
     shot.lifetime = .keepAlways
     add(shot)
 
@@ -205,12 +222,19 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     let labels = ["Line style", "Insert block", "Outdent", "Indent", "Undo", "Redo", "Hide keyboard"]
     let frames = labels.map { toolbar.buttons[$0].frame }
     let shown = zip(labels, frames).map { "\($0) \($1)" }.joined(separator: "; ")
+    XCTAssertEqual(frames, frames.sorted { $0.minX < $1.minX }, "the buttons out of order: \(shown)")
     for (label, frame) in zip(labels, frames) {
       XCTAssertGreaterThanOrEqual(
-        frame.minX, window.minX + 8, "\(label) at \(frame) within 8 of the window's left (bar \(toolbar.frame): \(shown))")
+        frame.minX, window.minX + 9, "\(label) at \(frame) within 9 of the window's left (bar \(toolbar.frame): \(shown))")
       XCTAssertLessThanOrEqual(
-        frame.maxX, window.maxX - 8, "\(label) at \(frame) within 8 of the window's right (bar \(toolbar.frame): \(shown))")
+        frame.maxX, window.maxX - 9, "\(label) at \(frame) within 9 of the window's right (bar \(toolbar.frame): \(shown))")
+      XCTAssertTrue(frame.width >= 38 - 0.01 && frame.height >= 38 - 0.01, "\(label) at \(frame) under 38 by 38")
     }
+    for (one, next) in zip(frames, frames.dropFirst()) {
+      XCTAssertLessThanOrEqual(one.maxX, next.minX, "buttons over each other: \(shown)")
+    }
+    XCTAssertLessThanOrEqual(
+      toolbar.frame.maxY, app.keyboards.firstMatch.frame.minY + 0.5, "the bar \(toolbar.frame) not above the keyboard")
   }
 
   /// `Slept well` near the top of the screen, Return at its end, `/` typed: the `/` list's panel opens below the new
