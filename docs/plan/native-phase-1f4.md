@@ -1024,9 +1024,14 @@ tests in 57 suites passed after 311.483 seconds with 1 known issue.` (22:02 to 2
 
 **M10, the row facts** (100 refreshes that each read the row facts; bar 1 ms): **met in every run.** **M10, the
 keystroke's refresh** (100 refreshes with the row known; bar 0.1 ms): **met in every run.** **M10, a keystroke with the
-bar against one without** (100 pairs turn about, `.accessory` then `.none`, each keystroke `insertText("x")` to the page
-laid out; the median of the differences; bar 0.1 ms): **met in four runs of five, over the bar in one (0.1207 ms, the
-bite run).**
+bar against one without** (100 pairs, `.accessory` then `.none` in every pair, each keystroke `insertText("x")` to the
+page laid out; the median of the differences; bar 0.1 ms): **the bar sits at the noise floor.** Fixed-order medians
+0.0739, 0.1207, 0.0044, 0.0395, 0.0968; with the order alternating (round 2, below) 0.0217, 0.0631, 0.1363, 0.0880,
+−0.1399. Either way one run in five is over it, and the spread (−0.14 to 0.14 ms) is wider than the bar. The
+keystroke's span is `insertText("x")` and `layoutIfNeeded`. The typing group's close notification fires in `settle`,
+outside the span, and it is what makes the bar's `refreshBar` run through `hearUndo` when the undo state changed. So
+the 0.1 ms pair bar leaves out one refresh per typing burst. In the app's 10-line test that is one refresh setting an
+item in 250 keystrokes (Part 1 of round 2).
 
 | Run | Load before → after | Row facts (bar 1) | The four reads alone | Refresh (bar 0.1) | Keystroke with / without | With − without, median of pairs (bar 0.1) |
 |---|---|---|---|---|---|---|
@@ -1049,7 +1054,8 @@ row 0, another row 1, back 1. Task 7's own test in the same runs: `✔ Test
 a_keystroke_reads_no_row_facts_and_a_new_row_reads_them_once() passed after 0.219 seconds.` (runs 2 to 4).
 
 **The toggle** (50 toggles of bold over `Line`, each to the page laid out; no bar): 7.76, 8.25, 7.91, 7.94 ms (runs 1
-to 4); every toggle changed the line and kept the selection.
+to 4); every toggle changed the line and kept the selection. The toggle runs with `barPlacement = .accessory`, so each
+toggle also pays the bar's refresh. Its "(no bar)" means no budget, not no formatting bar.
 
 **The reviews' three counts** (no bar of their own; printed and recorded):
 
@@ -1061,16 +1067,19 @@ to 4); every toggle changed the line and kept the selection.
    medians with / without 36.97 / 30.80, 35.36 / 29.75, 36.00 / 29.71, 36.79 / 31.10 ms. The two row reads account for
    about 1.2 ms of it (0.6 each, above); the other 5 ms was not measured. Read from the code, the likeliest place is
    the new line taking the keyboard with an input accessory (`place(caretIn:)` makes the new row's text view first
-   responder, which installs the accessory again), but that is not proven.
+   responder, which installs the accessory again), but that is not proven. **Round 2 corrects this: the 5 ms was the
+   harness.** The suite's earlier tests left their windows up. Run alone, or with each window put away, a Return with
+   the bar costs 1.2 to 1.7 ms over one without (below).
 2. *A keystroke with a list from `+` open* compares the words before the list with its anchor. `h` typed into the open
    list, 100 pairs turn about (order alternating, the first dropped), against the same into a typed `/`'s list. Line
    150 of 8 characters: `+` 4.57 / 4.60 / 4.54 / 4.63 ms, `/` 4.44 / 4.45 / 4.42 / 4.52 ms, median of pairs **0.132,
    0.138, 0.127, 0.132 ms**. Line 150 of 2,008 characters: `+` 10.61 / 10.60 / 10.65 / 10.69, `/` 10.37 / 10.38 /
    10.47 / 10.47, median of pairs **0.216, 0.210, 0.207, 0.215 ms**. So about 0.13 ms is there at 8 characters (not
    the comparison of 8 units) and about 0.08 ms more at 2,000; what the 0.13 is was not measured.
-3. *Aa's menu.* 50 builds of `lineStyleMenu(for:)` in line 150: **1.17, 1.14, 1.22, 1.19 ms** median. Read from the
-   code: `canSet` is asked seven times (the line's own style is checked and not asked), each `canSetKind` on the
-   300-line page. Paid once per opening of the menu, never per keystroke.
+3. *Aa's menu.* 50 builds of `lineStyleMenu(for:)` in line 150: **1.17, 1.14, 1.22, 1.19 ms** median. `canSet` is
+   asked seven times per build (the line's own style is checked and not asked), each `canSetKind` on the 300-line
+   page. Round 2 counts this with a counting `canSet` closure and asserts it (`[7]` in all five runs). Paid once per
+   opening of the menu, never per keystroke.
 
 **Each new bar shown to bite** (one run, not committed; the file put back, `shasum` the same before and after,
 `01987cca…`): the three limits turned to 0.001 ms. `✘ Test the_bar_s_row_facts_cost_under_a_millisecond() recorded an
@@ -1088,9 +1097,9 @@ in a detached worktree in the scratch folder with its own derived data, the head
 sitting one taking of the lock with nothing else of ours running; the head with a line focused shows the bar, its
 default on the phone). Five sittings of three pairs: 15 pairs run, **10 valid**. Five pairs lost a side to the
 simulator refusing the launch (`Simulator device failed to launch app.daythread.Daythread.` … `Busy ("Application
-failed preflight checks")`, exit 65, no test run), always the second and third runs of a sitting from sitting 3 on (a
-20-second pause before each launch in sitting 5 did not stop it); a pair with a side lost is dropped whole. Every log
-names only its own tree; no restart.
+failed preflight checks")`, exit 65, no test run). The sides lost were s3-p1 head, s3-p2 main, s4-p1 head, s4-p2 main
+and s5-p1 main: three main, two head, so the loss was not one-sided. A 20-second pause before each launch in sitting 5
+did not stop it. A pair with a side lost is dropped whole. Every log names only its own tree; no restart.
 
 | Test (bar) | Pairs | Mean head − main | SE | Signs + / − | Miss rule (> 0.1 AND > 2 SE) |
 |---|---|---|---|---|---|
@@ -1111,6 +1120,10 @@ names only its own tree; no restart.
 | s5-p2 | 8.174 / 8.185 | 3.603 / 3.652 | 8.272 / 8.558 | 6.80 15.81 18.20 → 10.31 16.13 17.87 |
 | s5-p3 | 8.094 / 8.135 | 3.589 / 3.634 | 8.438 / 8.455 | 9.40 15.54 17.62 → 7.12 13.33 16.30 |
 
+Per-sitting means (head − main): 300 lines +0.015, +0.026, +0.002, +0.022, +0.026 (mean of the five +0.018, SE
+0.005); 10 lines +0.077, +0.197, +0.132, +0.044, +0.047 (mean +0.099, SE 0.029); chip −0.037, −0.044, +0.035, −0.010,
++0.151 (mean +0.019, SE 0.036). The pairs cluster by sitting. The miss stands by the rule, which is applied per pair.
+
 Every median is under its bar (the highest, 3.956 against 4.0065). **The 10-line test meets the plan's miss rule:
 +0.109 ms, 3.3 SE, every pair positive.** One pair (s2-p3, +0.378) carries part of it: without it the nine read
 +0.079 ms, SE 0.015, all positive, under the rule's 0.1 floor. Not loosened, not rerun to pass. The suspects the
@@ -1121,6 +1134,98 @@ The hosted pairs above (a keystroke with the bar against one without, 0.004 to 0
 difference, and point at having an accessory at all rather than at the refresh's reads.
 
 The main worktree and both derived-data folders were removed once these were recorded (see Decisions).
+
+**Which file each run used.** Round 1's cost run 1 used `f5bfb9de`'s first version, with Return pairs in fixed order.
+Runs 2 to 4 and the bite run used the committed `f5bfb9de`, with Return pairs alternating and keystroke pairs fixed.
+Round 2's five runs used `92a50366`: keystroke pairs alternating with the first dropped, the state-changing refresh,
+`canSet` counted, and each window put away.
+
+#### Round 2: the cause of the 10-line miss
+
+Round 2 looked for the cause before any cure. Instrumentation and variants were probes, not committed: counters at
+each suspect, and a variant switch read from the environment in one build. The app's typing tests ran head against
+head, V<n> against V1, the order alternating per pair. The probe was saved as a patch in the scratch folder and the
+sources were put back (`git status` clean but the commits). 2026-12-11/12, iPhone 17 on iOS 26.5.
+
+**Part 1, the counts per keystroke** (`.accessory` against `.none`). Hosted: 100 keystrokes on 10 and 300 lines. App:
+the three typing tests, 250 keystrokes each, counted inside the span (`insertText`, then `layoutIfNeeded`) and after
+it (to the engine's state drawn, which takes in the typing group's close).
+
+| Counted | Hosted, with / without | App 10 lines, inside, with / without | App 10 lines, after, with / without |
+|---|---|---|---|
+| `inputAccessoryView` getter | 0 / 0 | 0 / 0 | 0.04 / 0.03 |
+| `refreshBar` calls | 1 / 1 (returns at the guard without) | 1 / 1 | 0 / 0 |
+| `isEnabled` writes, `show` | 0 / 0 | 0 / 0 (1 keystroke of 250 set an item, the first: `canUndo` flips once, not every keystroke) | 0 / 0 |
+| `hearUndo` | **1 / 0** | **1 / 0** | 0 / 0 |
+| undo notices heard | 0 / 0 | 0 / 0 | ≤ 0.004 / 0 |
+| container and toolbar `layoutSubviews` / `setNeedsLayout` | 0 / 0 | 0 / 0 | 0.01 and 0.02 / n.a. |
+| accessory `didMoveToWindow` / `willMove(toSuperview:)`, `reloadInputViews` | 0 / 0 | 0 / 0 | 0 / 0 |
+| list `layoutSubviews`, `viewDidLayoutSubviews` | 0.08 / 0.08 | 2 / 2 | 0.39 / 0.24 |
+| content inset changed (`followKeyboard`) | 0 / 0 | 0 / 0 | 0.01 / 0.01 |
+
+The 300-line tests read the same, except the list's layout after the span (0.46 to 0.54 with, 0.25 to 0.33 without).
+Inside the span, only `hearUndo` runs with the bar and not without. It is one identity check of the undo manager,
+registering nothing after the first keystroke.
+
+**Part 2, the variants** (app, one build, mean of V<n> − V1 in ms per keystroke; pairs lost to `Busy` launches dropped
+whole):
+
+| Variant | Pairs | 10 lines: mean, SE, signs | 300 lines | chip | Per-sitting means, 10 lines |
+|---|---|---|---|---|---|
+| V0 the head | 8 | **+0.097**, 0.018, 8 / 0 | −0.003, 0.025, 4 / 4 | +0.034, 0.032, 5 / 3 | +0.086, +0.054, +0.135 |
+| V2 an empty plain `UIView` accessory, 48 pt, refresh running | 6 | **+0.068**, 0.030, 5 / 1 | +0.005, 0.019, 3 / 3 | −0.001, 0.038, 3 / 3 | +0.057, +0.028, +0.120 |
+| V3 `refreshBar` returns at once | 5 | **+0.062**, 0.031, 4 / 1 | +0.028, 0.022, 3 / 2 | −0.036, 0.035, 1 / 4 | +0.056, +0.070 |
+| V4 no undo observers | 5 | **+0.055**, 0.016, 5 / 0 | +0.033, 0.029, 4 / 1 | −0.011, 0.031, 3 / 2 | +0.063, +0.049 |
+
+Read as the brief asks: V3 and V4 do not bring V0 down to V1. V2, an accessory with no toolbar, no items and no
+refresh of its own, costs about what V0 does (+0.068 against +0.097, inside each other's 2 SE). V5 was not run (Part
+1's layout counts show nothing inside the span). The lost sides were v0b-p1 V0, v2a-p2 V2, v2b-p2 V1, v2c-p3 both,
+v3b-p3 V1 and v4a-p3 V1. V3 and V4 have five valid pairs each, one short of the six asked.
+
+**Part 3, the Return** (hosted, 50 pairs turn about against V1, 300 lines, median of pairs, ms). Round 1's 6 ms does
+not reproduce in a run of its own. The suite's earlier tests left their windows (and keyboards) up, and the next
+test ran beside them. The same Return test alone reads 1.45 ms. With each window put away (`92a50366`) it reads 1.63,
+1.17, 1.47, 1.56, 1.69 ms over five runs.
+
+| Variant | Median of pairs, reload in the harness | Median of pairs, the placement's own reload awaited | Row reads per Return |
+|---|---|---|---|
+| V0 | 1.41 | 1.37 | 2 |
+| V2 empty accessory | 1.08 | 1.51 | 2 |
+| V3 no refresh | 0.58 | 0.96 | 0 |
+| V4 no undo observers | 1.26 | 1.89 | 2 |
+| V6 row facts read once | 0.97 | 1.24 | 1 |
+
+Per Return, with the bar against without: 3 refreshes in both (3 `hearUndo` and 1 registration with the bar), 2 row
+reads against 0, 1 `show`, the same 2 accessory getters and 1 `reloadInputViews`. The division, read across the
+variants: about 0.5 to 0.6 ms per row read (V0 − V6, as M10's row facts), so about 1.1 ms for the two. The remaining
+0.3 to 0.6 ms is the accessory's own share (V3 with no refresh at all still costs that). The undo observers cost
+nothing measurable (V4 ≈ V0).
+
+**Part 4, `+` against a typed `/`** (hosted, 20 keystrokes `h` into each list, with the bar and without). Each runs the
+same calls the same number of times: 1 `readSlash`, 1 `isAnchored`, 1 `showSlashRows`, 1 `showCaretList`, 1
+placement, 1 `refreshBar`, list layout 1, and no filter difference. Only the first keystroke after the opening
+differed by an undo group opened (0.05 per keystroke). Measured apart, `isAnchored` costs 0.14 µs (plus) against
+0.10 µs (typed). The five rows' `canPick` costs 431 against 426 µs per 1,000 keystrokes, under 0.01 ms either way.
+**The 0.13 ms is not in our counted code.** It grows with the line's length (0.20 to 0.22 ms at 2,008 characters).
+One untested likeliness: the `h` after `+` is the first keystroke of a typing run (the `+` opened the list without a
+keystroke), while after a typed `/` it is the second. So it would pay UIKit's start of a typing run. Not proven.
+
+**The state-changing refresh** (round 2, in M10's test): 100 refreshes that each turn Insert block, each setting **one
+item**. Medians 0.0851, 0.0896, 0.0863, 0.0839, 0.0886 ms, under the 0.1 ms bar in all five but close to it. Setting
+one `isEnabled` is most of the cost of the refresh that sets it. The refresh that sets nothing stays at 0.001 to
+0.0025 ms.
+
+**The round's five runs of `BarCostTests`** (`92a50366`): `✔ Test run with 6 tests in 2 suites passed after 26.782
+seconds.`, `… 27.026 seconds.`, run 3 `✘ Test the_bar_s_refresh_costs_under_a_tenth_of_a_millisecond() recorded an
+issue at BarCostTests.swift:215:9: Expectation failed: median(pairs) < 0.1` (0.1363), `… 26.868 seconds.`, `… 26.560
+seconds.` Row facts 0.70, 0.70, 0.56, 0.56, 0.58 ms. Toggle 8.99, 8.18, 10.88, 9.70, 7.76 ms. `+` against `/`: 0.126,
+0.123, 0.129, 0.120, 0.128 ms (8 characters); 0.212, 0.200, 0.213, 0.195, 0.223 ms (2,008). Aa 1.09 to 1.12 ms. The
+feedback-loop line 0 in each.
+
+**The cause, in one sentence:** the system's, shown by V2. Having any input accessory above the keyboard costs about
+0.06 to 0.1 ms per keystroke on the 10-line page. A plain empty view costs about what the bar does, and turning off
+the bar's refresh (V3) or its undo observers (V4) leaves the cost where it is. **No cure:** the cause is not in our
+code, and removing it would mean no bar above the keyboard, which changes the bar's look and behaviour.
 
 ### Task 11
 
@@ -1746,6 +1851,13 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
 - **A miss, recorded, not fixed:** the 10-line typing test meets the miss rule (+0.109 ms, SE 0.033, 10 of 10 positive),
   and one run of five read the M10 keystroke pair over its 0.1 ms bar (0.1207). By the plan, a miss stops the plan:
   the controller's to rule.
+- **Round 2, the cause before any cure.** Counters and variant switches were probes in a single build (an environment
+  variable picks the variant, so no build differs between the sides). They were saved as a patch in the scratch
+  folder and taken back out, and none was committed. The cause is the system's (V2, Cost, measured), so no cure was
+  made and no M1 re-run was owed. One harness change came out of it, committed in `92a50366`. Each test puts its
+  window away, because a window left up made round 1's Return read 6 ms where it reads 1.2 to 1.7 ms alone. The M10
+  keystroke pairs alternate, which leaves the 0.1 ms bar at the noise floor (one run in five over it either way).
+  The state-changing refresh and Aa's `canSet` count are asserted.
 - **Removed at the end** (once the numbers were written): the detached worktree
   `…/scratchpad/t10-1f4/main-wt` by `git worktree remove` on its path, and `…/scratchpad/t10-1f4/dd-main` and
   `…/scratchpad/t10-1f4/dd-head` by their paths. Nothing else.
