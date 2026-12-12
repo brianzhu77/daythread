@@ -987,7 +987,7 @@
     /// whatever the page now holds for it.
     private func redraw(pageID: String, pageDate: LocalDate?, in workspace: Workspace) {
       guard let editedPage else { return }
-      // The page's structure may have changed: the bar reads its row facts again at its next refresh.
+      // The page's structure may have changed: the bar reads its row facts again, at the end of this redraw.
       barRow = nil
       var rows = BlockRows.rows(
         for: editedPage.blocks, in: workspace, facts: factsSource(in: workspace, pageDate: pageDate))
@@ -1010,6 +1010,8 @@
       // Ruling 8: an open list is read again after every redraw, and closes when its `/` is no longer where it was.
       if slash != nil { readSlashAfterRedraw() }
       if dateList != nil { readDateListAfterRedraw() }
+      // Correction 3: the row facts are read again after every redraw, one from outside included, with no keystroke.
+      if focusedLine != nil { refreshBar() }
     }
 
     /// `pinned`: a row that is not redrawn, however the page or the workspace draws it now.
@@ -3327,7 +3329,7 @@
 
     /// The view above the keyboard for `line`: the bar, where it is the phone's accessory.
     fileprivate func accessory(for line: LineTextView) -> UIView? {
-      barPlacement == .accessory ? formattingBar.toolbar : nil
+      barPlacement == .accessory ? formattingBar.accessory : nil
     }
 
     fileprivate func makeFormattingBar() -> FormattingBar {

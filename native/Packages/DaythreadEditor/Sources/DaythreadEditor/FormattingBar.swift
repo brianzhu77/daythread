@@ -30,6 +30,10 @@
       var insert, outdent, indent, undo, redo, hideKeyboard: () -> Void
     }
 
+    /// The view the keyboard shows above it: a plain container holding `toolbar` at its full size. With the toolbar
+    /// itself as the accessory UIKit logged a layout feedback loop in the keyboard's item container as keyboards came
+    /// and went; with a plain view it logs none.
+    let accessory: UIView
     let toolbar: UIToolbar
     let lineStyleItem: UIBarButtonItem
     let insertItem: UIBarButtonItem
@@ -41,7 +45,11 @@
 
     init(actions: Actions) {
       func item(_ label: String, _ symbol: String, _ act: @escaping () -> Void) -> UIBarButtonItem {
-        let made = UIBarButtonItem(primaryAction: UIAction(title: label, image: UIImage(systemName: symbol)) { _ in act() })
+        // The toolbar lays its glass groups out at their natural width, centred, and does not shrink them: at the
+        // default symbol scale the seven items are 419 points wide, wider than a 402-point phone, and the first and
+        // last groups were cut at the screen's edges. At the medium scale they are 390.
+        let image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(scale: .medium))
+        let made = UIBarButtonItem(primaryAction: UIAction(title: label, image: image) { _ in act() })
         made.accessibilityLabel = label
         return made
       }
@@ -55,13 +63,18 @@
       hideKeyboardItem = item("Hide keyboard", "keyboard.chevron.compact.down", actions.hideKeyboard)
       lineStyleItem.isEnabled = false
       insertItem.isEnabled = false
-      // The system sizes an input accessory by its own height; the width follows the keyboard's.
       toolbar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
       toolbar.items = [
         lineStyleItem, insertItem, .flexibleSpace(), outdentItem, indentItem, .flexibleSpace(), undoItem, redoItem,
         .flexibleSpace(), hideKeyboardItem,
       ]
       toolbar.sizeToFit()
+      // The keyboard gives its accessory the keyboard's width and keeps the accessory's own height.
+      accessory = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: toolbar.frame.height))
+      accessory.autoresizingMask = .flexibleWidth
+      toolbar.frame = accessory.bounds
+      toolbar.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      accessory.addSubview(toolbar)
     }
 
     /// Each item's state from `state`, set only where it changes: a keystroke sets nothing that stayed the same.

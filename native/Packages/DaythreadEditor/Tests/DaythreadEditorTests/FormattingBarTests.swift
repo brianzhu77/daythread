@@ -286,6 +286,7 @@
 
         #expect(typedIn.isFirstResponder && typedIn.text == "b from elsewhere")
         let canUndo = undoing.canUndo
+        #expect(!canUndo, "the line's undo kept his x under the words from outside")
         #expect(shown.undoItem.isEnabled == canUndo, "the bar's Undo \(shown.undoItem.isEnabled), the line's \(canUndo)")
         #expect(screen.controller.barState?.canUndo == canUndo)
         #expect(shown.outdentItem.isEnabled, "Outdent off with b nested")
