@@ -96,12 +96,12 @@
         #expect(frames.count == Self.labels.count, "the toolbar's buttons: \(frames)")
         let delegate = try #require(viewer.delegate)
         let shown = frames.map { delegate.largeContentViewerInteraction?(viewer, itemAt: CGPoint(x: $0.midX, y: $0.midY)) }
-        #expect(shown.map { $0??.largeContentTitle } == Self.labels)
-        #expect(shown.allSatisfy { $0??.largeContentImage != nil && $0??.showsLargeContentViewer == true })
+        #expect(shown.map { $0?.largeContentTitle } == Self.labels)
+        #expect(shown.allSatisfy { $0?.largeContentImage != nil && $0?.showsLargeContentViewer == true })
         #expect(toolbarItems(shownBar).allSatisfy { $0.largeContentSizeImage != nil })
         // Between two groups there is no item.
         let gap = CGPoint(x: (frames[1].maxX + frames[2].minX) / 2, y: frames[1].midY)
-        #expect((delegate.largeContentViewerInteraction?(viewer, itemAt: gap) ?? nil) == nil)
+        #expect(delegate.largeContentViewerInteraction?(viewer, itemAt: gap) == nil)
       }
 
       @Test func lifting_on_an_item_in_the_viewer_acts_and_on_an_off_one_does_nothing() throws {
@@ -125,7 +125,7 @@
         for index in [2, 3, 6] {
           let point = CGPoint(x: frames[index].midX, y: frames[index].midY)
           let item = delegate.largeContentViewerInteraction?(viewer, itemAt: point)
-          delegate.largeContentViewerInteraction?(viewer, didEndOn: item ?? nil, at: point)
+          delegate.largeContentViewerInteraction?(viewer, didEndOn: item, at: point)
         }
 
         #expect(acted == ["indent", "hide"], "Outdent is off")
