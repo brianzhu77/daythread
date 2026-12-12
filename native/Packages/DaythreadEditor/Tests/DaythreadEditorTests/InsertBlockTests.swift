@@ -173,6 +173,25 @@
         #expect(reports == 1, "only the typed x is reported")
       }
 
+      /// While text is marked the line's words are not read, so a selection made then is not followed by a read of
+      /// them: the selection alone turns `+` off and on (Ruling 2).
+      @Test func a_selection_while_he_composes_turns_plus_off_and_on() throws {
+        let screen = try barScreen()
+        let shown = shownBar(screen)
+        let typedIn = try screen.focus(Row.p.rawValue)
+        typedIn.setMarkedText("nihao", selectedRange: NSRange(location: 5, length: 0))
+        #expect(typedIn.markedTextRange != nil && typedIn.text != typedIn.syncedText)
+        #expect(shown.insertItem.isEnabled, "+ off at the caret while he composes")
+
+        typedIn.selectedRange = NSRange(location: 11, length: 3)
+        #expect(typedIn.markedTextRange != nil, "the selection ended the composition")
+        #expect(!shown.insertItem.isEnabled, "+ on over a selection made while he composes")
+        #expect(screen.controller.barState?.canInsert == false)
+
+        typedIn.selectedRange = NSRange(location: 16, length: 0)
+        #expect(shown.insertItem.isEnabled, "+ off with the selection collapsed while he composes")
+      }
+
       /// Ruling 3: `+` closes the `@` list first, then opens the `/` list at the caret.
       @Test func plus_closes_the_date_list_first() throws {
         let screen = try barScreen()
