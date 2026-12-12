@@ -974,6 +974,24 @@ Taken into this slice: 1f.3b's fix wave item 4, the highlight kept by title acro
 
 ### Task 1
 
+- **Built.** `CaretList.Highlight` (`.first`, `.kept`, `.keptByTitle`) replaces `keepingHighlight: Bool` in
+  `CaretList.show`, `showCaretList`, `showSlashRows` and `showDateRows`. `.kept` keeps the highlight while
+  `sameWords` holds (unchanged); `.keptByTitle` while the rows' titles are the same, in order; either only while the
+  kept row can still be picked. `viewDidLayoutSubviews` passes `.keptByTitle` at a width crossing; `readSlash` and
+  `readDateList` pass `queryChanged ? .first : .kept` and `changed ? .first : .kept`. The one test caller,
+  `CaretListTests.swift:340` (a redraw that flashes nothing), changed its argument only (`highlight: .kept`).
+- **The test.** `the_highlighted_day_stays_across_900_points` in `DateListAccessTests` resizes and waits as
+  `at_regular_width_the_rows_carry_their_badge` does (the window's frame and size class set, then `screen.wait` for
+  `screen.list.bounds.width`); that test's two `#expect(shown.highlighted == 0)` (one row) are gone.
+- **Red** (`DateListAccessTests`, `DateListKeyTests`, `SlashKeyTests`, `CaretListTests` together):
+  `✘ Test the_highlighted_day_stays_across_900_points() recorded an issue at DateListAccessTests.swift:245:9:
+  Expectation failed: shown.highlighted == 2` (`shown.highlighted → 0`), and again at `:251:9`;
+  `✘ Test run with 55 tests in 5 suites failed after 13.731 seconds with 2 issues.` The other three suites passed.
+- **Counts.** Before (base `3e5554e3`): `DateListAccessTests` 8, `DateListKeyTests` 8, `SlashKeyTests` 18,
+  `CaretListTests` 20 (read from the files). After: 9, 8, 18, 20; `✔ Test run with 55 tests in 5 suites passed after
+  12.044 seconds.` `** TEST SUCCEEDED **`. `swift test` in the editor package: `✔ Test run with 79 tests in 9 suites
+  passed after 0.063 seconds.`
+
 ### Task 2
 
 ### Task 3
