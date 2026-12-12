@@ -66,13 +66,19 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     let found = app.line(words)
     bringOnScreen(found, in: app)
     // With the keyboard up the line may lie under the bar, where a tap at its end would land on `Hide keyboard`: the
-    // page is dragged up until the line is clear of the bar.
+    // page is dragged up until the line is clear of the bar, or the page goes no further.
     let shownBar = app.toolbars.firstMatch
     for _ in 0..<5 where shownBar.exists && found.frame.maxY > shownBar.frame.minY - 8 {
+      let before = found.frame.minY
       let start = app.collectionViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
       start.press(
         forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -120)), withVelocity: .slow,
         thenHoldForDuration: 0.1)
+      if found.frame.minY >= before - 1 { break }
+    }
+    if shownBar.exists {
+      XCTAssertLessThanOrEqual(
+        found.frame.maxY, shownBar.frame.minY, "\(words) at \(found.frame) not clear of the bar at \(shownBar.frame)")
     }
     found.tapAtTheEnd()
     XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard up and settled")
@@ -88,7 +94,8 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     let page = try Self.linesPage
     let seeded = try Self.outline(try await server.document(of: page))
     let slept = try XCTUnwrap(seeded.firstIndex(of: "Slept well"), "the seed: Slept well at the top level")
-    XCTAssertEqual(seeded[slept + 1], "Long walk", "the seed: Long walk right after Slept well")
+    XCTAssertEqual(
+      seeded.dropFirst(slept + 1).first, "Long walk", "the seed: Long walk right after Slept well")
 
     let app = try openToday()
     caret(atTheEndOf: "Slept well", in: app)

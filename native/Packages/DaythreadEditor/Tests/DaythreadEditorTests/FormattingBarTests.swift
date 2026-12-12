@@ -238,6 +238,58 @@
 
         #expect(typedIn.inputAccessoryView == nil)
       }
+
+      /// The page as `page()` draws it, `b` nested under `a` (another device pressed Tab in `b`).
+      private func pageWithBUnderA(_ words: String = "b") -> String {
+        Document.write([
+          block("h", "heading", ["level": .number("1")], text: "h"),
+          block(
+            "a", "bulletListItem", text: "a",
+            children: [block("b", "bulletListItem", text: words, children: [block("c", "bulletListItem", text: "c")])]),
+          Block(
+            id: "t", type: "task",
+            props: ["taskId": .string("editor-task:t"), "role": .string("plan"), "planDate": .string("2026-10-22")],
+            content: .array([run("t")])),
+        ])
+      }
+
+      /// Correction 3: the row facts are read again after every redraw, a change from outside's too, with no keystroke.
+      @Test func a_change_from_outside_reads_the_row_facts_again() throws {
+        let screen = try barScreen()
+        let shown = shownBar(screen)
+        let typedIn = try screen.focus(Row.b.rawValue)
+        #expect(shown.indentItem.isEnabled && !shown.outdentItem.isEnabled, "b at the top level")
+        let selection = typedIn.selectedRange
+
+        screen.controller.replace(document: pageWithBUnderA(), in: try makeWorkspace())
+        _ = screen.list
+
+        #expect(try outline(screen) == ["h", "a[b]", "t"])
+        #expect(typedIn.isFirstResponder && typedIn.text == "b" && typedIn.selectedRange == selection)
+        #expect(screen.controller.barState?.canOutdent == true)
+        #expect(shown.outdentItem.isEnabled, "Outdent off with b nested")
+        #expect(screen.controller.barState?.canIndent == false)
+        #expect(!shown.indentItem.isEnabled, "Indent on with b first under a")
+      }
+
+      /// Words from outside in the focused line: the bar's Undo says what the line's own undo can do.
+      @Test func words_from_outside_in_the_focused_line_leave_undo_as_the_line_has_it() throws {
+        let screen = try barScreen()
+        let shown = shownBar(screen)
+        let typedIn = try screen.focus(Row.b.rawValue)
+        let undoing = try #require(typedIn.undoManager)
+        typedIn.insertText("x")
+        #expect(screen.wait { undoing.canUndo && undoing.groupingLevel == 0 && shown.undoItem.isEnabled })
+
+        screen.controller.replace(document: pageWithBUnderA("b from elsewhere"), in: try makeWorkspace())
+        _ = screen.list
+
+        #expect(typedIn.isFirstResponder && typedIn.text == "b from elsewhere")
+        let canUndo = undoing.canUndo
+        #expect(shown.undoItem.isEnabled == canUndo, "the bar's Undo \(shown.undoItem.isEnabled), the line's \(canUndo)")
+        #expect(screen.controller.barState?.canUndo == canUndo)
+        #expect(shown.outdentItem.isEnabled, "Outdent off with b nested")
+      }
     }
   }
 #endif
