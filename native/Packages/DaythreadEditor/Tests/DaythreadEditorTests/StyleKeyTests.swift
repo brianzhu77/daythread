@@ -193,7 +193,9 @@
         let nested = Block(
           id: "top", type: "bulletListItem", props: [:], content: .array([run("top")]),
           children: [block("n", "bulletListItem", text: "nested")])
-        let screen = try Screen.editing([nested] + page())
+        let deep = block("h5", "heading", ["level": .number("5")], text: "Level five")
+        let unlevelled = block("h0", "heading", text: "No level")
+        let screen = try Screen.editing([nested] + page() + [deep, unlevelled])
         var reports = 0
         screen.controller.onChange = { _, _ in reports += 1 }
         let before = try #require(screen.controller.document)
@@ -221,8 +223,44 @@
         #expect(try screen.takesKey(inHeading, "1", [.alternate, .command]), "⌥⌘1 not taken on its own heading")
         try screen.press(inHeading, "1", [.alternate, .command])
 
+        // Ruling 4's clamp: a heading of level 5 reads as Heading 3, and one with no level as Heading 1; each such key
+        // names the line's own style and does nothing.
+        let inDeep = try screen.focus(1 + 1 + 4)
+        #expect(inDeep.rowID == "h5")
+        #expect(try screen.takesKey(inDeep, "3", [.alternate, .command]), "⌥⌘3 not taken on a level-5 heading")
+        try screen.press(inDeep, "3", [.alternate, .command])
+        let inUnlevelled = try screen.focus(1 + 1 + 5)
+        #expect(inUnlevelled.rowID == "h0")
+        #expect(try screen.takesKey(inUnlevelled, "1", [.alternate, .command]), "⌥⌘1 not taken on a heading with no level")
+        try screen.press(inUnlevelled, "1", [.alternate, .command])
+
         #expect(screen.controller.document?.utf8.elementsEqual(before.utf8) == true)
         #expect(reports == 0)
+      }
+
+      /// A block key with the `/` list open at the caret: pinned as the code does it (the kind set, the list read again
+      /// after the redraw).
+      @Test func a_block_key_with_the_slash_list_open() throws {
+        let screen = try Screen.editing([block("e", "paragraph"), block("w", "paragraph", text: "Call")])
+        let typedIn = try screen.focus(0)
+        for character in "/he" { typedIn.insertText(String(character)) }
+        let rowsBefore = screen.controller.caretList?.rows.map(\.title)
+        #expect(screen.controller.slash != nil && screen.controller.caretList?.isHidden == false, "the list open")
+        var reports = 0
+        screen.controller.onChange = { _, _ in reports += 1 }
+
+        try screen.press(typedIn, "2", [.alternate, .command])
+        _ = screen.list
+
+        let made = try #require(try blockNamed("e", on: screen))
+        #expect(made.type == "heading" && made.props["level"]?.intValue == 2)
+        #expect(InlineContent(made.content).plain == "/he")
+        #expect(reports == 1)
+        let caretIn = try focused(screen)
+        #expect(caretIn.rowID == "e" && caretIn.selectedRange == NSRange(location: 3, length: 0))
+        #expect(screen.controller.slash != nil, "the list closed")
+        #expect(screen.controller.caretList?.isHidden == false)
+        #expect(screen.controller.caretList?.rows.map(\.title) == rowsBefore)
       }
 
       @Test func a_block_key_reports_once_and_empties_the_undo() throws {

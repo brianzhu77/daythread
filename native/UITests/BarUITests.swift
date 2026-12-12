@@ -60,6 +60,9 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     // `walk` begins after `Long ` (about 40 points at the default size): the double tap lands inside it.
     line.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 58, dy: line.frame.height / 2)).doubleTap()
 
+    // The double tap selected words: the edit menu offers Cut, which it offers only over a selection.
+    XCTAssertTrue(app.menuItems["Cut"].waitForExistence(timeout: 5), "no selection after the double tap on walk")
+
     // Before the key: the server's line holds no bold run.
     let held = try await server.document(of: page)
     let before = try XCTUnwrap(try Self.runs(of: "Long walk", in: held))
