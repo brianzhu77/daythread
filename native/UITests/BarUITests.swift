@@ -170,6 +170,32 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     XCTAssertTrue(app.toolbars.buttons["Hide keyboard"].waitForNonExistence(timeout: 5), "the bar still shown")
   }
 
+  /// The keyboard up at the end of `Long walk`: each of the bar's seven buttons lies inside the window at least 8
+  /// points from its sides, so no capsule is cut at the screen's edge. A screenshot named `the bar` is kept.
+  @MainActor
+  func testTheBarFitsTheScreen() async throws {
+    let app = try openToday()
+    caret(atTheEndOf: "Long walk", in: app)
+    let toolbar = app.toolbars.firstMatch
+    XCTAssertTrue(toolbar.buttons["Hide keyboard"].waitForExistence(timeout: 5), "the bar's Hide keyboard")
+    XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard settled")
+    let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    shot.name = "the bar"
+    shot.lifetime = .keepAlways
+    add(shot)
+
+    let window = app.windows.firstMatch.frame
+    let labels = ["Line style", "Insert block", "Outdent", "Indent", "Undo", "Redo", "Hide keyboard"]
+    let frames = labels.map { toolbar.buttons[$0].frame }
+    let shown = zip(labels, frames).map { "\($0) \($1)" }.joined(separator: "; ")
+    for (label, frame) in zip(labels, frames) {
+      XCTAssertGreaterThanOrEqual(
+        frame.minX, window.minX + 8, "\(label) at \(frame) within 8 of the window's left (bar \(toolbar.frame): \(shown))")
+      XCTAssertLessThanOrEqual(
+        frame.maxX, window.maxX - 8, "\(label) at \(frame) within 8 of the window's right (bar \(toolbar.frame): \(shown))")
+    }
+  }
+
   /// `Slept well` near the top of the screen, Return at its end, `/` typed: the `/` list's panel opens below the new
   /// line, as tall as the room down to the keyboard's top allows, and lies inside the window and at least 10 points
   /// above the bar (the keyboard's top counts the bar, `native-phase-1.md:5263`).

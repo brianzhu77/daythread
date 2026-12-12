@@ -56,7 +56,11 @@
         let screen = try barScreen()
         let typedIn = try screen.focus(Row.b.rawValue)
 
-        #expect(typedIn.inputAccessoryView === shownBar(screen).toolbar)
+        // The accessory is a plain container holding the toolbar inside its margins, so the toolbar's glass groups,
+        // drawn wider than the toolbar, stay on the screen.
+        #expect(typedIn.inputAccessoryView === shownBar(screen).accessory)
+        #expect(shownBar(screen).toolbar.superview === shownBar(screen).accessory)
+        #expect(!(shownBar(screen).accessory is UIToolbar))
         let labels = shownBar(screen).toolbar.items?.compactMap(\.accessibilityLabel)
         #expect(labels == ["Line style", "Insert block", "Outdent", "Indent", "Undo", "Redo", "Hide keyboard"])
         #expect(screen.controller.barState != nil)
