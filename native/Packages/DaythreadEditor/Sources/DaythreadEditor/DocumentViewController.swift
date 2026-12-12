@@ -2525,7 +2525,10 @@
     @discardableResult
     func setLineStyle(_ style: LineStyle, in line: LineTextView) -> Bool {
       guard let ready = readyForChange(line) else { return false }
-      guard var page = editedPage, let workspace, let pageID = shownPageID, page.setKind(style.kind, of: ready.id) != nil
+      // The line's own style as Aa reads it, clamped (a heading of level 5 reads as Heading 3): `setKind` compares the
+      // exact level and would change it.
+      guard var page = editedPage, let workspace, let pageID = shownPageID, page.lineStyle(of: ready.id) != style,
+        page.setKind(style.kind, of: ready.id) != nil
       else {
         if ready.read { report() }
         return false
