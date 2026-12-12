@@ -390,20 +390,29 @@ The page's cells, in `native/Packages/DaythreadEditor`, all list cells:
   it shows about two and a third such rows and scrolls.
 - **The formatting bar** (slice 1f.4, D86; the web's phone bar, F16, less Comment and the dot): on the phone, one
   system `UIToolbar` shared by every line, held in a plain view that is the input accessory of the line that has the
-  keyboard, so it stands on the keyboard's top and comes and goes with it (the keyboard holder carries the same bar while a row is rebuilt, so it
-  stays shown through a change of kind). Plain bar items with the system's look, in this order: `Line style`
-  (`textformat`), `Insert block` (`plus`), a flexible space, `Outdent` (`decrease.indent`), `Indent`
-  (`increase.indent`), a space, `Undo` (`arrow.uturn.backward`), `Redo` (`arrow.uturn.forward`), a space, `Hide
-  keyboard` (`keyboard.chevron.compact.down`); symbols only, at the medium symbol scale, each item labelled with the
-  web's `aria-label`. The toolbar sets its glass groups at their natural width, centred, and does not shrink them: at
-  the default scale the seven items are 419 points wide and a 402-point phone cut the first and last groups at its
-  edges; at the medium scale they are 390. Outdent and
-  Indent are off where the page would not nest or unnest the line (read when the caret enters a row and after the page
-  is drawn again, never at a keystroke), and act as Shift-Tab and Tab; Undo and Redo are the focused line's own undo,
-  off when it has nothing to undo or redo (a change of kind, a style, a chip, a split or a join empties it, D88, D97);
-  Hide keyboard ends editing. Each item commits words being composed first. `Line style` and `Insert block` stand in
-  their places, off, until Aa's menu and `+` are built. The keyboard's top counts the bar, so the list at the caret
-  stands above it. iPad and the Mac have no bar (D87).
+  keyboard, so it stands on the keyboard's top and comes and goes with it (the keyboard holder carries the same bar
+  while a row is rebuilt, so it stays shown through a change of kind). Plain bar items with the system's look, in this
+  order: `Line style` (`textformat`), `Insert block` (`plus`), `Outdent` (`decrease.indent`), `Indent`
+  (`increase.indent`), `Undo` (`arrow.uturn.backward`), `Redo` (`arrow.uturn.forward`), `Hide keyboard`
+  (`keyboard.chevron.compact.down`); symbols only, at the medium symbol scale, each item labelled with the web's
+  `aria-label`. Items with no space between them share one of the system's glass capsules, a flexible space between
+  capsules. The toolbar sets its capsules at their natural width, centred, and does not shrink them, so the bar keeps
+  the default text size at every text size (its view's `maximumContentSizeCategory`; at the accessibility sizes a long
+  press on an item shows the system's own large-content viewer with its symbol and label) and its capsules are chosen
+  from the width it is laid out at, never at a keystroke: `[Aa +] [outdent indent] [undo redo] [hide keyboard]` from
+  398 points (390 wide), `[Aa + outdent indent] [undo redo] [hide keyboard]` from 391, `[Aa + outdent indent undo redo]
+  [hide keyboard]` from 382, one capsule from 378, and below that one capsule at the small symbol scale (360 wide), so
+  every capsule is at least 4 points from the window's sides on a 375-, 390-, 393- and 402-point phone. Aa opens a menu
+  of the eight line styles (`Body`, `Heading 1`, `Heading 2`, `Heading 3`, `Bullet`, `Numbered`, `To-do`, `Quote`),
+  the line's own checked, the others off where the page would refuse them; `+` opens the `/` list at the caret with
+  nothing typed, off in a to-do and over a selection. Outdent and Indent are off where the page would not nest or
+  unnest the line (read when the caret enters a row and after the page is drawn again, never at a keystroke), and act
+  as Shift-Tab and Tab; Undo and Redo are the focused line's own undo, off when it has nothing to undo or redo (a change
+  of kind, a style, a chip, a split or a join empties it, D88, D97); Hide keyboard ends editing. Each item commits words
+  being composed first. The keyboard's top counts the bar, so the list at the caret stands above it. On iPad no
+  accessory: Aa and `+` go in the keyboard's shortcuts bar after the system's leading group, Outdent and Indent before
+  its trailing group (the system's undo, redo and paste stay), placed before the line takes the keyboard. The Mac has no
+  bar: its Format menu holds the eight line styles and the five text styles (D87).
 - **Separator:** one hairline in the system's separator colour.
 - **Placeholder:** a `rectangle.dashed` symbol and the block's name in secondary colour.
 - **Guest row** (slice 1d.2a; today's draft's suggestions): a list cell that is no line of the page. The system's

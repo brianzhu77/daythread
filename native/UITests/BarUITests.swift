@@ -17,8 +17,9 @@ final class BarUITests: XCTestCase, LinesSeedTests {
   }
 
   @MainActor
-  private func openToday() throws -> XCUIApplication {
+  private func openToday(arguments: [String] = []) throws -> XCUIApplication {
     let app = XCUIApplication.daythread(server: try linesServer().base, store: Wrapper.storeName())
+    app.launchArguments += arguments
     app.launch()
     XCTAssertTrue(app.buttons[dayHeader(try Wrapper.today())].waitForExistence(timeout: 30), "today's title")
     XCTAssertTrue(app.line("TODO").waitForExistence(timeout: 30), "today's page")
@@ -187,17 +188,33 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     XCTAssertTrue(app.toolbars.buttons["Hide keyboard"].waitForNonExistence(timeout: 5), "the bar still shown")
   }
 
-  /// The keyboard up at the end of `Long walk`: each of the bar's seven buttons lies inside the window at least 8
-  /// points from its sides, so no capsule is cut at the screen's edge. A screenshot named `the bar` is kept.
+  /// The keyboard up at the end of `Long walk`, at the default text size: the bar fits the screen
+  /// (`assertTheBarFits`). A screenshot named `the bar` is kept.
   @MainActor
   func testTheBarFitsTheScreen() async throws {
-    let app = try openToday()
+    try assertTheBarFits(arguments: [], "the bar")
+  }
+
+  /// The same at the largest text size (the app's launch argument): the bar keeps its default size there, and the
+  /// system's large-content viewer enlarges an item on a long press. A screenshot named `the bar, largest` is kept.
+  @MainActor
+  func testTheBarFitsTheScreenAtTheLargestSize() async throws {
+    try assertTheBarFits(
+      arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"], "the bar, largest")
+  }
+
+  /// The caret at the end of `Long walk`: the bar's seven buttons, in their order, each inside the window with at least
+  /// 9 points to its sides (a glass capsule reaches 5 points past its outer buttons, measured: so each capsule is 4
+  /// points clear), none over another, none under 38 by 38 (the system's own size), the bar above the keyboard.
+  @MainActor
+  private func assertTheBarFits(arguments: [String], _ name: String) throws {
+    let app = try openToday(arguments: arguments)
     caret(atTheEndOf: "Long walk", in: app)
     let toolbar = app.toolbars.firstMatch
     XCTAssertTrue(toolbar.buttons["Hide keyboard"].waitForExistence(timeout: 5), "the bar's Hide keyboard")
     XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard settled")
     let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-    shot.name = "the bar"
+    shot.name = name
     shot.lifetime = .keepAlways
     add(shot)
 
@@ -205,12 +222,19 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     let labels = ["Line style", "Insert block", "Outdent", "Indent", "Undo", "Redo", "Hide keyboard"]
     let frames = labels.map { toolbar.buttons[$0].frame }
     let shown = zip(labels, frames).map { "\($0) \($1)" }.joined(separator: "; ")
+    XCTAssertEqual(frames, frames.sorted { $0.minX < $1.minX }, "the buttons out of order: \(shown)")
     for (label, frame) in zip(labels, frames) {
       XCTAssertGreaterThanOrEqual(
-        frame.minX, window.minX + 8, "\(label) at \(frame) within 8 of the window's left (bar \(toolbar.frame): \(shown))")
+        frame.minX, window.minX + 9, "\(label) at \(frame) within 9 of the window's left (bar \(toolbar.frame): \(shown))")
       XCTAssertLessThanOrEqual(
-        frame.maxX, window.maxX - 8, "\(label) at \(frame) within 8 of the window's right (bar \(toolbar.frame): \(shown))")
+        frame.maxX, window.maxX - 9, "\(label) at \(frame) within 9 of the window's right (bar \(toolbar.frame): \(shown))")
+      XCTAssertTrue(frame.width >= 38 - 0.01 && frame.height >= 38 - 0.01, "\(label) at \(frame) under 38 by 38")
     }
+    for (one, next) in zip(frames, frames.dropFirst()) {
+      XCTAssertLessThanOrEqual(one.maxX, next.minX, "buttons over each other: \(shown)")
+    }
+    XCTAssertLessThanOrEqual(
+      toolbar.frame.maxY, app.keyboards.firstMatch.frame.minY + 0.5, "the bar \(toolbar.frame) not above the keyboard")
   }
 
   /// `Slept well` near the top of the screen, Return at its end, `/` typed: the `/` list's panel opens below the new
@@ -316,6 +340,116 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     wanted.insert("heading 2 ", at: walk + 1)
     let stored = try Self.topLines(try await server.document(of: page))
     XCTAssertEqual(stored, wanted)
+  }
+
+  // MARK: The looks, on request
+
+  private static let sevenLabels = ["Line style", "Insert block", "Outdent", "Indent", "Undo", "Redo", "Hide keyboard"]
+
+  /// The bar on the real screen, kept as screenshots for a person to judge (on request:
+  /// `TEST_RUNNER_DAYTHREAD_BAR_LOOKS=1`), at the default and the largest text size (the app's launch argument), light
+  /// and dark (`XCUIDevice`, put back to light in a synchronous teardown, pass or fail). Each look is a fresh launch
+  /// with the caret at the end of `Long walk`, nothing written: the bar alone; Aa's menu open on it (`Bullet`
+  /// checked, the only one); the `/` list from `+`. Each asserts the seven labels in order, the toolbar inside the
+  /// window and above the keyboard, and the list's panel inside the window and at least 10 points above the bar.
+  @MainActor
+  func testTheBarLooks() async throws {
+    guard ProcessInfo.processInfo.environment["DAYTHREAD_BAR_LOOKS"] == "1" else {
+      throw XCTSkip("on request: TEST_RUNNER_DAYTHREAD_BAR_LOOKS=1")
+    }
+    addTeardownBlock { XCUIDevice.shared.appearance = .light }
+    for largest in [false, true] {
+      for dark in [false, true] {
+        XCUIDevice.shared.appearance = dark ? .dark : .light
+        try lookAtTheBar(largest: largest, dark: dark)
+      }
+    }
+  }
+
+  @MainActor
+  private func lookAtTheBar(largest: Bool, dark: Bool) throws {
+    let named = "\(largest ? "largest" : "default")-\(dark ? "dark" : "light")"
+    let arguments =
+      largest ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []
+
+    var app = try openToday(arguments: arguments)
+    caret(atTheEndOf: "Long walk", in: app)
+    try checkTheBar(in: app, "bar-\(named)")
+    app.terminate()
+
+    app = try openToday(arguments: arguments)
+    caret(atTheEndOf: "Long walk", in: app)
+    let aa = app.toolbars.buttons["Line style"]
+    XCTAssertTrue(waitUntil(aa, isEnabled: true), "Line style off in Long walk, \(named)")
+    aa.tap()
+    XCTAssertTrue(app.buttons["Body"].waitForExistence(timeout: 5), "Aa's menu shows no Body, \(named)")
+    // The system lists a menu that opens upwards from its last item, so `Body` stands nearest the bar and `Quote` at
+    // the top. At the largest size the menu is taller than the screen and opens scrolled to `Body`: the items it draws
+    // are a run of that order ending at `Body`, and `Bullet` is checked wherever it is drawn. (A swipe on the menu
+    // began on the keyboard and closed it: it is not scrolled.)
+    let styles = ["Body", "Heading 1", "Heading 2", "Heading 3", "Bullet", "Numbered", "To-do", "Quote"]
+    let drawn = styles.filter { app.buttons[$0].exists }
+    let fromTheBar = drawn.sorted { app.buttons[$0].frame.minY > app.buttons[$1].frame.minY }
+    XCTAssertEqual(fromTheBar, Array(styles.prefix(drawn.count)), "Aa's menu's items from the bar up, \(named)")
+    if largest {
+      XCTAssertGreaterThanOrEqual(drawn.count, 2, "Aa's menu draws \(drawn), \(named)")
+    } else {
+      XCTAssertEqual(drawn, styles, "Aa's menu draws \(drawn), \(named)")
+    }
+    if drawn.contains("Bullet") {
+      XCTAssertTrue(app.buttons["Bullet"].isSelected, "Bullet not checked in Aa's menu, \(named)")
+    }
+    for other in drawn where other != "Bullet" {
+      XCTAssertFalse(app.buttons[other].isSelected, "\(other) checked in Aa's menu, \(named)")
+    }
+    let order = drawn.map { "\($0) \(app.buttons[$0].frame)" }.joined(separator: ", ")
+    print("the look aa-menu-\(named): items at \(order)")
+    keepScreenshot("aa-menu-\(named)")
+    app.terminate()
+
+    app = try openToday(arguments: arguments)
+    caret(atTheEndOf: "Long walk", in: app)
+    let plus = app.toolbars.buttons["Insert block"]
+    XCTAssertTrue(waitUntil(plus, isEnabled: true), "Insert block off in Long walk, \(named)")
+    plus.tap()
+    let panel = app.collectionViews["caretList"]
+    XCTAssertTrue(panel.cells.staticTexts["Task"].waitForExistence(timeout: 5), "the list's Task row, \(named)")
+    let barFrame = try checkTheBar(in: app, "plus-list-\(named)")
+    let panelFrame = panel.frame
+    XCTAssertTrue(
+      app.windows.firstMatch.frame.contains(panelFrame), "the panel \(panelFrame) outside the window, \(named)")
+    XCTAssertLessThanOrEqual(
+      panelFrame.maxY, barFrame.minY - 10, "the panel \(panelFrame) not 10 above the bar \(barFrame), \(named)")
+    app.terminate()
+  }
+
+  /// The keyboard settled, the bar's seven buttons in their order, the toolbar inside the window and above the
+  /// keyboard; a screenshot named `name` kept. Returns the toolbar's frame.
+  @MainActor
+  @discardableResult
+  private func checkTheBar(in app: XCUIApplication, _ name: String) throws -> CGRect {
+    let toolbar = app.toolbars.firstMatch
+    XCTAssertTrue(toolbar.waitForExistence(timeout: 5), "no bar, \(name)")
+    XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard settled, \(name)")
+    let shownLabels = toolbar.buttons.allElementsBoundByIndex.sorted { $0.frame.minX < $1.frame.minX }.map(\.label)
+    XCTAssertEqual(shownLabels, Self.sevenLabels, "the bar's buttons, \(name)")
+    let window = app.windows.firstMatch.frame
+    let barFrame = toolbar.frame
+    let keyboardTop = app.keyboards.firstMatch.frame.minY
+    XCTAssertTrue(window.contains(barFrame), "the bar \(barFrame) outside the window \(window), \(name)")
+    XCTAssertLessThanOrEqual(barFrame.maxY, keyboardTop + 0.5, "the bar \(barFrame) not above the keyboard, \(name)")
+    let buttons = Self.sevenLabels.map { "\($0) \(toolbar.buttons[$0].frame)" }.joined(separator: "; ")
+    print("the look \(name): bar \(barFrame), keyboard top \(keyboardTop), \(buttons)")
+    keepScreenshot(name)
+    return barFrame
+  }
+
+  @MainActor
+  private func keepScreenshot(_ name: String) {
+    let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
   }
 
   /// A double tap on `walk` in `Long walk` selects it; ⌘B, a real key with the software keyboard up, reaches the

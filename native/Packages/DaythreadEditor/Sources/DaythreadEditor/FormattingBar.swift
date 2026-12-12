@@ -21,6 +21,73 @@
   /// on the Mac.
   enum BarPlacement { case accessory, assistantItem, none }
 
+  /// How the phone's toolbar groups its seven items in glass capsules, by the window's width (Task 11, P16). The same
+  /// items, labels, symbols, actions and order in every layout; nothing hidden.
+  ///
+  /// The toolbar lays its capsules out at their natural width, centred, and never shrinks them (it keeps 8 points
+  /// at each side while they fit). Measured at the default text size (the bar's cap), the widest reading of each over
+  /// 375 to 402 points: four capsules 390, three 382.34, two 374, one 369.34, one with small symbols 360. A layout
+  /// is taken when it leaves at least 4 points clear at each side; each merge of two capsules saves their 12-point gap
+  /// and part of their padding. Neighbouring capsules merge from the left, so outdent stays with indent and undo with
+  /// redo, and hide keyboard, which acts on the keyboard rather than the line, stays apart until one capsule.
+  enum BarLayout: CaseIterable {
+    /// `[Aa +] [outdent indent] [undo redo] [hide keyboard]`.
+    case fourCapsules
+    /// `[Aa + outdent indent] [undo redo] [hide keyboard]`.
+    case threeCapsules
+    /// `[Aa + outdent indent undo redo] [hide keyboard]`.
+    case twoCapsules
+    /// The seven in one capsule.
+    case oneCapsule
+    /// The seven in one capsule, at the small symbol scale.
+    case oneSmallCapsule
+
+    /// The least clear space at each side of the window.
+    static let clearance: CGFloat = 4
+
+    /// The first layout, fewest merges first, that fits `width`; one small capsule below them all.
+    static func fitting(_ width: CGFloat) -> BarLayout {
+      allCases.first { $0.naturalWidth + 2 * clearance <= width } ?? .oneSmallCapsule
+    }
+
+    /// The capsules' widths laid end to end, gaps included (measured).
+    var naturalWidth: CGFloat {
+      switch self {
+      case .fourCapsules: 390
+      case .threeCapsules: 382.34
+      case .twoCapsules: 374
+      case .oneCapsule: 369.34
+      case .oneSmallCapsule: 360
+      }
+    }
+
+    /// The items' places (0 Aa … 6 hide keyboard) in each capsule.
+    var capsules: [Range<Int>] {
+      switch self {
+      case .fourCapsules: [0..<2, 2..<4, 4..<6, 6..<7]
+      case .threeCapsules: [0..<4, 4..<6, 6..<7]
+      case .twoCapsules: [0..<6, 6..<7]
+      case .oneCapsule, .oneSmallCapsule: [0..<7]
+      }
+    }
+
+    var scale: UIImage.SymbolScale { self == .oneSmallCapsule ? .small : .medium }
+  }
+
+  /// The bar's container: tells the bar when it is laid out at a width it was not laid out at before.
+  private final class BarAccessory: UIView {
+    var widthChanged: ((CGFloat) -> Void)?
+    private var laidOutWidth: CGFloat?
+
+    override func layoutSubviews() {
+      if bounds.width != laidOutWidth {
+        laidOutWidth = bounds.width
+        widthChanged?(bounds.width)
+      }
+      super.layoutSubviews()
+    }
+  }
+
   /// The phone's formatting bar (§19.7, D86): one system toolbar, the focused line's input accessory, in the web's
   /// order less Comment and the dot. Plain bar items, each the system's symbol and the web's label; nothing restyled.
   /// On iPad the same items but undo, redo and hide keyboard (the system's there) go in the shortcuts bar's groups
@@ -72,12 +139,19 @@
     /// The view the keyboard shows above it: a plain container holding `toolbar` at its full size. With the toolbar
     /// itself as the accessory UIKit logged a layout feedback loop in the keyboard's item container as keyboards came
     /// and went; with a plain view it logs none. Made when first asked: only the phone asks.
+    ///
+    /// The bar keeps the default text size at every size (`maximumContentSizeCategory`): at the larger sizes the
+    /// system's items grow (to 415 points at XXL and above), wider than a phone, and the system's own large-content
+    /// viewer enlarges an item on a long press there, the cap in place (measured on the screen, Task 11). It chooses
+    /// the toolbar's layout from its own width, which the keyboard sets to the window's.
     var accessory: UIView {
       if let madeAccessory { return madeAccessory }
       let bar = toolbar
       // The keyboard gives its accessory the keyboard's width and keeps the accessory's own height.
-      let made = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: bar.frame.height))
+      let made = BarAccessory(frame: CGRect(x: 0, y: 0, width: 320, height: bar.frame.height))
       made.autoresizingMask = .flexibleWidth
+      made.maximumContentSizeCategory = .large
+      made.widthChanged = { [weak self] width in self?.chooseLayout(for: width) }
       bar.frame = made.bounds
       bar.autoresizingMask = [.flexibleWidth, .flexibleHeight]
       made.addSubview(bar)
@@ -85,17 +159,49 @@
       return made
     }
 
-    /// The phone's toolbar, made when first asked.
+    /// The phone's toolbar, made when first asked, in the layout chosen last.
     var toolbar: UIToolbar {
       if let madeToolbar { return madeToolbar }
       let made = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
-      made.items = [
-        lineStyleItem, insertItem, .flexibleSpace(), outdentItem, indentItem, .flexibleSpace(), undoItem, redoItem,
-        .flexibleSpace(), hideKeyboardItem,
-      ]
+      made.items = toolbarItems(layout)
       made.sizeToFit()
       madeToolbar = made
       return made
+    }
+
+    /// How the toolbar groups its items now.
+    private(set) var layout = BarLayout.fourCapsules
+    /// How many times a layout was chosen (a width the accessory had not been laid out at): never per keystroke.
+    private(set) var layoutChoices = 0
+
+    /// The layout for `width`, set on the toolbar only when it differs from the one shown.
+    private func chooseLayout(for width: CGFloat) {
+      layoutChoices += 1
+      let chosen = BarLayout.fitting(width)
+      guard chosen != layout else { return }
+      if chosen.scale != layout.scale {
+        for (item, name) in phoneSymbols { item.image = Self.symbol(name, scale: chosen.scale) }
+      }
+      layout = chosen
+      madeToolbar?.items = toolbarItems(chosen)
+    }
+
+    /// The seven items in their order, a flexible space between capsules: items with no space between them share
+    /// one glass capsule.
+    private func toolbarItems(_ layout: BarLayout) -> [UIBarButtonItem] {
+      let seven = phoneSymbols.map(\.item)
+      return layout.capsules.enumerated().flatMap { index, capsule in
+        (index == 0 ? [] : [UIBarButtonItem.flexibleSpace()]) + seven[capsule]
+      }
+    }
+
+    /// The phone's items in the bar's order, each with its symbol's name.
+    private var phoneSymbols: [(item: UIBarButtonItem, name: String)] {
+      [
+        (lineStyleItem, "textformat"), (insertItem, "plus"), (outdentItem, "decrease.indent"),
+        (indentItem, "increase.indent"), (undoItem, "arrow.uturn.backward"), (redoItem, "arrow.uturn.forward"),
+        (hideKeyboardItem, "keyboard.chevron.compact.down"),
+      ]
     }
 
     /// Whether the phone's toolbar was made (tests: iPad never makes it).
@@ -192,9 +298,10 @@
 
     /// The toolbar lays its glass groups out at their natural width, centred, and does not shrink them: at the
     /// default symbol scale the seven items are 419 points wide, wider than a 402-point phone, and the first and
-    /// last groups were cut at the screen's edges. At the medium scale they are 390.
-    private static func symbol(_ name: String) -> UIImage? {
-      UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(scale: .medium))
+    /// last groups were cut at the screen's edges. At the medium scale they are 390; the small scale is taken only
+    /// where one capsule at the medium does not fit (`BarLayout`).
+    private static func symbol(_ name: String, scale: UIImage.SymbolScale = .medium) -> UIImage? {
+      UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(scale: scale))
     }
 
     private static func item(_ label: String, _ name: String, _ act: @escaping () -> Void) -> UIBarButtonItem {

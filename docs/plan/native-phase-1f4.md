@@ -1984,6 +1984,107 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
 
 ### Task 11
 
+- **Part A, measured before anything was built** (a hosted probe suite, not committed; `git status` clean after): a
+  `FormattingBar` of its own per reading, its accessory laid out at the full width of a `UIWindow` of 375, 390, 393
+  and 402 points with the window's `preferredContentSizeCategory` overridden (the keyboard's window takes neither a
+  width nor traits from a test), the toolbar's items regrouped (no space between two items puts them in one glass
+  capsule; a flexible space parts capsules) and, for the small scale, each item's image at
+  `SymbolConfiguration(scale: .small)`. The capsules are the toolbar's `UIPlatformGlassInteractionView`s (read by the
+  probe only; the tests name no private class); each reaches 5 points past its outer buttons. The system's buttons are
+  38 by 38 at the least (40 wide for Aa, outdent and indent at the medium scale; 38.67 to 46 above L), 38 tall at
+  every width, size and scale: no remedy makes one smaller, and none reaches the 44 points the dispatch named (the
+  system's own bar buttons are 38 tall in the bar as it was too). **Natural widths** (the capsules and their 12-point
+  gaps end to end, read where they overflow; when they fit, the toolbar keeps 8 points at each side and spreads them):
+
+  | Capsules (medium scale unless said) | L | XL | XXL, XXXL, AX M, AX XXXL |
+  |---|---|---|---|
+  | 4 `[Aa +][out in][undo redo][hide]` | 390 | 400.67 | 414.67 |
+  | 3 `[Aa +][out in][undo redo hide]` | 385.33 | 399 | 416.33 |
+  | 3 `[Aa + out in][undo redo][hide]` (and `[Aa +][out in undo redo][hide]`) | 382.00 to 382.34 | 392.34 | 406.67 |
+  | 2 `[Aa + out in][undo redo hide]` (and `[Aa +][out in undo redo hide]`) | 377.33 | 391 | 408.33 |
+  | 2 `[Aa + out in undo redo][hide]` | 374 | 384.34 | 398.67 |
+  | 1 | 369.33 | 383 | 400.33 |
+  | 1, small scale | 360 | 360.67 to 361 | 367.33 |
+
+  A merge of two capsules of buttons saves 7.67 points (the 12-point gap less the padding the merged capsule keeps);
+  hide keyboard joining undo and redo saves only 4.67, and from XXL it costs 1.67. The system clamps the items at XXL:
+  every reading from XXL to AX XXXL is the same.
+- **Remedy 1, the text sizes: the cap.** The largest size each width takes with no cap, at the layout it now has:
+  402 (four capsules) L (XL leaves 0.67); 393 (three) L (XL 0.33); 390 (two) L (XL 2.67); 375 (one, small) XL (XXL and
+  up leave 3.67 on the right). So the cap must be `.large`: the accessory's `maximumContentSizeCategory = .large` (the
+  probe's toolbar read `UICTContentSizeCategoryL` with its window at AX XXXL). Sizes below L were not measured: the
+  cap is a ceiling, and their symbols are no larger.
+- **The viewer with the cap, on the real screen** (a probe UI test, not committed: the app at
+  `UICTContentSizeCategoryAccessibilityXXXL` by launch argument, the cap in the accessory and nothing else changed, the
+  caret at the end of `Long walk`, `Indent` then `Line style` held 6 s each, the host taking `xcrun simctl io …
+  screenshot` every ~1.2 s; scratch `t11-1f4/`). The bar at that size: `Line style (11.0, 523.0, 40.0, 38.0)` …
+  `Hide keyboard (353.0, 523.0, 38.0, 38.0)`, bar `(0.0, 518.0, 402.0, 48.0)`: the default size's frames.
+  `PROBE-HOLD Indent start 1797066669.68` … `end 1797066676.70`: the shot at 1797066673.1 (`viewer-cap-indent.png`)
+  shows the system's panel in the middle of the screen, the indent symbol drawn large and `Indent` under it; after the
+  lift `outdentEnabled=true` (the lift acted, nesting `Long walk`). `Line style` held 1797066676.72 to 1797066683.96:
+  the shot at 1797066679.9 (`viewer-cap-aa.png`) shows the panel with `Aa` and `Line style`; after the lift
+  `PROBE-AFTER aa-hold menu=true`. **The cap keeps the viewer.** Seen in the Aa shot: while held, Aa's capsule swells
+  (the system's press effect) to the screen's left edge; it is the press's own look and ends with the lift.
+- **Remedy 2, the widths.** The first layout, fewest merges first, whose widest natural width at L leaves 4 points at
+  each side: 402: four capsules (6 and 6). 393: four leave 1.67 and 1.33, `[Aa +][out in][undo redo hide]` 4.00 and
+  3.67, so three `[Aa + out in][undo redo][hide]` (5.67 and 5.33). 390: that three leaves exactly 4.00 there, but 3.83
+  by its 375-point reading (382.34), at the floor with no room for a pixel's rounding, so it is not counted enough: two
+  `[Aa + out in undo redo][hide]` (8 and 8). 375: one capsule leaves 3.00 and 2.67, so one at the small scale (7.67 and
+  7.33). The capsules merge from the left, outdent kept with indent and undo with redo, hide keyboard apart until one
+  capsule (it acts on the keyboard, not the line, and its merge saves least). `BarLayout.fitting(_:)` takes the first
+  of four, three, two, one whose natural width (390, 382.34, 374, 369.34) plus 8 is at most the width, else one small:
+  four from 398 points, three from 390.34, two from 382, one from 377.34. It is chosen in the accessory's
+  `layoutSubviews` when its width differs from the one it last chose at (`layoutChoices` counts), which the keyboard
+  sets to the window's on show, on rotation and on a resized window; the items are set on the toolbar, and the symbol
+  scale on the seven items, only when the layout differs.
+- **What each phone now shows** (hosted, `BarFitTests`, the same at L and at AX XXXL): 375: one capsule, small symbols,
+  drawn 7.67 to 367.67; 390: `[Aa + outdent indent undo redo] [hide keyboard]`, 8.0 to 382.0; 393: `[Aa + outdent
+  indent] [undo redo] [hide keyboard]`, 5.67 to 387.67; 402: the four capsules, 6.0 to 396.0, and on the real screen
+  at the default and the largest size the buttons from `Line style (11.0, 523.0, 40.0, 38.0)` to `Hide keyboard
+  (353.0, 523.0, 38.0, 38.0)`.
+- **Red** (`31d120d9`; for this one run the two count tests were taken out so the file compiled on the base; as
+  committed it does not compile, `layoutChoices` not built). `BarFitTests`, as printed: `✘ … width → 375.0, category →
+  … "UICTContentSizeCategoryL") at BarFitTests.swift:109:9: Expectation failed: left >= 4` and `:110:9: … right >= 4`
+  (`BAR-FIT 375 UICTContentSizeCategoryL drawn -7.333333333333333...382.6666666666667`); the same two at 375 AX XXXL
+  (`drawn -19.666666666666668...394.99999999999994`), 390 L (`6.66e-15...390.0`), 390 AX XXXL (`-12.33...402.33`),
+  393 L (`1.67...391.67`), 393 AX XXXL (`-10.67...404.0`) and 402 AX XXXL (`-6.3333333333333375...408.3333333333333`);
+  402 L passed (`6.0...396.0`). Three more were the test's own (a width of `37.99999999999997` read under 38,
+  `:117:11`); it now allows 0.01. `✘ Test run with 1 test in 2 suites failed after 4.082 seconds with 17 issues.`
+  `BarUITests`: `testTheBarFitsTheScreen` `passed (17.527 seconds)`; `testTheBarFitsTheScreenAtTheLargestSize`:
+  `XCTAssertGreaterThanOrEqual failed: ("-1.3333333333333384") is less than ("9.0") - Line style at
+  (-1.3333333333333384, 523.0, 46.0, 38.0) within 9 of the window's left (bar (0.0, 518.0, 402.0, 48.0): …; Hide
+  keyboard (365.3333333333333, 523.0, 38.0, 38.0))`.
+- **Green** (`2136af89`). `BarFitTests`, `FormattingBarTests`, `BarAccessTests`, `LineStyleMenuTests`,
+  `InsertBlockTests`: `✔ Test run with 46 tests in 6 suites passed after 13.695 seconds.`; all of
+  `DaythreadEditorTests`: `Test run with 771 tests in 58 suites passed after 322.095 seconds with 1 known issue.`;
+  `swift test` in the editor package: `✔ Test run with 79 tests in 9 suites passed after 0.059 seconds.`; the Catalyst
+  build `** BUILD SUCCEEDED **`; `BarUITests`, the whole class: nine passed (`testTheBarFitsTheScreenAtTheLargestSize`
+  `(26.348 seconds)`), `testTheBarLooks` skipped (on request), `** TEST SUCCEEDED **`. The cost rule:
+  `a_keystroke_reads_no_row_facts_and_a_new_row_reads_them_once` and `show` are unchanged;
+  `a_keystroke_chooses_no_layout` (three keystrokes, `layoutChoices` unchanged) and
+  `the_layout_is_chosen_when_the_width_changes` (a layout pass at the same width chooses nothing, 402 to 375 chooses
+  once) pin the new rule.
+- **The tests' rule for "uncut".** Hosted: everything the toolbar draws under its full-width hosting layer (the
+  capsules, the buttons, their symbols) lies at least 4 points inside the window's sides, so the capsules themselves
+  are checked. On the real screen XCUI sees only the buttons: each at least 9 points inside (the capsule's 5 plus 4).
+- **Left to the hand checks:** a phone narrower than 402 points (this simulator is the only one allowed): the layouts
+  at 375, 390 and 393 are proven hosted only; landscape and a resized window were not seen.
+- **Part B, the looks** (`testTheBarLooks`, on request; `tests/evidence/native-phase-1f4/` and its README): run
+  2026-12-12 02:41 to 02:46 MST, `passed (277.602 seconds)`, `** TEST SUCCEEDED **`; twelve shots, the bar, Aa's menu
+  and the `/` list from `+`, at the default and the largest size, light and dark. In every shot the toolbar was at
+  `(0.0, 518.0, 402.0, 48.0)`, the keyboard's top at 583, the seven buttons from `Line style (11.0, 523.0, 40.0, 38.0)`
+  to `Hide keyboard (353.0, 523.0, 38.0, 38.0)`. **A finding:** at the largest size Aa's menu (the system's, not capped)
+  draws its items 126 points tall and opens scrolled to `Body`, nearest the bar: only `Heading 2`, `Heading 1` and
+  `Body` are drawn, and `Bullet`, the checked one, is neither drawn nor in the accessibility tree. The first run failed
+  on that (`XCTAssertTrue failed - Aa's menu shows no Bullet, largest-light`); a swipe on the menu to scroll it landed
+  on the keyboard (`Failed to swipe down CollectionView at {{8.0, 154.0}, {370.0, 874.0}}`), so the test asserts the
+  drawn items are a run of the menu's order from `Body` and that `Bullet` is the only one checked where drawn (all
+  eight drawn at the default size). Whether the menu should show the line's style at that size is for Brian. Also seen:
+  while Aa's menu is open the `[Aa +]` capsule is not drawn.
+- **The bite** (not committed; `git diff` clean after): `accessory(for:)` returning `nil`, the looks run:
+  `BarUITests.swift:432: error: -[DaythreadUITests.BarUITests testTheBarLooks] : XCTAssertTrue failed - no bar,
+  bar-default-light`, `failed (19.968 seconds)`, `** TEST FAILED **`.
+
 ### Task 12
 
 ### Fix wave
