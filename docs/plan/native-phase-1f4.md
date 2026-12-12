@@ -1771,6 +1771,21 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
   are checked. On the real screen XCUI sees only the buttons: each at least 9 points inside (the capsule's 5 plus 4).
 - **Left to the hand checks:** a phone narrower than 402 points (this simulator is the only one allowed): the layouts
   at 375, 390 and 393 are proven hosted only; landscape and a resized window were not seen.
+- **Part B, the looks** (`testTheBarLooks`, on request; `tests/evidence/native-phase-1f4/` and its README): run
+  2026-12-12 02:41 to 02:46 MST, `passed (277.602 seconds)`, `** TEST SUCCEEDED **`; twelve shots, the bar, Aa's menu
+  and the `/` list from `+`, at the default and the largest size, light and dark. In every shot the toolbar was at
+  `(0.0, 518.0, 402.0, 48.0)`, the keyboard's top at 583, the seven buttons from `Line style (11.0, 523.0, 40.0, 38.0)`
+  to `Hide keyboard (353.0, 523.0, 38.0, 38.0)`. **A finding:** at the largest size Aa's menu (the system's, not capped)
+  draws its items 126 points tall and opens scrolled to `Body`, nearest the bar: only `Heading 2`, `Heading 1` and
+  `Body` are drawn, and `Bullet`, the checked one, is neither drawn nor in the accessibility tree. The first run failed
+  on that (`XCTAssertTrue failed - Aa's menu shows no Bullet, largest-light`); a swipe on the menu to scroll it landed
+  on the keyboard (`Failed to swipe down CollectionView at {{8.0, 154.0}, {370.0, 874.0}}`), so the test asserts the
+  drawn items are a run of the menu's order from `Body` and that `Bullet` is the only one checked where drawn (all
+  eight drawn at the default size). Whether the menu should show the line's style at that size is for Brian. Also seen:
+  while Aa's menu is open the `[Aa +]` capsule is not drawn.
+- **The bite** (not committed; `git diff` clean after): `accessory(for:)` returning `nil`, the looks run:
+  `BarUITests.swift:432: error: -[DaythreadUITests.BarUITests testTheBarLooks] : XCTAssertTrue failed - no bar,
+  bar-default-light`, `failed (19.968 seconds)`, `** TEST FAILED **`.
 
 ### Task 12
 

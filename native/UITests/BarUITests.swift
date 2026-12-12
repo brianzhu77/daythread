@@ -342,6 +342,116 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     XCTAssertEqual(stored, wanted)
   }
 
+  // MARK: The looks, on request
+
+  private static let sevenLabels = ["Line style", "Insert block", "Outdent", "Indent", "Undo", "Redo", "Hide keyboard"]
+
+  /// The bar on the real screen, kept as screenshots for a person to judge (on request:
+  /// `TEST_RUNNER_DAYTHREAD_BAR_LOOKS=1`), at the default and the largest text size (the app's launch argument), light
+  /// and dark (`XCUIDevice`, put back to light in a synchronous teardown, pass or fail). Each look is a fresh launch
+  /// with the caret at the end of `Long walk`, nothing written: the bar alone; Aa's menu open on it (`Bullet`
+  /// checked, the only one); the `/` list from `+`. Each asserts the seven labels in order, the toolbar inside the
+  /// window and above the keyboard, and the list's panel inside the window and at least 10 points above the bar.
+  @MainActor
+  func testTheBarLooks() async throws {
+    guard ProcessInfo.processInfo.environment["DAYTHREAD_BAR_LOOKS"] == "1" else {
+      throw XCTSkip("on request: TEST_RUNNER_DAYTHREAD_BAR_LOOKS=1")
+    }
+    addTeardownBlock { XCUIDevice.shared.appearance = .light }
+    for largest in [false, true] {
+      for dark in [false, true] {
+        XCUIDevice.shared.appearance = dark ? .dark : .light
+        try lookAtTheBar(largest: largest, dark: dark)
+      }
+    }
+  }
+
+  @MainActor
+  private func lookAtTheBar(largest: Bool, dark: Bool) throws {
+    let named = "\(largest ? "largest" : "default")-\(dark ? "dark" : "light")"
+    let arguments =
+      largest ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []
+
+    var app = try openToday(arguments: arguments)
+    caret(atTheEndOf: "Long walk", in: app)
+    try checkTheBar(in: app, "bar-\(named)")
+    app.terminate()
+
+    app = try openToday(arguments: arguments)
+    caret(atTheEndOf: "Long walk", in: app)
+    let aa = app.toolbars.buttons["Line style"]
+    XCTAssertTrue(waitUntil(aa, isEnabled: true), "Line style off in Long walk, \(named)")
+    aa.tap()
+    XCTAssertTrue(app.buttons["Body"].waitForExistence(timeout: 5), "Aa's menu shows no Body, \(named)")
+    // The system lists a menu that opens upwards from its last item, so `Body` stands nearest the bar and `Quote` at
+    // the top. At the largest size the menu is taller than the screen and opens scrolled to `Body`: the items it draws
+    // are a run of that order ending at `Body`, and `Bullet` is checked wherever it is drawn. (A swipe on the menu
+    // began on the keyboard and closed it: it is not scrolled.)
+    let styles = ["Body", "Heading 1", "Heading 2", "Heading 3", "Bullet", "Numbered", "To-do", "Quote"]
+    let drawn = styles.filter { app.buttons[$0].exists }
+    let fromTheBar = drawn.sorted { app.buttons[$0].frame.minY > app.buttons[$1].frame.minY }
+    XCTAssertEqual(fromTheBar, Array(styles.prefix(drawn.count)), "Aa's menu's items from the bar up, \(named)")
+    if largest {
+      XCTAssertGreaterThanOrEqual(drawn.count, 2, "Aa's menu draws \(drawn), \(named)")
+    } else {
+      XCTAssertEqual(drawn, styles, "Aa's menu draws \(drawn), \(named)")
+    }
+    if drawn.contains("Bullet") {
+      XCTAssertTrue(app.buttons["Bullet"].isSelected, "Bullet not checked in Aa's menu, \(named)")
+    }
+    for other in drawn where other != "Bullet" {
+      XCTAssertFalse(app.buttons[other].isSelected, "\(other) checked in Aa's menu, \(named)")
+    }
+    let order = drawn.map { "\($0) \(app.buttons[$0].frame)" }.joined(separator: ", ")
+    print("the look aa-menu-\(named): items at \(order)")
+    keepScreenshot("aa-menu-\(named)")
+    app.terminate()
+
+    app = try openToday(arguments: arguments)
+    caret(atTheEndOf: "Long walk", in: app)
+    let plus = app.toolbars.buttons["Insert block"]
+    XCTAssertTrue(waitUntil(plus, isEnabled: true), "Insert block off in Long walk, \(named)")
+    plus.tap()
+    let panel = app.collectionViews["caretList"]
+    XCTAssertTrue(panel.cells.staticTexts["Task"].waitForExistence(timeout: 5), "the list's Task row, \(named)")
+    let barFrame = try checkTheBar(in: app, "plus-list-\(named)")
+    let panelFrame = panel.frame
+    XCTAssertTrue(
+      app.windows.firstMatch.frame.contains(panelFrame), "the panel \(panelFrame) outside the window, \(named)")
+    XCTAssertLessThanOrEqual(
+      panelFrame.maxY, barFrame.minY - 10, "the panel \(panelFrame) not 10 above the bar \(barFrame), \(named)")
+    app.terminate()
+  }
+
+  /// The keyboard settled, the bar's seven buttons in their order, the toolbar inside the window and above the
+  /// keyboard; a screenshot named `name` kept. Returns the toolbar's frame.
+  @MainActor
+  @discardableResult
+  private func checkTheBar(in app: XCUIApplication, _ name: String) throws -> CGRect {
+    let toolbar = app.toolbars.firstMatch
+    XCTAssertTrue(toolbar.waitForExistence(timeout: 5), "no bar, \(name)")
+    XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard settled, \(name)")
+    let shownLabels = toolbar.buttons.allElementsBoundByIndex.sorted { $0.frame.minX < $1.frame.minX }.map(\.label)
+    XCTAssertEqual(shownLabels, Self.sevenLabels, "the bar's buttons, \(name)")
+    let window = app.windows.firstMatch.frame
+    let barFrame = toolbar.frame
+    let keyboardTop = app.keyboards.firstMatch.frame.minY
+    XCTAssertTrue(window.contains(barFrame), "the bar \(barFrame) outside the window \(window), \(name)")
+    XCTAssertLessThanOrEqual(barFrame.maxY, keyboardTop + 0.5, "the bar \(barFrame) not above the keyboard, \(name)")
+    let buttons = Self.sevenLabels.map { "\($0) \(toolbar.buttons[$0].frame)" }.joined(separator: "; ")
+    print("the look \(name): bar \(barFrame), keyboard top \(keyboardTop), \(buttons)")
+    keepScreenshot(name)
+    return barFrame
+  }
+
+  @MainActor
+  private func keepScreenshot(_ name: String) {
+    let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
+  }
+
   /// A double tap on `walk` in `Long walk` selects it; ⌘B, a real key with the software keyboard up, reaches the
   /// line's own bold (the system's `toggleBoldface(_:)`, overridden), and the server's line holds `walk` bold.
   @MainActor
