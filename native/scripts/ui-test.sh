@@ -58,7 +58,7 @@ repo=$(dirname "$native")
 # run outlasts its watchdog (fifty minutes for one part). Every XCTestCase subclass under native/UITests must be in
 # exactly one list; the check below runs first in every mode, so a new class cannot be left out of the whole run.
 # Balanced from the per-class times of one whole run (seconds; a: 1693, b: 1304, before ChipsUITests joined b).
-part_a="DraftUITests RepeatBlockerUITests TasksUITests WritingUITests DayUITests TickUITests SignInUITests SlashUITests"
+part_a="DraftUITests RepeatBlockerUITests TasksUITests WritingUITests DayUITests TickUITests SignInUITests SlashUITests BarUITests"
 part_b="CalendarUITests MorningUITests LinesUITests LinesSeedUITests RowUITests DayRowSheetsUITests ChipsUITests"
 
 # What the check sees: top-level native/UITests/*.swift files, and a class declared on one line as a direct XCTestCase

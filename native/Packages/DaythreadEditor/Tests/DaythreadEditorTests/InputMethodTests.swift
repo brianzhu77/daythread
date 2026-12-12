@@ -785,5 +785,11 @@
     func lineTextViewListActions(_ line: LineTextView) -> [UIAccessibilityCustomAction] {
       screen.lineTextViewListActions(line)
     }
+    func lineTextView(_ line: LineTextView, toggles style: InlineStyle) { screen.lineTextView(line, toggles: style) }
+    func lineTextView(_ line: LineTextView, canSet style: LineStyle) -> Bool {
+      screen.lineTextView(line, canSet: style)
+    }
+    func lineTextView(_ line: LineTextView, sets style: LineStyle) { screen.lineTextView(line, sets: style) }
+    func lineTextViewStyle(_ line: LineTextView) -> LineStyle? { screen.lineTextViewStyle(line) }
   }
 #endif
