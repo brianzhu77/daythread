@@ -26,6 +26,14 @@
         return screen
       }
 
+      /// The screen's window put away at the end of a test: a window left up keeps its line and its keyboard, and the
+      /// next test's keystrokes and Returns ran beside it (a Return with the bar read 6 ms over one without after the
+      /// suite's earlier tests, 1.4 ms alone).
+      private func putAway(_ screen: Screen) {
+        screen.window.endEditing(true)
+        screen.window.isHidden = true
+      }
+
       /// The caret at the end of line 150 (`l150`), its row scrolled to the middle first, the bar shown for it.
       private func caretInLine150(of screen: Screen, words: String = "Line 150") throws -> LineTextView {
         screen.list.scrollToItem(at: IndexPath(item: 150, section: 0), at: .centeredVertically, animated: false)
@@ -61,6 +69,7 @@
       /// same page, as the refresh makes them.
       @Test func the_bar_s_row_facts_cost_under_a_millisecond() throws {
         let screen = try longPage()
+        defer { putAway(screen) }
         let controller = screen.controller
         let measured = try caretInLine150(of: screen)
         let clock = ContinuousClock()
@@ -104,12 +113,16 @@
       }
 
       /// M10, the keystroke's refresh: the median of 100 refreshes with the row's facts known (what a keystroke adds);
-      /// bar 0.1 ms. Beside it, in the same run, 100 pairs turn about: one keystroke into line 150 with the bar
-      /// (`.accessory`), then one with none (`.none`), each to the page laid out, the placement changed untimed between
-      /// them; the median of the differences against the same 0.1 ms. A keystroke refreshes once with the bar, never
-      /// without, and reads no row facts.
+      /// bar 0.1 ms. Then the median of 100 refreshes that each change what the bar shows (`+` turned off and on by a
+      /// selection of one character made and taken away, untimed, out of the line's delegate's hearing), each setting
+      /// one item; the same bar. Beside them, in the same run, 100 pairs turn about (order alternating, the first of
+      /// 101 dropped): one keystroke into line 150 with the bar (`.accessory`) and one with none (`.none`), each to the
+      /// page laid out, the placement changed untimed before each; the median of the differences against the same
+      /// 0.1 ms. A keystroke refreshes once with the bar, never without, and reads no row facts. The typing group's
+      /// close (which refreshes through the undo notices when the undo state differs) falls outside each span.
       @Test func the_bar_s_refresh_costs_under_a_tenth_of_a_millisecond() throws {
         let screen = try longPage()
+        defer { putAway(screen) }
         let controller = screen.controller
         let pageList = screen.list
         let typedIn = try caretInLine150(of: screen)
@@ -128,13 +141,39 @@
         #expect(controller.barRefreshes - refreshesBefore == 100)
         #expect(controller.barRowReads == readsBefore, "a refresh in the same row read the row facts")
 
+        // A refresh that changes the state: the selection changed with the line's delegate away, so nothing refreshes
+        // before the timed one, which turns `+` (Ruling 2) and so sets one item.
+        let end = (typedIn.text as NSString).length
+        let hearing = typedIn.delegate
+        var changing: [Double] = []
+        var flips = 0
+        for step in 0..<100 {
+          let selecting = step.isMultiple(of: 2)
+          typedIn.delegate = nil
+          typedIn.selectedRange = NSRange(location: selecting ? end - 1 : end, length: selecting ? 1 : 0)
+          typedIn.delegate = hearing
+          let wasOn = controller.formattingBar.insertItem.isEnabled
+          changing.append(clock.measure { controller.refreshBar(for: typedIn) } / .milliseconds(1))
+          if controller.formattingBar.insertItem.isEnabled != wasOn,
+            controller.barState?.canInsert == !selecting
+          {
+            flips += 1
+          }
+        }
+        #expect(flips == 100, "each timed refresh turned Insert block")
+        #expect(controller.barRowReads == readsBefore, "a refresh in the same row read the row facts")
+        #expect(typedIn.selectedRange == NSRange(location: end, length: 0))
+
         var withBar: [Double] = []
         var withoutBar: [Double] = []
         var refreshesWithBar = 0
         var refreshesWithout = 0
         var readsInKeystrokes = 0
-        for _ in 0..<100 {
-          for placement in [BarPlacement.accessory, .none] {
+        for pair in 0..<101 {
+          // Which goes first alternates every pair, so neither side always follows the same switch of placement, nor
+          // always types into the shorter line.
+          let order: [BarPlacement] = pair.isMultiple(of: 2) ? [.accessory, .none] : [.none, .accessory]
+          for placement in order {
             controller.barPlacement = placement
             settle(screen, typedIn)
             #expect(typedIn.isFirstResponder && controller.focusedLine === typedIn)
@@ -147,29 +186,32 @@
               } / .milliseconds(1)
             readsInKeystrokes += controller.barRowReads - reads
             if placement == .accessory {
-              withBar.append(time)
               refreshesWithBar += controller.barRefreshes - refreshed
+              if pair > 0 { withBar.append(time) }
             } else {
-              withoutBar.append(time)
               refreshesWithout += controller.barRefreshes - refreshed
+              if pair > 0 { withoutBar.append(time) }
             }
           }
         }
         controller.barPlacement = .accessory
-        #expect(typedIn.text == "Line 150 " + String(repeating: "x", count: 200))
-        #expect(refreshesWithBar == 100, "one refresh a keystroke with the bar")
+        #expect(typedIn.text == "Line 150 " + String(repeating: "x", count: 202))
+        #expect(refreshesWithBar == 101, "one refresh a keystroke with the bar")
         #expect(refreshesWithout == 0, "no refresh without the bar")
         #expect(readsInKeystrokes == 0, "a keystroke read the row facts")
         let pairs = zip(withBar, withoutBar).map { $0 - $1 }
         print(
           "M10 refresh: 300 lines, the caret in line 150, 100 refreshes with the row known: runs"
-            + " \(milliseconds(refreshes)), median \(shown(median(refreshes))) ms (bar 0.1 ms). 100 pairs turn about,"
+            + " \(milliseconds(refreshes)), median \(shown(median(refreshes))) ms (bar 0.1 ms). 100 refreshes that"
+            + " each set one item (Insert block): runs \(milliseconds(changing)), median \(shown(median(changing))) ms"
+            + " (bar 0.1 ms). 100 pairs turn about, order alternating, the first of 101 dropped,"
             + " a keystroke to the page laid out: with the bar runs \(milliseconds(withBar)), median"
             + " \(shown(median(withBar))) ms; without runs \(milliseconds(withoutBar)), median"
             + " \(shown(median(withoutBar))) ms; with minus without, median of pairs \(shown(median(pairs))) ms (bar"
             + " 0.1 ms); refreshes with the bar \(refreshesWithBar), without \(refreshesWithout), row reads"
             + " \(readsInKeystrokes)")
         #expect(median(refreshes) < 0.1, "ms, the keystroke's refresh")
+        #expect(median(changing) < 0.1, "ms, a refresh that sets an item")
         #expect(median(pairs) < 0.1, "ms, a keystroke with the bar beside one without")
       }
 
@@ -177,6 +219,7 @@
       /// laid out (on, off, on …).
       @Test func the_toggle_is_printed() throws {
         let screen = try longPage()
+        defer { putAway(screen) }
         let controller = screen.controller
         let pageList = screen.list
         let typedIn = try caretInLine150(of: screen)
@@ -210,6 +253,7 @@
       /// pair alternating (printed, no bar).
       @Test func the_counts_and_a_return_with_the_bar() throws {
         let screen = try longPage()
+        defer { putAway(screen) }
         let controller = screen.controller
         let pageList = screen.list
         let typedIn = try caretInLine150(of: screen)
@@ -323,6 +367,7 @@
         let filler = String(repeating: "word ", count: 400)
         let words = long ? "Line 150 " + filler.dropLast() : "Line 150"
         let screen = try longPage(words150: words)
+        defer { putAway(screen) }
         let controller = screen.controller
         let pageList = screen.list
         let typedIn = try caretInLine150(of: screen, words: words)
@@ -382,25 +427,41 @@
             + " \(shown(median(fromPlus) - median(typed))) ms (no bar)")
       }
 
-      /// The reviews' third: opening Aa's menu asks `canSet` for each style but the line's own. The median of 50 builds of
+      /// The reviews' third: opening Aa's menu asks `canSet` for each style but the line's own (counted through a bar
+      /// whose `canSet` counts and asks the controller as the real one does). The median of 50 builds of
       /// `lineStyleMenu(for:)` with the caret in line 150; printed, no bar.
       @Test func aa_s_menu_is_printed() throws {
         let screen = try longPage()
+        defer { putAway(screen) }
         let controller = screen.controller
-        _ = try caretInLine150(of: screen)
+        let typedIn = try caretInLine150(of: screen)
         let state = try #require(controller.barState)
+        final class Asked { var count = 0 }
+        let asked = Asked()
+        let counting = FormattingBar(
+          actions: FormattingBar.Actions(
+            lineStyle: { _ in },
+            canSet: { [weak controller] style in
+              asked.count += 1
+              return controller?.canSetLineStyle(style, in: typedIn) ?? false
+            },
+            insert: {}, outdent: {}, indent: {}, undo: {}, redo: {}, hideKeyboard: {}))
         let clock = ContinuousClock()
         var runs: [Double] = []
         var counts: Set<Int> = []
+        var askedPerBuild: Set<Int> = []
         for _ in 0..<50 {
           var built: UIMenu?
-          runs.append(clock.measure { built = controller.formattingBar.lineStyleMenu(for: state) } / .milliseconds(1))
+          let before = asked.count
+          runs.append(clock.measure { built = counting.lineStyleMenu(for: state) } / .milliseconds(1))
           counts.insert(built?.children.count ?? -1)
+          askedPerBuild.insert(asked.count - before)
         }
         #expect(counts == [8], "the eight line styles")
+        #expect(askedPerBuild == [7], "canSet asked for each style but the line's own (Body, checked)")
         print(
           "Aa's menu: 300 lines, the caret in line 150, 50 builds of lineStyleMenu(for:): runs \(milliseconds(runs)),"
-            + " median \(shown(median(runs))) ms (no bar)")
+            + " median \(shown(median(runs))) ms (no bar); canSet asked \(askedPerBuild) times a build")
       }
     }
   }
