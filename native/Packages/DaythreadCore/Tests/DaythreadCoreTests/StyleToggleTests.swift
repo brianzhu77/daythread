@@ -18,8 +18,9 @@ import Testing
     let other = Lines.line("q", "other words")
     var page = Lines.editable(Lines.document(Lines.line("p", "plain words"), other))
 
-    #expect(page.toggleStyle(.bold, of: "p", in: 0..<5))
+    let changed = page.toggleStyle(.bold, of: "p", in: 0..<5)
 
+    #expect(changed)
     #expect(
       Lines.written("p", in: page)
         == Lines.block("p", words: [Lines.run("plain", styles: Self.bold), Lines.run(" words")]))
@@ -30,8 +31,9 @@ import Testing
   @Test func a_toggle_in_a_to_do_s_words_is_allowed() {
     var page = Lines.editable(Lines.document(Lines.line("t", "task", props: Self.todoProps, "Pay rent")))
 
-    #expect(page.toggleStyle(.italic, of: "t", in: 0..<3))
+    let changed = page.toggleStyle(.italic, of: "t", in: 0..<3)
 
+    #expect(changed)
     #expect(
       Lines.written("t", in: page)
         == Lines.block(
@@ -41,21 +43,25 @@ import Testing
 
   @Test func nothing_changes_where_the_page_refuses() {
     var unreadable = Lines.editable("not json")
-    #expect(!unreadable.toggleStyle(.bold, of: "p", in: 0..<4))
+    let onUnreadable = unreadable.toggleStyle(.bold, of: "p", in: 0..<4)
+    #expect(!onUnreadable)
     #expect(unreadable.document == "not json")
 
     let stored = Lines.document(Lines.line("p", "plain words"))
     var page = Lines.editable(stored)
-    #expect(!page.toggleStyle(.bold, of: "missing", in: 0..<4))
-    #expect(!page.toggleStyle(.bold, of: "p", in: 2..<2))
+    let onUnknown = page.toggleStyle(.bold, of: "missing", in: 0..<4)
+    let onEmpty = page.toggleStyle(.bold, of: "p", in: 2..<2)
+    #expect(!onUnknown)
+    #expect(!onEmpty)
     #expect(page.document == stored)
   }
 
   @Test func a_range_inside_a_pair_takes_the_whole_character() throws {
     var words = InlineContent(.string("a😀b"))
 
-    #expect(words.toggle(.bold, in: 2..<3))
+    let changed = words.toggle(.bold, in: 2..<3)
 
+    #expect(changed)
     let (got, wanted) = try Self.written(words, [Lines.run("a"), Lines.run("😀", styles: Self.bold), Lines.run("b")])
     #expect(got == wanted)
   }
@@ -63,8 +69,9 @@ import Testing
   @Test func a_range_that_begins_after_a_chip() throws {
     var words = InlineContent(try JSON.parse("[\(Lines.run("a ")),\(Self.chipJSON),\(Lines.run(" b"))]"))
 
-    #expect(words.toggle(.bold, in: 3..<5))
+    let changed = words.toggle(.bold, in: 3..<5)
 
+    #expect(changed)
     let (got, wanted) = try Self.written(words, [Lines.run("a "), Self.chipJSON, Lines.run(" b", styles: Self.bold)])
     #expect(got == wanted)
   }
@@ -72,8 +79,9 @@ import Testing
   @Test func a_range_that_begins_after_an_emoji() throws {
     var words = InlineContent(.string("a😀b"))
 
-    #expect(words.toggle(.bold, in: 3..<4))
+    let changed = words.toggle(.bold, in: 3..<4)
 
+    #expect(changed)
     let (got, wanted) = try Self.written(words, [Lines.run("a😀"), Lines.run("b", styles: Self.bold)])
     #expect(got == wanted)
   }
