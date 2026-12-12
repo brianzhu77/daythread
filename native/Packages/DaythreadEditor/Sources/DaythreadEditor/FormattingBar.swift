@@ -27,6 +27,8 @@
   final class FormattingBar {
     struct Actions {
       var lineStyle: (LineStyle) -> Void
+      /// Whether the line takes `style` (`canSetLineStyle`): asked when Aa's menu opens, never per keystroke.
+      var canSet: (LineStyle) -> Bool
       var insert, outdent, indent, undo, redo, hideKeyboard: () -> Void
     }
 
@@ -42,19 +44,27 @@
     let undoItem: UIBarButtonItem
     let redoItem: UIBarButtonItem
     let hideKeyboardItem: UIBarButtonItem
+    private let actions: Actions
+    /// What the bar shows now: Aa's menu reads it when it opens.
+    private var shown: BarState?
 
     init(actions: Actions) {
-      func item(_ label: String, _ symbol: String, _ act: @escaping () -> Void) -> UIBarButtonItem {
-        // The toolbar lays its glass groups out at their natural width, centred, and does not shrink them: at the
-        // default symbol scale the seven items are 419 points wide, wider than a 402-point phone, and the first and
-        // last groups were cut at the screen's edges. At the medium scale they are 390.
-        let image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(scale: .medium))
-        let made = UIBarButtonItem(primaryAction: UIAction(title: label, image: image) { _ in act() })
+      self.actions = actions
+      // The toolbar lays its glass groups out at their natural width, centred, and does not shrink them: at the
+      // default symbol scale the seven items are 419 points wide, wider than a 402-point phone, and the first and
+      // last groups were cut at the screen's edges. At the medium scale they are 390.
+      func symbol(_ name: String) -> UIImage? {
+        UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(scale: .medium))
+      }
+      func item(_ label: String, _ name: String, _ act: @escaping () -> Void) -> UIBarButtonItem {
+        let made = UIBarButtonItem(primaryAction: UIAction(title: label, image: symbol(name)) { _ in act() })
         made.accessibilityLabel = label
         return made
       }
-      // Aa and `+` stand in their places, off, until their menu and list are built.
-      lineStyleItem = item("Line style", "textformat") {}
+      // Aa is a menu and nothing else: a tap opens it. Its items are made when it opens (`uncached`), from the state
+      // shown then, so nothing of it is read per keystroke or per row.
+      lineStyleItem = UIBarButtonItem(title: "Line style", image: symbol("textformat"), primaryAction: nil, menu: nil)
+      lineStyleItem.accessibilityLabel = "Line style"
       insertItem = item("Insert block", "plus", actions.insert)
       outdentItem = item("Outdent", "decrease.indent", actions.outdent)
       indentItem = item("Indent", "increase.indent", actions.indent)
@@ -75,10 +85,19 @@
       toolbar.frame = accessory.bounds
       toolbar.autoresizingMask = [.flexibleWidth, .flexibleHeight]
       accessory.addSubview(toolbar)
+      lineStyleItem.menu = UIMenu(children: [
+        UIDeferredMenuElement.uncached { [weak self] completion in
+          guard let self, let state = self.shown else { return completion([]) }
+          completion(self.lineStyleMenu(for: state).children)
+        }
+      ])
     }
 
     /// Each item's state from `state`, set only where it changes: a keystroke sets nothing that stayed the same.
     func show(_ state: BarState) {
+      shown = state
+      set(lineStyleItem, state.style != nil)
+      set(insertItem, state.canInsert)
       set(outdentItem, state.canOutdent)
       set(indentItem, state.canIndent)
       set(undoItem, state.canUndo)
@@ -89,9 +108,18 @@
       if item.isEnabled != enabled { item.isEnabled = enabled }
     }
 
-    /// Aa's menu of the eight line styles (empty until Aa's menu is built).
+    /// Aa's menu: the eight line styles in the web's order, the line's own checked and on (Ruling 4), each other off
+    /// where the line would not take it (`canSet`: D90 on a to-do, D94 for a heading); an item sets the line's style.
     func lineStyleMenu(for state: BarState) -> UIMenu {
-      UIMenu(children: [])
+      UIMenu(
+        children: LineStyle.allCases.map { style in
+          let checked = style == state.style
+          let lineStyle = actions.lineStyle
+          return UIAction(
+            title: style.title, attributes: checked || actions.canSet(style) ? [] : .disabled,
+            state: checked ? .on : .off
+          ) { _ in lineStyle(style) }
+        })
     }
   }
 #endif
