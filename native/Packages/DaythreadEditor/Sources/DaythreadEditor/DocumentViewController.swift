@@ -629,9 +629,21 @@
       var usefulLength: Int
       var items: [SlashList.Item]
       var opener: EditablePage.SlashOpener = .typed
+      /// Opened by `+`: the line's words before `trigger` (UTF-16, a chip one unit), its anchor, as the `/` is a typed
+      /// list's. Nil for a typed list.
+      var prefix: String? = nil
 
       /// The offset the query starts at: after the `/`, or at `trigger` itself when no `/` was typed.
       var queryStart: Int { opener == .typed ? trigger + 1 : trigger }
+
+      /// Whether the list still stands where it was opened in `words`: its `/` at `trigger`, or, opened by `+`, the
+      /// words before `trigger` the same. Otherwise the query would be words he did not type there, and it closes.
+      func isAnchored(in words: NSString) -> Bool {
+        switch opener {
+        case .typed: trigger < words.length && words.character(at: trigger) == 0x2F
+        case .button: trigger <= words.length && prefix == words.substring(to: trigger)
+        }
+      }
     }
 
     /// The `/` list open, shown or hidden (Ruling 3); nil while it is closed.
@@ -2086,11 +2098,12 @@
       // read now, the rows would be refused against the page's line without them.
       if slash != nil, line.text == line.syncedText { readSlash(in: line) }
       if dateList != nil, line.text == line.syncedText { readDateList(in: line) }
-      // A typed change reports its selection before its words are read: its own report refreshes the bar, once. With
-      // the words not yet read (text marked) a selection that turns `+` on or off refreshes it now.
+      // A typed change reports its selection before its words are read: its own report refreshes the bar, once. While
+      // text is marked the words are not read and no report follows a selection: one that turns `+` on or off
+      // refreshes it now.
       if line.text == line.syncedText {
         refreshBar(for: line)
-      } else if let shown = barState, line === barLine,
+      } else if line.markedTextRange != nil, let shown = barState, line === barLine,
         Self.canInsert(style: shown.style, selection: line.selectedRange) != shown.canInsert
       {
         refreshBar(for: line)
@@ -2144,7 +2157,8 @@
       if dateList != nil { closeDateList() }
       if slash != nil { closeSlash() }
       let opened = SlashState(
-        row: ready.id, trigger: caret.location, query: "", usefulLength: 0, items: SlashList.all, opener: .button)
+        row: ready.id, trigger: caret.location, query: "", usefulLength: 0, items: SlashList.all, opener: .button,
+        prefix: (line.text as NSString).substring(to: caret.location))
       slash = opened
       showSlashRows(opened, in: line, opening: true)
       announce(Self.choices(opened.items.count))
@@ -2277,7 +2291,7 @@
       lastRead = nil
       guard var page = editedPage, let workspace, let pageID = shownPageID else { return false }
       let caret = line.selectedRange
-      guard caret.length == 0, caret.location >= opened.queryStart,
+      guard caret.length == 0, caret.location >= opened.queryStart, opened.isAnchored(in: line.text as NSString),
         let placed = page.pick(kind, in: opened.row, removing: opened.trigger..<caret.location, opener: opened.opener)
       else {
         if read { report() }
@@ -2293,7 +2307,8 @@
 
     /// Ruling 9's rules, read off `line` as it is now: closed when the line is not the list's or has given the
     /// keyboard up, its selection is not empty, the caret is not after the `/` (or, opened by `+`, is before where it
-    /// opened, Ruling 3), or a typed `/` is gone from its offset; else the query (the words from after the `/`, or from
+    /// opened, Ruling 3), or the list lost its anchor (`isAnchored`: a typed `/` gone from its offset, or the words
+    /// before where `+` opened it changed); else the query (the words from after the `/`, or from
     /// where `+` opened it, to the caret) is filtered, the rows shown, hidden while nothing is listed and closed once
     /// the query is more than 3 longer than the last that listed something (Ruling 3). While text is marked the rows
     /// stay as they are (Ruling 10). `afresh`: the rows are drawn again though the query is the same (the page under
@@ -2305,7 +2320,7 @@
       let words = line.text as NSString
       let caret = line.selectedRange
       guard caret.length == 0, caret.location >= state.queryStart, caret.location <= words.length,
-        state.opener == .button || words.character(at: state.trigger) == 0x2F
+        state.isAnchored(in: words)
       else { return closeSlash() }
       let query = words.substring(
         with: NSRange(location: state.queryStart, length: caret.location - state.queryStart))
