@@ -52,6 +52,16 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     }
   }
 
+  /// The stored page's top-level lines, in order: each line's type, its heading level (0 for none) and its words.
+  private static func topLines(_ document: String) throws -> [String] {
+    let blocks = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(document.utf8)) as? [[String: Any]])
+    return blocks.map { block in
+      let words = (block["content"] as? [[String: Any]] ?? []).compactMap { $0["text"] as? String }.joined()
+      let level = (block["props"] as? [String: Any])?["level"] as? Int ?? 0
+      return "\(block["type"] as? String ?? "") \(level) \(words)"
+    }
+  }
+
   /// Waits up to `timeout` seconds for the element's `isEnabled` to be `enabled`.
   @MainActor
   private func waitUntil(_ element: XCUIElement, isEnabled enabled: Bool, timeout: TimeInterval = 5) -> Bool {
@@ -228,6 +238,84 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     XCTAssertTrue(window.contains(panelFrame), "the panel \(panelFrame) inside the window \(window)")
     XCTAssertGreaterThan(panelFrame.minY, app.focusedLine.frame.maxY, "the panel \(panelFrame) not below the new line")
     XCTAssertLessThanOrEqual(panelFrame.maxY, barTop - 10, "the panel \(panelFrame) clear of the bar at \(barTop)")
+  }
+
+  /// The caret at the end of `Long walk`, a top-level bullet: `Line style` opens Aa's menu, and its `Heading 2` makes the
+  /// server's line a heading of level 2 with its words kept.
+  @MainActor
+  func testAaTurnsALineIntoAHeading() async throws {
+    let server = try linesServer()
+    let page = try Self.linesPage
+    let seeded = try Self.topLines(try await server.document(of: page))
+    XCTAssertTrue(seeded.contains("bulletListItem 0 Long walk"), "the seed: Long walk a top-level bullet")
+
+    let app = try openToday()
+    caret(atTheEndOf: "Long walk", in: app)
+    let aa = app.toolbars.buttons["Line style"]
+    XCTAssertTrue(aa.waitForExistence(timeout: 5), "the bar's Line style")
+    XCTAssertTrue(waitUntil(aa, isEnabled: true), "Line style off in Long walk")
+
+    aa.tap()
+
+    let heading = app.buttons["Heading 2"]
+    XCTAssertTrue(heading.waitForExistence(timeout: 5), "Aa's menu shows no Heading 2")
+    // Before the touch: the server's line is still the bullet.
+    let before = try Self.topLines(try await server.document(of: page))
+    XCTAssertTrue(before.contains("bulletListItem 0 Long walk"), "Long walk not a bullet before the touch: \(before)")
+
+    heading.tap()
+
+    try await server.requireSoon("Long walk a heading of level 2") {
+      try Self.topLines(try await server.document(of: page)).contains("heading 2 Long walk")
+    }
+    let after = try Self.topLines(try await server.document(of: page))
+    XCTAssertFalse(after.contains("bulletListItem 0 Long walk"), "the bullet kept beside the heading: \(after)")
+  }
+
+  /// The caret at the end of `Long walk`: `Insert block` opens the `/` list with nothing typed in the line; a tap on its
+  /// `Heading 2` row puts an empty heading line right after `Long walk` on the server, `Long walk` unchanged.
+  @MainActor
+  func testPlusOpensTheSlashList() async throws {
+    let server = try linesServer()
+    let page = try Self.linesPage
+    let seeded = try Self.topLines(try await server.document(of: page))
+    let walk = try XCTUnwrap(seeded.firstIndex(of: "bulletListItem 0 Long walk"), "the seed: Long walk a bullet")
+
+    let app = try openToday()
+    caret(atTheEndOf: "Long walk", in: app)
+    let plus = app.toolbars.buttons["Insert block"]
+    XCTAssertTrue(plus.waitForExistence(timeout: 5), "the bar's Insert block")
+    XCTAssertTrue(waitUntil(plus, isEnabled: true), "Insert block off in Long walk")
+    let panel = app.collectionViews["caretList"]
+    // Before the touch: no list.
+    XCTAssertFalse(panel.exists && panel.cells.count > 0, "the list open before the touch")
+
+    plus.tap()
+
+    let headingRow = panel.cells.matching(NSPredicate(format: "label == %@", "Heading 2")).firstMatch
+    XCTAssertTrue(panel.cells.staticTexts["Heading 2"].waitForExistence(timeout: 5), "the list's Heading 2 row")
+    XCTAssertEqual(app.focusedLine.value as? String, "Long walk", "Insert block wrote in the line")
+    let panelFrame = panel.frame
+    for _ in 0..<5 where !panelFrame.contains(headingRow.frame) {
+      let middle = panel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      middle.press(
+        forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -52)), withVelocity: .slow,
+        thenHoldForDuration: 0.1)
+    }
+    XCTAssertTrue(
+      panelFrame.contains(headingRow.frame), "the row \(headingRow.frame) wholly inside the panel \(panelFrame)")
+
+    headingRow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+    try await server.requireSoon("an empty heading right after Long walk") {
+      let lines = try Self.topLines(try await server.document(of: page))
+      guard let at = lines.firstIndex(of: "bulletListItem 0 Long walk"), at + 1 < lines.count else { return false }
+      return lines[at + 1] == "heading 2 "
+    }
+    var wanted = seeded
+    wanted.insert("heading 2 ", at: walk + 1)
+    let stored = try Self.topLines(try await server.document(of: page))
+    XCTAssertEqual(stored, wanted)
   }
 
   /// A double tap on `walk` in `Long walk` selects it; ⌘B, a real key with the software keyboard up, reaches the

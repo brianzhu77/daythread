@@ -619,14 +619,19 @@
       var endsComposition: Bool
     }
 
-    /// The `/` list open in a row: its `/`'s offset, the query read last, the UTF-16 length of the last query that
-    /// listed an item, and the items listed.
+    /// The `/` list open in a row: where its query starts (the `/`'s offset when typed; the caret's when the bar's `+`
+    /// opened it, Ruling 1), the query read last, the UTF-16 length of the last query that listed an item, the items
+    /// listed, and how it was opened.
     struct SlashState: Equatable {
       let row: String
       let trigger: Int
       var query: String
       var usefulLength: Int
       var items: [SlashList.Item]
+      var opener: EditablePage.SlashOpener = .typed
+
+      /// The offset the query starts at: after the `/`, or at `trigger` itself when no `/` was typed.
+      var queryStart: Int { opener == .typed ? trigger + 1 : trigger }
     }
 
     /// The `/` list open, shown or hidden (Ruling 3); nil while it is closed.
@@ -2081,8 +2086,15 @@
       // read now, the rows would be refused against the page's line without them.
       if slash != nil, line.text == line.syncedText { readSlash(in: line) }
       if dateList != nil, line.text == line.syncedText { readDateList(in: line) }
-      // A typed change reports its selection before its words are read: its own report refreshes the bar, once.
-      if line.text == line.syncedText { refreshBar(for: line) }
+      // A typed change reports its selection before its words are read: its own report refreshes the bar, once. With
+      // the words not yet read (text marked) a selection that turns `+` on or off refreshes it now.
+      if line.text == line.syncedText {
+        refreshBar(for: line)
+      } else if let shown = barState, line === barLine,
+        Self.canInsert(style: shown.style, selection: line.selectedRange) != shown.canInsert
+      {
+        refreshBar(for: line)
+      }
     }
 
     // MARK: the list open at a line
@@ -2109,12 +2121,39 @@
       // A `/` typed in the `@` list's query is the date's (`@11/20`): never both lists (Ruling 10).
       guard dateList == nil, let typed = lastRead, let trigger = slashOpening(in: line, after: typed) else { return }
       lastRead = nil
-      let opened = SlashState(row: typed.row, trigger: trigger, query: "", usefulLength: 0, items: SlashList.all)
+      let opened = SlashState(
+        row: typed.row, trigger: trigger, query: "", usefulLength: 0, items: SlashList.all, opener: .typed)
       slash = opened
       showSlashRows(opened, in: line, opening: true)
       // VoiceOver hears the count once, at open (Ruling 15); its focus stays on the line.
       announce(Self.choices(opened.items.count))
     }
+
+    /// The bar's `+` (§19.7, Rulings 1 to 3): his composition committed and the words waiting read first
+    /// (`readyForChange`), any list open at the caret closed, then the `/` list opened at the caret with nothing typed
+    /// and nothing inserted, its query starting there. Refused (false, nothing opened, what was read reported) in a
+    /// to-do (D98) and over a selection (Ruling 2), read off the line after the commit, whatever the item showed.
+    @discardableResult
+    func openSlashFromButton(in line: LineTextView) -> Bool {
+      guard let ready = readyForChange(line) else { return false }
+      let caret = line.selectedRange
+      guard caret.length == 0, let style = editedPage?.lineStyle(of: ready.id), Self.takesInsert(style) else {
+        if ready.read { report() }
+        return false
+      }
+      if dateList != nil { closeDateList() }
+      if slash != nil { closeSlash() }
+      let opened = SlashState(
+        row: ready.id, trigger: caret.location, query: "", usefulLength: 0, items: SlashList.all, opener: .button)
+      slash = opened
+      showSlashRows(opened, in: line, opening: true)
+      announce(Self.choices(opened.items.count))
+      if ready.read { report() }
+      return true
+    }
+
+    /// Whether `+` may open the list in a line of `style`: not in a to-do (D98), whose line takes no other kind.
+    static func takesInsert(_ style: LineStyle) -> Bool { style != .todo }
 
     /// The words VoiceOver hears when the list opens: the count of rows listed, refused ones included.
     static func choices(_ count: Int) -> String {
@@ -2206,7 +2245,7 @@
       let rows = state.items.map { item in
         CaretList.Row(
           title: item.title, secondary: nil,
-          pickable: editedPage?.canPick(item.kind, in: state.row, removing: removing) == true)
+          pickable: editedPage?.canPick(item.kind, in: state.row, removing: removing, opener: state.opener) == true)
       }
       showCaretList(
         rows, anchor: NSRange(location: state.trigger, length: caret - state.trigger), in: line,
@@ -2238,8 +2277,8 @@
       lastRead = nil
       guard var page = editedPage, let workspace, let pageID = shownPageID else { return false }
       let caret = line.selectedRange
-      guard caret.length == 0, caret.location > opened.trigger,
-        let placed = page.pick(kind, in: opened.row, removing: opened.trigger..<caret.location)
+      guard caret.length == 0, caret.location >= opened.queryStart,
+        let placed = page.pick(kind, in: opened.row, removing: opened.trigger..<caret.location, opener: opened.opener)
       else {
         if read { report() }
         return false
@@ -2253,22 +2292,23 @@
     }
 
     /// Ruling 9's rules, read off `line` as it is now: closed when the line is not the list's or has given the
-    /// keyboard up, its selection is not empty, the caret is not after the `/`, or the `/` is gone from its offset;
-    /// else the query (the words from after the `/` to the caret) is filtered, the rows shown, hidden while nothing is
-    /// listed and closed once the query is more than 3 longer than the last that listed something (Ruling 3). While
-    /// text is marked the rows stay as they are (Ruling 10). `afresh`: the rows are drawn again though the query is the
-    /// same (the page under them changed).
+    /// keyboard up, its selection is not empty, the caret is not after the `/` (or, opened by `+`, is before where it
+    /// opened, Ruling 3), or a typed `/` is gone from its offset; else the query (the words from after the `/`, or from
+    /// where `+` opened it, to the caret) is filtered, the rows shown, hidden while nothing is listed and closed once
+    /// the query is more than 3 longer than the last that listed something (Ruling 3). While text is marked the rows
+    /// stay as they are (Ruling 10). `afresh`: the rows are drawn again though the query is the same (the page under
+    /// them changed).
     private func readSlash(in line: LineTextView, afresh: Bool = false) {
       guard var state = slash else { return }
       guard line.rowID == state.row, line.isFirstResponder else { return closeSlash() }
       guard line.markedTextRange == nil else { return }
       let words = line.text as NSString
       let caret = line.selectedRange
-      guard caret.length == 0, caret.location > state.trigger, state.trigger < words.length,
-        words.character(at: state.trigger) == 0x2F
+      guard caret.length == 0, caret.location >= state.queryStart, caret.location <= words.length,
+        state.opener == .button || words.character(at: state.trigger) == 0x2F
       else { return closeSlash() }
       let query = words.substring(
-        with: NSRange(location: state.trigger + 1, length: caret.location - state.trigger - 1))
+        with: NSRange(location: state.queryStart, length: caret.location - state.queryStart))
       let queryChanged = query != state.query
       if queryChanged {
         state.query = query
@@ -3339,7 +3379,14 @@
             guard let self, let line = self.focusedLine else { return }
             self.setLineStyle(style, in: line)
           },
-          insert: {},
+          canSet: { [weak self] style in
+            guard let self, let line = self.focusedLine else { return false }
+            return self.canSetLineStyle(style, in: line)
+          },
+          insert: { [weak self] in
+            guard let self, let line = self.focusedLine else { return }
+            self.openSlashFromButton(in: line)
+          },
           outdent: { [weak self] in self?.nestFromBar(.shiftTab) },
           indent: { [weak self] in self?.nestFromBar(.tab) },
           undo: { [weak self] in self?.undoFromBar(redoing: false) },
@@ -3368,12 +3415,17 @@
       }
       hearUndo(of: line)
       let state = BarState(
-        style: facts.style, canInsert: facts.style != nil && facts.style != .todo && line.selectedRange.length == 0,
+        style: facts.style, canInsert: Self.canInsert(style: facts.style, selection: line.selectedRange),
         canOutdent: facts.canOutdent, canIndent: facts.canIndent, canUndo: line.undoManager?.canUndo ?? false,
         canRedo: line.undoManager?.canRedo ?? false)
       guard state != barState else { return }
       barState = state
       formattingBar.show(state)
+    }
+
+    /// `+` on: a line with a style that takes it, and no words selected (Ruling 2).
+    static func canInsert(style: LineStyle?, selection: NSRange) -> Bool {
+      style.map(takesInsert) == true && selection.length == 0
     }
 
     /// The bar hears the undo manager of the line it shows: an undo, a redo or a typing group closed can change what

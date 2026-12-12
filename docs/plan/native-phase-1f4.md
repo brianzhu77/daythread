@@ -987,6 +987,16 @@ Taken into this slice: 1f.3b's fix wave item 4, the highlight kept by title acro
 
 ### Task 8
 
+- Runs (each alone inside the lock): the two new suites 7.1 s of tests (`✔ Test run with 13 tests in 3 suites passed
+  after 7.052 seconds.`); with `SlashOpenTests`, `SlashPickScreenTests`, `SlashKeyTests`, `FormattingBarTests` and
+  `StyleKeyTests`, `✔ Test run with 86 tests in 8 suites passed after 25.146 seconds.`; all of `DaythreadEditorTests`
+  5 min 30 s (21:16:42 to 21:22:12, `passed after 319.673 seconds`); the Catalyst build 20 s; `BarUITests` alone 3 min
+  54 s with its servers (eight tests, 16.1 s to 30.8 s each; the two new 20.5 s and 19.0 s: part a grows by about 40 s).
+  Nothing is read per keystroke for Aa: its eight items and their `canSet` answers are made when the menu opens. The
+  keystroke path gains nothing: `show` sets Aa's and `+`'s `isEnabled` only when they change, and the selection
+  report's new branch runs only while the words differ from `syncedText` (text marked) and only refreshes when the
+  selection turns `+` on or off.
+
 ### Task 9
 
 ### Task 10
@@ -1433,6 +1443,63 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
   scale (384) too; this simulator is the only one allowed, so it is not measured.
 
 ### Task 8
+
+- **Built.** `FormattingBar.Actions` gains `canSet: (LineStyle) -> Bool` (the controller's `canSetLineStyle` on the
+  focused line; false without one). Aa is `UIBarButtonItem(title: "Line style", image:, primaryAction: nil, menu:)`,
+  the same `textformat` symbol at the medium scale (no title shown, no wider: `testTheBarFitsTheScreen` passes), whose
+  menu is one `UIDeferredMenuElement.uncached` that hands over `lineStyleMenu(for:)`'s children for the state shown
+  last (`show` keeps it). `lineStyleMenu(for:)`: eight `UIAction`s in `LineStyle.allCases`' order titled by
+  `LineStyle.title`, `.on` for `state.style`, `.disabled` where `canSet` says no unless checked; each calls
+  `actions.lineStyle`, which is `setLineStyle(_:in:)` on the focused line. `show` now sets Aa on for any style and `+`
+  from `canInsert`.
+- **`+`.** `SlashState` gains `opener` (default `.typed`) and `queryStart` (`trigger + 1` typed, `trigger` from `+`).
+  `openSlashFromButton(in:)`: `readyForChange`, then refused (what was read reported) over a selection or where the
+  line's style is nil or To-do, read after the commit; else the `@` list and any `/` list closed, the list opened at the
+  caret (`trigger` = caret, nothing inserted), `9 choices` announced, what was read reported. `readSlash` reads the
+  query from `queryStart` and, with `.button`, checks no `/` and closes when the caret goes before `trigger`;
+  `showSlashRows` and `pickSlash` pass the opener to `canPick` and `pick`. A typed `/` list is unchanged.
+- **Aa with a list from `+` open** keeps it, as a block key keeps a typed `/`'s list: the kind changes through
+  `restructure`, the redraw reads the list again from the same `trigger` and caret, the rows stay (the opener `.button`).
+  Pinned by `InsertBlockTests.aa_with_the_list_from_plus_open_keeps_it`. On the real screen the Aa test does not open a
+  list first; whether the system menu's presentation takes the keyboard from the line was not seen to (the Aa test's
+  line kept its words and the server's kind changed; no assertion on the keyboard).
+- **Task 7's review finding, measured.** Text differs from `syncedText` at a selection report in two cases: inside a
+  typed change, before its read (its own text report refreshes right after, with the caret's final selection), and
+  while text is marked (`read` does not absorb marked words). The second leaves `+` stale: a probe (not committed)
+  with the focused line composing `nihao`, then `selectedRange = {11, 3}` set while still marked, read
+  `canInsert=Optional(true) item=true` with nothing refreshed (`refreshes=5` before and after); `setMarkedText` with a
+  selected range refreshes through its own text report. So `lineSelectionDidChange` now also refreshes when the words
+  are not read yet and the selection turns `+` on or off (`canInsert(style:selection:)`, one rule for both). Pinned by
+  `a_selection_while_he_composes_turns_plus_off_and_on` (committed red on its own after the probe; with the new branch
+  made `else if false`, not committed: `✘ … recorded an issue at InsertBlockTests.swift:188:9: Expectation failed:
+  !shown.insertItem.isEnabled` and `:189:9: … barState?.canInsert == false`). A selection made right after typing is
+  pinned in `plus_is_off_in_a_to_do_and_over_a_selection` (off, then on once collapsed), which also shows a stale `+`
+  shown on over a selection opens nothing: `openSlashFromButton` refuses by itself.
+- **Aa's menu on the real screen** exposes its items as buttons: `app.buttons["Heading 2"]` found it.
+- **Tests beyond the brief:** `aa_with_the_list_from_plus_open_keeps_it`,
+  `a_selection_while_he_composes_turns_plus_off_and_on` (`InsertBlockTests`, 8 tests); `aa_lists_…` also checks that
+  Aa's menu is one deferred element. `aa_is_off_on_a_line_with_no_style` drives `show` with `style: nil`: every line
+  the app edits has a style (`lineStyle(of:)` is nil only for a block that holds no caret).
+- **Red** (`cee50d88`): `InsertBlockTests.swift:84:24: error: value of type 'DocumentViewController.SlashState' has no
+  member 'opener'`, `:148:36: error: value of type 'DocumentViewController' has no member 'openSlashFromButton'`,
+  `** TEST FAILED **`. `BarUITests`: `testAaTurnsALineIntoAHeading` `XCTAssertTrue failed - Line style off in Long
+  walk`; `testPlusOpensTheSlashList` `XCTAssertTrue failed - Insert block off in Long walk`.
+- **Green.** The two suites `✔ Test run with 13 tests in 3 suites passed after 7.052 seconds.` (before the second red);
+  with `SlashOpenTests`, `SlashPickScreenTests`, `SlashKeyTests`, `FormattingBarTests`, `StyleKeyTests`: `✔ Test run with
+  86 tests in 8 suites passed after 25.146 seconds.`; all of `DaythreadEditorTests`: `Test run with 751 tests in 56
+  suites passed after 319.673 seconds with 1 known issue.` (737 in 54 before; this task's 14 in two new suites);
+  `swift test` in the editor package `✔ Test run with 79 tests in 9 suites passed after 0.067 seconds.`; the Catalyst
+  build `** BUILD SUCCEEDED **`; `BarUITests` all eight passed, `testAaTurnsALineIntoAHeading` `(20.453 seconds)`,
+  `testPlusOpensTheSlashList` `(18.956 seconds)`, `testTheBarFitsTheScreen` `(16.072 seconds)`, `** TEST SUCCEEDED **`.
+- **The bites** (Aa's item handler made `{ _ in _ = lineStyle }` and `+`'s action `{}`, not committed, put back,
+  `FormattingBar.swift` byte-identical after): `testAaTurnsALineIntoAHeading`: `caught error: "the server does not hold
+  Long walk a heading of level 2 after 10.0 s"`; `testPlusOpensTheSlashList`: `XCTAssertTrue failed - the list's
+  Heading 2 row`.
+- **Seen on the real screen** (`testTheBarFitsTheScreen`'s screenshot, default size, light, caret at the end of `Long
+  walk`): the four glass capsules whole, `[Aa +]` with both drawn on, `[outdent indent]` with outdent dimmed,
+  `[undo redo]` both dimmed, `[hide keyboard]` on; the first capsule's left edge and the last's right edge a few points
+  in from the screen's sides, nothing cut. Aa's open menu, the list from `+` above the bar, the largest size and dark
+  were not looked at here (Task 11's looks).
 
 ### Task 9
 
