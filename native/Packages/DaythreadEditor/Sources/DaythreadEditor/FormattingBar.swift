@@ -24,9 +24,10 @@
   /// The phone's formatting bar (§19.7, D86): one system toolbar, the focused line's input accessory, in the web's
   /// order less Comment and the dot. Plain bar items, each the system's symbol and the web's label; nothing restyled.
   /// On iPad the same items but undo, redo and hide keyboard (the system's there) go in the shortcuts bar's groups
-  /// (D87), items of their own; the toolbar is then never made.
+  /// (D87), items of their own; the toolbar is then never made. At the accessibility sizes the system's toolbar shows
+  /// its own large-content viewer for each item, from its label and image (measured, Task 9's fix round).
   @MainActor
-  final class FormattingBar: NSObject, UILargeContentViewerInteractionDelegate {
+  final class FormattingBar {
     struct Actions {
       var lineStyle: (LineStyle) -> Void
       /// Whether the line takes `style` (`canSetLineStyle`): asked when Aa's menu opens, never per keystroke.
@@ -53,6 +54,8 @@
     private var madeAccessory: UIView?
     private var madeToolbar: UIToolbar?
     private var assistantItems: AssistantItems?
+    /// The shortcuts bar iPad's groups are in now: an item is in one place at a time.
+    private weak var groupsShownIn: UITextInputAssistantItem?
 
     init(actions: Actions) {
       self.actions = actions
@@ -63,7 +66,6 @@
       undoItem = Self.item("Undo", "arrow.uturn.backward", actions.undo)
       redoItem = Self.item("Redo", "arrow.uturn.forward", actions.redo)
       hideKeyboardItem = Self.item("Hide keyboard", "keyboard.chevron.compact.down", actions.hideKeyboard)
-      super.init()
       lineStyleItem.menu = deferredLineStyleMenu()
     }
 
@@ -92,9 +94,6 @@
         .flexibleSpace(), hideKeyboardItem,
       ]
       made.sizeToFit()
-      // Measured: the system's toolbar shows no large-content viewer of its own (no interaction on it or its
-      // buttons at the accessibility sizes), so it is given one; it acts only at those sizes.
-      made.addInteraction(UILargeContentViewerInteraction(delegate: self))
       madeToolbar = made
       return made
     }
@@ -121,17 +120,20 @@
     }
 
     /// iPad's groups added to the system's own in `assistant` (Ruling 9): Aa and `+` after its leading groups, outdent
-    /// and indent before its trailing ones; its undo, redo and paste stay.
+    /// and indent before its trailing ones; its undo, redo and paste stay. They leave the shortcuts bar they were in.
     func placeGroups(in assistant: UITextInputAssistantItem) {
       let groups = assistantGroups()
+      if let shownIn = groupsShownIn, shownIn !== assistant { removeGroups() }
+      groupsShownIn = assistant
       assistant.leadingBarButtonGroups = assistant.leadingBarButtonGroups.filter { $0 !== groups.leading } + [groups.leading]
       assistant.trailingBarButtonGroups =
         [groups.trailing] + assistant.trailingBarButtonGroups.filter { $0 !== groups.trailing }
     }
 
-    /// iPad's groups taken out of `assistant`, the system's left as they are.
-    func removeGroups(from assistant: UITextInputAssistantItem) {
-      guard let assistantItems else { return }
+    /// iPad's groups taken out of the shortcuts bar they are in, the system's left as they are.
+    func removeGroups() {
+      guard let assistantItems, let assistant = groupsShownIn else { return }
+      groupsShownIn = nil
       if assistant.leadingBarButtonGroups.contains(where: { $0 === assistantItems.leading }) {
         assistant.leadingBarButtonGroups.removeAll { $0 === assistantItems.leading }
       }
@@ -198,8 +200,6 @@
     private static func item(_ label: String, _ name: String, _ act: @escaping () -> Void) -> UIBarButtonItem {
       let made = UIBarButtonItem(primaryAction: UIAction(title: label, image: symbol(name)) { _ in act() })
       made.accessibilityLabel = label
-      // The viewer's alone: the bar's own image stays at the medium scale.
-      made.largeContentSizeImage = UIImage(systemName: name)
       return made
     }
 
@@ -207,63 +207,8 @@
     private static func lineStyleItem() -> UIBarButtonItem {
       let made = UIBarButtonItem(title: "Line style", image: symbol("textformat"), primaryAction: nil, menu: nil)
       made.accessibilityLabel = "Line style"
-      made.largeContentSizeImage = UIImage(systemName: "textformat")
       made.isEnabled = false
       return made
-    }
-
-    // MARK: the large-content viewer
-
-    /// The toolbar's items less its spaces, in order: one button each.
-    private var shownItems: [UIBarButtonItem] {
-      [lineStyleItem, insertItem, outdentItem, indentItem, undoItem, redoItem, hideKeyboardItem]
-    }
-
-    /// The frames of the toolbar's buttons, in the toolbar's space, left to right: the outermost controls the system
-    /// draws for its items. Empty until it has drawn one for every item.
-    func buttonFrames() -> [CGRect] {
-      guard let madeToolbar else { return [] }
-      func controls(in view: UIView) -> [UIControl] {
-        view.subviews.flatMap { sub -> [UIControl] in
-          if let control = sub as? UIControl, !control.isHidden { return [control] }
-          return controls(in: sub)
-        }
-      }
-      let frames = controls(in: madeToolbar).map { $0.convert($0.bounds, to: madeToolbar) }.sorted { $0.minX < $1.minX }
-      return frames.count == shownItems.count ? frames : []
-    }
-
-    func largeContentViewerInteraction(
-      _ interaction: UILargeContentViewerInteraction, itemAt point: CGPoint
-    ) -> (any UILargeContentViewerItem)? {
-      guard let index = buttonFrames().firstIndex(where: { $0.contains(point) }) else { return nil }
-      return BarItemLargeContent(shownItems[index])
-    }
-
-    /// Lifting the finger on an item that is on acts as a tap on it, as on the system's bars. Aa is a menu with no
-    /// action: lifting on it does nothing.
-    func largeContentViewerInteraction(
-      _ interaction: UILargeContentViewerInteraction, didEndOn item: (any UILargeContentViewerItem)?, at point: CGPoint
-    ) {
-      guard let content = item as? BarItemLargeContent, content.barItem.isEnabled else { return }
-      content.barItem.primaryAction?.performWithSender(nil, target: nil)
-    }
-  }
-
-  /// One bar item as the large-content viewer shows it: its label and its symbol.
-  @MainActor
-  final class BarItemLargeContent: NSObject, UILargeContentViewerItem {
-    let barItem: UIBarButtonItem
-    let showsLargeContentViewer = true
-    let largeContentTitle: String?
-    let largeContentImage: UIImage?
-    let scalesLargeContentImage = true
-    let largeContentImageInsets = UIEdgeInsets.zero
-
-    init(_ barItem: UIBarButtonItem) {
-      self.barItem = barItem
-      largeContentTitle = barItem.accessibilityLabel
-      largeContentImage = barItem.largeContentSizeImage ?? barItem.image
     }
   }
 #endif
