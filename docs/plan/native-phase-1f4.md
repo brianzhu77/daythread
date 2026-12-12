@@ -1,0 +1,999 @@
+# Native app, phase 1f.4 (the formatting bar and styles): implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
+> superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** While a line of a day page has the keyboard, the phone shows the web's phone bar as the keyboard's own
+`UIToolbar`: Aa (the eight line styles, the line's own checked, the rest off where the page would refuse), `+` (the `/`
+list at the caret, nothing typed, off in a to-do), outdent and indent (off where the page would refuse), undo and redo
+(off when the line has nothing to undo or redo), and hide keyboard. iPad puts Aa, `+`, outdent and indent in the
+keyboard's shortcuts bar; the Mac has a Format menu with the eight line styles and five text styles. ⌘B, ⌘I, ⌘U,
+⇧⌘S and ⌘E toggle bold, italic, underline, strike and code over a selection exactly as the web's editor does
+(BlockNote's `toggleStyles`, held by shared cases), and ⌥⌘0 to ⌥⌘3, ⇧⌘7, ⇧⌘8, ⇧⌘9 and ⌥⌘Q set the line's kind by
+the page's rules. The edit menu over a selection gains Strike and Code. Before any of it, the `@` list keeps its
+highlighted day when the width crosses 900 points.
+
+**Architecture:** The web's export script gains `fixtures/core/styles/toggle.json`, made by BlockNote's own
+`toggleStyles` run headless (Task 2, its own pull request, no change under `src/`). The Core gets `InlineStyle` and
+`InlineContent.toggle(_:in:)`, tiptap's `toggleMark` over the stored runs, and `EditablePage.toggleStyle(_:of:in:)`
+(Task 3); `LineStyle`, `lineStyle(of:)`, `canSetKind(_:of:)`, `canPress(_:at:)` and the `/` list's pick with no `/`
+(Task 4). The editor gets the style and block actions on `LineTextView` (B/I/U by overriding the system's actions) and
+the edit menu's items (Task 5), the Mac's Format menu built from `AppDelegate` (Task 6), the phone's bar (Task 7), Aa's
+menu and `+` (Task 8), and iPad's groups, VoiceOver and the large-content viewer (Task 9). The cost is measured (Task
+10), the slice looked at and recorded (Task 11); Task 12 is his.
+
+**Tech Stack:** As 1f.3b: Swift 6 language mode, UIKit (`UIToolbar`, `UIBarButtonItem`, `UIMenu`,
+`UIDeferredMenuElement`, `UIKeyCommand`, `UIMenuBuilder`, `UITextInputAssistantItem`, TextKit 2 text views), Swift
+Testing, XCTest. TypeScript in Task 2 only (`scripts/export-core-fixtures.ts`). No change under `src/`; no word on
+screen that the web does not show.
+
+**Spec:** `docs/design/native-phase-1.md` §19 (19.7 in full; D86, D87, D88, D89, D90, D94, D97, D98, D99; 19.9's M1
+and M10; 19.11's 1f.4 tests; 19.12's hand checks; 19.13's 1f.4 list; 19.14's three open questions; the "As built"
+notes at lines 5263, 5337 and 5430; every "As built" note overrules the sentence beside it), and
+`docs/plan/native-phase-1f-spike.md` (it measured nothing of the bar; its item 8 binds: `keyboardWillHide` is posted at
+a drag's begin with no keyboard up). `docs/plan/native-phase-1f3b.md`'s Global Constraints, Rulings, Decisions and fix
+wave bind as copied and corrected below. Where any of these disagrees with the code, the code wins, and this plan says
+so under Corrections.
+
+**Branches:** this plan was written on `claude/native-1f4-plan`, cut from `42562165` (main after slice 1f.3b). **Two
+pull requests**: Task 2 alone, on `claude/native-1f4-web` cut from main (it touches the web's script and `fixtures/`),
+and Tasks 1 and 3 to 12 on `claude/native-1f4` cut from main; that branch merges main (a merge commit, never a rebase)
+once Task 2 is merged, before Task 3.
+
+## Global Constraints
+
+- **Behaviour tests first (Brian, 2026-11-25).** Each task commits its failing behaviour tests on their own, as
+  `test(native): … (red)`, after seeing them fail for the expected reason, and only then the `feat(native): …` or
+  `fix(native): …` that makes them pass. The tests state what a person or a client of the code observes. **Exempt,
+  each with what stands in for the red:** Task 2 (the web's script: no web code changes; the cases are BlockNote's own
+  output, checked by the script's counts and by `--check`); Task 10 (measurements: each new bar shown to fail once with
+  its limit turned to 0.001 ms, not committed); Task 11 (looks and docs: the looks test seen to fail once against the
+  rule it pins made dead, not committed, recorded); Task 12 (his). **A red commit that does not compile is the accepted
+  form of red in the Swift packages.** **A test that is green at once because an earlier task built its rule is a
+  guard test: its commit message says so, and it is shown to bite with the rule it guards made dead (not committed,
+  recorded under its task's Decisions).**
+- **Every commit compiles, except a `test(native): … (red)` commit, which may fail to compile because it names what does
+  not exist yet; its `feat` follows before anything else is built on the branch.**
+- **Every new control or gesture gets a real-touch UI test INSIDE the task that builds it**, and the test asserts the
+  awaited state is NOT yet true before the touch (or the key), and is shown to bite by making the touch or key dead
+  once (not committed, recorded). This slice's: `testCommandBMakesTheSelectionBold` (Task 5), `testIndentAndOutdent`,
+  `testUndoAndRedo`, `testHideKeyboard`, `testTheSlashListStandsAboveTheBar` (Task 7), `testAaTurnsALineIntoAHeading`,
+  `testPlusOpensTheSlashList` (Task 8). **A coordinate tap is preceded by bringing its target on screen by its frame;
+  a test aims after the keyboard has settled and asserts that it has (`waitForTheKeyboardToSettle`).** Real-touch UI
+  tests do not run in CI; the builder runs them on the shared simulator and records the run.
+- **No fixed-time waits where a condition can be waited on.** Tests wait with `soon` / `eventually`
+  (`native/Tests/DayScreenFixtures.swift`) or, in the editor's tests, `Screen.wait(_:until:)`; a UI test waits with a
+  bounded predicate expectation and never reads a frame once right after `waitForExistence`. `turns()` asserts an
+  ABSENCE only, and only after a positive wait in the same test.
+- **A count of work proves a cost rule, never a time.** This slice's counts: `DocumentViewController.barRowReads` (the
+  row facts read: Aa's style, `+`'s row rule, and `press` asked twice on a copy), `barRefreshes` (the cheap refresh),
+  `CaretList.applies`, 1f.2's `caretListPlacements`, and the reports a test counts through `controller.onChange` (as
+  `SlashPickScreenTests.swift:160` does).
+- **A premise about what the system does is MEASURED in the task's FIRST step, before anything is built on it; a
+  builder who measures a premise false stops building on it, does what the task's "on no" line says, and records the
+  numbers.** Known and binding (1f.2): `typeKey(.downArrow, modifierFlags: [])` is delivered with the software keyboard
+  up, Escape and Delete are not; a system list row of the caret list is 52 pt at `.large`, never 44.
+- **Ids and offsets are UTF-16 code units everywhere in this slice**; a date chip, a page link or any token is one
+  unit; a link's words count, the link itself takes none (as ProseMirror's positions do).
+- **The simulator is shared and only ever `name=iPhone 17,OS=26.5`.** Every `xcodebuild` invocation (a build, a test,
+  a `ui-test.sh` part or class) runs inside the lock: `SIM_LOCK=/private/tmp/claude-501/-Users-dogrod-Developer-daythread--claude-worktrees-zealous-jones-f129d4/2613d5df-9c23-4c3a-8789-11b015fa9fe2/scratchpad/ctl/sim.lock;
+  mkdir -p "$(dirname "$SIM_LOCK")"; until mkdir "$SIM_LOCK" 2>/dev/null; do sleep 10; done`, then the command, then
+  `rmdir "$SIM_LOCK"` (pass or fail). Each is bounded by a watchdog (this Mac has no `timeout` command): **ten minutes
+  for one suite, twenty-five for all of `DaythreadEditorTests`, thirty for all of `DaythreadTests` or for one
+  `ui-test.sh` class alone, fifty for one `ui-test.sh` part.** A failed async XCTest can hang holding the lock. A
+  typing measurement counts only from a run during which no other build ran. `-project` and `-derivedDataPath` are
+  absolute paths.
+- **Nothing on the simulator's own settings is changed: never its date, time, zone, language, keyboards or settings;
+  no `simctl ui`; no orientation; the shared pasteboard neither written nor read.** Text size only by the launch
+  argument `-UIPreferredContentSizeCategoryName <category>`; appearance only by `XCUIDevice.shared.appearance`, put
+  back to `.light` in a synchronous teardown block, pass or fail. The software keyboard is turned to English with the
+  app's own `useKeyboard(.english)`.
+- **No seeded UI run starts between local 00:00 and 01:00** (the zone data's hour), nor runs into it: each part, each
+  class run, each looks run. **Evidence pictures only from the seeded worlds.**
+- **CI's compiler is Xcode 26.6 (the builders' is 27.2), and it refuses:** a test constant named after a function its
+  own initialiser calls inside `#require` or `XCTUnwrap` (this slice's names to avoid: `toggle`, `style`, `bar`,
+  `items`, `menu`, `press`, `kind`, `rows`, `line`); an `await` inside an `XCTUnwrap`, `XCTAssert…` or `#expect`
+  autoclosure (await into a constant first); `Task.detached { … }.value` written inside a test function (the detached
+  call goes in a function of its own); an async `@MainActor` teardown in a UI test (end the app in a synchronous block
+  and talk to the server from a nonisolated one, `endTheAppFirstWhenDone`'s pattern). The controller reads CI after
+  every merged task.
+- **`-test-iterations N` does not repeat a Swift Testing suite.** To repeat one: build once with `build-for-testing`,
+  then loop `test-without-building` with the same `-only-testing:` and derived data, inside one taking of the lock.
+- **The whole run is five runs, each its own taking of the lock with its own watchdog**: all of
+  `DaythreadEditorTests` (about 5 minutes; 25), the app's unit tests (about 14; 30), `ui-test.sh --part a` (29.5 before
+  this slice, about 8 more with `BarUITests`; 50), `ui-test.sh --part b` (32.3; 50), and the cost suites on request
+  (25). **It is the controller's, once, on the slice's final head (1f.3b's P26), never a builder's.** Its counts are the
+  runs' counts summed. **`ui-test.sh --part a -only-testing:…` runs the whole part AND the named ones; one class is run
+  with `-only-testing:` and no `--part`.**
+- **Free disk is checked before every test phase**: `df -g /System/Volumes/Data | awk 'NR==2 {print $4}'`; under 20
+  (GB), the builder stops and reports. **Every `xcodebuild` builds into ONE derived data folder,
+  `"$ROOT/native/DerivedData"`**; the one exception is Task 10's main worktree, deleted once its numbers are recorded.
+- **A fresh worktree has no `node_modules`:** the builder links the main checkout's,
+  `ln -s /Users/dogrod/Developer/daythread/node_modules "$ROOT/node_modules"` (never `npm install` into the main
+  checkout; `git status --short` shows nothing for the link, else stop and report).
+- **The Native CI job takes 45 to 80 minutes of its 90-minute limit and stops at its first failing step; a new push
+  cancels the run in progress.** Push a head only when its own suites pass locally. **The draft pull request of
+  `claude/native-1f4` is opened at Task 1's `fix` commit** so CI runs on every pushed head; a push that takes the job
+  past 80 minutes is reported.
+- **Hosted package tests cannot run on Mac Catalyst**: the Mac is the Catalyst build, Task 5's menu probe and his hand
+  checks. **One simulator, an iPhone:** iPad's groups are proven as far as a hosted test can (Task 9); the hardware
+  keys by the line's own key commands performed (`Screen.press`, asked first by `Screen.takesKey`) and by one real key
+  (Task 5); iPad and the Mac are his.
+- **A menu's or action's item in a hosted test runs through `performWithSender(nil, target: nil)`; a bar item through
+  its `primaryAction`'s `performWithSender(nil, target: nil)`; Aa's items through `FormattingBar.lineStyleMenu(for:)`'s
+  actions.** Only the real-touch tests prove a touch reaches them.
+- **The tests' fake server (`TestServer`) hands its next scripted answer to WHICHEVER call arrives**; script an answer
+  only after every earlier call was sent and answered.
+- **A UI class added by a task is added to a part of `ui-test.sh` in that task's RED commit.** This slice adds
+  `BarUITests` (Task 5's red) to **part a**: part a 29.5 minutes and part b 32.3 (1f.3b's whole run), and seven tests of
+  about a minute each bring part a to about 37.5, within ten minutes of b. Task 11 rebalances if the measured parts
+  differ by more than ten.
+- **`BarUITests` writes on the lines seed (3750)** with `LinesSeedTests`' `stopIfTheSeedChanged()`, `seedDocument()`
+  and `restoreTheSeedWhenDone(_:)`, as `SlashUITests` does; a restore uses the throwing forms in
+  `native/UITests/Launch.swift`. No UI test types a date word.
+- **Merging, not overwriting (Brian, 2026-11-26).** Nothing of the save path changes. A toggle, a kind set from Aa or a
+  key, an indent or outdent from the bar, and a `+` pick are each one change of the page, reported through `onChange`
+  once (twice when a composition is committed first and the commit changed the words).
+- **Every item of the bar, every style or kind action and every key of this slice commits his composition first**
+  (`commitComposition()`, `DocumentViewController.swift:907`), reads the words waiting (`applyPendingReplacement`, then
+  `absorb`, as `pageTakes` does at `:2511`), then acts. The keys are not offered while text is marked
+  (`canPerformAction` false), as ⌘/ is not.
+- **The line's undo is emptied after a style toggle and after a kind change** (D97, the note at
+  `native-phase-1.md:5430`): `restructure` already does it for a kind (`DocumentViewController.swift:2580-2581`); the
+  toggle does it as `drawMadeChip` does (`:2435`).
+- **The keystroke path, exactly.** With 1f.4, a keystroke adds only the bar's cheap refresh (`refreshBar`: the focused
+  line's `canUndo` and `canRedo`, and whether words are selected, each item's `isEnabled` set only when it changes).
+  The row facts (Aa's style, whether `+` may open, and `press(.shiftTab)` and `press(.tab)` asked on a copy of the
+  page) are read when the caret enters another row and after a `redraw(pageID:pageDate:in:)`, never on a keystroke
+  that stays in its row (Correction 3). Judged by M1 turn about and M10 (Task 10).
+- **The app holds no TypeScript, no JavaScript engine and no web view. Apple frameworks only.** Minimum iOS 26 and
+  macOS 26; Swift 6 language mode; no `@unchecked Sendable` or `nonisolated(unsafe)`. Mac Catalyst keeps building.
+  `DaythreadCore` imports Foundation only.
+- **The server stays the authority. No change under `src/`**; Task 2 changes nothing the web shows or saves. **A web
+  pull request that extends a shared fixture runs the Core's `swift test` before it is pushed** (1e.3a).
+- **The typing budget is judged turn about by paired differences.** Main (in a detached worktree, `git worktree add
+  --detach`, its own derived data) and the head are built once each, then run alternately, main then head, each pair
+  back to back, **at least nine pairs over at least three sittings** (a sitting is one taking of the lock with nothing
+  else running). For each test: the mean of head minus main, its standard error, the count of signs, every median
+  printed beside its bar (300 lines 10.56 ms, 10 lines 4.0065 ms; the chip line has none). **A miss is the slice's
+  when, on any test, the mean difference is above 0.1 ms AND above twice its standard error.** A miss stops the plan;
+  **a builder who meets a missed bar anywhere runs main's control BEFORE it stops**, and reports both.
+- **No model is ever called from a test** (`ui-test.sh` removes `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` and
+  `OPENROUTER_BASE_URL`). **Never port 3000; never `.daythread-local/`.** Everything runs against the tests' fake
+  server and the seeded local servers (3750 is this slice's); nothing against production.
+- **A builder told to merge another task's work is given a COMMIT ID, never a branch name.** **Two tasks built side by
+  side never append to the same place in this plan**: each builder writes under its own heading in "Cost, measured" and
+  "Decisions made while building", and nowhere else in this file. **A builder writes its report at its worktree's
+  root** (`REPORT-task-<n>.md`, not committed) and hands back its path. **A second report from a resumed builder is
+  sent with SendMessage to "main".**
+- **Commit messages end with the Co-Authored-By line the builder's own session instructions give; the plan names no
+  model.** `feat(native): …`, `test(native): …`, `fix(native): …`, `docs(native): …`, English only.
+- **A task whose proof is "the existing tests pass unchanged" records the suites' counts before and after, quoted.**
+  The counts before this slice: `DaythreadEditorTests` 703 tests in 50 suites (one known issue, `PillTests`); the Core
+  643 tests in 85 suites.
+- **A render or screenshot a builder returns is looked at by the builder AND described plainly.** Every new thing on
+  screen (the bar; Aa's menu open; the `/` list from `+` above the bar) is looked at on the real screen at the default
+  and the largest text size, light and dark.
+- Every on-screen and spoken string is one that exists, verbatim (the table below). `docs/design/native-system.md`
+  gains, in the task that first shows each, only the paragraph it names. **Use the system component with its default
+  appearance; configure, never restyle. The native UI mirrors the web's PHONE layout, rebuilt with native components;
+  controls are quiet; no layout is invented.**
+- `SchemaV2` of the local store does not change; nothing of the bar is stored.
+- **Carried, standing:** if `DraftUITests.swift:400` or `:1167` flakes in any run, it takes 1f.3a Task 2's ordering;
+  `DraftSuggestionTests.the_slot_he_is_in_stays_and_the_suggestion_follows_it`'s CI flake (1f.2) is not this slice's
+  unless a task touches how the list keeps a line in place.
+
+### The commands every task's verification names
+
+With `ROOT="$(git rev-parse --show-toplevel)"` (an absolute path), each `xcodebuild` and `ui-test.sh` run inside the
+simulator's lock, after the free-disk check. **Every `-derivedDataPath` is `"$ROOT/native/DerivedData"`.**
+
+- **The web (Task 2):** `npm test` (pass: `# fail 0`); `npm run typecheck` (exit 0); `npm run fixtures`; **fixtures
+  as CI checks them:** `node scripts/export-core-fixtures.ts --check` and
+  `TZ=America/Vancouver FUTURE_DAYS_CONTRACT=1 node scripts/export-core-fixtures.ts --check` (exit 0, no file listed).
+- **Core:** `cd "$ROOT/native/Packages/DaythreadCore" && swift test`. This slice's suites: `StyleCaseCountTests`,
+  `StyleToggleCaseTests`, `StyleToggleTests` (Task 3); `LineStyleTests`, `CanPressTests`, `ButtonPickTests` (Task 4).
+  `SetKindTests`, `SlashPickTests`, `NestingTests`, `InlineContentTests` stay green unchanged.
+- **Editor (on the simulator):** `cd "$ROOT/native/Packages/DaythreadEditor" && xcodebuild test -scheme
+  DaythreadEditor -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' -derivedDataPath
+  "$ROOT/native/DerivedData" -only-testing:DaythreadEditorTests/OnScreen/<Suite>` (watchdog 10);
+  `-only-testing:DaythreadEditorTests` for all (watchdog 25). This slice's suites: `DateListAccessTests` (Task 1),
+  `StyleKeyTests`, `EditMenuTests` (5), `FormatMenuTests` (6), `FormattingBarTests` (7), `LineStyleMenuTests`,
+  `InsertBlockTests` (8), `BarAccessTests` (9), `BarCostTests` (10, on request). 1f.2's and 1f.3b's `SlashOpenTests`,
+  `SlashPickScreenTests`, `SlashKeyTests`, `KeyTests`, `InputMethodTests`, `CaretListTests`, `DateListKeyTests` stay
+  green unchanged (counts quoted). **As CI also runs it:** `cd "$ROOT/native/Packages/DaythreadEditor" && swift test`.
+- **App unit tests:** `xcodebuild test -project "$ROOT/native/Daythread.xcodeproj" -scheme Daythread -destination
+  'platform=iOS Simulator,name=iPhone 17,OS=26.5' -derivedDataPath "$ROOT/native/DerivedData"
+  -only-testing:DaythreadTests/<Suite>`; `-only-testing:DaythreadTests` for all (watchdog 30). This slice changes no
+  app suite.
+- **Mac Catalyst:** `xcodebuild build -project "$ROOT/native/Daythread.xcodeproj" -scheme Daythread -destination
+  'platform=macOS,variant=Mac Catalyst' -derivedDataPath "$ROOT/native/DerivedData" CODE_SIGNING_ALLOWED=NO`.
+- **UI tests:** one class: `"$ROOT/native/scripts/ui-test.sh" -only-testing:DaythreadUITests/BarUITests[/<test>]`
+  (watchdog 30, no `--part`); a part: `"$ROOT/native/scripts/ui-test.sh" --part a` (watchdog 50); the parts listed, no
+  server, no simulator: `"$ROOT/native/scripts/ui-test.sh" --list-parts` (`BarUITests` in part a only).
+- **The typing budget:** `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1` with the app unit test command and
+  `-only-testing:DaythreadTests/TypingFeelTests/test_typing_into_the_150th_line_of_300
+  -only-testing:DaythreadTests/TypingFeelTests/test_typing_into_the_5th_line_of_10
+  -only-testing:DaythreadTests/TypingFeelTests/test_typing_into_a_150th_line_of_300_holding_a_chip`, always turn about.
+  **This slice's bars (on request):** `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1` with the editor command and
+  `-only-testing:DaythreadEditorTests/OnScreen/BarCostTests`.
+
+Pass means: `** TEST SUCCEEDED **` (or `** BUILD SUCCEEDED **`); for `swift test`, `Test run with N tests in M suites
+passed after …` with no `failed`; for `--check`, exit 0 with no file listed; for `npm test`, `# fail 0`; for the budget,
+the paired rule; for `BarCostTests`, each count asserted and each printed median under its bar.
+
+### The strings this slice shows
+
+- **The bar's items' labels** (VoiceOver, the large-content viewer, iPad's groups): `Line style`, `Insert block`,
+  `Outdent`, `Indent`, `Undo`, `Redo`, `Hide keyboard`. Source: the `aria-label`s at `page-editor.tsx:3104-3114`.
+- **Aa's menu and the Mac's Format menu (line styles), in this order:** `Body`, `Heading 1`, `Heading 2`,
+  `Heading 3`, `Bullet`, `Numbered`, `To-do`, `Quote`. Source: `lineStyles`' labels, `page-editor.tsx:196-200`.
+- **The edit menu's added items and the Mac's Format menu (text styles), in this order:** `Bold`, `Italic`,
+  `Underline`, `Strike`, `Code`. Source: BlockNote's `en` tooltips,
+  `node_modules/@blocknote/core/src/i18n/locales/en.ts:252-268`.
+- **Spoken when `+` opens the list:** `9 choices` (1f.2's form, `DocumentViewController.choices`).
+- **The `/` list's rows from `+`:** 1f.2's nine titles, unchanged (`SlashList`).
+- **Kept:** every string of 1c's to 1f.3b's tables, unchanged; the menus' own titles (`Format`) are the system's.
+
+The bar's items show symbols, no words: `textformat`, `plus`, `decrease.indent`, `increase.indent`,
+`arrow.uturn.backward`, `arrow.uturn.forward`, `keyboard.chevron.compact.down` (§19.7). The key commands carry no
+`discoverabilityTitle` (`LineTextView.swift:367`'s rule); on the Mac the menu's items carry the titles above.
+
+## Corrections to the spec made by this plan
+
+Each with its reason and what it costs if it is wrong.
+
+1. **§19.7's `editMenu(for:suggestedActions:)` is the text view delegate's
+   `textView(_:editMenuForTextIn:suggestedActions:)`**, implemented by the lines' delegate (`LineInput`,
+   `DocumentViewController.swift:1286`); a `UITextView` has no overridable `editMenu(for:)`. *Cost if wrong:* none to
+   a person; a builder hunting the wrong name.
+2. **Quote has a key: ⌥⌘Q.** §19.7 lists the block keys without one, but BlockNote 0.56 binds `Mod-Alt-q` to quote
+   (`node_modules/@blocknote/core/src/blocks/Quote/block.ts:60`). The phone and iPad take it; the Mac keeps it only
+   if Task 5's probe finds it free (macOS offers ⌥⌘Q as the alternate of Quit in many apps), as D99 keeps ⇧⌘S. *Cost if
+   wrong:* one key the web has and the app lacks, or one more key to drop on the Mac.
+3. **The bar's row facts are read when the caret enters another row and after every page redraw, not at every caret
+   move.** §19.7 and M10 ask `press` on a copy "at each caret move"; §19.9's own Missed line names this as the fallback.
+   It is taken up front because it is exact: `press(.tab)` and `press(.shiftTab)` read only the caret's block, never
+   its offset (`indent(at:)` and `unindent(at:)`, `EditablePage+Nesting.swift:8-29`), and every change of the page's
+   structure ends in `redraw(pageID:pageDate:in:)` (`DocumentViewController.swift:967`; a keystroke in a row redraws
+   nothing). A Core guard test pins the premise (`CanPressTests.nesting_reads_no_offset`, Task 4). *Cost if wrong:* a
+   later nesting rule that reads the offset would leave the buttons stale inside a row; the guard test then fails.
+4. **§19.7's line references are stale:** `takeKeyboard` is at `DocumentViewController.swift:1193` (it copies the bar
+   at `:1212`), `pageTakes` at `:2511`, `press(_:at:)` at `EditablePage.swift:83`. *Cost if wrong:* none.
+5. **§19.14's third open question is answered yes: BlockNote's `toggleStyles` runs headless in node** (measured while
+   this plan was written: `BlockNoteEditor.create` with no `document`, a stand-in `dateMention` spec, links, then
+   `toggleStyles`), so the style toggle's shared cases come from BlockNote itself, as `styles/toggle.json`, a file
+   §19.10 does not list (Task 2). *Cost if wrong:* Task 2's Step 1 measures it again; on no, the cases are written by
+   hand from tiptap's rules, each naming its line of `@tiptap/core`.
+6. **The style toggle is tiptap's `toggleMark`, which §19 states only as "toggle":** a style is on over a selection when
+   the text carrying it, plus the text carrying a style that excludes it (code excludes every style), covers all the
+   selected text, counting only text and marked inline nodes (`isMarkActive`, `@tiptap/core/dist/index.js:2124-2160`);
+   if on, it is removed; else it is added wherever it may be (`setMark`, `:2676`), and code added clears every other
+   style and a link (`code`'s `excludes: '_'`). The cases pin each clause. *Cost if wrong:* the cases fail first.
+
+## Rulings where section 19 is silent
+
+Each with what it costs if it is wrong.
+
+1. **`+`'s query starts at the caret.** The web's `+` sets the query's start one unit after the caret
+   (`SuggestionMenu.ts`: `queryStartPos = trackedPosition() + trigger.length` with no trigger inserted), so its list
+   filters from the second letter typed and its pick leaves the first letter; that is not brought across. *Cost if
+   wrong:* the app's list narrows one letter sooner than the web's.
+2. **`+` is off while words are selected**; the other items act as with a caret (outdent and indent keep the
+   selection). The web hides its whole bar then (`styles.css:1131`); a keyboard accessory cannot hide without the
+   keyboard's frame jumping. *Cost if wrong:* one disabled item.
+3. **`+` closes any list open at the caret first**, then opens the `/` list at the caret; Backspace past its start, a
+   selection, another row or the keyboard going closes it, as a typed `/`'s list closes (1f.2's Ruling 9). *Cost if
+   wrong:* a second list cannot open over the first anyway.
+4. **Aa's checked item stays enabled and does nothing** (the web's `setStyle` returns when the line already has the
+   style, `page-editor.tsx:2424`); a heading of level 4 to 6 reads as `Heading 3` checked (`styleOf`'s clamp,
+   `:203`). A line with no style (`lineStyle(of:)` nil) disables Aa (`disabled={!lineStyle}`). *Cost if wrong:* a
+   level-5 heading cannot become level 3 from Aa, as on the web.
+5. **A toggle over a selection holding no text (only chips) changes nothing and reports nothing; a toggle that changes
+   no run's styles keeps the stored words as they were** (no join, no rewrite). *Cost if wrong:* none seen.
+6. **A toggled line's runs are written as the web writes them:** each text run `{"type":"text","text":…,"styles":{…}}`,
+   the styles in the schema's order (bold, italic, underline, strike, code, textColor, backgroundColor, then any other
+   key as read), equal neighbours joined across the line, links' and tokens' own keys kept. *Cost if wrong:* a text
+   run's key the web would also drop on its next save.
+7. **A token never takes a style.** The web's `setMark` puts a mark on an atom in its editor state, but the stored chip
+   carries no styles (BlockNote writes custom inline content without them), so the stored result is the same. *Cost if
+   wrong:* none in the stored words.
+8. **After a toggle the selection is kept exactly and the typing attributes are read again** (`setTypingAttributes`,
+   `DocumentViewController.swift:2827`), as after a chip. *Cost if wrong:* the caret's look.
+9. **The bar's placement goes by the idiom:** `.phone` the accessory; `.pad` the assistant groups; `.mac` nothing.
+   `DocumentViewController.barPlacement` is a seam tests set. iPad's groups are added to the system's own (its undo,
+   redo and paste stay), leading `[Aa, +]` after the system's leading group, trailing `[outdent, indent]` before its
+   trailing group. *Cost if wrong:* the order of iPad's items.
+10. **Undo and redo are enabled from the focused line's `undoManager`** (`canUndo`, `canRedo`), refreshed at every text
+    change, selection change, `NSUndoManagerDidUndoChange`, `DidRedoChange` and `DidCloseUndoGroup` of that manager,
+    and after each place this code empties it. The web never disables them (`page-editor.tsx:3110-3111`); D88 does.
+    *Cost if wrong:* a button that looks on and does nothing, or the reverse, for one turn.
+11. **Hide keyboard is `view.endEditing(true)`**; whatever a resign does (the list closes, the line saves) follows.
+    *Cost if wrong:* none.
+12. **The block keys are ⌥⌘0 Body, ⌥⌘1 to ⌥⌘3 the headings, ⇧⌘7 Numbered, ⇧⌘8 Bullet, ⇧⌘9 To-do, ⌥⌘Q Quote,
+    applied by `setKind`'s rules** (the web's BlockNote applies them to any line, a to-do and a nested line included;
+    D90 and D94 bind here). BlockNote's ⌥⌘4 to ⌥⌘6 and ⇧⌘6 (toggle list) are not given: the app draws no such kinds.
+    *Cost if wrong:* three keys the web has.
+13. **On the Mac, the system's Format menu's children are replaced** by two inline groups, the eight line styles then
+    the five text styles: the system's Font and Text submenus set attributes the Core never sees (D89). The line's
+    style is checked there as in Aa. *Cost if wrong:* the system's Show Fonts and alignment items, which did nothing.
+14. **The edit menu's style items are offered over a non-empty selection with nothing marked** (D89's empty caret does
+    nothing), on every device, on the Mac's context menu too. *Cost if wrong:* none.
+15. **The keys and the Mac's items call one set of actions on `LineTextView`** (`toggleBoldface(_:)`,
+    `toggleItalics(_:)`, `toggleUnderline(_:)`, `toggleStrike(_:)`, `toggleCode(_:)`, `setLineStyle(_:)`), gated by
+    `canPerformAction`; on Catalyst the line's own key commands for them are compiled out and the menu's carry the keys,
+    so no key is bound twice. *Cost if wrong:* a key bound twice warns in the console.
+16. **The bar's row facts while the keyboard holder holds the keyboard are left as they were; the items act on
+    `focusedLine` and do nothing without one** (§19.7). *Cost if wrong:* none (the hold is within one restructure).
+
+## Review Focus
+
+1. The toggle equals BlockNote's on every shared case, tokens and links included:
+   `StyleToggleCaseTests.the_toggle_writes_what_blocknote_writes` (Task 3).
+2. A keystroke reads no row facts and a move to another row reads them once:
+   `FormattingBarTests.a_keystroke_reads_no_row_facts_and_a_new_row_reads_them_once` (Task 7).
+3. Every item and key commits his composition first and then acts once:
+   `FormattingBarTests.an_item_commits_his_composition_first` (Task 7) and
+   `StyleKeyTests.a_style_key_is_not_offered_while_he_composes` (Task 5).
+4. A toggle and a kind change report once and empty the line's undo, and Undo goes off:
+   `StyleKeyTests.a_toggle_reports_once_and_empties_the_undo` (Task 5),
+   `FormattingBarTests.undo_is_off_after_a_change_of_kind` (Task 7).
+5. `+` inserts no `/`, picks from an empty query, and is off in a to-do and over a selection:
+   `InsertBlockTests.plus_opens_the_list_with_nothing_typed_and_picks` and
+   `InsertBlockTests.plus_is_off_in_a_to_do_and_over_a_selection` (Task 8).
+
+## Tasks
+
+### Task 1: The `@` list keeps its highlighted day across 900 points
+
+Carried from 1f.3b's fix wave, item 4 (ruling P36). `CaretList.show(_:keepingHighlight:)`
+(`CaretList.swift:271`) keeps the highlight only while `sameWords` holds (`:286`); a width crossing changes every
+badge, so the highlight returns to row 0. The fix keeps it by title for that call.
+
+**Files:**
+- Modify: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/CaretList.swift` (`show`, `sameWords`).
+- Modify: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/DocumentViewController.swift`
+  (`viewDidLayoutSubviews` `:567-568`, `showCaretList` `:666`, `showSlashRows` `:2143`, `readSlash` `:2234`,
+  `showDateRows` `:2335`, `readDateList` `:2469`).
+- Test: `native/Packages/DaythreadEditor/Tests/DaythreadEditorTests/DateListAccessTests.swift`.
+
+**Interfaces:**
+- Consumes: `CaretList.show(_ rows: [Row], keepingHighlight: Bool = false)`.
+- Produces (replacing it; every caller changed in this task):
+  ```swift
+  /// How `show` places the highlight.
+  enum Highlight: Equatable {
+    /// The first row that can be picked (Ruling 6 of 1f.2: a new query).
+    case first
+    /// Kept while the rows' words are the same (a redraw of the same query).
+    case kept
+    /// Kept while the rows' titles are the same, in order (the width crossed 900 points: only the badges changed).
+    case keptByTitle
+  }
+  func show(_ rows: [Row], highlight: Highlight = .first)
+  ```
+  `showCaretList(_:anchor:in:highlight:opening:onPick:)`, `showSlashRows(_:in:highlight:opening:)`,
+  `showDateRows(_:in:highlight:opening:)`; `:568` passes `.keptByTitle`; `readSlash` and `readDateList` pass
+  `queryChanged ? .first : .kept` and `changed ? .first : .kept`. Kept in every case only when the kept row is still
+  pickable.
+
+- [ ] **Step 1: The red test.** In `DateListAccessTests`, delete the two `#expect(shown.highlighted == 0)` of
+  `at_regular_width_the_rows_carry_their_badge` (`:221`, `:228`: one row, they cannot fail) and add:
+  ```swift
+  @Test func the_highlighted_day_stays_across_900_points() throws {
+    let screen = try editing(width: 1024, height: 768)
+    screen.window.traitOverrides.horizontalSizeClass = .regular
+    #expect(screen.wait { screen.list.traitCollection.horizontalSizeClass == .regular })
+    let typedIn = try screen.focus(Row.p.rawValue)
+    typedIn.insertText("@")
+    let shown = try panel(screen)
+    try screen.press(typedIn, UIKeyCommand.inputDownArrow)
+    try screen.press(typedIn, UIKeyCommand.inputDownArrow)
+    #expect(shown.highlighted == 2)
+    #expect(shown.rows.map(\.title) == fourDays)
+    // narrow to 390 (compact), wait for `screen.list.bounds.width == 390`
+    #expect(shown.rows.map(\.secondary) == [nil, nil, nil, nil], "the badges went")
+    #expect(shown.highlighted == 2, "Sat, Nov 28 stays highlighted")
+    // widen to 1024 (regular), wait for 1024
+    #expect(shown.rows.map(\.secondary) == ["Today", "Tomorrow", "in 2 days", "in 3 days"])
+    #expect(shown.highlighted == 2)
+  }
+  ```
+  Run `DateListAccessTests`: the new test fails at the first `highlighted == 2` after narrowing (it is 0). Commit
+  `test(native): the highlighted day stays when the width crosses 900 points (red)`.
+- [ ] **Step 2: The fix** as in Interfaces. Run `DateListAccessTests`, `DateListKeyTests`, `SlashKeyTests`,
+  `CaretListTests`: pass, counts quoted. Then `swift test` in the editor package. Commit
+  `fix(native): the date list keeps its highlighted day when the width crosses 900 points`. Open the draft pull
+  request of `claude/native-1f4`.
+
+### Task 2: The web: `styles/toggle.json` from BlockNote's own `toggleStyles` (its own pull request)
+
+**Exempt** (Global Constraints). **Why a web task:** the shared cases are the only way the app's toggle is held to
+the web's editor rather than to a reading of tiptap; BlockNote runs headless (Correction 5), so the cases are its
+output, made by the export script that already makes every other shared case. Nothing under `src/` changes: the web's
+toggle is BlockNote's, not the app's code, so there is nothing of the web to lift. First among the tasks that need it
+(Task 3).
+
+**Files:**
+- Modify: `scripts/export-core-fixtures.ts` (a section `styles/toggle.json`, before `// ---- README`, `:3926`; the
+  README's list gains one line).
+- Create (generated): `fixtures/core/styles/toggle.json`; modify (generated): `fixtures/core/README.md`.
+
+**Interfaces:**
+- Produces: `fixtures/core/styles/toggle.json`, an array of `{ name, content, range: [start, end], style, after }`:
+  `content` a line's stored words (an array of inline content, or a string), `range` UTF-16 units in the line's words
+  (a token one unit), `style` one of `bold`, `italic`, `underline`, `strike`, `code`, and `after` the line's content as
+  `editor.document[0].content` after `toggleStyles({ [style]: true })` over that range, or `null` when the document did
+  not change (compared as JSON before and after). Made in a `BlockNoteSchema` of `defaultBlockSpecs` and
+  `defaultInlineContentSpecs` plus stand-in `dateMention` and `pageRef` specs made with `createInlineContentSpec`, with
+  the same `type`, `propSchema` and `content: 'none'` as `page-editor.tsx:168` and `:178` (a comment names those lines;
+  the render returns a stub, never drawn). The selection is set with `_tiptapEditor.commands.setTextSelection({ from: 3
+  + start, to: 3 + end })` on a document of one paragraph (its words start at position 3).
+- The README line: ``- `styles/toggle.json`: `{ name, content, range, style, after }`, BlockNote's `toggleStyles` over
+  `range` (UTF-16 units, a token one unit) in a line holding `content`; `after` the line's content written after it,
+  `null` when nothing changed.``
+
+The 22 cases, by name (each `content` as BlockNote writes it, `{"type":"text","text":…,"styles":{…}}`):
+`bold-part-of-plain-words` (the string `plain words`, 0..<5); `bold-off-a-bold-run`; `bold-over-half-bold`;
+`bold-over-bold-plain-italic`; `bold-over-italic-and-plain`; `bold-over-bold-and-italic`; `bold-off-bold-beside-code`
+(bold `a`, code `b`: removed, code counting as covered); `bold-skips-code` (code `a`, plain `b`: only `b` bold);
+`code-clears-other-styles` (strike and textColor `ab`, plain `cd`: one code run `abcd`); `code-off`;
+`code-over-code-and-bold`; `code-drops-a-link` (`go ` and a link `site`: one code run `go site`);
+`strike-inside-a-link` (2 units inside the link's words: the link kept, its words split); `italic-over-words-a-chip-
+and-a-link`; `bold-over-a-chip-alone` (`after` null); `bold-off-bold-beside-a-chip`; `italic-keeps-a-colour`
+(`{"italic":true,"textColor":"red"}`); `underline-orders-the-styles` (bold and italic, then underline: written
+bold, italic, underline); `bold-on-unjoined-runs` (`ab` and `cd` stored apart, bold over `cd`: `ab` then bold `cd`);
+`empty-range` (`after` null); `bold-over-an-emoji` (`a😀b`, 1..<3); `italic-over-a-page-link` (words, a `pageRef`,
+words).
+
+- [ ] **Step 1: Measure the premise** (§19.14's third question, the first task it binds): a scratch run of the section
+  alone (`node scripts/export-core-fixtures.ts` with the section's expectations) makes all 22 without a DOM. **On yes:**
+  as above. **On no:** stop and report; the controller then rules hand-written cases (Correction 5's cost).
+- [ ] **Step 2:** The section, with `expect('styles/toggle: the cases', cases.length, 22)` and one `expectRows` line per
+  case (`name`, `after` null or not) as `chips/made` does (`:828`); `npm run fixtures`; both `--check` forms;
+  `npm test`; `npm run typecheck`; the Core's `swift test` (unchanged: no Core test reads the file yet). Commit
+  `test(core): the shared cases of a style toggled, from BlockNote's own toggleStyles`.
+- [ ] **Step 3:** Push `claude/native-1f4-web` and open its pull request to main; the controller merges it when CI is
+  green.
+
+### Task 3: Core: a style toggled over a selection (D89)
+
+**Files:**
+- Create: `native/Packages/DaythreadCore/Sources/DaythreadCore/InlineStyle.swift`,
+  `native/Packages/DaythreadCore/Sources/DaythreadCore/InlineContent+Styles.swift`,
+  `native/Packages/DaythreadCore/Sources/DaythreadCore/EditablePage+Styles.swift`.
+- Modify: `native/Packages/DaythreadCore/Tests/DaythreadCoreTests/Fixtures.swift` (`toggleCases()` beside `madeCases()`,
+  `:189`).
+- Test: `StyleCaseCountTests.swift`, `StyleToggleCaseTests.swift`, `StyleToggleTests.swift` in
+  `native/Packages/DaythreadCore/Tests/DaythreadCoreTests/`.
+
+**Interfaces:**
+- Consumes: `InlineContent` (`InlineContent.swift:7`; `Item.text(String, raw: JSONObject)`, `.link(items:raw:)`,
+  `.token(JSONValue)`; `json`, `wholeCharacters`), `EditablePage.editablePath(of:)`, `markChanged()`, `isReadable`.
+- Produces:
+  ```swift
+  public enum InlineStyle: String, CaseIterable, Sendable {
+    case bold, italic, underline, strike, code
+    /// BlockNote's `en` tooltip: "Bold", "Italic", "Underline", "Strike", "Code".
+    public var title: String { get }
+  }
+  extension InlineContent {
+    /// BlockNote's `toggleStyles({ [style]: true })` over `range` (Correction 6, Rulings 5 to 7): true when a run's
+    /// styles changed; false, the words untouched, for an empty range or one that changes nothing.
+    public mutating func toggle(_ style: InlineStyle, in range: Range<Int>) -> Bool
+  }
+  extension EditablePage {
+    /// The toggle in a line of the page: false, the page unchanged, when the page is unreadable, the block is not one
+    /// of its lines, or nothing changed; else the line's content is the toggled words and the page is changed.
+    public mutating func toggleStyle(_ style: InlineStyle, of block: String, in range: Range<Int>) -> Bool
+  }
+  ```
+  The range is clamped to the words and snapped outward to whole characters (`wholeCharacters`), as `replace` does.
+
+- [ ] **Step 1: The red tests.**
+  - `StyleCaseCountTests.the_shared_cases_are_all_there`: `try Fixtures.toggleCases().count == 22`.
+  - `StyleToggleCaseTests.the_toggle_writes_what_blocknote_writes` (`@Test(arguments: try Fixtures.toggleCases())`):
+    `var words = InlineContent(case["content"])`; `let changed = words.toggle(style, in: start..<end)`;
+    `#expect(changed == (after != nil))`; when `after` is non-null, `#expect(words.json == after)`; when null,
+    `#expect(words.json == case["content"])` (kept as stored, Ruling 5).
+  - `StyleToggleTests`: `a_toggle_changes_the_page_once` (`toggleStyle(.bold, of: "p", in: 0..<5)` true, `document`
+    holds `"bold":true` on `plain`, the other lines' bytes unchanged); `a_toggle_in_a_to_do_s_words_is_allowed`
+    (a task line's words bold, its `taskId` and props kept); `nothing_changes_where_the_page_refuses` (an unreadable
+    page, an unknown block, an empty range: false, `document` byte-equal); `a_range_inside_a_pair_takes_the_whole_
+    character` (`a😀b`, 2..<3: the emoji bold).
+  Run the Core: the suites do not compile. Commit `test(native): a style toggled over a selection, held to BlockNote's
+  cases (red)`.
+- [ ] **Step 2:** The port. Read the line's runs flattened to (text, styles, link) pieces in UTF-16 units; tokens
+  carry no styles and count toward nothing (Ruling 7); decide on or off by Correction 6; set or remove; write back with
+  Ruling 6. Run the Core: all pass, 643 before plus the new. Commit `feat(native): a style toggled over a selection,
+  as the web's editor does`.
+
+### Task 4: Core: the line's style, the page's answers for the bar, and a pick with no `/`
+
+**Files:**
+- Create: `native/Packages/DaythreadCore/Sources/DaythreadCore/LineStyle.swift`.
+- Modify: `native/Packages/DaythreadCore/Sources/DaythreadCore/EditablePage+Kinds.swift` (`setKind` `:10`, `canPick`
+  `:23`, `pick` `:39`, `removing` `:78`), `EditablePage.swift` (`canPress` after `press`, `:83`).
+- Test: `LineStyleTests.swift`, `CanPressTests.swift`, `ButtonPickTests.swift` in the Core's tests.
+
+**Interfaces:**
+- Consumes: `NewBlock.Kind` (`paragraph, heading(level:), bullet, numbered(start:), quote, divider, todo`), `holds`,
+  `canHoldHeading(at:)`, `press(_:at:)`.
+- Produces:
+  ```swift
+  /// The web's eight line styles (`page-editor.tsx:196-200`), in its order.
+  public enum LineStyle: String, CaseIterable, Sendable {
+    case body, heading1, heading2, heading3, bullet, numbered, todo, quote
+    /// "Body", "Heading 1", "Heading 2", "Heading 3", "Bullet", "Numbered", "To-do", "Quote".
+    public var title: String { get }
+    /// .paragraph, .heading(level: 1...3), .bullet, .numbered(start: nil), .todo, .quote.
+    public var kind: NewBlock.Kind { get }
+  }
+  extension EditablePage {
+    /// The web's `styleOf`: a heading by its level clamped to 3, a task as To-do, nil for any other type or block.
+    public func lineStyle(of block: String) -> LineStyle?
+    /// Whether `setKind(kind, of: block)` would change the page; `setKind` asks it first.
+    public func canSetKind(_ kind: NewBlock.Kind, of block: String) -> Bool
+    /// Whether `press(key, at: caret)` would answer a caret, asked on a copy; the page is not changed.
+    public func canPress(_ key: Key, at caret: Caret) -> Bool
+    /// How the `/` list was opened: by a typed `/` (the range starts at it) or by the bar's `+` (Ruling 1: the range
+    /// is the query alone, empty at first).
+    public enum SlashOpener: Sendable { case typed, button }
+  }
+  // canPick(_:in:removing:opener:) and pick(_:in:removing:opener:), `opener` defaulting to `.typed`; with `.button`
+  // the range may be empty and need not start at a `/`.
+  ```
+
+- [ ] **Step 1: The red tests.**
+  - `LineStyleTests`: `the_eight_styles_in_the_web_s_order` (`allCases.map(\.title) == ["Body", "Heading 1",
+    "Heading 2", "Heading 3", "Bullet", "Numbered", "To-do", "Quote"]`); `a_line_reads_as_the_web_reads_it` (a
+    paragraph `.body`, heading level 2 `.heading2`, level 5 `.heading3`, a task `.todo`, a numbered list item with
+    `start` 4 `.numbered`, a divider nil, an unknown id nil); `can_set_kind_answers_as_set_kind_does` (for each of the
+    eight kinds on a paragraph, a nested bullet, a heading with a nested line and a task: `canSetKind(k, of:)` equals
+    `setKind(k, of:) != nil` on a copy, and the page `canSetKind` was asked of is byte-equal after).
+  - `CanPressTests`: `can_press_answers_as_press_does` (`.tab`, `.shiftTab` on every line of a page with a heading, a
+    line under it, a first bullet, a second bullet, a nested bullet: equal to `press` on a copy; the page asked is
+    byte-equal); `nesting_reads_no_offset` (guard of Correction 3: for every line and every offset 0...length,
+    `canPress(.tab, …)` and `canPress(.shiftTab, …)` are the same as at offset 0; green at once, its commit says so, and
+    it is shown to bite with `indent` made to refuse at offset > 0, not committed).
+  - `ButtonPickTests`: `a_button_pick_needs_no_slash` (`canPick(.heading(level: 2), in: "p", removing: 4..<4, opener:
+    .button)` true on `Long walk`-like words; `pick` inserts the heading after it, the words unchanged);
+    `a_button_pick_takes_its_query` (`hea` typed at 4..<7: removed, the line's words back to what they were);
+    `a_button_pick_is_refused_in_a_to_do`; `a_typed_pick_still_needs_its_slash` (`.typed` with `4..<4` false).
+  Run the Core: does not compile. Commit `test(native): the line's style, the page's answers for the bar, a pick with no
+  slash (red)`.
+- [ ] **Step 2:** Build them; `setKind` asks `canSetKind` (one rule, not two). Run the Core: all pass; `SetKindTests`,
+  `SlashPickTests`, `NestingTests` unchanged (counts quoted). Commit `feat(native): the line's style, canSetKind,
+  canPress and a pick with no slash`.
+
+### Task 5: The style and block keys, B/I/U through the system's actions, the edit menu (the first task on keys)
+
+**Files:**
+- Modify: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/Cells/LineTextView.swift` (`LineTextViewDelegate`
+  `:7-37`, `keyCommands` `:358-377`, `canPerformAction` `:382-391`; the overrides and actions below; `validate(_:)`).
+- Create: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/StyleKeys.swift` (each `LineStyle`'s and
+  `InlineStyle`'s key input and modifiers, and which of them the Mac keeps, from Step 1).
+- Modify: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/DocumentViewController.swift` (`toggle(_:in:)`,
+  `setLineStyle(_:in:)`, `editMenu(for:suggested:)`, the `LineInput` methods, `:1286`).
+- Test: `StyleKeyTests.swift`, `EditMenuTests.swift` in `Tests/DaythreadEditorTests/`; create
+  `native/UITests/BarUITests.swift`; modify `native/scripts/ui-test.sh` (`part_a` gains `BarUITests`).
+
+**Interfaces:**
+- Consumes: Task 3's `toggleStyle(_:of:in:)`, Task 4's `LineStyle`, `canSetKind`, `setKind`; `restructure`
+  (`:2558`), `redrawLine` (`:2838`), `setTypingAttributes` (`:2827`), `report()` (`:2584`), `commitComposition()`.
+- Produces:
+  ```swift
+  // LineTextViewDelegate gains:
+  func lineTextView(_ line: LineTextView, toggles style: InlineStyle)
+  func lineTextView(_ line: LineTextView, canSet style: LineStyle) -> Bool
+  func lineTextView(_ line: LineTextView, sets style: LineStyle)
+  func lineTextViewStyle(_ line: LineTextView) -> LineStyle?
+  // LineTextView:
+  override func toggleBoldface(_ sender: Any?)   // and toggleItalics(_:), toggleUnderline(_:)
+  @objc func toggleStrike(_ sender: Any?)
+  @objc func toggleCode(_ sender: Any?)
+  @objc func setLineStyle(_ sender: UICommand)   // `propertyList` is the LineStyle's rawValue
+  override func validate(_ command: UICommand)   // `.on` for the line's own style
+  // DocumentViewController (internal):
+  @discardableResult func toggle(_ style: InlineStyle, in line: LineTextView) -> Bool
+  @discardableResult func setLineStyle(_ style: LineStyle, in line: LineTextView) -> Bool
+  func editMenu(for line: LineTextView, suggested: [UIMenuElement]) -> UIMenu?
+  ```
+  `canPerformAction`: the five toggles when `isEditable`, nothing marked and `selectedRange.length > 0`; `setLineStyle`
+  when nothing is marked and the delegate's `canSet` (a checked style answers true and does nothing, Ruling 4). The
+  toggle: commit, read the words waiting, `toggleStyle`, then (as `drawMadeChip`, `:2412-2435`) `redrawLine`, the
+  selection put back, `setTypingAttributes`, `undoManager?.removeAllActions()`, `report()` once, `onTyped`. The kind:
+  `setKind`, `restructure` with the selection kept, `report()` once, `onTyped`.
+- Keys (not on Catalyst, Ruling 15; each `wantsPriorityOverSystemBehavior`, no title): ⇧⌘S `toggleStrike`, ⌘E
+  `toggleCode`, and Ruling 12's eight block keys `setLineStyle`. ⌘B, ⌘I, ⌘U are the system's (Step 1).
+
+- [ ] **Step 1: Measure §19.14's open questions before anything is built** (probes, none committed; each result under
+  "Decisions, Task 5"):
+  - **(a) What Catalyst's default menus bind (D99).** A probe in `AppDelegate.buildMenu(with:)` walks
+    `builder.menu(for: .root)` and prints every `UIKeyCommand`'s menu, title, input, modifiers and action, then
+    `exit(0)`; built for Catalyst and run once as
+    `"$ROOT/native/DerivedData/Build/Products/Debug-maccatalyst/Daythread.app/Contents/MacOS/Daythread"
+    -DaythreadServerURL http://127.0.0.1:9 -DaythreadStoreName probe-<uuid>` (no server answers there). For ⌘B, ⌘I,
+    ⌘U, ⇧⌘S, ⌘E, ⌥⌘0 to ⌥⌘3, ⇧⌘7 to ⇧⌘9 and ⌥⌘Q: bound or free, and to what. **On free:** the Mac's item carries
+    the key (Task 6). **On bound:** that key is not given on the Mac (D99's rule for ⇧⌘S, now for each); ⌘E stays
+    without a key on the Mac either way (D99). ⌘B, ⌘I, ⌘U bound to `toggleBoldface:` and the others is the expected
+    yes; bound to anything else, Task 6 gives them through its own items.
+  - **(b) Whether ⌘B reaches the overridden `toggleBoldface(_:)` on the phone** with `allowsEditingTextAttributes`
+    false and `canPerformAction` answering true over a selection. A probe UI test: the override (probe) inserts `⌘B`;
+    a word of `Long walk` selected by a double tap; `typeKey("b", modifierFlags: .command)`; the line's value read.
+    **On yes:** no key command of the app's own for B/I/U. **On no:** `LineTextView` adds ⌘B, ⌘I, ⌘U as its own key
+    commands with the system's selectors (not on Catalyst), and `StyleKeyTests` presses them as it does the others.
+  - **(c) Whether the system's B/I/U come into the edit menu** under the same conditions: the probe delegate prints
+    `suggestedActions`' tree (titles, identifiers) when the menu shows over a double-tapped word. **On yes:** Strike
+    and Code go into the submenu that holds `Bold`, after `Underline`. **On no:** the app adds one inline group at the
+    menu's end: `Bold`, `Italic`, `Underline`, `Strike`, `Code`.
+  - **(d) Whether ⇧⌘7 reaches a key command whose input is `"7"` with `[.shift, .command]`, and ⌥⌘1 one of `"1"` with
+    `[.alternate, .command]`**, by the same probe's `typeKey`. **On no:** the shifted or optioned character (`&`, `*`,
+    `(`; `¡`, `™`, `£`, `º`) is added as a second input of the same command.
+  - **(e) Whether two lines' `undoManager` are the same object** (a hosted probe). Recorded; the bar reads the focused
+    line's either way (Ruling 10).
+- [ ] **Step 2: The red tests.**
+  - `StyleKeyTests` (hosted, `Screen.editing` with a paragraph `p` holding `plain words`, a bullet, a heading, a task):
+    `the_style_keys_are_the_line_s_over_a_selection` (`takesKey(line, "s", [.shift, .command])` and `"e", .command`
+    true with 0..<5 selected; false with an empty caret); `command_shift_s_strikes_the_selection` (pressed:
+    `blocks()` holds `"strike":true` on `plain`, `focus`'s selection still 0..<5); `bold_through_the_system_s_action`
+    (`line.toggleBoldface(nil)`: `"bold":true` on `plain`; again: gone); `a_toggle_reports_once_and_empties_the_undo`
+    (`x` typed then the selection made and toggled: one report counted for the toggle, `undoManager?.canUndo == false`);
+    `a_style_key_is_not_offered_while_he_composes` (`setMarkedText("ni", …)` then `takesKey` false for ⇧⌘S and
+    `canPerformAction(#selector(UIResponderStandardEditActions.toggleBoldface(_:)))` false);
+    `the_block_keys_set_the_line_s_kind` (⌥⌘2 on `p`: a heading of level 2; ⇧⌘8 then a bullet; ⌥⌘Q a quote; ⇧⌘9 a
+    to-do with `taskId` `editor-task:<id>`; ⌥⌘0 on a bullet: a paragraph); `a_block_key_keeps_the_page_s_rules`
+    (⌥⌘1 on a nested bullet: not taken, the page byte-equal, D94; any block key on the task: not taken, D90);
+    `a_block_key_reports_once_and_empties_the_undo`.
+  - `EditMenuTests` (hosted): `the_edit_menu_gains_strike_and_code_over_a_selection` (calls the delegate's
+    `textView(_:editMenuForTextIn:suggestedActions:)` with a stand-in system menu shaped as Step 1 (c) measured; the
+    titles of the added items `["Strike", "Code"]` in the measured place, or the five on no; an action performed through
+    `performWithSender(nil, target: nil)` toggles the selection); `nothing_is_added_at_an_empty_caret`.
+  - `BarUITests.testCommandBMakesTheSelectionBold` (real key, 3750): a double tap on `walk` in `Long walk`; asserts the
+    server's `Long walk` line holds no bold run (before the key); `typeKey("b", modifierFlags: .command)`; waits for the
+    server's line to hold a run `walk` with `"bold":true` (`server.document(of:)` parsed). `BarUITests` joins `part_a`.
+  Commit `test(native): the style and block keys and the edit menu's styles (red)`.
+- [ ] **Step 3:** Build them. Run `StyleKeyTests`, `EditMenuTests`, `KeyTests`, `InputMethodTests`, `SlashKeyTests`,
+  `DateListKeyTests`, then all of `DaythreadEditorTests` (counts quoted), the Catalyst build, and
+  `BarUITests/testCommandBMakesTheSelectionBold` (shown to bite with the override made empty, not committed). Commit
+  `feat(native): style and block keys, and Strike and Code in the edit menu`.
+
+### Task 6: The Mac's Format menu
+
+**Files:**
+- Create: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/FormatMenu.swift`.
+- Modify: `native/App/AppDelegate.swift` (`override func buildMenu(with builder: UIMenuBuilder)`, its body only under
+  `#if targetEnvironment(macCatalyst)`).
+- Test: `FormatMenuTests.swift` in `Tests/DaythreadEditorTests/` (hosted on the phone: the menu is a value).
+
+**Interfaces:**
+- Consumes: Task 5's selectors and `StyleKeys` (which keys the Mac keeps).
+- Produces:
+  ```swift
+  public enum FormatMenu {
+    /// Two inline groups: the eight line styles (`UIKeyCommand`s, action `setLineStyle(_:)`, `propertyList` the
+    /// style's rawValue, the Mac's keys from `StyleKeys`), then the five text styles (B/I/U the system's selectors).
+    public static func groups() -> [UIMenuElement]
+    /// `builder.replaceChildren(ofMenu: .format) { _ in groups() }` (Ruling 13).
+    public static func build(into builder: UIMenuBuilder)
+  }
+  ```
+- [ ] **Step 1: The red tests.** `FormatMenuTests.the_format_menu_holds_the_web_s_styles_in_order` (titles `Body` …
+  `Quote`, then `Bold` … `Code`; both groups `.displayInline`); `each_item_carries_its_key_where_the_mac_keeps_it`
+  (⌥⌘2 on `Heading 2`; no key on `Code`; ⇧⌘S on `Strike` only if Task 5 found it free; ⌥⌘Q likewise);
+  `a_line_style_item_sets_the_kind` (the `Heading 2` command's `propertyList` sent to the focused line through
+  `setLineStyle(_:)`: a heading). Commit `test(native): the Mac's Format menu (red)`.
+- [ ] **Step 2:** Build it; `AppDelegate` calls `FormatMenu.build(into:)` on Catalyst only. Run `FormatMenuTests`, the
+  Catalyst build, and the probe of Task 5 (a) once more, printing the Format menu: the two groups and no `Font` or
+  `Text` submenu. Commit `feat(native): the Mac's Format menu with the line and text styles`.
+
+### Task 7: The phone's bar
+
+**Files:**
+- Create: `native/Packages/DaythreadEditor/Sources/DaythreadEditor/FormattingBar.swift`.
+- Modify: `LineTextView.swift` (`override var inputAccessoryView: UIView?`, asked of the delegate);
+  `DocumentViewController.swift` (the bar's owner and state; `redraw` `:967` marks the row facts stale;
+  `lineTextDidChange` `:2003` and `lineSelectionDidChange` `:2021` refresh; `restructure` `:2558`, `drawMadeChip`,
+  `flatten` `:2847` refresh after their clears; `textViewDidBeginEditing` `:1315`).
+- Test: `FormattingBarTests.swift`; `native/UITests/BarUITests.swift`.
+
+**Interfaces:**
+- Consumes: Task 4's `canPress`, `lineStyle(of:)`; `pageTakes(_:in:)` (`:2511`); `focusedLine` (`:2865`);
+  `keyboardHolder` (`:1173`).
+- Produces:
+  ```swift
+  /// What the bar shows; the row facts are read at a new row or after a redraw, the rest at every refresh.
+  struct BarState: Equatable {
+    var style: LineStyle?       // nil: Aa off (Ruling 4)
+    var canInsert: Bool         // `+`: not in a to-do (D98), not over a selection (Ruling 2)
+    var canOutdent: Bool        // canPress(.shiftTab, at:)
+    var canIndent: Bool         // canPress(.tab, at:)
+    var canUndo: Bool
+    var canRedo: Bool
+  }
+  enum BarPlacement { case accessory, assistantItem, none }   // Ruling 9
+  @MainActor final class FormattingBar {
+    struct Actions {
+      var lineStyle: (LineStyle) -> Void
+      var insert, outdent, indent, undo, redo, hideKeyboard: () -> Void
+    }
+    init(actions: Actions)
+    let toolbar: UIToolbar        // Aa, +, flexible space, outdent, indent, flexible space, undo, redo, flexible space,
+                                  // hide keyboard (D86)
+    func show(_ state: BarState)  // each item's isEnabled set only when it changes
+    func lineStyleMenu(for state: BarState) -> UIMenu   // Task 8 fills it
+  }
+  // DocumentViewController (internal):
+  var barPlacement: BarPlacement          // from the idiom at load; tests set it
+  private(set) var barState: BarState?    // nil while no line has the keyboard
+  private(set) var barRowReads: Int
+  private(set) var barRefreshes: Int
+  lazy var formattingBar: FormattingBar
+  // LineTextViewDelegate gains: func lineTextViewAccessory(_ line: LineTextView) -> UIView?
+  ```
+  Each item is a plain `UIBarButtonItem(primaryAction:)` with the symbol and the label of the strings table; outdent and
+  indent run `pageTakes(.shiftTab)` and `pageTakes(.tab)` after the commit; undo and redo the focused line's manager
+  after the commit; hide keyboard `view.endEditing(true)`. `+` and Aa come in Task 8 (here placeholders: off).
+
+- [ ] **Step 1: Measure the premises** (probes not committed): (a) with `inputAccessoryView` a `UIToolbar` on iOS 26.5,
+  `app.toolbars.buttons["Indent"]` exists once a line is tapped, and the toolbar's height as the system sizes it; (b)
+  `keyboardLayoutGuide`'s top includes the bar (the note at `native-phase-1.md:5263`): the guide's `layoutFrame.minY`
+  in the window equals the toolbar's `frame.minY` within 1 pt. **On no to (b):** the caret list's placement takes the
+  bar's top as `keyboardTop` (`DocumentViewController.swift:754`), and Step 2's UI test pins it. (c) whether a
+  `UIToolbar` given to `takeKeyboard`'s holder (`:1212`) stays shown through a restructure (Tab from a hardware key).
+- [ ] **Step 2: The red tests.**
+  - `FormattingBarTests` (hosted; a page of a heading `h`, bullets `a` and `b`, a nested bullet `c` under `b`, a
+    task `t`; `barPlacement = .accessory`): `the_focused_line_shows_the_bar` (`line.inputAccessoryView ===
+    formattingBar.toolbar`; items' labels in order `["Line style", "Insert block", "Outdent", "Indent", "Undo",
+    "Redo", "Hide keyboard"]`); `the_nesting_items_follow_the_row` (on `a`: indent off, outdent off; on `b`: indent on;
+    on `c`: outdent on; on `h`: both off); `indent_and_outdent_act_on_the_line` (`b`'s Indent performed: `b` nested
+    under `a`, one report, the caret kept, the keyboard kept; Outdent: back); `undo_and_redo_follow_the_line_s_manager`
+    (fresh: both off; `x` typed: Undo on; performed: the words back, Redo on);
+    `undo_is_off_after_a_change_of_kind` (`x` typed in `a`: Undo on; ⇧⌘7 pressed: a numbered line, Undo off);
+    `hide_keyboard_ends_editing` (`focusedLine == nil`, `barState == nil`);
+    `a_keystroke_reads_no_row_facts_and_a_new_row_reads_them_once` (on `b`: `barRowReads` n; three keystrokes: n,
+    `barRefreshes` +3; caret moved inside `b`: n; caret to `c`: n + 1; back to `b`: n + 2; Tab, `b` nested and the
+    page redrawn: n + 3); `an_item_commits_his_composition_first` (`setMarkedText("ni")` in `b`, Indent performed:
+    the words commit as typed, then `b` nests; two reports); `the_items_do_nothing_while_the_holder_has_the_keyboard`;
+    `there_is_no_bar_on_the_mac_placement` (`.none`: `inputAccessoryView == nil`).
+  - `BarUITests` (real touch, 3750; each asserts the awaited state false before its touch):
+    `testIndentAndOutdent` (caret in `Slept well`: `Indent` not enabled; caret at the end of `Long walk`: enabled;
+    tapped: the server's `Slept well` holds `Long walk` among its children; `Outdent` tapped: `Long walk` top level
+    again, after `Slept well`); `testUndoAndRedo` (`s` typed at the end of `Long walk`; the server has `Long walks`;
+    `Undo` tapped: the server has `Long walk`; `Redo`: `Long walks`); `testHideKeyboard` (the keyboard up and settled;
+    `Hide keyboard` tapped: no keyboard, waited for); `testTheSlashListStandsAboveTheBar` (Return at the end of `Long
+    walk`, `/` typed: the panel's frame is inside the window and its `maxY` at least 10 pt above the toolbar's
+    `minY`).
+  Commit `test(native): the phone's bar: nesting, undo, redo, hide keyboard, the list above it (red)`.
+- [ ] **Step 3:** Build it. Run `FormattingBarTests`, `SlashOpenTests`, `DateListOpenTests`, `KeyTests`, all of
+  `DaythreadEditorTests` (counts), the Catalyst build, `BarUITests` (each new test shown to bite with its item's action
+  made empty, not committed). `docs/design/native-system.md` gains the bar's paragraph under "Views built because the
+  system has none" (what it holds, where, its labels). Commit `feat(native): the phone's formatting bar with nesting,
+  undo, redo and hide keyboard`.
+
+### Task 8: Aa and `+`
+
+**Files:**
+- Modify: `FormattingBar.swift` (Aa's `UIMenu` through `UIDeferredMenuElement.uncached`, `lineStyleMenu(for:)`; `+`);
+  `DocumentViewController.swift` (`SlashState` `:603` gains `opener`; `openSlashFromButton(in:)`; `readSlash` `:2203`,
+  `showSlashRows` `:2143`, `pickSlash` `:2163` read the opener).
+- Test: `LineStyleMenuTests.swift`, `InsertBlockTests.swift`; `native/UITests/BarUITests.swift`.
+
+**Interfaces:**
+- Consumes: Task 4's `LineStyle`, `canSetKind`, `SlashOpener`; Task 5's `setLineStyle(_:in:)`; 1f.2's `closeSlash`,
+  `closeDateList`, `showSlashRows`, `announce`, `choices`.
+- Produces: `SlashState.opener: EditablePage.SlashOpener` (`.typed` from `openSlashIfTyped`); with `.button` the query
+  is the words from `trigger` to the caret (no `/` read, Ruling 1), the list closes when the caret is before `trigger`,
+  and `pick` passes `opener: .button`. `func openSlashFromButton(in line: LineTextView) -> Bool`.
+  `lineStyleMenu(for:)`: eight `UIAction`s titled as the strings table, `state: .on` for `state.style`, `.disabled`
+  where `canSetKind` refuses unless it is the checked one (Ruling 4; on a to-do every other item off, D90).
+
+- [ ] **Step 1: The red tests.**
+  - `LineStyleMenuTests` (hosted): `aa_lists_the_eight_styles_with_the_line_s_checked` (on a bullet: titles in order,
+    `Bullet` `.on`, the others `.off`); `aa_turns_a_line_into_a_heading` (`Heading 2` performed: the line a heading of
+    level 2, one report, the keyboard kept); `aa_refuses_a_heading_where_it_cannot_stand` (on a nested bullet and on a
+    bullet with a nested line: the three headings `.disabled`, D94); `aa_on_a_to_do_shows_only_to_do`
+    (`To-do` `.on`, every other `.disabled`, D90); `the_checked_style_does_nothing` (no report);
+    `aa_is_off_on_a_line_with_no_style`.
+  - `InsertBlockTests` (hosted): `plus_opens_the_list_with_nothing_typed_and_picks` (at the end of `plain words`:
+    `slash?.opener == .button`, the line's words unchanged, nine rows, `9 choices` announced; `Heading 2` picked: a
+    heading after the line, the words unchanged, one report); `typing_after_plus_filters_from_the_first_letter` (`h`
+    typed: the rows the query `h` lists; picked: the `h` removed); `backspace_past_plus_closes_the_list`;
+    `plus_is_off_in_a_to_do_and_over_a_selection` (D98, Ruling 2); `plus_closes_the_date_list_first` (Ruling 3);
+    `plus_commits_his_composition_first`.
+  - `BarUITests`: `testAaTurnsALineIntoAHeading` (caret at the end of `Long walk`; the server's line a
+    `bulletListItem`; `Line style` tapped, `Heading 2` tapped in the menu: the server's line a `heading` of level 2);
+    `testPlusOpensTheSlashList` (caret at the end of `Long walk`; no `caretList` panel; `Insert block` tapped: the
+    panel shows `Heading 2`, the line's value still `Long walk`; `Heading 2` tapped: the server has an empty heading
+    line right after `Long walk`, `Long walk` unchanged).
+  Commit `test(native): Aa's menu and the bar's plus (red)`.
+- [ ] **Step 2:** Build them. Run the two suites, `SlashOpenTests`, `SlashPickScreenTests`, `SlashKeyTests`,
+  `FormattingBarTests`, all `DaythreadEditorTests` (counts), the Catalyst build, `BarUITests` (the two new shown to
+  bite). Commit `feat(native): Aa's line styles and the bar's plus`.
+
+### Task 9: iPad's shortcuts bar, VoiceOver, the large-content viewer
+
+**Files:**
+- Modify: `FormattingBar.swift` (`func assistantGroups() -> (leading: UIBarButtonItemGroup, trailing:
+  UIBarButtonItemGroup)`, its own item instances); `DocumentViewController.swift` (`textViewDidBeginEditing` puts the
+  groups in the line's `inputAssistantItem` with `.assistantItem`, Ruling 9).
+- Test: `BarAccessTests.swift`.
+
+- [ ] **Step 1: Measure the premises** (probe, not committed): whether a `UIToolbar`'s items expose an accessibility
+  element each with the label and `.notEnabled` when off, found by walking the toolbar after layout; whether the toolbar
+  shows the large-content viewer by itself at `.accessibilityExtraExtraExtraLarge` (a `UILargeContentViewerInteraction`
+  among its or its buttons' interactions). **On no:** the bar adds one `UILargeContentViewerInteraction` to the toolbar
+  and each item's `largeContentSizeImage` is its symbol; the label the strings table's.
+- [ ] **Step 2: The red tests.** `BarAccessTests`: `the_items_say_their_names` (the elements' labels in order, as the
+  strings table); `an_item_that_is_off_says_so` (on `a`, `Indent`'s element carries `.notEnabled`; on `b`, not);
+  `at_the_accessibility_sizes_the_bar_shows_the_large_content_viewer` (as Step 1 measured);
+  `ipad_gets_the_groups_and_no_accessory` (`.assistantItem`: `inputAccessoryView == nil`; the line's
+  `inputAssistantItem` holds the system's groups plus `[Line style, Insert block]` leading and `[Outdent, Indent]`
+  trailing; their enabled states as the bar's). Commit `test(native): iPad's shortcuts bar and the bar's accessibility
+  (red)`.
+- [ ] **Step 3:** Build them. Run `BarAccessTests`, `FormattingBarTests`, all `DaythreadEditorTests` (counts), the
+  Catalyst build. Commit `feat(native): iPad's shortcuts bar, and the bar for VoiceOver and the large sizes`.
+
+### Task 10: The cost: M10, the counts, M1 turn about (exempt)
+
+**Files:** `Tests/DaythreadEditorTests/BarCostTests.swift` (on request, `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`, as
+`DateListCostTests`); nothing else.
+
+- **M10, the row facts** (`the_bar_s_row_facts_cost_under_a_millisecond`): the 300-line page, the caret in line 150;
+  the median of 100 reads of the row facts (`press` on a copy twice, the style, `+`'s rule); bar 1 ms. Asserts the line
+  measured holds line 150's words and `barRowReads` rose by 100.
+- **M10, the keystroke's refresh** (`the_bar_s_refresh_costs_under_a_tenth_of_a_millisecond`): the median of 100
+  refreshes; bar 0.1 ms (the spec's trigger-check bar, applied to the keystroke's addition). Beside it, in the same
+  run, 100 pairs taken turn about: one keystroke into line 150 with `barPlacement = .accessory`, then one with `.none`,
+  each pair back to back; the median of the differences printed against the same 0.1 ms. Asserts `barRefreshes` rose
+  by one per keystroke with the bar and by none without, and `barRowReads` by none.
+- **The toggle**, printed with no bar: the median of 50 toggles of bold over line 150's first word.
+- **The counts** asserted again here: Task 7's `a_keystroke_reads_no_row_facts_and_a_new_row_reads_them_once`, quoted.
+- **M1 turn about** (Global Constraints): main (the commit the branch last merged) in a detached worktree with its
+  own derived data (free disk checked first), the head; the three typing tests with a line focused (the bar shown);
+  nine pairs over three sittings at least. Per test: the mean of head minus main, its SE, the signs, every median
+  beside its bar. **Expected:** within noise; the suspects on a miss are `refreshBar`'s `isEnabled` writes and the
+  undo notifications.
+
+- [ ] **Step 1:** The bars shown to bite; M10; the toggle; the turn about. Every number under "Cost, measured, Task 10".
+  The main worktree and its derived data removed.
+- [ ] **Step 2: Commit** `test(native): the cost of the formatting bar`.
+
+### Task 11: The looks and the record (exempt)
+
+**Files:** `native/UITests/BarUITests.swift` (`testTheBarLooks`, on request, `TEST_RUNNER_DAYTHREAD_BAR_LOOKS=1`),
+`tests/evidence/native-phase-1f4/` (screenshots), `docs/plan/native-parity.md` (`:70` text styles set from the keys,
+the edit menu and the Mac's menu; `:96` the phone's buttons; `:102` the formatting bar and styles from the keyboard no
+longer absent; `:103` undo's bar buttons), `docs/design/native-system.md` (the bar's paragraph checked against what
+was built), `docs/design/native-phase-1.md` (§19.7, §19.9, §19.10, §19.11, §19.14: an "As built (1f.4)" note beside
+each sentence a Correction or Ruling overrules, naming it; no original sentence rewritten), `native/README.md` (the
+parts with `BarUITests`; the parts' times stay `TO FILL` until the controller's run).
+
+**Looks** (iPhone 17, real screen, on 3750, the seed put back; default and `UICTContentSizeCategoryAccessibilityXXXL`
+by launch argument; light and dark by `XCUIDevice.shared.appearance`, put back to `.light` in a synchronous teardown):
+the bar under a line of `Long walk`; Aa's menu open on it (`Bullet` checked); the `/` list from `+` above the bar.
+**Asserts** the seven labels and, in each, that the toolbar's frame is inside the window and above the keyboard, and
+the panel 10 pt above the bar. Shown to bite with the bar's accessory made nil (not committed). iPad and the Mac are not
+shown (one simulator).
+
+- [ ] **Step 1:** The looks; screenshots under `tests/evidence/native-phase-1f4/` (seeded data only), each described.
+- [ ] **Step 2:** The docs. **The whole run is the controller's, once, on the final head (Global Constraints), never
+  this builder's;** the README's times wait for it. Commit `docs(native): slice 1f.4 seen on the simulator`.
+
+### Task 12: On his devices
+
+Rulings a person would notice, each his to overrule: Ruling 1 (`+` filters from the first letter); Ruling 2 (`+` off
+over a selection, the bar stays); Ruling 4 (Aa's checked style does nothing); Correction 2 and Ruling 12 (⌥⌘Q quote;
+no ⌥⌘4 to ⌥⌘6); Ruling 13 (the Mac's Format menu holds only the app's styles); D88 (undo stops at a change of kind or
+a toggle; the web's does not).
+
+Hand checks, each one line:
+- iPhone: Heading 2 from Aa (§19.12); indent a bullet from the bar (§19.12); `+` then `Quote`; undo and redo; hide
+  keyboard; at the largest text size a long press on an item shows the viewer.
+- iPad with a hardware keyboard: ⌘B over a word (§19.12); ⇧⌘S, ⌘E; ⌥⌘2, ⇧⌘8, ⇧⌘9, ⌥⌘Q; the shortcuts bar's four
+  items, and the floating bar with the keyboard attached.
+- Mac: the Format menu on a selection (§19.12); its keys; the context menu's Strike and Code.
+- VoiceOver: each item's label; `Indent` read as dimmed on a first line; Aa's menu read with `Bullet` selected.
+- The web on the same day: a word bolded, struck and coded in the app shows the same on the web.
+
+## Order and independence
+
+- **Task 1** first on `claude/native-1f4` (editor; `CaretList.swift`, `DocumentViewController.swift`). The simulator:
+  the editor suites (about 10 minutes), `swift test`. The draft pull request opened at its `fix`.
+- **Task 2** on `claude/native-1f4-web`, beside Task 1 (no file in common, no simulator). Merged before Task 3.
+- **Task 3** on `claude/native-1f4` after main (with Task 2) is merged into it. Core only.
+- **Task 4** beside Task 1 or Task 3 (Core only; Task 3's files and Task 4's do not meet: `EditablePage+Styles.swift`
+  against `EditablePage+Kinds.swift` and `EditablePage.swift`).
+- **Task 5** on Tasks 3 and 4. The simulator: the probes (about 30 minutes, the Catalyst run included), the editor
+  suites (25), the Catalyst build (10), one `BarUITests` test (10).
+- **Task 6** on Task 5 (`FormatMenu.swift`, `AppDelegate.swift`, its test). It may run beside Task 7: no file in
+  common.
+- **Task 7** on Task 5 (`LineTextView.swift`, `DocumentViewController.swift`). **Task 8** on Task 7 and **Task 9** on
+  Task 8: they edit `FormattingBar.swift` and `DocumentViewController.swift`, so never side by side with each other,
+  with Task 5, or with Task 1.
+- **Task 10** after Task 9: three sittings, nothing else running (about 90 minutes).
+- **Task 11** after Task 10 (about 40 minutes of looks); never across 00:00 to 01:00. Then the controller's whole run.
+- **Task 12** is his, after the pull request merges.
+
+## Not in 1f.4, one line each
+
+- Comment on the bar, and the bar's unsaved dot (D86, non-goals).
+- A style set at an empty caret for the words typed next (D89).
+- Text and background colour, and links, from the app.
+- A to-do turned into another kind from Aa or a key (B42, D90).
+- The web's selection bar on the phone, and selecting across lines.
+- BlockNote's ⌥⌘4 to ⌥⌘6 and ⇧⌘6 (Ruling 12).
+- `[[` and page references.
+
+## Carried to later slices
+
+From 1f.3b's list (`native-phase-1f3b.md:1199-1223`), those this slice's tasks do not touch, unchanged:
+- The keyboard-up case of a row's move from a pill is covered by measurement only.
+- `heldForLift` has no sheet check (1f.1's).
+- The four per-seed restore helpers (lines, repeats, calendar, chips) fold into one (this slice adds none).
+- `testPressingAPillMovesItsLine`'s first "moved" check is weak.
+- `a_chip_opens_its_day` checks the heading's value, not the drawn title; `a_tap_while_he_composes_keeps_his_words`
+  does not prove the save before the day changes; `sheetComing` is untested.
+- Undo of a chip's deletion does not bring the chip back.
+- 1f.2's Task 5, 6 and 7 minors as listed there.
+- `DraftSuggestionTests.the_slot_he_is_in_stays_and_the_suggestion_follows_it`'s CI flake (Global Constraints).
+- 1f.3a's "No action (recorded)" and "Not this slice's" lists stand as written there.
+- M4 undetermined on this machine (1f.3b's P29): the check on a device stays on his list.
+
+Taken into this slice: 1f.3b's fix wave item 4, the highlight kept by title across a width crossing (Task 1).
+
+## Cost, measured
+
+### Task 1
+
+### Task 2
+
+### Task 3
+
+### Task 4
+
+### Task 5
+
+### Task 6
+
+### Task 7
+
+### Task 8
+
+### Task 9
+
+### Task 10
+
+### Task 11
+
+### Task 12
+
+### Fix wave
+
+## Decisions made while building
+
+### Task 1
+
+### Task 2
+
+### Task 3
+
+### Task 4
+
+### Task 5
+
+### Task 6
+
+### Task 7
+
+### Task 8
+
+### Task 9
+
+### Task 10
+
+### Task 11
+
+### Task 12
+
+### Fix wave
