@@ -45,7 +45,14 @@ these disagrees with the code, the code wins, and this plan says so under Correc
 1f.2). **Two pull requests**: Task 1 alone (it touches `src/` and deploys), then Tasks 2 to 10 on one branch cut from
 main once Task 1 is merged.
 
-**Status (2026-12-11):** planned; nothing built.
+**Status (2026-12-11):** Tasks 1 to 9 built. Task 1 is the web's pull request (274). Tasks 2 to 8 built the `@` list,
+the pick, the keys, VoiceOver and the sizes, and measured the cost. M4 is undetermined on this machine (P29): it was
+missed in most runs with the bar at 8.33 ms, and the swing between runs is larger than the bar. The bar stays committed,
+and a check on a device is on his list. Task 9 checked the slice on the simulator against 3751 (`testTheDateListLooks`,
+on request; `tests/evidence/native-phase-1f3b/`): the four days below an `@` and above one, one row, the hint, the
+panel above a line just over the keyboard, and the chip just made, at the default and the largest size, light and dark.
+`ChipsUITests` passes as a class. The whole run in its five runs is the controller's, once, on the slice's final head
+(P26), and its counts and times go in the pull request and `native/README.md`. Task 10 is his.
 
 ## Global Constraints
 
@@ -1219,7 +1226,210 @@ scale in the measured key (Task 4), the measured store's cap (Task 4), a hosted 
 
 ### Task 4, the count rule
 
+`DateListOpenTests.a_keystroke_with_the_lists_closed_reads_no_date` (hosted, iPhone 17 on iOS 26.5, `.large`, 390
+wide): 20 characters ` and then, and then ` typed at the end of `Call` on a fresh screen: `caretList` nil (no host
+made), `dateReadRuns` 0, `caretListPlacements` 0. Then `@` typed (the list opened: one `DateList.items` run, its
+rows applied and placed) and closed with `closeDateList()`; 20 more characters: `dateReadRuns`, `CaretList.applies`
+and `caretListPlacements` each unchanged (difference 0), `dateList` nil. `typing_dates_measures_no_row_twice`: after
+`@` and `1/` (the hint), nine readings `1/1` to `1/9` (`Fri, Jan 1, 2027` to `Sat, Jan 9, 2027`, each a new title),
+each typed and deleted: replaced in fix round 1 (P18): `@1/1`, then `0` (`Sun, Jan 10, 2027`: one measure, one
+more height kept), deleted back to `Fri, Jan 1, 2027` (no measure), `2` (one more), deleted (none): two measures for
+two new rows, none for a row shown again. `the_measured_heights_are_capped`: 276 rows measured one by one, the store
+reaches 256 and never passes it; a row measured before the forgetting is measured again once.
+`the_display_scale_is_in_the_measured_key`: a scale changed from 3 to 2 with the list open builds exactly one
+measuring list (the rows and the unit row together, below), and no more after a later wait.
+
+The cost by pairs (P19; uncommitted probe, hosted, iPhone 17 on iOS 26.5, one run, turn about; times from the
+keystroke to the page laid out; load averages 39.10 30.29 25.91 at the run's end, from the user's own apps):
+
+| Pair | Pairs | New, median | Measured, median | Difference, median of pairs | Lists built (new turns) |
+|---|---|---|---|---|---|
+| A date typed not yet measured / measured (390 wide, `1/2`…`3/9` against `1/1`…`3/1`) | 24 | 5.688 ms | 4.548 ms | **1.435 ms** | 0 (24 measures) |
+| `@` opening four unmeasured days / four measured (1024 wide, badges) | 21 | 9.867 ms | 5.493 ms | **3.738 ms** | 21 (21 measures) |
+
+The aim (2 ms or less) is met for a typed date; it is **not met** for the `@` that opens four days not yet measured
+(3.74 ms): that opening builds the measuring list, dropped when the last list was hidden. For the controller and
+Task 8. Counts of work, not times; the bars are Task 8's.
+
 ### Task 8, M4, M10, M1 turn about
+
+`DateListCostTests` (on request, `TEST_RUNNER_DAYTHREAD_FEEL_BUDGET=1`; hosted, iPhone 17 on iOS 26.5, `.large`, Debug;
+today `2026-11-26` on the controller, the 300-line page that day's page, the caret in line 150). Load averages
+(`sysctl -n vm.loadavg`, 1, 5 and 15 minutes) before and after each run; the load is the user's own apps, 2026-12-11.
+
+**M10, the check with the lists closed** (`dateListOpening(in:after:)`, 100 calls each; bar 0.1 ms each): **met.**
+
+| Run | Load before → after | `x` | `@` (opens at 9) | `明天` ending a composition (reopens at 9) |
+|---|---|---|---|---|
+| 1 | 10.75 13.36 21.28 → 40.50 27.97 26.33 | 0.0001 ms | 0.0008 ms | 0.0010 ms |
+| 2 (with `SlashCostTests`) | 56.05 57.12 41.16 → 30.99 50.63 40.32 | 0.0002 ms | 0.0008 ms | 0.0010 ms |
+
+**M4, a keystroke with the `@` list open** (the first 50 queries of `dates/reading.json` in order, each put in place
+of the query before it as one `replace`, to the page's list laid out; bar 8.33 ms on the first pass's median):
+**undetermined: missed in most runs, with a run-to-run swing larger than the bar** (see the probe below). Seven cases close the list (`words-after-a-date`,
+`a-leading-space`, `no-thirteen-pm`, `sunny`, `mayor`, `xia-zhou-yi`, `full-width-digits`; asserted equal to the
+cases' `mayRead`), and the `@` is typed again untimed after each. The control is the same 50 changes after
+`Line 150 ` (no `@`), emptied where the list closed. "Paired" is the median of first-pass minus control keystroke by
+keystroke (same change, same index); the passes run one after the other in the same run, not interleaved (a second
+line would take the keyboard and close the list).
+
+| Run | Load before → after | First pass (bar 8.33) | Again, all measured | Control, no `@` | Paired | Medians' difference |
+|---|---|---|---|---|---|---|
+| 1 (whole suite) | 10.75 13.36 21.28 → 40.50 27.97 26.33 | **8.4004** (min 2.73, max 23.49) | 5.0025 | 3.8656 | 4.9982 | 4.5348 |
+| 2 (M4 alone) | 31.52 26.74 25.93 → 96.54 43.11 31.91 | **13.8437** (max 84.97) | 8.1366 | 2.4392 | 11.4413 | 11.4045 |
+| 3 (M4 alone) | 96.54 43.11 31.91 → 105.31 53.25 36.20 | **10.2805** (max 110.41) | 12.9383 | 4.0030 | 6.7345 | 6.2775 |
+| 4 (M4 alone) | 105.31 53.25 36.20 → 98.61 60.14 39.69 | **9.3611** (max 41.17) | 13.3006 | 9.7805 | -1.3633 | -0.4193 |
+| 5 (the bite run, M4 bar at 0.001) | 72.30 56.63 38.91 → 69.17 58.26 40.34 | 7.4288 (max 19.94) | n/a | n/a | -0.7601 | -0.9072 |
+| 6 (with `SlashCostTests`) | 56.05 57.12 41.16 → 30.99 50.63 40.32 | **9.8322** (max 35.31) | 15.7144 | 8.3943 | 2.0115 | 1.4379 |
+
+The bar is committed as the brief sets it (8.33 ms); not loosened, not retried to pass. The medians move by more than
+the bar between runs (the control alone ran from 2.44 to 9.78 ms), and the second pass, which measures nothing, read
+above the first in five runs of nine.
+
+The counts, identical in all six runs (asserted): the first pass ran 7 measures for exactly the 7 keystrokes that
+showed a row not yet measured, and built 3 measuring lists, exactly the first new row after a close (the close drops the
+kept list, `hideCaretList`; the opening and the untimed priming built and kept the first); 50 `DateList.items` runs.
+The second pass: 0 measures, 0 lists built. The control: 0 measures, 0 lists built, 0 date reads, no list open.
+
+**The first `@` of a page** (21 pairs on fresh screens of the 300 lines, order alternating, the first pair dropped;
+not yet measured: `forgetMeasuredHeights()` first; no bar): each not-yet-measured `@` built 1 list and ran 1 measure,
+each measured one 0 and 0 (asserted).
+
+| Run | Width | Not yet measured | Measured | Difference, median of pairs |
+|---|---|---|---|---|
+| 1 (load as above) | 390 | 12.5301 ms | 9.0620 ms | 3.9006 ms |
+| 1 | 1024 (badges) | 14.0850 ms | 9.8239 ms | 4.3356 ms |
+| 6 | 390 | 10.0695 ms | 6.6043 ms | 2.9015 ms |
+| 6 | 1024 (badges) | 10.2355 ms | 6.7304 ms | 3.4939 ms |
+
+Task 4 measured 3.74 ms (1024 wide); these agree. The first opening pays one list build, as the first `/` does.
+
+**Each bar shown to bite** (uncommitted, the file put back byte for byte afterwards): with M10's three limits and M4's
+at 0.001 ms (load 72.30 → 69.17): `DateListCostTests.swift:127: Expectation failed: median(mingtianRuns.times) <
+0.001` and `:270: Expectation failed: median(first.times) < 0.001`; the `x` (0.0001) and `@` (0.0008) medians are
+under 0.001, so those two were turned to 0 (load 59.69 → 64.68): `:125: Expectation failed: median(xRuns.times) < 0`,
+`:126: Expectation failed: median(atRuns.times) < 0`.
+
+**`SlashCostTests` with the gate, same run as row 6 above: passed** (M10 `x` 0.0000, `/` 0.0007 ms; M2 9.3082 ms,
+bar 16; M3 open 5.6610 ms, bar 8.33, closed 2.8800; scroll difference -0.4038 ms, bar 1). The run ended
+`Test run with 7 tests in 3 suites failed … with 1 issue`: M4's bar only.
+
+**The count rule** (Task 4's, in the whole editor run below): `a_keystroke_with_the_lists_closed_reads_no_date()
+passed`, `typing_dates_measures_no_row_twice() passed`, `the_measured_heights_are_capped() passed`.
+
+**All of `DaythreadEditorTests`, no gate** (load 30.99 50.63 40.32 → 11.11 28.03 33.39): `Test run with 696 tests in
+50 suites passed after 277.663 seconds with 1 known issue` (`PillTests`' known issue, before this task too);
+`** TEST SUCCEEDED **`. Before: 693 tests in 49 suites; the 3 tests and 1 suite added are `DateListCostTests`, skipped
+("only when asked") and counted as `SlashCostTests`' are.
+
+**M1, turn about** (`TypingFeelTests`, the three typing tests, ms per keystroke to the list laid out; main `546ea952`
+in a detached worktree in the scratch folder with its own derived data, the head `189ad640` plus this task's test
+file; each built once, then three sittings of three pairs, main then head, each sitting one taking of the lock; every
+run `TEST EXECUTE SUCCEEDED`, each log naming only its own worktree; no restart):
+
+| Test (bar) | Pairs | Mean head − main | SE | Signs + / − | Miss rule (> 0.1 AND > 2 SE) |
+|---|---|---|---|---|---|
+| 300 lines, line 150 (10.56) | 9 | +0.042 ms | 0.014 | 8 / 1 | no (0.042 ≤ 0.1) |
+| 10 lines, line 5 (4.0065) | 9 | +0.020 ms | 0.010 | 7 / 2 | no |
+| 300 lines with a chip (none) | 9 | +0.069 ms | 0.038 | 6 / 3 | no |
+
+| Sitting-pair | 300 main / head | 10 main / head | chip main / head | Load before main → after head |
+|---|---|---|---|---|
+| s1-p1 | 8.130 / 8.180 | 3.659 / 3.619 | 8.789 / 8.902 | 19.13 26.07 32.05 → 54.30 37.02 35.41 |
+| s1-p2 | 8.146 / 8.156 | 3.601 / 3.628 | 8.437 / 8.625 | 54.30 37.02 35.41 → 17.07 32.40 34.29 |
+| s1-p3 | 8.188 / 8.233 | 3.559 / 3.623 | 8.593 / 8.505 | 17.07 32.40 34.29 → 14.48 27.46 32.14 |
+| s2-p1 | 8.134 / 8.205 | 3.707 / 3.729 | 8.478 / 8.454 | 14.48 27.46 32.14 → 10.63 23.98 30.07 |
+| s2-p2 | 8.233 / 8.256 | 3.638 / 3.634 | 8.465 / 8.640 | 10.63 23.98 30.07 → 13.75 24.46 29.37 |
+| s2-p3 | 8.225 / 8.256 | 3.602 / 3.616 | 8.520 / 8.530 | 13.75 24.46 29.37 → 12.41 23.27 28.15 |
+| s3-p1 | 8.166 / 8.128 | 3.588 / 3.615 | 8.411 / 8.366 | 12.41 23.27 28.15 → 40.09 26.99 28.45 |
+| s3-p2 | 8.109 / 8.199 | 3.582 / 3.603 | 8.388 / 8.624 | 40.09 26.99 28.45 → 13.01 23.23 26.79 |
+| s3-p3 | 8.144 / 8.240 | 3.598 / 3.646 | 8.587 / 8.639 | 13.01 23.23 26.79 → 13.31 22.10 25.72 |
+
+Every median is under its bar. Within noise by the plan's rule; the 300-line mean (+0.042, 3 SE, 8 of 9 positive) is
+a small consistent difference below the rule's 0.1 ms floor. The main worktree and its derived data were removed
+(`git worktree remove`) once these were recorded.
+
+**The quieter round (the controller's, 2026-12-11 12:48 to 12:52 MST; nothing else of ours running).** Three runs of
+`DateListCostTests` back to back, then the new turn about twice.
+
+| Run | Load before → after | M4 first pass (bar 8.33) | Again, all measured | Control | Paired | Medians' difference |
+|---|---|---|---|---|---|---|
+| Q1 | 5.05 15.11 22.27 → 26.02 20.18 23.72 | 6.4625 (max 21.03), met | 11.6858 | 5.4493 | 0.3593 | 1.0132 |
+| Q2 | 26.02 20.18 23.72 → 29.48 22.67 24.50 | 6.0607 (max 32.20), met | 9.4338 | 7.2376 | 0.2908 | -1.1769 |
+| Q3 | 29.48 22.67 24.50 → 29.53 25.60 25.57 | **13.2166** (max 97.61), missed | 9.6490 | 2.7264 | 9.0475 | 10.4902 |
+
+The counts in all three are as before (7 measures for 7 new rows, 3 lists built, 50 date reads; the second pass and
+the control 0). M10 in the same runs: `x` 0.0002 / 0.0001 / 0.0002, `@` 0.0020 / 0.0008 / 0.0020, `明天` 0.0010 /
+0.0010 / 0.0026 ms, all met. The first `@`, not yet measured against measured, median of pairs: 390 wide 2.78 /
+2.73 / 2.74 ms, 1024 wide 3.32 / 3.48 / 3.35 ms.
+
+**A date keystroke beside a slash keystroke**
+(`a_date_keystroke_beside_a_slash_keystroke_is_printed`, no bar): the 300-line page, line 150, turn about in one run.
+Each pair is a date keystroke (the open `@` list's query `1/1` replaced by `1/2`, or the reverse, one date row
+becoming another) and then a slash keystroke (the open `/` list's filter `` replaced by `h`, or the reverse, nine rows
+becoming five or five nine). Each list is opened untimed before its keystroke, and each keystroke is timed to the
+page's list laid out. 26 pairs, the first dropped. Every row was measured first. Asserted: each list was open and its
+rows changed on every timed keystroke, and `measuresRun` was unchanged (0 measures in both runs).
+
+| Run | Load before → after | Date, median | Slash, median | Date minus slash, median of pairs |
+|---|---|---|---|---|
+| D1 | 24.53 24.69 25.25 → 44.47 28.97 26.75 | 5.5103 ms | 13.0025 ms | -4.3459 ms |
+| D2 | 44.47 28.97 26.75 → 55.82 32.57 28.09 | 8.3233 ms | 11.9465 ms | -3.7414 ms |
+
+M4 is undetermined: it was missed in most runs (6 of 10 with the bar at 8.33), and its first pass swung by about
+twice between runs at the same load (Q1 6.46, Q3 13.22 ms, loads 26 and 30). One keystroke of 97.6 ms cannot move a
+median of 50, so in Q3 the whole first pass was slow. In this setup a date keystroke was no costlier than a slash
+keystroke that changes its rows. This is not a matched control: the date keystroke changes one row for one, the slash
+keystroke nine rows for five, and each comes right after its list was opened. Why the slash keystroke read 12 to 13
+ms in D1 and D2, against M3's 5.66 ms with the list kept open, was not measured.
+
+**Fix round 1: what drifts (an uncommitted probe; product source put back byte for byte, `shasum` checked).** The
+probe timed one keystroke's stages with temporary timers in the product code. The timers wrapped: the line's own work
+(`read` and the cell's `lineTextDidChange`), `DateList.items`, the list's apply (`CaretList.show`), `rowsHeight`, and
+the placement. It ran 150 keystrokes in line 150 of the 300-line page, the query alternating `1/1` and `1/2` (both
+measured first, so no measure ran; asserted), each to the page's list laid out. The same was run with five
+variations, each on its own screen: the same changes with no `@` (control); the undo stack emptied before every
+keystroke; a fresh line per window of 50; a fresh screen per window; a line 214 characters long. The probe ran twice,
+back to back, each its own taking of the lock (no other builder's run came between): P1 load 10.28 14.06 20.21 →
+45.88 22.31 22.88, P2 45.88 22.31 22.88 → 68.77 29.97 25.65. Medians in ms for keystrokes 1 to 50, 51 to 100 and 101
+to 150. Placement excludes `rowsHeight`. "Text" is the change minus the timed stages. "Layout" is the page's
+`layoutIfNeeded` after the change; no placement ran inside it.
+
+| Variant, run | Whole | Line's own | `DateList.items` | Apply | `rowsHeight` | Placement | Text | Layout |
+|---|---|---|---|---|---|---|---|---|
+| Plain, P1 | 8.05 / 5.45 / 6.22 | 2.79 / 1.91 / 1.68 | 0.08 / 0.04 / 0.04 | 2.33 / 1.37 / 1.46 | 0.02 / 0.01 / 0.01 | 0.47 / 0.23 / 0.25 | 0.57 / 0.34 / 0.35 | 2.27 / 1.15 / 1.23 |
+| Plain, P2 | 5.87 / 4.55 / 5.84 | 1.77 / 1.48 / 1.96 | 0.04 / 0.04 / 0.04 | 1.31 / 1.12 / 1.24 | 0.01 / 0.01 / 0.01 | 0.22 / 0.20 / 0.20 | 0.36 / 0.31 / 0.34 | 1.20 / 1.12 / 1.28 |
+| No `@`, P1 | 3.74 / 4.86 / 4.85 | 1.61 / 2.12 / 2.14 | – | – | – | – | 0.40 / 0.66 / 0.70 | 1.23 / 1.93 / 2.05 |
+| No `@`, P2 | 6.78 / 3.40 / 2.40 | 3.14 / 1.63 / 1.24 | – | – | – | – | 0.83 / 0.37 / 0.30 | 2.57 / 1.13 / 0.88 |
+| Undo emptied, P1 | 8.48 / 6.52 / 7.51 | 2.75 / 2.03 / 2.32 | 0.05 / 0.04 / 0.05 | 2.18 / 1.87 / 2.27 | 0.02 / 0.01 / 0.02 | 0.42 / 0.30 / 0.29 | 0.57 / 0.47 / 0.46 | 2.60 / 1.70 / 1.77 |
+| Undo emptied, P2 | 6.44 / 3.52 / 3.45 | 2.11 / 1.27 / 1.27 | 0.04 / 0.04 / 0.03 | 1.35 / 0.87 / 0.85 | 0.01 / 0.01 / 0.01 | 0.22 / 0.15 / 0.15 | 0.34 / 0.25 / 0.24 | 1.20 / 0.93 / 0.92 |
+| Fresh line a window, P1 | 5.95 / 4.64 / 4.79 | 1.72 / 1.51 / 1.51 | 0.05 / 0.04 / 0.04 | 1.44 / 1.10 / 1.10 | 0.01 / 0.01 / 0.01 | 0.25 / 0.18 / 0.17 | 0.42 / 0.30 / 0.29 | 1.51 / 1.07 / 1.13 |
+| Fresh line a window, P2 | 5.66 / 2.83 / 2.86 | 1.91 / 1.10 / 1.12 | 0.04 / 0.02 / 0.02 | 1.41 / 0.62 / 0.63 | 0.01 / 0.00 / 0.00 | 0.19 / 0.13 / 0.13 | 0.29 / 0.19 / 0.20 | 1.26 / 0.75 / 0.77 |
+| Fresh screen a window, P1 | 4.64 / 4.82 / 4.51 | 1.43 / 1.51 / 1.43 | 0.04 / 0.04 / 0.04 | 1.09 / 1.11 / 1.09 | 0.01 / 0.01 / 0.01 | 0.18 / 0.17 / 0.17 | 0.29 / 0.29 / 0.29 | 1.12 / 1.11 / 1.13 |
+| Fresh screen a window, P2 | 3.30 / 2.89 / 2.89 | 1.19 / 1.12 / 1.13 | 0.03 / 0.03 / 0.03 | 0.76 / 0.64 / 0.63 | 0.01 / 0.00 / 0.00 | 0.14 / 0.13 / 0.13 | 0.22 / 0.20 / 0.20 | 0.86 / 0.77 / 0.78 |
+| Line of 214, P1 | 5.52 / 5.30 / 8.04 | 1.57 / 1.62 / 2.50 | 0.04 / 0.04 / 0.05 | 1.08 / 1.07 / 2.10 | 0.01 / 0.01 / 0.01 | 0.24 / 0.22 / 0.30 | 0.38 / 0.38 / 0.50 | 1.54 / 1.54 / 1.99 |
+| Line of 214, P2 | 3.50 / 3.55 / 3.61 | 1.28 / 1.28 / 1.31 | 0.02 / 0.02 / 0.03 | 0.61 / 0.62 / 0.63 | 0.00 / 0.00 / 0.00 | 0.17 / 0.17 / 0.17 | 0.27 / 0.27 / 0.28 | 1.11 / 1.12 / 1.14 |
+
+At every window's end the line's text storage held one attribute run and the same length (13, 12 with no `@`, 214).
+No accumulating drift is shown. No variant rises from its first 50 keystrokes to its last 50 by more than the
+run-to-run noise in both runs. Only the line of 214 rose in both: by 2.5 ms in P1, as the load climbed from 10 to 46,
+and by 0.1 ms in P2. Its line's own work, apply and layout rose with it. A cost that grows with a line's length is
+therefore not ruled out by this probe, only not shown. Where a window is slower, every stage is slower by a like
+factor, the line's own work and the control's included. In one example, plain P1 window 1 against fresh screen P2
+window 3, the factor is between 2.5 and 3.7 times: the line's own work 2.79 against 1.13 (2.5 times), the apply 2.33
+against 0.63 (3.7 times), the layout 2.27 against 0.78 (2.9 times). The slowdowns follow the run and the moment. They
+do not follow the number of replacements, the undo stack, or the screen. The slowest runs came as the load climbed
+(P1 10 → 46, P2 46 → 69). In the date list's own path, `DateList.items` is 0.02 to 0.08 ms, `rowsHeight` at most
+0.02 ms, and placement 0.13 to 0.47. The apply is the
+largest at 0.6 to 2.3 ms, and it does not grow. The test is therefore not changed for fairness: nothing it does
+accumulates in a way a person's typing would not. The swing between M4's runs is the machine's, which the test cannot
+separate from the date list. What is shown is that the date list's part of a keystroke (`DateList.items`, apply,
+`rowsHeight`, placement) was 0.8 to 2.9 ms in these windows, against a whole keystroke of 2.8 to 8.5 ms.
+
+After the fix round's test changes, one gated run of `DateListCostTests` (load 24.68 29.96 26.58 → 37.69 34.12 28.47)
+passed: M4 first pass 5.4452 ms (max 14.04), again 4.3345, control 5.1564, paired 1.0391; M10 0.0001 / 0.0018 /
+0.0010 ms; date beside slash 3.4274 against 5.9463 ms, median of pairs -2.1472 ms; the first `@` 2.64 ms (390 wide)
+and 3.39 ms (1024 wide).
 
 ## Decisions made while building
 
@@ -1291,18 +1501,461 @@ Built (the builder's notes):
 
 ### Task 2
 
+- `DateReading` is a port by hand over UTF-16 units, no `NSRegularExpression`. Each of the web's patterns that could
+  backtrack into another match (`monthWord`'s `\b`, the `M/D[/Y]` day and year, the month word's day, ordinal and year,
+  the 12-hour time's hour and minute, the 24-hour time's three hour forms) tries its alternatives in the order
+  JavaScript's engine tries them; patterns with no backtracking that can change the match read maximal runs.
+- Checked beyond the 56 shared cases by a differential run, not committed: 385,164 generated queries (random pieces,
+  and dates followed by every shape of time, spaces, `a.m.` and tails) over six anchors, read by the web's
+  `readDate`/`mayRead` under Node and by the port. Zero differences, except the one class below.
+- The one deliberate difference: where the web writes a date that is no `yyyy-MM-dd`, the port reads nothing. The web's
+  `iso` pads the year to two digits only and `Date.UTC` builds the years 100 to 9999 and beyond, so `Nov 2, 0123`
+  (also reached by `Nov 20123`: day 2, year 0123) reads on the web as `123-11-02`, and `tomorrow` on 9999-12-31 as
+  `10000-01-01`. No `LocalDate` holds either, so `real` keeps the years 1000 to 9999 and a shift past 9999 reads as
+  nil (the web's years 0 to 99, which `Date.UTC` reads as 19xx, are already not real there). The differential run met
+  4,429 such queries, all on the anchors 0100-01-01 and 9999-12-30 or with a written year under 1000; none is a case.
+- `mayRead`'s `toLowerCase()` is `lowercased()`, as the brief says; every other fold is ASCII only.
+- The red commit's `#require(entry["mayRead"]?.boolValue, …)` warned that a `Bool?` requirement is ambiguous; the feat
+  commit writes it `as Bool?` (the test's meaning unchanged).
+- Review round 1 (guard assertions, green at once; each confirmed against the web's `readDate`/`mayRead` under Node first,
+  each shown to bite by a mutation not committed): `tomorrow\r\n3pm` (web: 2026-11-27, 15:00, used 13) fails at
+  `crlf?.used == 13` when `used` counts Characters; `ſun` (web: nil, false) and `tueſ` (web: 2026-12-01, used 3, false)
+  fail four expectations when the word match folds by `uppercased()`; `today` + U+212A (web: the anchor, used 5, false)
+  fails `kelvin?.date` and `kelvin?.used` when `ends` folds by `lowercased()`; `2/29` from 2024-03-01 (web: 2028-02-29)
+  fails when `nextMonthDay` tries three years ahead.
+
 ### Task 3
+
+- `DateReading`'s implicit memberwise initialiser is internal, so the Core (`DateList`'s four days, `used` 0) and the
+  tests (`@testable`) build a reading with it; `DateReading.swift` is unchanged.
+- `insertToken` clamps and snaps its range exactly as `replace` does, then cuts with `InlineContent`'s own `split`
+  (a straddled run or link becomes two with the same fields, as the web's `cut`). The words after the token join the
+  first item after the range only when it is a run whose fields are `type`, `text` and an empty `styles` object (the
+  web's `isPlain`; a run with no `styles` is not plain); the joined run is written as a fresh
+  `{"type","text","styles":{}}` object, as the web writes it, not in the old run's key order.
+- `makeDateChip` refuses (nil, unchanged) an empty range, one outside the words, or one not starting at `@` (U+0040)
+  or `＠` (U+FF20); the check is `InlineContent.holdsAtQuery`, which `EditablePage.canMakeDateChip` also uses. The
+  rest of the query is `query.slice(used)` in UTF-16 units and `next` the one unit after the range (a surrogate unit
+  reads as nil, which is not white space either way). A range whose end cuts a surrogate pair is not refused: the
+  editor never gives one, and `insertToken` snaps it outward as `replace` would.
+- `DateChip.tail`'s white space is `JavaScriptSpace` (the web's `\s`), tested on the first scalar of `rest`.
+- `DateList.items` reads in the web's order (composing, `mayRead`, the four days for `""`, `readDate`, the hint); the
+  badge of a reading is `EventWords.rowTime`, whose nil is `All day`, the web's `reading.time ? rowTime(…) : 'All day'`.
+- The brief's three page tests are a suite of their own, `DateChipPageTests`, in `DateChipCaseTests.swift` (the brief
+  names no file for them). One test beyond the brief, `InsertTokenTests.a_full_width_at_makes_a_chip`, pins `＠`,
+  which no shared case holds.
+- The red commit's `#require(entry["range"]?.arrayValue?.compactMap(\.intValue))` did not compile once the code
+  existed (the macro expands a key path passed to a `rethrows` call into a throwing closure); the feat commit reads the
+  range without `#require` and requires its count instead. Its `#require(…boolValue)` is written `as Bool?`, as Task 2's.
+- Shown to bite, not committed: with the plain-run check made always true, `every_made_case_writes_the_web_s_chip`
+  failed (`space-before-styled-words`); put back, `git diff` showed only this task's lines.
 
 ### Task 4
 
+- **Step 1, measured** (uncommitted probe, iPhone 17 simulator on iOS 26.5, both through a real `CaretList`'s
+  `rowsHeight(width:)` and through a bare system list of the same configuration; the two agreed to the point):
+
+  | Size | Width | `Wed, Sep 30, 2026` (sizing) | `Thu, Nov 26` | `Tue, Jan 5, 2027` | sizing + `365 days ago` | `Thu, Nov 26` + badge | `Tue, Jan 5, 2027` + badge | hint (subtitle, disabled) |
+  |---|---|---|---|---|---|---|---|---|
+  | `.large` | 280 | 52 | 52 | 52 | 74.67 | 52 | 52 | 68.33 |
+  | `.large` | 360 | 52 | 52 | 52 | 52 | 52 | 52 | 68.33 |
+  | `.accessibilityMedium` | 280 | 63.67 | 63.67 | 63.67 | 101.33 | 101.33 | 101.33 | 93.67 |
+  | `.accessibilityMedium` | 360 | 63.67 | 63.67 | 63.67 | 101.33 | 101.33 | 101.33 | 93.67 |
+  | `.accessibilityExtraExtraExtraLarge` | 280 | 155.33 | 155.33 | 155.33 | 284.67 | 284.67 | 284.67 | 272 |
+  | `.accessibilityExtraExtraExtraLarge` | 360 | 155.33 | **93.33** | 155.33 | 222.67 | **160.67** | 222.67 | 272 |
+
+  No date title is taller than the sizing row at any size measured, but it is not always equal: at the largest size,
+  360 wide, a title without a year (`Thu, Nov 26`) fits one line (93.33) where the sizing row wraps (155.33); and at
+  `.large`, 280 wide (the wide figures, 900 points and more), the sizing row with its badge wraps (74.67) where a
+  real date row with a badge measured 52, so the four days took about 90 points of blank panel at the default size.
+- **Why Ruling 7 fell (fix round 1).** The controller first ruled a sizing row per class (P16: the widest title of its
+  kind, with or without a year, and the row's own badge with every digit written as the widest digit). Measured
+  (uncommitted probes; title and badge both `.SFUI-Regular` read from the laid-out value cell, 17, 28 and 53 points):
+
+  | Size | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | widest |
+  |---|---|---|---|---|---|---|---|---|---|---|---|
+  | `.large` | 10.276 | 7.454 | 9.828 | 10.227 | **10.509** | 10.077 | 10.393 | 9.247 | 10.426 | 10.393 | 4 |
+  | AX-M | 17.363 | 12.797 | 16.229 | 16.953 | 17.309 | 16.762 | **17.664** | 15.695 | 17.172 | **17.664** | 6 = 9 |
+  | AX5 | 32.452 | 23.809 | 30.304 | 31.676 | 32.349 | 31.313 | **33.021** | 29.295 | 32.090 | **33.021** | 6 = 9 |
+
+  | Size | widest title, no year (of 2026 and 2027) | `Wed, Sep 30` | widest with a year | `Wed, Sep 30, 2026` |
+  |---|---|---|---|---|
+  | `.large` | `Wed, May 26` 99.86 | 97.92 | `Wed, May 20, 2026` 148.37 | 146.55 |
+  | AX-M | `Wed, May 26` 158.21 | 154.44 | `Wed, May 20, 2026` 235.73 | 232.26 |
+  | AX5 | `Wed, May 26` 294.92 | 287.77 | `Wed, May 20, 2026` 439.17 | 432.59 |
+
+  No digit is widest at every size, and the named sizing titles are not the widest. Worse, one class's real rows lay
+  out at two heights at `.large`, 280 wide: `Tue, Jan 5, 2027` + `45 days ago` 52, `Wed, May 20, 2026` + `45 days ago`
+  74.67; `Tue, Jan 5, 2027` + `365 days ago` 52, `Mon, May 4, 2027` + `365 days ago` 74.67. No sizing row can equal
+  them all. **P18 (the controller):** a date row is measured as itself, as a `/` row is, and the store is capped.
+- **P18 as built.** `CaretList.Row.sizedAs` is gone, and with it `CaretList`'s import of the Core;
+  `DateList.sizingTitle` and `DateList.sizingBadge` are removed from the Core (no test pinned either). The store is
+  capped at `CaretList.measuredHeightsCap`, 256 (`remember`): when a batch would take it past the cap the whole store
+  is forgotten first, and `rowsHeight` sums from the batch it just measured as well as the store (keeping the batch may
+  have forgotten the rest). 256 is far above one size's `/` rows and the unit (ten) and a day's typed dates (a few
+  dozen), and a dictionary that size costs nothing to keep or drop. The no-blank test's year row is the four days of
+  a page dated 2024-12-30 with today 2027-09-28 (`Wed, Jan 1, 2025` + `1000 days ago`, 74.67 among rows of 52): a date
+  read from the query shows its time as its badge (`All day`), so the brief's `45 days ago` beside a year cannot be
+  reached. Shown failing on b850e142's single sizing row (a stub `measuredHeightsCap`, not committed): the four days
+  `claimed 298.67, laid out 208.0`; the year row `claimed 74.67, laid out 52.0` (its badge `All day` there).
+- **P19, the kept measuring list.** Measured on P18 as first built (a list built per measure; hosted, iPhone 17 on
+  iOS 26.5, medians of 20 or more keystrokes, the machine's load from the user's own apps): a keystroke showing a
+  date not yet measured against one showing a measured date, 7.6 / – (load about 20), 17.9 / 6.2 (40), 17.3 / 7.4
+  (40 to 61), 17.1 / 7.7 (10 to 30), 8.2 / 3.6 (30 to 47), 17.3 / 21.4 ms (47 to 80); unreadable against an absolute
+  bar, and most of the difference was building a list. So one measuring list is kept (`CaretList.MeasuringList`) for
+  the traits and width it was built at (size, weight, size class, display scale: the measured key's `Traits`) and
+  built anew when either differs; its rows are loaded afresh with `applySnapshotUsingReloadData` each measure, so no
+  cell or height carries over. `measuringListsBuilt` still counts lists built; `measuresRun` counts measures, and
+  `typing_dates_measures_no_row_twice` and `the_measured_heights_are_capped` pin measures. **Its life:** it is
+  dropped when the list at the caret is hidden (`hideCaretList`) and by `forgetMeasuredHeights()`. Keeping it
+  across a hide was measured once (the `@` opening four new days against four measured: difference median 6.09 ms
+  at load 56, against 3.74 ms at load 39 when dropped): no gain readable under the load, so the plain rule holds.
+  `the_kept_measuring_list_tells_the_truth` (`.large` and the largest accessibility size; `Numbered List`, `Thu, Nov
+  26` with and without `Today`, `Wed, Jan 1, 2025` + `1000 days ago`, the hint; 280 wide): every row's height from
+  the kept list, in order and in reverse, equals a list built for it alone and its height laid out in the shown
+  panel. Green at once (a guard), and shown to bite: the kept list loaded only when built (later measures answer the
+  first rows' heights) failed it at both sizes (`kept == fresh`, `keptReversed == fresh`) and the no-blank test's
+  year row. No slash test's number changed: `SlashCostTests`' first `/` builds one list on a fresh screen either way.
+- **The cap crossing (fix round 2):** `rowsHeight` reads the shown rows' stored heights before keeping a batch and
+  keeps them with it (and the unit's), so a batch that forgets the store neither sums the panel's stored rows at the
+  unit's height nor loses them (`a_panel_shown_across_the_cap_is_still_as_tall_as_its_rows`: on 2b901de6 claimed
+  208.0 against 253.33 laid out, and the four measured again; green after).
+- **Minor 3:** a reopening after a composition needs no list open (`slash == nil` on that branch only; the web's
+  `menu.shown()`); a typed `@` still closes the `/` list. **Minor 4:** a read after a redraw runs `DateList.items`
+  again though the query is the same, so a new today words the badges anew; no count assertion changed.
+- **Ruling 11's `@a@b` case: the brief's expected `(2, b)` is not the web's.** The web's expression
+  (`page-editor.tsx:1736`) finds no match in `@a@b` (run with node: `null`): the second `@` follows `a`, a word
+  character, and the query after the first may hold no `@`. `AtTrigger.reopening` follows the web and Ruling 11's own
+  expression; `AtTriggerTests` asserts nil for `@a@b` and `x @a@b`, and `(3, b)` for `@a @b` (also checked with
+  node). For the controller to confirm.
+- `dateListOpening`'s gates: `dateList == nil`, the inserted words (`@`, `＠`, or a read that ends a composition),
+  the Bool flags and the line's state (as `slashOpening`'s), then `AtTrigger.trigger`, then `AtTrigger.reopening`
+  only on a read that ends a composition. The reopening's scan runs after the Bool flags, not before them (the Global
+  Constraints' order puts it beside the words' check): the same answer, and the cheaper gates first.
+- `lineTextDidChange` runs, in order: the `/` list's read if it is open, else its opening (`openSlashIfTyped`, gated
+  on `dateList == nil`); then the `@` list's read if it is open; then the `@` opening; and consumes the read once at
+  the end unless still marking (1f.2's behaviour for `/` unchanged; the `/`
+  list's read was cleared up front before, which would have kept a pinyin `@` from opening the date list while the
+  `/` list was open). **A `/` typed while the `@` list is open does not open the `/` list** (`@11/20` is a date on
+  its way): `openSlashIfTyped` is gated on `dateList == nil` (Ruling 10's "never both", the `@` list keeping its query).
+  Typing `@` with the `/` list open opens the date list and closes the `/` list (`opening_one_list_closes_the_other`).
+- `readDateList` reads `DateList.items` again when the query or whether text is marked changed (a commit keeps the
+  words and changes `composing`, kept in `DateListState`), and after every redraw; the selection's report and the
+  text's report of one keystroke run it once.
+- The anchor: `DateList.items(query:today: today ?? pageDate, pageDate: pageDate, …)`; no list when both are nil.
+- The pick: `showCaretList`'s `onPick` is `{ _ in }` until Task 5's `pickDate`. `makeEventID` is made
+  (`{ UUID().uuidString.lowercased() }`) and not called yet. No announcement at open (Ruling 9 is Task 7's), and the
+  hint's `.staticText` trait is Task 7's; the hint's subtitle is the row's `accessibilityValue` already (the row's
+  doc comment says so).
+- **The measured key** gains the display scale and the subtitle. **The unit row is measured in the
+  same list as the rows when the panel is 280 wide and both are missing** (`rowsHeight` is now worked before
+  `rowHeight` in `caretListInputs`): without it a display-scale change with the list open built two measuring lists
+  (the unit row's and the rows'; measured, `the_display_scale_is_in_the_measured_key` failed `before + 1`),
+  where the brief's test asks one. At the accessibility sizes (panel 350 or 360 wide) they are still two.
+- The test page adds `e`, an empty paragraph after `c`: the brief's "a new `@` in `p`'s next line" needs a line
+  whose words end as `@下周一` (`w` holds `Call`, and `Call@` opens nothing).
+- Guard tests, each shown to bite with its rule made dead (one run, not committed; `git diff` afterwards showed only
+  this task's lines): `!line.isMarkingText` taken out of `dateListOpening` →
+  `while_his_composition_commits_no_read_opens_it` failed (a read inside the commit's first report opened);
+  (fix round 1, P18) a date row's height never stored → `typing_dates_measures_no_row_twice` failed (the first
+  date's return measured again; the store's count); the display
+  scale left out of the key → `the_display_scale_is_in_the_measured_key` failed (no measuring list built);
+  `zPosition` 1001 not set → `the_panel_draws_above_the_tint_and_the_drop_line` failed.
+  `while_his_composition_commits_no_read_opens_it` is added in the feat commit (green at once, a guard): 1f.2's Task
+  5 minor ("the `isMarkingText` gate pinned by nothing") pinned for `@` by asking `dateListOpening` from inside the
+  commit's first report (`onComposingChange(false)`, `isMarkingText` true, nothing marked); the brief's
+  `setMarkedText("@")` case cannot reach that gate (a line holding marked text gives the page no read).
+
 ### Task 5
+
+**Step 1, measured (2026-12-11, uncommitted probes, each run inside the lock).**
+
+- *On the simulator* (`ChipsUITests`, seeded 3751, its today 2026-12-11; the caret at the end of ` Review the notes`,
+  `useKeyboard(.english)`, `typeText("\n")`): `typeText("@")` reaches the new line as typed (its value `@`), the list
+  showing `Fri, Dec 11`, `Sat, Dec 12`, `Sun, Dec 13`, `Mon, Dec 14`; then `typeText("tomorrow")` leaves the value
+  `@tomorrow` (not autocorrected), the list's one row `Sat, Dec 12`, no badge. Window 402 x 874; the keyboard's top 583;
+  the focused line (57, 537, 329 x 20.33). Four days: the panel (57, 318, 280 x 208), four cells of 52, its bottom 11 pt
+  above the line and 57 above the keyboard (placed above the line: less than 300 pt left below). One row: the panel
+  (57, 474, 280 x 52), 11 pt above the line, 57 above the keyboard. Both premises hold; no stop.
+- *Hosted* (a probe in the controller, reverted): the chip made by the Core, the row's words learnt, `redrawLine`, then
+  `selectedRange` set after the chip: in the same turn `(2, 0)`, the line's text U+FFFC and a space; after half a
+  second of run-loop turns still `(2, 0)`, the line first responder, `syncedText` equal to its text. Ruling 8's way
+  stands; no fallback to `restructure`.
+- *The brief's `updateConfigurationIfNeeded()`* is no member of a `UICollectionViewCell` (the probe's first build
+  failed on it); `redrawLine`'s `redrawWords` already applies the configuration in the same turn
+  (`updateConfiguration(using: configurationState)`), which is what the step needed. `drawMadeChip` calls the cell's
+  `lineTextDidChange()` after it so the row is sized again for the pill.
+
+**Built.** `pickDate(_:)` follows `pickSlash`: the hint refused at once unless the list was read while marked (then
+the hint stands for what the commit will list, so the commit is made and the row read again); `commitComposition`;
+the waiting words read; `readDateList` reads the row again from the line; `canMakeDateChip` before `makeEventID()`,
+so a refused pick makes no id; `makeDateChip`; the list closed; `drawMadeChip(in:caret:)`; one report; `onTyped`.
+The list's `onPick` calls it. `drawMadeChip` learns the row's words as `typed(in:caret:)` does, `redrawLine`, sizes
+the row, sets the caret and the typing attributes, and empties the line's undo.
+
+**As fixed in the fix wave:** the hint is refused whether or not the list was read while marked (Ruling 3 stands over
+the sentence above): asked for while marked, `pickDate` commits the composition and returns false, the list showing
+what the committed words list. And the row read again must be the row at that index of the rows he picked from, else
+nothing is picked and the list stays open on the new rows (the final review's Important 1; see `### Fix wave`).
+
+**Tests and bites (not committed, the tree put back byte for byte).** Red: the hosted suite did not compile (no
+`pickDate`); the UI test failed at the server's wait after the touch, every frame check before it passing. Green:
+`DatePickScreenTests` 12 of 12; `ChipsUITests` 8 (4 passed, the 4 looks skipped on request). Bites: the date list's
+`onPick` made `{ _ in }` again: `testAtTomorrowMakesAChip` fails ("the server does not hold tomorrow's chip and a
+space after Review the notes after 10.0 s"). `commitComposition()` taken out of `pickDate`:
+`a_pick_while_marked_commits_and_picks_nothing_when_the_commit_closed_it` fails five ways (`reports.count == 1`,
+`@frix`, closed, nothing marked, not composing). The line's `removeAllActions()` taken out: the red commit's
+`the_line_s_undo_is_cleared_after_a_chip` stayed GREEN (the typed `@fri` was not shown to be undoable before the
+pick); the test now first waits for `canUndo` after typing, and with the mutation fails at `!undoing.canUndo`.
+Guards, green against any `pickDate` that refuses: `the_hint_row_picks_nothing` (its tap is refused by the row's
+`pickable`, Task 4's) and `a_pick_reads_the_row_as_shown` (the outside change closes the list, Task 4's
+`readDateListAfterRedraw`, so the pick meets no list); recorded as such, not made to bite.
 
 ### Task 6
 
+**Built.** `line(_:didPress:)` gains, after the `/` branch, the `@` one: Return, nothing marked, the `@` list open at
+the line (`dateListIsShown(at:)`, which is `dateList?.row == line.rowID`: the list closes rather than hides, so open is
+shown): the host's highlighted row picked (`pickDate`) and the key taken; with none highlighted (the hint alone, which
+`CaretList` never highlights) `closeDateList()` and the Return goes on as the line's. So `pickDate` is never called
+while text is marked nor on the hint (Task 5's two open findings are not leaned on); its body is unchanged.
+`lineTextViewListIsOpen`, `movesList` and `ClosesList` answer for whichever list is open (Ruling 10: at most one);
+`moveDateList(_:)` is `CaretList.move`. `listTakesKeys` asks the delegate first (Ruling 16).
+
+**Tests and bites (not committed; the tree put back byte for byte, checked against a saved patch).** Red: the hosted
+suite did not compile (`dateListIsShown`); the UI test failed at the server's wait after the key, every check before it
+(the one row, `isSelected`, `@tomorrow 3pm` on the server with no chip) passing. With the feature dead (the delegate's
+`|| dateListIsShown` and the `@` Return branch taken out, the new functions kept so the suite compiles), three tests
+fail (`return_picks…` 7 issues, `the_arrows_move…` 10, `escape_closes…` 2) and four are green at once, guard tests:
+`return_on_the_hint_closes_and_splits` (bites with the hint path made `return true`: list open, no split),
+`while_marked_the_keys_are_the_input_method_s` (bites with `listTakesKeys` not checking the marked range: ↓ ↑ taken,
+Escape offered), `with_no_list_the_keys_are_the_line_s` (bites with `lineTextViewListIsOpen` always true: Escape
+offered, ↑ stays in the line), `backspacing_the_at_closes_and_return_splits_again` (bites with Task 4's close on the
+`@` gone made a plain `return`: not closed, no split). The brief's "the list open on the hint (`m` may still read)":
+measured, `@m` committed reads as the hint alone, and the test asserts it. UI bite: the `@` branch of `line(_:didPress:)` removed,
+`testReturnAtTheDateListMakesAChip` fails ("the server does not hold tomorrow's chip at 15:00 and a space after Review
+the notes after 10.0 s"). Counts: `KeyTests` 17, `JumpTests` 20, `InputMethodTests` 28, `SlashKeyTests` 18 before and
+after; all `DaythreadEditorTests` 678 in 47 suites before, 685 in 48 after; `ChipsUITests` 9 (5 passed, the 4 looks
+skipped on request).
+
 ### Task 7
+
+**Built.** `openDateListIfTyped` announces, once at open, `choices(n)` counting the date rows (1f.2's words, which are
+the editor's `DocumentViewController.choices`, not the Core's: reused as they are), or `DateList.hintTitle` when it
+opens on the hint alone (Ruling 9). `CaretList`'s row cell reads a row with a `subtitle` (the hint) as `.staticText`
+only, its value the subtitle (Ruling 4). The line's list actions go through one `listActions(at:)` for both lists:
+`slashListActions(at:)` (unchanged, now private) or the new `dateListActions(at:)`, one action per date row named by
+its title, which calls `pickDate(index)` only while the list still shows the rows the action was made for (an index
+names a row of those alone; a pick while marked never comes from an action, since a marked query shows the hint
+alone, so Task 5's two open findings are not leaned on; `pickDate`'s body is unchanged). The actions are kept with
+their key (the list, its row, the rows shown) and answered again while the key holds; let go in `hideCaretList`
+(Ruling 15). No measuring (`rowsHeight`, `remember`, `MeasuringList`) and no placement changed. `CaretListAccessTests`'
+four cell helpers (`labels(in:)`, `rowCell`, `drawnRowsHeight`, `expectNoTitleCut`) lost `private` so the new suite
+reuses them; none of its tests changed.
+
+**Tests and bites (not committed; the tree put back from a saved copy, `git diff` clean of every mutation).** Red: 24
+tests in 3 suites, 7 issues, five tests failing (the two announcements, the hint's traits, the date actions, the actions
+made once). `the_actions_are_made_once_per_rows` failed at its first `#require` (no date actions), before its `/` half;
+that half asserts the slash actions are the same objects on a second read, which they were not before (made at every
+read). Three guard tests green at once, each bitten: `the_line_keeps_voiceover_s_focus` (a `.layoutChanged` with the
+host posted in `showCaretList`: `moved.isEmpty` failed); `at_regular_width_the_rows_carry_their_badge` (`secondary`
+always nil in `showDateRows`: 4 issues; and `wide` always true: the 390-wide half failed, 2 issues);
+`at_the_accessibility_sizes_the_date_rows_are_whole` (the placement's `accessibilitySizes` made false: the width 350
+check failed). Deviation: the brief's "after `t` typed (other rows) new ones" for `@` types `tod`: `@t` lists the hint
+alone (`reading.json`'s `t` case: no reading, `mayRead`), which offers no action to compare.
+
+**Measured (AX5, `.accessibilityExtraExtraExtraLarge`, 390×844, `@` on an empty line).** The panel 350×380 at
+(16, 89); the unit row 93.33; each date row 160.67 (`Thu, Nov 26` wraps to two lines in 350), the rows 642.67; room
+below 679; no blank under the rows (the panel 380 is the phone's cap, the list scrolls). Every title whole
+(`expectNoTitleCut`). The panel holds 2.37 date rows: 1f.2's floor is 2.5 one-line rows (233.3), met; 2.5 of these
+two-line rows (401.67) would fit under the phone's half height (422) but not its 380 cap. Recorded for the controller,
+not changed (placement is 1f.2's).
 
 ### Task 8
 
+- **M4's last assertion, after Ruling 7 fell (P18, P19).** The brief's "`measuringListsBuilt` unchanged" cannot hold:
+  a date row is measured as itself. Asserted exactly instead: the first pass's measures equal the keystrokes that
+  showed a row not yet shown since `forgetMeasuredHeights()` (a set of the rows shown, kept by the test), and its lists
+  built equal the first such keystroke after each close. The controller's "at most one" assumed no close; the
+  shared cases close the list seven times, and each close drops the kept list, so the count is 3, not 1. The second
+  pass and the control: 0 and 0.
+- **Each pass starts from the last case's query** (`nov 2`, put in untimed after the `@`), so the first case,
+  `nothing` (the empty query), is a change; replacing the empty query at the `@` by the empty query would be none.
+  The second pass then makes the same 50 changes as the first.
+- **A case that closes the list** (its `mayRead` false): the `@` and the query are deleted and the `@` typed again,
+  untimed, so every timed keystroke starts at an open list; the control empties its words at the same points.
+- **The control's pairing** is by keystroke (same change, same index), the passes one after the other in one run. A
+  control interleaved keystroke by keystroke needs a second line, which takes the keyboard and closes the list.
+- **Read from the shared file with `EditorFixtures.core`** and the Core's `JSON.parse`; no new reader beside it.
+- **The first `@`** is measured at 390 and 1024 wide, as Task 4's probe was at 1024.
+- **Fix round 1.**
+  - M4 asserts its counts keystroke by keystroke: a measure ran exactly on the keystrokes that showed a row not yet
+    measured. It also asserts `showedANewRow > 0`, and that the rows follow the query on every keystroke the list
+    stayed open: the four days for the empty query; for a case read against this page's day, the date read, titled by
+    `DateLabels.pickerLabel`; the hint where nothing reads; one row for the one case read against another day.
+  - `dateReads == 50` is asserted for both passes.
+  - The date-beside-slash test alternates which keystroke goes first each pair, and each side's direction every two
+    pairs.
+  - Every test ends with `CaretList.forgetMeasuredHeights()` in a `defer`.
+  - No change for fairness: the probe found nothing in the test that accumulates.
+
 ### Task 9
 
+- **Step 2 is not this task's (controller's ruling P26).** The whole run in its five runs is the controller's, run once
+  on the slice's final head. `native/README.md` keeps one marked line for the parts' times
+  (`TO FILL, measured on the final head: see the pull request`). This task ran only the looks test on request and
+  `ChipsUITests` as a class without the looks gate.
+- **`testTheDateListLooks`** (`ChipsUITests`, on request with `TEST_RUNNER_DAYTHREAD_DATE_LIST_LOOKS=1`; one test that
+  covers four looks, as `SlashUITests/testTheSlashListLooks` does). The four looks are the default and the largest size
+  (the app's launch argument) in light and dark (`XCUIDevice`, put back to light in a synchronous teardown). Each look
+  is three launches, with the page put back after each, as the slash looks put theirs back:
+  - First launch: `@` in a new line after `Review the notes` (the four days), then `tomorrow 3pm` (one row), then
+    Return (the chip, checked on the server at 15:00).
+  - Second launch: `@` in a new line after the page's last line, just over the keyboard (the panel above it, asserted),
+    then `Nov` (the hint).
+  - Third launch (fix round 1): a new line after `Review the notes` brings the keyboard up and scrolls the page to its
+    end; then `@` in the seed's empty line under `Events`, which then stands high on the screen (the panel below it,
+    asserted at both sizes: its top below the line's bottom).
+
+  Each shot asserts the rows shown by their titles (all of them at the default size; at the largest, at least two, each
+  title whole), the first highlighted, and no badge. It also asserts the panel is inside the window, 10 points inside
+  its sides, and 10 points clear of the keyboard and of the `@`'s line. The seed is read through `server.document(of:)`:
+  a main-actor test cannot send `self` to `chipsSeedDocument()` (the compiler's region check).
+- **Runs** (each inside the lock with a watchdog of 30 minutes, after the free-disk check). The looks on request:
+  `Test Case '-[DaythreadUITests.ChipsUITests testTheDateListLooks]' passed (321.956 seconds)`, 374 s with the build
+  (13:06 to 13:12 MST). `ui-test.sh -only-testing:DaythreadUITests/ChipsUITests` without the looks gates:
+  `Executed 10 tests, with 5 tests skipped and 0 failures`, `** TEST SUCCEEDED **`, 164 s. The 5 skipped are the four
+  chips looks and this looks test, each on request.
+  Fix round 1, with the third launch: the looks on request, `Test Case
+  '-[DaythreadUITests.ChipsUITests testTheDateListLooks]' passed (534.008 seconds)`, 589 s with the build (13:47 to
+  13:57 MST; every frame the same as in the run at 13:35 to 13:45 that took the `four-days-below-*` shots, which had
+  the below assertion at the default size only). The class without the looks gates: `Executed 10 tests, with 5 tests
+  skipped and 0 failures (0 unexpected) in 106.018 (106.027) seconds`, `** TEST SUCCEEDED **`, 154 s with the build.
+- **Where the four days open.** On the chips seed a new line after `Review the notes` opens the panel above it,
+  because it sits just over the keyboard (the page ends three lines later; as Task 5 measured: the panel at (57, 318,
+  280 x 208), the line at (57, 537, 329 x 20.33), the keyboard's top at 583). A line higher up opens it below. The
+  seed's empty line under `Events`, tapped with the keyboard already up, stands at (57, 268.33, 329 x 20.33) at the
+  default size, and the panel opens below it at (57, 299.33, 280 x 208). At the largest size the line is at (109, 215,
+  277 x 63.33) and the panel opens below it too, at (32, 289, 360 x 267): two rows whole and the third cut by its
+  edge. These are the `four-days-below-*` looks (fix round 1). The first draft of this entry said no line of this seed
+  could stand high enough; that was wrong. A first try tapped that line with the page at its top, and there it sat at
+  (57, 477.33) and the panel opened above it (the test's below assertion failed, as it should).
+- **At the largest size on the iPhone 17 every date title fits one line.** The panel is 360 points wide in the
+  402-point window, and each date row is 93.33 points tall. The panel (32, 126, 360 x 357), bounded by the room above
+  the line, shows three whole rows and part of a fourth. P23's "about 2.4 rows" was measured in a 390-point window
+  (350 wide, two-line rows of 160.67); it is not what this phone shows. The design's note says both.
+- **The hint row is no cell for XCUITest**: it reads as static text (Ruling 4), so the test finds it among the panel's
+  static texts, asserts its value `Nov 20 · Fri · 3pm`, that it is not highlighted, and that the panel holds no cell.
+- **The page's last line** is reached by a tap 8 points above the bottom of its own frame, at its trailing edge.
+  `startLineAtTheEnd` tapped the middle of the wrapped line's right edge, which put the caret before `early`; its Return
+  then split the line (the first run, put back by the class's restore).
+- **Shown to bite** (not committed; the file put back from a saved copy, and `git status` showed no change under
+  `native/Packages`). `CaretListPlacement.frame`'s flip was made dead (`if false, roomBelow < roomWanted, …`, so the
+  panel always goes below). The looks test then failed at its first look: `ChipsUITests.swift:363: … XCTAssertTrue
+  failed - the list's first row Fri, Dec 11, four-days-after-review-default-light`. The line was at (57, 537, 329 x
+  20.33) and the keyboard's top at 583. Below the line that leaves 583 - 10 - 567.33 = 5.67 points of panel, which is
+  under one row. No `caretList` element was in the tree. At `3a35e161` line 363 is `let first = …` and the assertion is
+  at 364: after the bite was seen, and after all runs, the class's doc comment gained one line (the mention of the `@`
+  and `DATE_LIST_LOOKS`), which moved every later line down by one.
+- **Shown to bite, the clearance** (fix round 1; not committed, the file put back from the saved copy, and `git diff`
+  showed no change under `native/Packages`). `CaretListPlacement.offset`, the gap between the panel and its line, was
+  set from 10 to 0. The panel stays shown, but it now touches its line. The looks test failed at its first look, on
+  `checkThePanel`'s clearance assertion: `ChipsUITests.swift:458: error: … XCTAssertTrue failed - the panel (57.0,
+  328.0, 280.0, 208.0) clear of the at's line (57.0, 537.0, 329.0, 20.33333333333337),
+  four-days-after-review-default-light` (99 s with the build, 13:47 MST).
+- **Docs.** `docs/design/native-phase-1.md` has "As built (1f.3b)" notes, and no original sentence was rewritten:
+  - §19.5: the date list's function and the measured store (Corrections 1 and 6, Ruling 7 fallen, P18 to P20); the
+    trigger and the reopening (Correction 7, Rulings 1 to 3 and 11, P13, P17); VoiceOver, the badge and the largest
+    size (Rulings 4 and 9, Correction 10, P23).
+  - §19.6: Core (Corrections 4 to 6, Rulings 12 and 13, P10); the pick and the undo (Correction 12, Ruling 8, D97);
+    Differences (Correction 10).
+  - §19.8: D83 (Correction 10) and D91 (Corrections 3 and 4). These two are beyond the brief's list: the Corrections
+    overrule them.
+  - §19.9: M4 (Correction 8; undetermined, P29), M10 and M1. Fix round 1 rewrote this note: it first said
+    "ruled met (P25)", a ruling withdrawn after this task was dispatched.
+  - §19.10: Corrections 1 and 2.
+  - §19.11: Correction 9 and the looks test.
+  - §19.13: ten tasks.
+
+  `docs/plan/native-parity.md` changes the date chip's row (made in 1f.3b, with what differs). The row "`@` and `[[`
+  menus … absent" now names `[[` alone.
+
 ### Task 10
+
+### Fix wave
+
+The final review's list (`final-review.md`, "For the fix wave"), items 1 to 13, with the controller's rulings. Every
+run below was inside the simulator's lock with its watchdog, after the free-disk check (45 GB free at the start).
+
+1. **A pick reads the row he picked, or nothing (Important 1).** `pickDate` applies the words waiting (a cleaned
+   paste, `replaceSoon`), reads the list again, and now picks only when `shown.items[index] == opened.items[index]`;
+   otherwise it reports what was read, returns false, and the list stays open on the new rows. Red, three ways in
+   (`DatePickScreenTests`: a tap through the list's delegate, Return through `lineTextView(_:didPress:)`, the
+   `Thu, Nov 26` action): `@` open on the four days, `tomorrow` waiting, the pick of row 0 made a `Fri, Nov 27` chip
+   (each test failed on `typedIn.text == "@tomorrow"`, no `dateMention`, `dateList?.query == "tomorrow"`, the panel
+   shown; the action's handler also answered true). Green after the fix.
+2. **The hint never picks (Minor 2, Ruling 3 over Task 5's Decision).** `pickDate` on the hint returns false; asked
+   while marked it commits first. Its test (`@tomorro` + marked `w`, then `pickDate(0)`: false, one report, `@tomorrow`,
+   the list open on `Fri, Nov 27`) is a guard test: green at once on item 1's fix (the hint is no date, so the check of
+   item 1 refuses it), red on the slice's `pickDate` (item 1's check made `true`: a chip made, five issues). With item
+   2's rule in place and item 1's check made `true`, it stays green (each rule alone refuses it) and the three tests of
+   item 1 fail. The Decision under `### Task 5` has its "As fixed" line; `native-system.md`'s sentence is corrected.
+3. **`the_actions_are_made_once_per_rows` names the four days.** Bites (not committed): with the date list offering no
+   action the test already failed at its first `#require` (the line's actions are nil on an empty line, so the review's
+   "passes with `first` empty" was measured false); with the date list offering only its first row's action, the new
+   expectation `first.prefix(4).map(\.name) == fourDays` was the one failure.
+4. **The badges follow a live width change (Minor 3).** `viewDidLayoutSubviews` shows the date rows again when the
+   width has crossed 900 points since they were shown (`dateRowsShownWide`). Red: narrowed from
+   1024 to 390 with nothing typed, the row kept `3:00 PM` (`secondary == [nil]` and the cell's value failed); the test
+   now also widens back and asserts the badge returns. Green after the fix. As the re-review found: the highlight is
+   not kept at a crossing, though the call asks for it (`CaretList.show` keeps it only while the rows' words are the
+   same, and a crossing changes every badge), so it returns to the first row; the test's `highlighted == 0` is on a
+   one-row list and cannot fail. Left as it is (the controller's ruling P36); the fix is to keep the highlight by
+   title, with a test on the four days and the highlight moved, red first.
+5. **`DayLineTests.a_line_gone_by_the_jump_says_couldnt_find_that_line`.** (a) Repeated: one build, then twenty
+   `test-without-building` runs of `DayLineTests` in one taking of the lock: 20 passed, 0 failed (load 40 to 94).
+   Perturbed (not committed): `day.drawn()` right after the tap, in the tap's job, so an update pass falls between it and
+   the state's job: 3 of 3 failed exactly as CI did (`soon` timed out at 10.6 s, `day.notice` nil). (b) A probe in
+   `takePendingJump` (not committed) logged the exit: unperturbed, `not found` at revision 2; perturbed, `found and
+   tinted` at revision 1. The update pass drew tomorrow on the state that still held the row, and the jump scrolled to
+   it and tinted it. That is the product's rule (the notice is for a line not drawn once its day is shown), so a person
+   is never misled: the line was there when the jump was taken. (c) The test now taps with the day screen out of its
+   window (a view controller pushed over it, `animated: false`), releases the kept state, waits for revision 2,
+   asserts nothing was said, and pops back: its first draw takes the jump on the state without the row. Chosen over
+   the model intake because no product code changes and nothing widens. It still proves that the tap is checked against
+   the state drawn (the jump is pending, `measure`) and that a row gone at the jump's draw says `Couldn't find that
+   line`. With the probe: `not found` at revision 2, three runs of the suite passed. Perturbed the same way (the
+   window's update and layout passes forced after the tap): 2 of 2 passed, `not found` at revision 2. Bite (not
+   committed): `takePendingJump`'s not-found branch made silent, it fails as CI did (`soon` timed out, `day.notice`
+   nil).
+6. **One `openList(at:) -> OpenList?`** (`.slash`, `.date`) answers which list is open at a line; the delegate's open,
+   move and close, the list actions (their key names the list) and Return in `line(_:didPress:)` switch over it.
+7. **The hint's Return through the line's own key** (`return_on_the_hint_through_the_line_s_key_closes_and_splits`):
+   a guard test, green at once. Bite (not committed): the hint's Return made `return true` in `line(_:didPress:)`, it
+   fails three ways (not closed, panel shown, no split), as does its `insertText` twin.
+8. **`drawMadeChip`'s first guard** fails an assertion and draws the page again with `restructure` (as a `/` pick
+   does), so the line never shows `@query` over a chip the page holds; the path of a correct pick is unchanged. Not
+   reachable by a test (the assertion stops a Debug run).
+9. **`DatePickScreenTests`' 0.2 s waits.** Measured with a probe (not committed): after the pick the undo group level
+   is 0 and nothing can be undone, the same after 0.2 s of turns; after `x` is typed the level is 1 (canUndo already
+   true) until the run loop ends the event. The first wait is gone, the state asserted (`groupingLevel == 0`); the
+   second waits for `groupingLevel == 0`. Bite: `removeAllActions` taken out of `drawMadeChip`, the test fails at
+   `!undoing.canUndo` and at the level (1), and the later undo raises inside the text storage (an `NSRangeException`
+   on the line's two characters): D97's reason, seen.
+10. **Core: `holdsAtQuery` refuses an upper bound inside a surrogate pair**; `replace` and `insertToken` share one
+    `wholeCharacters` (clamp, then the outward snap, as `replace` wrote it). Red: `@😀x` with the range `0..<2`
+    made a chip (caret 3). Green: the Core's 643 tests in 85 suites (642 before, all unchanged).
+11. **Bites recorded.** Ruling 15's `/` half: the actions' cache bypassed for `/` alone,
+    `the_actions_are_made_once_per_rows` fails at `zip(slashFirst, slashAgain).allSatisfy { $0 === $1 }`. Task 9's
+    no-badge assertion: the date rows given their badge at every width, the looks run (`TEST_RUNNER_DAYTHREAD_DATE_LIST_LOOKS=1`,
+    `-only-testing:DaythreadUITests/ChipsUITests/testTheDateListLooks`, 14:57 to 14:59 MST) failed at its first look:
+    `ChipsUITests.swift:415: … XCTAssertFalse failed - no badge under the web's 900 points,
+    four-days-after-review-default-light`.
+12. **`DateListAccessTests`' badge test**: the size-class overrides stay, with a comment (they key the measured heights;
+    the badge goes by the width). The `_ = screen.list` after the `@` was not a no-op (it lays the page out) but nothing
+    after it needed that layout: it is gone, and the suite passes.
+13. **Docs and formatting**: §19.9's note says every M10 and M1 median; `native-system.md`'s unindented line indented
+    (with item 4's sentence); the README's long line re-wrapped (its `TO FILL` line untouched); `DateList`'s four days
+    commented for 9999-12-31; `InsertTokenTests`' token wrapped.
+
+Runs while building: all of `DaythreadEditorTests` 702 tests in 50 suites (after item 4) and 703 (after items 6, 7 and
+12), each with the one known issue (`PillTests`); the Core 643 in 85 suites.

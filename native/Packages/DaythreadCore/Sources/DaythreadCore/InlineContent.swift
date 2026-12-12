@@ -57,10 +57,7 @@ public struct InlineContent: Hashable, Sendable {
   /// is a link left without words.
   public mutating func replace(_ range: Range<Int>, with text: String) {
     let units = Array(plain.utf16)
-    var lower = min(max(range.lowerBound, 0), units.count)
-    var upper = range.isEmpty ? lower : min(max(range.upperBound, lower), units.count)
-    lower = Self.snapDown(lower, in: units)
-    upper = range.isEmpty ? lower : Self.snapUp(upper, in: units)
+    let (lower, upper) = Self.wholeCharacters(range, in: units)
     if lower == upper && text.isEmpty { return }
 
     var next = items
@@ -178,6 +175,15 @@ extension InlineContent {
 
   private static func snapUp(_ offset: Int, in units: [UInt16]) -> Int {
     cutsPair(offset, in: units) ? offset + 1 : offset
+  }
+
+  /// `range` clamped to `units` and widened outward to whole characters; an empty range moves to the character's
+  /// start and stays empty.
+  private static func wholeCharacters(_ range: Range<Int>, in units: [UInt16]) -> (lower: Int, upper: Int) {
+    let lower = min(max(range.lowerBound, 0), units.count)
+    let upper = range.isEmpty ? lower : min(max(range.upperBound, lower), units.count)
+    let snappedLower = snapDown(lower, in: units)
+    return (snappedLower, range.isEmpty ? snappedLower : snapUp(upper, in: units))
   }
 
   private static func utf16Replace(_ text: String, at offset: Int, with inserted: String) -> String {
@@ -314,5 +320,59 @@ extension InlineContent {
       }
     }
     return (left, right)
+  }
+}
+
+// MARK: - A token put in
+
+extension InlineContent {
+  /// `range` replaced by `token`, then `text` as a plain run (`{"type":"text","text":…,"styles":{}}`) joined to the run
+  /// after it only when that run's fields besides `text` are those; a run or link straddling a seam split, nothing else
+  /// merged. The range is clamped and snapped to whole characters as `replace` does. Returns the UTF-16 offset after
+  /// `text`.
+  public mutating func insertToken(_ token: JSONValue, replacing range: Range<Int>, followedBy text: String) -> Int {
+    let (lower, upper) = Self.wholeCharacters(range, in: Array(plain.utf16))
+
+    let (before, rest) = Self.split(items, at: lower)
+    var after = Self.split(rest, at: upper - lower).1
+    if !text.isEmpty {
+      // ProseMirror's `schema.text(after)` carries no marks, so the words join only a plain run, never a styled one.
+      if case .text(let words, let raw)? = after.first, Self.isPlain(raw) {
+        after[0] = .text(text + words, raw: Self.plainRaw(text + words))
+      } else {
+        after.insert(.text(text, raw: Self.plainRaw(text)), at: 0)
+      }
+    }
+    items = before + [.token(token)] + after
+    original = .none
+    return lower + 1 + text.utf16.count
+  }
+
+  /// The web's `withDateChip`: `range` (`@query`) replaced by the chip and `DateChip.tail`'s words. Nil, unchanged, when
+  /// `range` is outside the words or does not start at `@` or `＠`. Returns the caret.
+  public mutating func makeDateChip(replacing range: Range<Int>, reading: DateReading, eventId: String) -> Int? {
+    guard holdsAtQuery(range) else { return nil }
+    let units = Array(plain.utf16)
+    let query = units[(range.lowerBound + 1)..<range.upperBound]
+    let rest = String(decoding: query.dropFirst(max(reading.used, 0)), as: UTF16.self)
+    let next = range.upperBound < units.count ? Unicode.Scalar(units[range.upperBound]) : nil
+    let chip = DateChip.make(date: reading.date, time: reading.time, eventId: eventId)
+    return insertToken(chip, replacing: range, followedBy: DateChip.tail(rest: rest, next: next))
+  }
+
+  /// Whether `range` lies in the words, starts at `@` or `＠` (U+FF20) and ends between two characters: a query that
+  /// ends inside a surrogate pair would leave half a character after the chip.
+  func holdsAtQuery(_ range: Range<Int>) -> Bool {
+    let units = Array(plain.utf16)
+    guard range.lowerBound >= 0, range.upperBound <= units.count, !range.isEmpty,
+      !Self.cutsPair(range.upperBound, in: units)
+    else { return false }
+    return units[range.lowerBound] == 0x40 || units[range.lowerBound] == 0xFF20
+  }
+
+  /// The web's `isPlain`: no fields but `type`, `text` and `styles`, and `styles` an empty object.
+  private static func isPlain(_ raw: JSONObject) -> Bool {
+    raw.keys.allSatisfy { $0 == "type" || $0 == "text" || $0 == "styles" }
+      && raw["styles"]?.objectValue?.keys.isEmpty == true
   }
 }

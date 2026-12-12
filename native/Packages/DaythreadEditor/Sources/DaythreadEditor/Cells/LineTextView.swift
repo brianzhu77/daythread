@@ -406,9 +406,10 @@
     }
 
     /// Whether the open list at the caret takes ↑, ↓ and Escape: never while text is marked, when they are the input
-    /// method's.
+    /// method's. The delegate's Bool is asked first: cheap, and usually false, before the text view's marked range
+    /// (Ruling 16).
     private var listTakesKeys: Bool {
-      markedTextRange == nil && lineDelegate?.lineTextViewListIsOpen(self) == true
+      lineDelegate?.lineTextViewListIsOpen(self) == true && markedTextRange == nil
     }
 
     @objc private func caretToRowAbove() { arrow(.up) }
