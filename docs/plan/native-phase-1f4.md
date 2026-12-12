@@ -1166,6 +1166,26 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
   runner crashed before establishing connection`, before any test began).
 - **The bite** (the override made `override func toggleBoldface(_ sender: Any?) {}`, not committed, put back):
   `failed: caught error: "the server does not hold walk bold on the server after 10.0 s"`.
+- **Fix round 1.**
+  - *A key naming the line's clamped style changed it.* A heading of level 5 under ⌥⌘3, or one with no level under
+    ⌥⌘1, became level 3 or 1 with a report: `lineStyle(of:)` clamps, `setKind` compares the exact level. Red:
+    `a_block_key_keeps_the_page_s_rules` gained both lines and failed at `StyleKeyTests.swift:237:9: Expectation
+    failed: screen.controller.document?.utf8.elementsEqual(before.utf8) == true` and `:238:9: … reports == 0`. Fix:
+    `setLineStyle(_:in:)` refuses when `page.lineStyle(of:) == style`, before `setKind`.
+  - *What the edit menu's Format shows on the phone* (a probe UI test, not committed: the double tap on `walk`, then
+    the menu's `Forward`, then `Format`). The first page: `PROBE top menuItems: ["Cut", "Copy", "Replace…",
+    "AutoFill"]`. After `Forward` the list's buttons, in order: `Cut`, `Copy`, `Replace…`, `AutoFill`, `Format`,
+    `Look Up`, `Translate`, `Search Web`, `Share…` (its scroll bar read `Vertical scroll bar, 2 pages`). After
+    `Format`: `Format`, then `Bold`, `Italic`, `Underline`, `Strike`, `Code` (`Vertical scroll bar, 1 page`). Neither
+    `Writing Direction`'s items nor `More…` show (the text view's `canPerformAction` refuses them with
+    `allowsEditingTextAttributes` false): nothing changed.
+  - *A block key with the `/` list open* is pinned by `a_block_key_with_the_slash_list_open` (green at once): `/he` in
+    an empty paragraph, ⌥⌘2: the line a heading of level 2 holding `/he`, the caret at 3, one report, the list still
+    open on the same rows (`Heading 2`, `Heading 1`, `Heading 3`, each pickable). Nothing there breaks the plan's rules.
+  - *The UI test's double tap* now asserts the edit menu offers `Cut` (offered only over a selection) before the key.
+  - Runs: `StyleKeyTests`, `EditMenuTests`, `SlashKeyTests`, `KeyTests`: `✔ Test run with 53 tests in 5 suites passed
+    after 19.759 seconds.`; all of `DaythreadEditorTests`: `Test run with 722 tests in 52 suites passed after 263.007
+    seconds with 1 known issue.`; the Catalyst build `** BUILD SUCCEEDED **`; `BarUITests`: `passed (18.652 seconds)`.
 
 ### Task 6
 
