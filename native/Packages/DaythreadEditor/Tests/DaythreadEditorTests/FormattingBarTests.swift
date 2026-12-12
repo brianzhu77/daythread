@@ -189,6 +189,68 @@
         #expect(controller.barState?.canOutdent == true)
       }
 
+      /// Ruling P25: a restructure reads the row facts once, after the caret is placed on its row. A Return at the end
+      /// of `c` (nested under `b`) makes a new bullet after it, where Indent is on (it was off in `c`, the first of its
+      /// list): the bar shows the new row's facts, read from the page as it is now with the placed caret.
+      @Test func a_return_reads_the_row_facts_once_and_shows_the_new_row_s() throws {
+        let screen = try barScreen()
+        let controller = screen.controller
+        let typedIn = try screen.focus(Row.c.rawValue)
+        #expect(screen.wait { controller.barState != nil })
+        #expect(controller.barState?.canIndent == false, "c is the first of its list")
+        let reads = controller.barRowReads
+
+        typedIn.insertText("\n")
+        _ = screen.list
+
+        #expect(controller.barRowReads == reads + 1, "a Return read the row facts more than once")
+        let line = try focused(screen)
+        let id = try #require(line.rowID)
+        #expect(id != "c", "the caret is on the new row")
+        let page = EditablePage(document: try #require(controller.document), pageDate: nil)
+        let caret = EditablePage.Caret(block: id, offset: line.selectedRange.location)
+        let state = try #require(controller.barState)
+        #expect(state.style == page.lineStyle(of: id))
+        #expect(state.canOutdent == page.canPress(.shiftTab, at: caret))
+        #expect(state.canIndent == page.canPress(.tab, at: caret))
+        #expect(state.canIndent, "the new bullet after c can be indented under it")
+      }
+
+      /// Ruling P25, pinned: a Tab reads the row facts once.
+      @Test func a_tab_reads_the_row_facts_once() throws {
+        let screen = try barScreen()
+        let controller = screen.controller
+        let typedIn = try screen.focus(Row.b.rawValue)
+        #expect(screen.wait { controller.barState != nil })
+        let reads = controller.barRowReads
+
+        try screen.press(typedIn, "\t")
+
+        #expect(try outline(screen) == ["h", "a[b]", "t"])
+        #expect(controller.barRowReads == reads + 1)
+      }
+
+      /// Ruling P25: a Backspace that joins two lines reads the row facts once, for the line joined into.
+      @Test func a_backspace_joining_two_lines_reads_the_row_facts_once() throws {
+        let screen = try Screen.editing([
+          block("a", "bulletListItem", text: "one"), block("b", "paragraph", text: "two"),
+          block("c", "paragraph", text: "three"),
+        ])
+        let controller = screen.controller
+        controller.barPlacement = .accessory
+        let typedIn = try screen.focus(1, at: 0)
+        #expect(screen.wait { controller.barState != nil })
+        let reads = controller.barRowReads
+
+        typedIn.deleteBackward()
+        _ = screen.list
+
+        #expect(try screen.words() == ["onetwo", "three"])
+        #expect(try focused(screen).rowID == "a")
+        #expect(controller.barRowReads == reads + 1, "a join read the row facts more than once")
+        #expect(controller.barState?.style == .bullet)
+      }
+
       @Test func an_item_commits_his_composition_first() throws {
         let screen = try barScreen()
         var reports: [String] = []

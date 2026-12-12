@@ -599,6 +599,9 @@
     private(set) var barRefreshes = 0
     /// The row facts read last; nil once a redraw may have changed them.
     fileprivate var barRow: BarRowFacts?
+    /// While a restructure redraws and places the caret, the bar is not refreshed: its one refresh comes at the end,
+    /// with the caret placed on its row, so the row facts are read once and are that row's (Ruling P25).
+    private var barHeldForRestructure = false
     /// The line the bar was refreshed for last, and the undo manager it hears (each line has its own).
     fileprivate weak var barLine: LineTextView?
     fileprivate weak var heardUndoManager: UndoManager?
@@ -2815,6 +2818,7 @@
     ) {
       let selection = NSRange(location: caret.offset, length: selectionLength)
       let held = heldIndex(of: workspace)
+      barHeldForRestructure = true
       let leaving =
         line.rowID.map { id in
           editedPage.map { page in BlockRows.rows(for: page.blocks, in: workspace, index: held).contains { $0.id == id } }
@@ -2834,6 +2838,7 @@
       releaseKeyboardHold()
       line.undoManager?.removeAllActions()
       focusedLine?.undoManager?.removeAllActions()
+      barHeldForRestructure = false
       refreshBar()
     }
 
@@ -3449,7 +3454,7 @@
     /// from its own manager (Ruling 10) and whether words are selected; the row facts only at another row or after a
     /// redraw. Each item is set only where it changes.
     func refreshBar(for line: LineTextView? = nil) {
-      guard barPlacement != .none, let line = line ?? focusedLine, line.isFirstResponder, let id = line.rowID,
+      guard !barHeldForRestructure, barPlacement != .none, let line = line ?? focusedLine, line.isFirstResponder, let id = line.rowID,
         editableIDs.contains(id), let page = editedPage
       else { return }
       barRefreshes += 1
