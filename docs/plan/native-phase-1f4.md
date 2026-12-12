@@ -1233,7 +1233,26 @@ feedback-loop line 0 in each.
 **The cause, in one sentence:** the system's, shown by V2. Having any input accessory above the keyboard costs about
 0.06 to 0.1 ms per keystroke on the 10-line page. A plain empty view costs about what the bar does, and turning off
 the bar's refresh (V3) or its undo observers (V4) leaves the cost where it is. **No cure:** the cause is not in our
-code, and removing it would mean no bar above the keyboard, which changes the bar's look and behaviour.
+code, and removing it would mean no bar above the keyboard, which changes the bar's look and behaviour. Accepted as
+Ruling P23 (Decisions).
+
+**Part 4 stays unexplained:** the `+` list's 0.13 ms is not in the slice's code. Both lists make the same calls the
+same number of times.
+
+#### The Return after Ruling P25's cure
+
+`e0200393`, one run of `BarCostTests` on request, 02:11 to 02:12 (load 31.60 → 28.83): `✔ Test run with 6 tests in 2
+suites passed after 26.932 seconds.` A Return at the end of line 150 now reads the row facts **once** (2 before),
+asserted in the counts and in each of the 50 timed Returns with the bar.
+
+| | Row reads per Return | Return with / without, medians | With − without, median of pairs |
+|---|---|---|---|
+| Before (round 2, `92a50366`, five runs) | 2 | 31.53 / 30.55 to 32.32 / 30.83 ms | 1.63, 1.17, 1.47, 1.56, 1.69 ms |
+| After (`e0200393`, one run) | 1 | 30.77 / 30.12 ms | **0.54 ms** |
+
+The 0.6 to 1.1 ms saved is about one row read (0.56 ms in the same run's M10 row facts) and the refresh calls held
+back. The rest is the accessory's own share, as V3 showed. The same run: row facts 0.5583 ms, the refresh 0.0025 ms,
+the refresh setting an item 0.0890 ms, and the keystroke pairs' median −0.0730 ms (printed, not asserted, P24).
 
 ### Task 11
 
@@ -1924,6 +1943,41 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
   window away, because a window left up made round 1's Return read 6 ms where it reads 1.2 to 1.7 ms alone. The M10
   keystroke pairs alternate, which leaves the 0.1 ms bar at the noise floor (one run in five over it either way).
   The state-changing refresh and Aa's `canSet` count are asserted.
+- **Ruling P23.** "The 10-line miss is accepted as the system's cost of any input accessory, and the bar stays an input
+  accessory as D87 has it: nothing of ours on the keystroke path cures it (V2, V3, V4), and the only way out is a bar
+  that is not an accessory (pinned by us to the keyboard's guide), which is another design and not this slice's. Cost
+  if wrong: about 0.06 to 0.1 ms on a 3.6 ms keystroke on short pages, every median still under 4.0065, until a later
+  slice tries the pinned bar. The plan goes on."
+- **Ruling P24.** The keystroke pair difference is printed, not asserted. The brief's own words are "the median of the
+  differences printed against the same 0.1 ms"; over the five alternating runs it read from −0.14 to +0.14, wider
+  than the bar, and it failed one run in five. The `#expect(median(pairs) < 0.1)` is removed and the print kept, with
+  the bar beside it and a line saying it is not asserted and why (`9d05ce2c`). The two refresh assertions stay (a
+  refresh that sets nothing, and one that sets an item, each under 0.1 ms), and every count assertion stays.
+- **Ruling P25: a restructure reads the row facts once, after the caret is placed** (red `45255a50`, fix `e0200393`).
+  `restructure` sets `barHeldForRestructure` at its start and clears it just before its own closing `refreshBar()`.
+  `refreshBar` returns at once while it is set. So the target line taking the keyboard (a join), the redraw's own
+  refresh and the placement's refresh no longer read. The one refresh at the end reads the row facts of the row the
+  caret is placed on, with the placed selection (`redraw` has emptied `barRow`). The keystroke path is unchanged: a
+  keystroke still reads nothing and refreshes once. A redraw from outside a restructure still ends with its refresh
+  (Task 7's fix), and its test stayed green. No cache keyed on anything new. The tests, in `FormattingBarTests` beside
+  Task 7's: a Return at the end of `c` (nested under `b`) reads once, and the bar shows the new row's facts read from
+  the page as it is with the placed caret (Indent on, where it was off in `c`). A Tab reads once (pinned; it already
+  did). A Backspace joining two paragraphs reads once. On the head before the fix, the Return and the join each read
+  twice: `✘ Test a_return_reads_the_row_facts_once_and_shows_the_new_row_s() recorded an issue at
+  FormattingBarTests.swift:206:9: Expectation failed: controller.barRowReads == reads + 1` (3 against 2), and `✘ Test
+  a_backspace_joining_two_lines_reads_the_row_facts_once() recorded an issue at FormattingBarTests.swift:250:9:
+  Expectation failed: controller.barRowReads == reads + 1` (3 against 2). The Tab test and Task 7's passed there.
+  `BarCostTests`' asserted Return count went from 2 to 1 in the fix. The M1 turn about was not run again: the
+  keystroke's path is unchanged, as Task 7's always-on count test shows. On the fix, merged with Task 9's fix round
+  (`bb1eb99a`):
+  - all of `DaythreadEditorTests`: `Test run with 777 tests in 58 suites passed after 317.714 seconds with 1 known
+    issue.` The known issue is `PillTests`' `a_row_its_pill_wraps_is_as_tall_as_two_lines_of_words()`.
+  - Mac Catalyst: `** BUILD SUCCEEDED **`.
+  - `BarCostTests` on request: `✔ Test run with 6 tests in 2 suites passed after 26.932 seconds.`
+  - On the real screen, 02:16 to 02:19: `Test Case '-[DaythreadUITests.BarUITests testIndentAndOutdent]' passed
+    (33.831 seconds).`, `Test Case '-[DaythreadUITests.BarUITests testUndoAndRedo]' passed (21.964 seconds).`,
+    `** TEST SUCCEEDED **`. That UI run used a `node_modules` link to the coordinator's worktree, as Task 9's does; the
+    link and `native/DerivedData` were removed after it.
 - **Removed at the end** (once the numbers were written): the detached worktree
   `…/scratchpad/t10-1f4/main-wt` by `git worktree remove` on its path, and `…/scratchpad/t10-1f4/dd-main` and
   `…/scratchpad/t10-1f4/dd-head` by their paths. Nothing else.
