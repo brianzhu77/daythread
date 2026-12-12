@@ -954,6 +954,12 @@ Taken into this slice: 1f.3b's fix wave item 4, the highlight kept by title acro
 
 ### Task 5
 
+- Runs (each alone inside the lock): the two new suites with the four key suites, 38.2 s of tests
+  (`✔ Test run with 88 tests in 7 suites passed after 38.211 seconds.`); all of `DaythreadEditorTests` 4 min 31 s
+  (19:06:30 to 19:11:01, `passed after 261.726 seconds`); the Catalyst build 6 s (warm); one `BarUITests` run alone
+  about 1 min 7 s with its servers, the test itself 17.9 s (`passed (17.907 seconds)`). Nothing of the keystroke path
+  changed: `keyCommands` returns ten more commands made once (`styleKeyCommands`, lazy), no reading on a keystroke.
+
 ### Task 6
 
 ### Task 7
@@ -1085,6 +1091,81 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
   `LineStyleTests` 3, `CanPressTests` 2, `ButtonPickTests` 6.
 
 ### Task 5
+
+- **Step 1, measured before anything was built** (probes not committed; `git diff` clean after each).
+  - **(a) Catalyst's default menus** (`AppDelegate.buildMenu(with:)` walking `builder.menu(for: .root)`, built for
+    Catalyst, run once as the brief says with `-DaythreadStoreName probe-03883050-CCCB-4534-A214-4CC12B64F66A`; it
+    exited by itself inside `buildMenu` within 1 s; its three store files `probe-03883050-….store`, `-shm`, `-wal` were
+    then removed by their full paths, nothing else touched). The printed lines for the keys asked about:
+    `PROBE-KEY /com.apple.menu.root/Format/Font/com.apple.menu.text-style | "Bold" | cmd+b [U+0062] | toggleBoldface:`,
+    `… | "Italic" | cmd+i [U+0069] | toggleItalics:`, `… | "Underline" | cmd+u [U+0075] | toggleUnderline:`;
+    `PROBE-KEY /com.apple.menu.root/File/com.apple.menu.document | "Duplicate" | shift+cmd+S [U+0053] | duplicate:`;
+    `PROBE-KEY /com.apple.menu.root/Edit/com.apple.menu.dynamic.…/Find | "Use Selection for Find" | cmd+e [U+0065] |
+    useSelectionForFind:`. No line holds ⌥⌘0 to ⌥⌘3, ⇧⌘7 to ⇧⌘9 or ⌥⌘Q (the only `q` is
+    `"Quit Daythread" | cmd+q | terminate:`; every `opt+cmd` key is `h`, `f`, `c`, `v` or `opt+shift+cmd+v`). So:
+    ⌘B, ⌘I, ⌘U the expected yes (the system's actions; the Mac keeps them); ⇧⌘S **bound** (Duplicate): strike has no
+    key on the Mac; ⌘E bound (Use Selection for Find), no key on the Mac either way (D99); the eight block keys
+    **free**: the Mac's items carry them (Task 6). `StyleKeys` holds exactly this (`keptOnMac`). Hand check left: AppKit
+    may add "Quit and Keep Windows" (⌥⌘Q) as Quit's alternate outside `UIMenuBuilder`'s tree, which this probe cannot
+    see.
+  - **(b) ⌘B reaches the overridden `toggleBoldface(_:)` on the phone: yes.** The probe override inserted `[CB]`,
+    `canPerformAction` answered true for B/I/U over a selection (`allowsEditingTextAttributes` false); a double tap on
+    `walk`, then `typeKey("b", modifierFlags: .command)`: `PROBE start value=Long walk`, then
+    `PROBE after cmd-B value=Long [CB]`. The line binds no key of its own for B/I/U.
+  - **(c) The system's B/I/U come into the edit menu: yes.** `suggestedActions` over the double-tapped `walk`
+    (`PROBE-MENU range {5, 4}`) holds, after the `standard-edit`, `replace` and `open` groups,
+    `menu title="Format" id=com.apple.menu.format inline=false` with `menu title="Text Style"
+    id=com.apple.menu.text-style inline=true` (`command title="Bold" action=toggleBoldface:`, `"Italic"
+    toggleItalics:`, `"Underline" toggleUnderline:`), `Writing Direction` and `"More…" _showTextFormattingOptions:`;
+    then `lookup`, `learn`, `Speech`, `share`. The first page of the menu on screen read `["Cut", "Copy", "Replace…",
+    "AutoFill"]`. So Strike and Code go into the group that holds Bold, after Underline.
+  - **(d) ⇧⌘7 and ⌥⌘1 reach key commands of input `"7"` with `[.shift, .command]` and `"1"` with
+    `[.alternate, .command]`: yes.** `PROBE after shift-cmd-7 value=Long [CB][S7]`,
+    `PROBE after opt-cmd-1 value=Long [CB][S7][A1]`. No second input is added.
+  - **(e) Two lines' `undoManager` are not the same object.** `PROBE-E focused first: first=_UITextUndoManager
+    -1596074887623322068 second=_UITextUndoManager -5005364118994107736 window=NSUndoManager -4522168829067104481
+    same=false`, and the same after the second line took the keyboard: each line has its own. The bar reads the
+    focused line's (Ruling 10).
+- **Built.** `LineTextView` overrides `toggleBoldface(_:)`, `toggleItalics(_:)`, `toggleUnderline(_:)` and adds
+  `@objc toggleStrike(_:)`, `toggleCode(_:)`, `setLineStyle(_ sender: UICommand)` (the style from the command's
+  `propertyList`, a `LineStyle.rawValue`) and `validate(_:)` (`.on` for the line's own style). `canPerformAction`: the
+  five toggles when `isEditable`, nothing marked and a non-empty selection; `setLineStyle` when editable, nothing
+  marked and the delegate's `canSet`. Off Catalyst the line binds ⇧⌘S, ⌘E and the eight block keys (each
+  `wantsPriorityOverSystemBehavior`, no title), made once (`styleKeyCommands`). The actions themselves do not refuse a
+  composition: the screen commits it first, so a Mac item reached while he composes commits then acts
+  (`a_block_key_while_he_composes_commits_first`).
+- **The screen.** `toggle(_:in:)` and `setLineStyle(_:in:)` share `readyForChange` (commit, `applyPendingReplacement`
+  held, `absorb`, as `pickSlash` does). The toggle draws the line in place through `drawWordsInPlace`, the part of
+  `drawMadeChip` it shares (the row learns its words, `redrawLine`, the height), keeps the selection exactly, sets the
+  typing attributes, empties the line's undo, reports once. The kind goes through `setKind` and `restructure` with the
+  selection kept. `canSetLineStyle` is `lineStyle(of:) == style || canSetKind(style.kind, of:)` (Ruling 4: the line's
+  own style is taken and does nothing; on a to-do only ⇧⌘9 is taken).
+- **The edit menu's items are `UIAction`s, not `UICommand`s.** A `UICommand` performed with
+  `performWithSender(nil, target: nil)` in the hosted test changed nothing (measured: the first run of
+  `the_edit_menu_gains_strike_and_code_over_a_selection` failed at `EditMenuTests.swift:86` and `:91`, the line still
+  `plain words`); each `UIAction` calls the line's own action (`line.perform(StyleKeys.action(style))`), so the menu,
+  the keys and the Mac's items still call one set of actions (Ruling 15). Where no menu holds the system's Bold, the
+  five go in one inline group at the menu's end (`without_the_system_s_styles_the_five_go_at_the_end`).
+- **`StyleKeys` is public** (`StyleKey`'s `input`, `modifiers`, `keptOnMac`; `key(_:)` for each `InlineStyle` and
+  `LineStyle`; `action(_:)`; `setLineStyle`), so Task 6 builds the Format menu from it in the app's `AppDelegate`.
+- **Tests beyond the brief:** `command_e_codes_the_selection`, `italic_and_underline_through_the_system_s_actions`,
+  `the_block_keys_are_the_line_s`, `a_block_key_while_he_composes_commits_first`, `the_line_s_own_style_is_checked`,
+  `the_keys_each_style_has` (`StyleKeyTests`, 14 tests); `without_the_system_s_styles_the_five_go_at_the_end`
+  (`EditMenuTests`, 3). `a_block_key_keeps_the_page_s_rules` also presses ⌥⌘1 on a heading of level 1 (Ruling 4).
+  `InputMethodTests`' `RefusesOneResign` passes the four new delegate methods on.
+- **Red.** The editor's tests did not compile (first errors: `InputMethodTests.swift:788:82: error: no exact matches in
+  call to instance method 'lineTextView'`, `:793:73: error: value of type 'any LineTextViewDelegate' has no member
+  'lineTextViewStyle'`). `BarUITests.testCommandBMakesTheSelectionBold` failed:
+  `Launch.swift:578: error: … failed: caught error: "the server does not hold walk bold on the server after 10.0 s"`.
+- **Green.** `StyleKeyTests`, `EditMenuTests`, `KeyTests`, `InputMethodTests`, `SlashKeyTests`, `DateListKeyTests`:
+  `✔ Test run with 88 tests in 7 suites passed after 38.211 seconds.` All of `DaythreadEditorTests`:
+  `Test run with 721 tests in 52 suites passed after 261.726 seconds with 1 known issue.` (before this slice 703 in 50;
+  Task 1's one, and this task's 17 in two new suites). `swift test` in the editor package:
+  `✔ Test run with 79 tests in 9 suites passed after 0.061 seconds.` The Catalyst build: `** BUILD SUCCEEDED **`.
+  `BarUITests/testCommandBMakesTheSelectionBold`: `passed (17.907 seconds)` (a first run was discarded: `The test
+  runner crashed before establishing connection`, before any test began).
+- **The bite** (the override made `override func toggleBoldface(_ sender: Any?) {}`, not committed, put back):
+  `failed: caught error: "the server does not hold walk bold on the server after 10.0 s"`.
 
 ### Task 6
 
