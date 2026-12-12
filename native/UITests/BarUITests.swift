@@ -65,6 +65,15 @@ final class BarUITests: XCTestCase, LinesSeedTests {
   private func caret(atTheEndOf words: String, in app: XCUIApplication) {
     let found = app.line(words)
     bringOnScreen(found, in: app)
+    // With the keyboard up the line may lie under the bar, where a tap at its end would land on `Hide keyboard`: the
+    // page is dragged up until the line is clear of the bar.
+    let shownBar = app.toolbars.firstMatch
+    for _ in 0..<5 where shownBar.exists && found.frame.maxY > shownBar.frame.minY - 8 {
+      let start = app.collectionViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+      start.press(
+        forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -120)), withVelocity: .slow,
+        thenHoldForDuration: 0.1)
+    }
     found.tapAtTheEnd()
     XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard up and settled")
     XCTAssertTrue(app.focusedLine.waitForValue(words, timeout: 5), "the caret in \(words)")
@@ -161,12 +170,14 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     XCTAssertTrue(app.toolbars.buttons["Hide keyboard"].waitForNonExistence(timeout: 5), "the bar still shown")
   }
 
-  /// Return at the end of `Long walk`, `/` typed: the `/` list's panel lies inside the window and at least 10 points
+  /// `Slept well` near the top of the screen, Return at its end, `/` typed: the `/` list's panel opens below the new
+  /// line, as tall as the room down to the keyboard's top allows, and lies inside the window and at least 10 points
   /// above the bar (the keyboard's top counts the bar, `native-phase-1.md:5263`).
   @MainActor
   func testTheSlashListStandsAboveTheBar() async throws {
     let app = try openToday()
-    caret(atTheEndOf: "Long walk", in: app)
+    bringNearTheTop(app.line("Slept well"), in: app)
+    caret(atTheEndOf: "Slept well", in: app)
     app.useKeyboard(.english)
     app.focusedLine.typeText("\n")
     let panel = app.collectionViews["caretList"]
@@ -182,6 +193,7 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     let barTop = toolbar.frame.minY
     let panelFrame = panel.frame
     XCTAssertTrue(window.contains(panelFrame), "the panel \(panelFrame) inside the window \(window)")
+    XCTAssertGreaterThan(panelFrame.minY, app.focusedLine.frame.maxY, "the panel \(panelFrame) not below the new line")
     XCTAssertLessThanOrEqual(panelFrame.maxY, barTop - 10, "the panel \(panelFrame) clear of the bar at \(barTop)")
   }
 

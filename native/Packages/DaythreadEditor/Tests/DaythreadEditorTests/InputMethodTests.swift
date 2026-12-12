@@ -791,5 +791,6 @@
     }
     func lineTextView(_ line: LineTextView, sets style: LineStyle) { screen.lineTextView(line, sets: style) }
     func lineTextViewStyle(_ line: LineTextView) -> LineStyle? { screen.lineTextViewStyle(line) }
+    func lineTextViewAccessory(_ line: LineTextView) -> UIView? { screen.lineTextViewAccessory(line) }
   }
 #endif

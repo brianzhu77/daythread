@@ -267,24 +267,6 @@ final class SlashUITests: XCTestCase, LinesSeedTests {
     XCTAssertTrue(app.focusedLine.waitForValue("", timeout: 5), "a new line after \(words)")
   }
 
-  /// Drags the page until `element`'s top is within 40 points under the navigation bar, or the page goes no further.
-  @MainActor
-  private func bringNearTheTop(_ element: XCUIElement, in app: XCUIApplication) {
-    bringOnScreen(element, in: app)
-    let list = app.collectionViews.firstMatch
-    for _ in 0..<10 {
-      let top = app.navigationBars.firstMatch.frame.maxY
-      let before = element.frame.minY
-      let gap = before - (top + 20)
-      guard gap > 20 else { return }
-      let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-      start.press(
-        forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -min(gap, 300))), withVelocity: .slow,
-        thenHoldForDuration: 0.1)
-      guard element.exists, element.frame.minY < before - 1 else { return }
-    }
-  }
-
   /// Waits for the list to show the first rows of `titles`, then checks the panel and keeps a screenshot named `name`.
   /// Asserts: the rows shown (wholly inside the panel, top to bottom) are `titles`' first ones, two at least, with
   /// `highlighted` selected; the panel inside the window, at least 10 points inside its sides (R21) and clear of the
