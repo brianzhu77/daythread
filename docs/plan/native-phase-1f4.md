@@ -2084,6 +2084,87 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
 - **The bite** (not committed; `git diff` clean after): `accessory(for:)` returning `nil`, the looks run:
   `BarUITests.swift:432: error: -[DaythreadUITests.BarUITests testTheBarLooks] : XCTAssertTrue failed - no bar,
   bar-default-light`, `failed (19.968 seconds)`, `** TEST FAILED **`.
+- **The controller's rulings for this task**, in their words. "P16: the bar shows all its items uncut with at least
+  4 pt clear at each side at window widths 375, 390, 393 and 402 pt at every text size; remedies in order: a text-size
+  cap, fewer capsules, the small scale. P27: Aa's menu at the largest text size is left as the system draws it (three
+  rows visible, opened at Body, the checked row reached by scrolling); cost if wrong: at AX5 the line's style is not
+  seen without a scroll. P28: nothing is cut at 320 pt and at 347 pt either (Display Zoom's widths), with the same
+  4 pt clear each side. If all seven fit 320 pt with 4 pt clear by the system toolbar's own means: do that below
+  368 pt. If they cannot: below the width where seven fit, the bar shows five: Line style, Insert block, Outdent,
+  Indent, Hide keyboard, and leaves out Undo and Redo (the system's own undo gestures, shake and the three-finger
+  swipe, still work there, and the hardware keys). This is the one case where items are left out." (P28 promotes the
+  review's Minor 1: below 368 points the bar was cut, -20 to 340 at a 320-point window.)
+- **Fix round 1, P28 measured first** (a hosted probe, not committed): the seven in one capsule, laid out in a window
+  of 320, 347, 360 and 375 points at L, regrouped and re-imaged after the first layout. Natural width, points:
+
+  | The seven in one capsule, by | width drawn | clear at 320 | at 347 | at 360 | at 375 |
+  |---|---|---|---|---|---|
+  | small scale (as built) | 360 | -20 | -6.33 | 0 | 7.67 |
+  | small scale, `.light` or `.ultraLight` weight | 360 | -20 | -6.33 | 0 | 7.67 |
+  | `pointSize: 11`, small scale | 360 | -20 | -6.33 | 0 | 7.67 |
+  | small scale, each item's `width` 30 or 38 | 360 | -20 | -6.33 | 0 | 7.67 |
+  | small scale, a `fixedSpace(0)` or `fixedSpace(-8)` between items | 408 | -44 | -30.33 | -24 | -16.33 |
+  | medium scale | 369.33 | -24.67 | -11 | -4.67 | 3 |
+  | five, medium, one capsule `[Aa + out in hide]` | 265.33 | 27.33 | 41 | 47.33 | 55 |
+  | five, medium, `[Aa + out in] [hide]` | 270 | 8 (spread) | 8 | 8 | 8 |
+  | five, small, one capsule | 256 | 32 | 45.67 | 52 | 59.67 |
+
+  The buttons stay 38 by 38 with the system's spacing whatever the symbol, and a fixed space only widened the bar (by
+  8 points a gap, whatever its width), so one capsule of seven is never under 360 points: the seven fit from 368 only. **The
+  branch taken: five below 368 points**, `[Aa + outdent indent] [hide keyboard]` at the medium scale (`BarLayout
+  .fiveItems`, 270 wide, read in a 200- and a 240-point window; it fits from 278), keeping hide keyboard apart as every
+  other layout does. `BarLayout.fitting` takes it when no layout of seven fits. `show` still sets Undo's and Redo's
+  state while they are out of the toolbar; VoiceOver then reads five.
+- **Fix round 1, the widths the real keyboard lays the accessory out at** (a probe, not committed: the accessory's
+  `layoutSubviews` and `chooseLayout` logged into the toolbar's accessibility identifier, read by a UI test on the
+  screen: `Long walk` focused first, then `Slept well`, Hide keyboard, `Long walk` again). Printed:
+  `L402.0/w402.0/UITextEffectsWindow C402.0->fourCapsules#1 L402.0/w402.0/UITextEffectsWindow` after the first focus,
+  and at the end `… L402.0/w402.0/UITextEffectsWindow` six layout passes in all, every one at 402 in the keyboard's
+  `UITextEffectsWindow`, one layout chosen (four capsules), no symbols swapped. The real keyboard never laid it out at
+  the 320 points it is made at. The accessory now chooses only when it is in a window (`layoutSubviews`, `window !=
+  nil`), from its own width there (the keyboard's: the window's); `the_first_show_chooses_once_from_the_window_s_width`
+  pins it: laid out outside a window at 320 it chooses nothing and the symbols stay medium, then in a 402-point window
+  one choice, four capsules, medium symbols.
+- **Fix round 1, the review's Minor 4**: `a_regroup_keeps_each_item_s_state_and_402_restores_the_four_capsules`: from
+  402 through 393, 390, 375, 347 and 320, Outdent turned off stays off (the item and its drawn control), Indent stays
+  on, Undo on and Redo off stay so; Undo off and Redo on are shown at 320 (both out of the toolbar), and back at 402
+  the seven are in four capsules at the medium scale, Outdent, Undo and Redo drawn as last shown. The fit test asserts
+  at each width the items shown, their order, the capsules and the symbols' scale (`expected(at:)`).
+- **Fix round 1, the review's Important 1**: the Aa-menu looks now run `checkTheBar` with the menu open (the seven
+  labels in order, the toolbar inside the window, its bottom at most 0.5 above the keyboard's top). XCUI lists all
+  seven with the menu open, though the `[Aa +]` capsule is not drawn: printed in every look, `the look
+  aa-menu-default-light: XCUI lists ["Line style", "Insert block", "Outdent", "Indent", "Undo", "Redo", "Hide
+  keyboard"]`, the same at each size and appearance; bar `(0.0, 518.0, 402.0, 48.0)`, keyboard top 583. The bite (not
+  committed; `git diff` clean after): the toolbar moved 600 points down when Aa's menu opens, the looks run:
+  `BarUITests.swift:441: error: -[DaythreadUITests.BarUITests testTheBarLooks] : XCTAssertTrue failed - the bar (0.0,
+  1118.0, 402.0, 48.0) outside the window (0.0, 0.0, 402.0, 874.0), aa-menu-default-light`, `failed (40.134
+  seconds)`. The four Aa-menu pictures were not taken again: the flow shows the same screen.
+- **Fix round 1, red** (`e368c719`, on the merged head `d9c32f8f`): `BarFitTests`, 42 issues, as printed, e.g. `✘ …
+  width → 320.0, category → … "UICTContentSizeCategoryL") at BarFitTests.swift:145:9: Expectation failed:
+  toolbarNow.labels == wanted.labels`, then `:146:9 buttons.count == wanted.labels.count`, `:147:9
+  toolbarNow.capsules == wanted.capsules`, `:148:9 symbolsAre(…)`, `:152:9 left >= 4`, `:153:9 right >= 4`
+  (`BAR-FIT 320 … 7 items in 1 drawn -20.0...340.0`); the same six at 347 (`drawn -6.33...353.67`) and 367 (`drawn
+  3.67...363.67`), at L and AX XXXL; `the_first_show_chooses_once_from_the_window_s_width`: `:191:9 Expectation
+  failed: shownBar.layoutChoices == 0`, `:192:9 symbolsAre(.medium, in: shownBar)`, `:199:9 shownBar.layoutChoices ==
+  1`; `a_regroup_…`: `:218:11 Expectation failed: buttons.count == Self.expected(at: width).labels.count` (at 347 and
+  320). Also, once: `a_keystroke_chooses_no_layout` at `:261:9 Expectation failed: screen.wait { … layoutChoices > 0
+  }`; it passed in every run after (the green suites and all of `DaythreadEditorTests`), and on the base before; not
+  explained. `✘ Test run with 6 tests in 3 suites failed after 15.932 seconds with 42 issues.` (the probe's suite in
+  the same run).
+- **Fix round 1, green** (`5205b3c4`): `BarFitTests` (`BAR-FIT 320 … 5 items in 2 drawn 8.0...312.0`, 347 `8.0...339.0`,
+  367 `8.0...359.0`, 369 `7 items in 1 drawn 4.67...364.67`, the rest as before) with `FormattingBarTests`,
+  `BarAccessTests`, `LineStyleMenuTests`, `InsertBlockTests` and `BarCostTests`: `✔ Test run with 57 tests in 7 suites
+  passed after 15.647 seconds.`; all of `DaythreadEditorTests` on the merged tree: `Test run with 782 tests in 59
+  suites passed after 322.086 seconds with 1 known issue.`; the Catalyst build `** BUILD SUCCEEDED **`; `BarUITests`,
+  the whole class: `Executed 10 tests, with 1 test skipped and 0 failures`, `** TEST SUCCEEDED **`; `testTheBarLooks`
+  on request: `passed (292.887 seconds)`, `** TEST SUCCEEDED **`.
+- **Fix round 1, the notes**: `native-system.md`'s thresholds now the code's (390.34, 377.34, 368 and the five below);
+  the Dynamic Type "As built" note in `native-phase-1.md` names P16, P27 and P28 and its run-on sentence is two; the
+  constant `drawnFrames` in `BarFitTests` is `drawn` (no other constant in `BarFitTests` or `BarUITests` takes the
+  name of a function its initialiser calls inside `#require` or `XCTUnwrap`; `BarUITests` has `let document = try
+  await server.document(of:)` and `let runs = try Self.runs(…)` in a polling closure, outside them, left); the
+  evidence README says what the Aa-menu shots were checked for, that the menu covers `Long walk`, and that the tops of
+  `Notes` show crisp under the bar at the largest size.
 
 ### Task 12
 

@@ -404,7 +404,8 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     }
     let order = drawn.map { "\($0) \(app.buttons[$0].frame)" }.joined(separator: ", ")
     print("the look aa-menu-\(named): items at \(order)")
-    keepScreenshot("aa-menu-\(named)")
+    // The menu open: the `[Aa +]` capsule is not drawn, but XCUI still lists its two buttons in the toolbar.
+    try checkTheBar(in: app, "aa-menu-\(named)")
     app.terminate()
 
     app = try openToday(arguments: arguments)
@@ -432,6 +433,7 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     XCTAssertTrue(toolbar.waitForExistence(timeout: 5), "no bar, \(name)")
     XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard settled, \(name)")
     let shownLabels = toolbar.buttons.allElementsBoundByIndex.sorted { $0.frame.minX < $1.frame.minX }.map(\.label)
+    print("the look \(name): XCUI lists \(shownLabels)")
     XCTAssertEqual(shownLabels, Self.sevenLabels, "the bar's buttons, \(name)")
     let window = app.windows.firstMatch.frame
     let barFrame = toolbar.frame

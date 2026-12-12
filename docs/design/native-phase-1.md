@@ -5541,16 +5541,19 @@ system's bar sizing; at the accessibility sizes a long press on an item shows th
 *As built (1f.4): the large-content viewer is the system's own. One of ours was built (plan 1f.4, Task 9) and removed in
 Task 9's fix round: with the whole app at an accessibility size the system shows its own from each item's title and
 image, and ours took Aa's lift without opening its menu; no `largeContentSizeImage` is set (with it the system drew
-the symbol small). The bar does not follow the text size: its view caps it at the default
+the symbol small). The bar does not follow the text size, overruling "the bar's symbols follow the system's bar
+sizing" above by the controller's P16 (plan 1f.4, Decisions, Task 11): its view caps it at the default
 (`maximumContentSizeCategory`), since the system's toolbar lays its capsules at their natural width and never shrinks
 them, and at XL and above they grew past a phone's width (400.67 points at XL, 414.67 from XXL); the system's viewer
-still shows with the cap (seen on the screen at XXXL). Its capsules are chosen from the width it is laid out at, when
-that width changes and never at a keystroke: four on a 402-point phone, three at 393 (Aa, `+`, outdent and indent
-in one), two at 390 (undo and redo join them), and one with the small symbol scale at 375, every capsule at least 4
-points from the window's sides; the same seven items, labels, symbols and order in each (plan 1f.4, Decisions, Task
-11, the measured table) Aa's menu is the system's and follows the text size: at the largest size its items are
-126 points tall and it opens scrolled to `Body`, nearest the bar, so the checked style may be off the screen until it
-is scrolled (`tests/evidence/native-phase-1f4/`).*
+still shows with the cap (seen on the screen at XXXL). Its capsules are chosen from the width it is laid out at in its
+window, when that width changes and never at a keystroke: four on a 402-point phone, three at 393 (Aa, `+`, outdent
+and indent in one), two at 390 (undo and redo join them), and one with the small symbol scale at 375, every capsule at
+least 4 points from the window's sides; the same seven items, labels, symbols and order in each. Below 368 points (a
+phone with Display Zoom, 320 and 347) the seven cannot be drawn whole by the toolbar's own means, so the bar shows
+five, Undo and Redo left out, by the controller's P28; the system's undo gestures and the hardware keys remain (plan
+1f.4, Decisions, Task 11, the measured tables). Aa's menu is the system's and follows the text size, by the
+controller's P27: at the largest size its items are 126 points tall and it opens scrolled to `Body`, nearest the bar,
+so the checked style is seen only after a scroll (`tests/evidence/native-phase-1f4/`).*
 
 ### 19.8 Decisions
 
