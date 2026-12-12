@@ -337,7 +337,7 @@
         #expect(panel.rows.count == 5)
         #expect(panel.indicatorFlashes == 1, "a filter keystroke flashes nothing")
         screen.controller.showCaretList(
-          panel.rows, anchor: NSRange(location: 1, length: 2), in: typedIn, keepingHighlight: true, onPick: { _ in })
+          panel.rows, anchor: NSRange(location: 1, length: 2), in: typedIn, highlight: .kept, onPick: { _ in })
         _ = screen.list
         #expect(panel.indicatorFlashes == 1, "a redraw flashes nothing")
       }
