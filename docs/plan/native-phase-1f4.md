@@ -999,6 +999,17 @@ Taken into this slice: 1f.3b's fix wave item 4, the highlight kept by title acro
 
 ### Task 9
 
+- Runs (each alone inside the lock): `BarAccessTests` with `FormattingBarTests`, `LineStyleMenuTests` and
+  `InsertBlockTests` `✔ Test run with 35 tests in 5 suites passed after 11.499 seconds.`; all of
+  `DaythreadEditorTests` 5 min 31 s (21:49:07 to 21:54:38, `Test run with 760 tests in 57 suites passed after 317.639
+  seconds with 1 known issue.`, 751 in 56 before: this task's 9 in one new suite); `swift test` in the editor package
+  `✔ Test run with 79 tests in 9 suites passed after 0.061 seconds.`; the Catalyst build 19 s `** BUILD SUCCEEDED **`;
+  `BarUITests` `testTheBarFitsTheScreen` `passed (16.058 seconds)` and `testIndentAndOutdent` `passed (32.996
+  seconds)` (2 min 20 s with its servers; part a unchanged: no UI test added). The keystroke path gains nothing: the
+  refresh is the same, `show` sets iPad's four items only once they are made and only where they change. On the phone
+  nothing more is made; on iPad the phone's toolbar and its container are not made at all. UIKit's layout feedback
+  loop line (Task 7) in the whole editor run: 352 (334 at Task 7's fix round; the viewer tests put a bar in a window).
+
 ### Task 10
 
 ### Task 11
@@ -1502,6 +1513,76 @@ In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textC
   were not looked at here (Task 11's looks).
 
 ### Task 9
+
+- **Step 1, measured** (a hosted probe suite, not committed; `git status` clean after): the bar as the accessory of
+  `b` on a two-bullet page, walked after layout through every view's `isAccessibilityElement`, label, traits,
+  `accessibilityElements`, interactions and gesture recognizers, at `.large` and at
+  `.accessibilityExtraExtraExtraLarge` (the screen's window AND the accessory given the category: the accessory lives
+  in `UITextEffectsWindow`, which does not take the screen window's traits; without the override the toolbar read
+  `UICTContentSizeCategoryL` at XXXL).
+  - **(a) No, in a hosted test.** The toolbar's seven `_UIButtonBarButton`s (each holding a `_UIModernBarButton`) read
+    `label=nil isElement=false traits=[]`, the toolbar `accessibilityElements` nil and count 0, the items'
+    own traits without `.notEnabled` when off (`item Indent … notEnabled=false` with Outdent off): the process has no
+    accessibility runtime, which builds those elements from the items. The runtime does: XCUI reads the seven
+    buttons by these labels (`BarUITests.testTheBarFitsTheScreen`) and an off item as not enabled
+    (`testIndentAndOutdent`'s `waitUntil(indent, isEnabled: false)`). **Branch taken:** no element is read in the
+    hosted tests; they read what the runtime reads from, each item's `accessibilityLabel` in the toolbar's order and
+    its `isEnabled`, on both the phone's and iPad's items, and the UI run of Task 9 re-runs `testIndentAndOutdent`
+    for the runtime's side.
+  - **(b) No.** At XXXL no `UILargeContentViewerInteraction` on the toolbar, the accessory or any button
+    (`toolbar interactions=[]`; the buttons' `_UISelectionInteraction`, `_UIClickPresentationInteraction` …), no
+    view with `showsLargeContentViewer` true, no large-content gesture among the 34 recognizers; the buttons' own
+    category clamped to `UICTContentSizeCategoryXXL`. `UILargeContentViewerInteraction.isEnabled` read false in the
+    test process (the process's own category is unset: a window's trait does not turn it on), so whether UIKit adds a
+    viewer of its own when the whole app is at an accessibility size is not seen here. **Branch taken ("on no"):**
+    the toolbar gets one `UILargeContentViewerInteraction` whose delegate is the bar; it answers the item under the
+    point with the strings table's label and `largeContentSizeImage` (its symbol at the default configuration; the
+    bar's own image stays at the medium scale, so no item is wider). A lift on an item that is on runs its action, as
+    on the system's bars; Aa (a menu, no action) and an off item do nothing. The item under a point is found from the
+    outermost controls the toolbar draws, left to right, one per item (no private class named); none while their
+    count differs from the items'.
+- **Built.** `FormattingBar` is an `NSObject` (the viewer's delegate). `toolbar` and `accessory` are made when first
+  asked (only `accessory(for:)` under `.accessory` asks), so under `.assistantItem` the phone's toolbar is never made
+  or laid out: `hasToolbar` stays false (pinned). The seven phone items are still made (seven bar items, no view) and
+  `show` keeps setting them: one `show` for both placements. `assistantGroups()` makes iPad's four items once (their
+  own instances, Aa with the same deferred menu), shows the state shown last, and returns the same two groups after.
+  `placeGroups(in:)` puts them after the system's leading groups and before its trailing ones (removing any earlier
+  copy first); `removeGroups(from:)` takes them out, the system's left. The controller places them in
+  `textViewDidBeginEditing` before the selection report (whose refresh then shows the row's state on them), takes
+  them off the line at `lineDidEndEditing` (an item is in one shortcuts bar at a time), and gives them to the keyboard
+  holder at `holdKeyboard` (as the holder takes the phone's accessory), taking them off it under another placement.
+- **A change of placement after load** (tests only): `barPlacementChanged(from:)` clears `barState` and the row facts,
+  takes iPad's groups off the focused line when leaving `.assistantItem`, places them when entering it, reloads the
+  line's input views and refreshes. The holder is not touched there (making it would add a view): it takes the
+  placement's accessory and groups afresh at every hold. Pinned by `a_change_of_placement_leaves_nothing_of_the_old_one`
+  (`.accessory` → `.assistantItem` → `.none` → `.accessory`).
+- **Tests beyond the brief** (`BarAccessTests`, 9 tests): `lifting_on_an_item_in_the_viewer_acts_and_on_an_off_one_does_nothing`,
+  `the_items_on_ipad_act_on_the_line`, `the_placement_goes_by_the_idiom` (`.phone`, `.pad`, `.mac`, the first pin of
+  `barPlacement(for:)`), `a_change_of_placement_leaves_nothing_of_the_old_one`, `the_holder_keeps_ipad_s_groups`. The
+  viewer's tests put a bar of their own in the screen's window at XXXL (the keyboard's window has its own traits and
+  the first test of a process never saw the accessory reach a window in 20 s).
+- **Red** (`a4080089`): `BarAccessTests.swift:58:31: error: value of type 'FormattingBar' has no member
+  'assistantGroups'`, `:121:84: … no member 'buttonFrames'`, `:163:27: … no member 'hasToolbar'`, `** TEST FAILED **`.
+  The first green build then refused three `$0??.` in the viewer test (`cannot use optional chaining on
+  non-optional value of type 'any UILargeContentViewerItem'`: an optional protocol method returning an optional
+  gives one level); fixed in the `feat` commit, no assertion changed.
+- **The bites** (two runs, not committed, both files byte-identical after): the viewer interaction not added, the
+  groups not placed at begin editing, the holder not given them, `barState`/`barRow` not cleared at a change of
+  placement: `at_the_accessibility_sizes_…`: `Expectation failed: viewers.count == 1`; `lifting_…`: `… .first`
+  (`#require`); `ipad_gets_the_groups_and_no_accessory`: `leading.last === groups.leading`, `trailing.first ===
+  groups.trailing` and three more; `a_change_of_placement_…`: `…leadingBarButtonGroups.last === groups.leading`,
+  `screen.controller.barState == nil`; `the_holder_keeps_ipad_s_groups`: `holder.inputAssistantItem
+  .leadingBarButtonGroups.last === groups.leading`, `….trailingBarButtonGroups.first === groups.trailing`. Then the
+  removal at end of editing dead and a lift run on an off item: `ipad_gets_…`: `!typedIn.inputAssistantItem
+  .leadingBarButtonGroups.contains { $0 === groups.leading }` (and trailing); `lifting_…`: `acted == ["indent",
+  "hide"]`.
+- **Left to the hand checks (an iPad is not a simulator this slice may use; VoiceOver cannot be switched on here):**
+  on an iPad, the shortcuts bar shows Aa and `+` after the system's undo/redo/paste group and outdent and indent
+  before its trailing group, from the first line he taps; Aa opens the eight styles; the items' off states follow the
+  row; with a hardware keyboard, the floating bar the system draws; nothing of the phone's bar above the keyboard.
+  With VoiceOver on the phone: each item says its label, an off item "dimmed". At an accessibility text size on the
+  phone: a long press on an item shows ONE viewer (ours; a second would mean UIKit adds its own at that size) with
+  the label and symbol, and lifting on an item that is on acts.
 
 ### Task 10
 
