@@ -39,6 +39,152 @@ final class BarUITests: XCTestCase, LinesSeedTests {
     return find(blocks)?.map { ($0["text"] as? String ?? "", $0["styles"] as? [String: Any] ?? [:]) }
   }
 
+  /// The words of the stored page's top-level lines, in order, each followed by its children's words in brackets
+  /// when it has any.
+  private static func outline(_ document: String) throws -> [String] {
+    let blocks = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(document.utf8)) as? [[String: Any]])
+    func words(_ block: [String: Any]) -> String {
+      (block["content"] as? [[String: Any]] ?? []).compactMap { $0["text"] as? String }.joined()
+    }
+    return blocks.map { block in
+      let children = block["children"] as? [[String: Any]] ?? []
+      return children.isEmpty ? words(block) : "\(words(block))[\(children.map(words).joined(separator: ","))]"
+    }
+  }
+
+  /// Waits up to `timeout` seconds for the element's `isEnabled` to be `enabled`.
+  @MainActor
+  private func waitUntil(_ element: XCUIElement, isEnabled enabled: Bool, timeout: TimeInterval = 5) -> Bool {
+    let expectation = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "isEnabled == %@", NSNumber(value: enabled)), object: element)
+    return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+  }
+
+  /// The caret at the end of the line with `words`, the keyboard up and settled, English.
+  @MainActor
+  private func caret(atTheEndOf words: String, in app: XCUIApplication) {
+    let found = app.line(words)
+    bringOnScreen(found, in: app)
+    found.tapAtTheEnd()
+    XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard up and settled")
+    XCTAssertTrue(app.focusedLine.waitForValue(words, timeout: 5), "the caret in \(words)")
+  }
+
+  /// The caret in `Slept well`: `Indent` is off (nothing above it to nest under); at the end of `Long walk` it is on.
+  /// A tap on it nests `Long walk` under `Slept well` on the server; a tap on `Outdent` puts it back at the top level,
+  /// after `Slept well`.
+  @MainActor
+  func testIndentAndOutdent() async throws {
+    let server = try linesServer()
+    let page = try Self.linesPage
+    let seeded = try Self.outline(try await server.document(of: page))
+    let slept = try XCTUnwrap(seeded.firstIndex(of: "Slept well"), "the seed: Slept well at the top level")
+    XCTAssertEqual(seeded[slept + 1], "Long walk", "the seed: Long walk right after Slept well")
+
+    let app = try openToday()
+    caret(atTheEndOf: "Slept well", in: app)
+    let indent = app.toolbars.buttons["Indent"]
+    let outdent = app.toolbars.buttons["Outdent"]
+    XCTAssertTrue(indent.waitForExistence(timeout: 5), "the bar's Indent")
+    XCTAssertTrue(waitUntil(indent, isEnabled: false), "Indent on in Slept well")
+
+    caret(atTheEndOf: "Long walk", in: app)
+    XCTAssertTrue(waitUntil(indent, isEnabled: true), "Indent off at the end of Long walk")
+    // Before the touch: Long walk is not nested on the server.
+    let before = try Self.outline(try await server.document(of: page))
+    XCTAssertTrue(before.contains("Slept well") && before.contains("Long walk"), "Long walk nested before the touch")
+
+    indent.tap()
+
+    try await server.requireSoon("Long walk under Slept well") {
+      try Self.outline(try await server.document(of: page)).contains("Slept well[Long walk]")
+    }
+    XCTAssertTrue(waitUntil(outdent, isEnabled: true), "Outdent off in the nested Long walk")
+
+    outdent.tap()
+
+    try await server.requireSoon("Long walk back at the top level, after Slept well") {
+      let lines = try Self.outline(try await server.document(of: page))
+      guard let at = lines.firstIndex(of: "Slept well"), at + 1 < lines.count else { return false }
+      return lines[at + 1] == "Long walk"
+    }
+    XCTAssertEqual(app.keyboards.count, 1, "the line keeps the keyboard")
+  }
+
+  /// `s` typed at the end of `Long walk`: the server holds `Long walks`; `Undo` puts `Long walk` back there, `Redo`
+  /// `Long walks` again.
+  @MainActor
+  func testUndoAndRedo() async throws {
+    let server = try linesServer()
+    let page = try Self.linesPage
+    let app = try openToday()
+    caret(atTheEndOf: "Long walk", in: app)
+    app.useKeyboard(.english)
+    let undo = app.toolbars.buttons["Undo"]
+    let redo = app.toolbars.buttons["Redo"]
+    XCTAssertTrue(undo.waitForExistence(timeout: 5), "the bar's Undo")
+    XCTAssertTrue(waitUntil(undo, isEnabled: false), "Undo on with nothing typed")
+
+    app.focusedLine.typeText("s")
+    try await server.requireSoon("Long walks") {
+      try Self.outline(try await server.document(of: page)).contains("Long walks")
+    }
+    XCTAssertTrue(waitUntil(undo, isEnabled: true), "Undo off after s typed")
+
+    undo.tap()
+
+    try await server.requireSoon("Long walk again") {
+      let lines = try Self.outline(try await server.document(of: page))
+      return lines.contains("Long walk") && !lines.contains("Long walks")
+    }
+    XCTAssertTrue(waitUntil(redo, isEnabled: true), "Redo off after the undo")
+
+    redo.tap()
+
+    try await server.requireSoon("Long walks after the redo") {
+      try Self.outline(try await server.document(of: page)).contains("Long walks")
+    }
+  }
+
+  /// The keyboard up and settled at the end of `Long walk`; `Hide keyboard` puts it away.
+  @MainActor
+  func testHideKeyboard() async throws {
+    let app = try openToday()
+    caret(atTheEndOf: "Long walk", in: app)
+    let hide = app.toolbars.buttons["Hide keyboard"]
+    XCTAssertTrue(hide.waitForExistence(timeout: 5), "the bar's Hide keyboard")
+    XCTAssertTrue(app.keyboards.firstMatch.exists, "no keyboard before the touch")
+
+    hide.tap()
+
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard still up")
+    XCTAssertTrue(app.toolbars.buttons["Hide keyboard"].waitForNonExistence(timeout: 5), "the bar still shown")
+  }
+
+  /// Return at the end of `Long walk`, `/` typed: the `/` list's panel lies inside the window and at least 10 points
+  /// above the bar (the keyboard's top counts the bar, `native-phase-1.md:5263`).
+  @MainActor
+  func testTheSlashListStandsAboveTheBar() async throws {
+    let app = try openToday()
+    caret(atTheEndOf: "Long walk", in: app)
+    app.useKeyboard(.english)
+    app.focusedLine.typeText("\n")
+    let panel = app.collectionViews["caretList"]
+    XCTAssertFalse(panel.exists && panel.cells.count > 0, "the list open before the /")
+
+    app.focusedLine.typeText("/")
+
+    XCTAssertTrue(panel.cells.staticTexts["Heading 2"].waitForExistence(timeout: 5), "the list's Heading 2 row")
+    XCTAssertTrue(app.waitForTheKeyboardToSettle(), "the keyboard settled after typing")
+    let toolbar = app.toolbars.firstMatch
+    XCTAssertTrue(toolbar.buttons["Indent"].exists, "the bar shown with the list")
+    let window = app.windows.firstMatch.frame
+    let barTop = toolbar.frame.minY
+    let panelFrame = panel.frame
+    XCTAssertTrue(window.contains(panelFrame), "the panel \(panelFrame) inside the window \(window)")
+    XCTAssertLessThanOrEqual(panelFrame.maxY, barTop - 10, "the panel \(panelFrame) clear of the bar at \(barTop)")
+  }
+
   /// A double tap on `walk` in `Long walk` selects it; ⌘B, a real key with the software keyboard up, reaches the
   /// line's own bold (the system's `toggleBoldface(_:)`, overridden), and the server's line holds `walk` bold.
   @MainActor
