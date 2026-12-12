@@ -1,0 +1,798 @@
+[
+  {
+    "name": "bold-part-of-plain-words",
+    "content": "plain words",
+    "range": [
+      0,
+      5
+    ],
+    "style": "bold",
+    "after": [
+      {
+        "type": "text",
+        "text": "plain",
+        "styles": {
+          "bold": true
+        }
+      },
+      {
+        "type": "text",
+        "text": " words",
+        "styles": {}
+      }
+    ]
+  },
+  {
+    "name": "bold-off-a-bold-run",
+    "content": [
+      {
+        "type": "text",
+        "text": "bold",
+        "styles": {
+          "bold": true
+        }
+      },
+      {
+        "type": "text",
+        "text": " words",
+        "styles": {}
+      }
+    ],
+    "range": [
+      0,
+      4
+    ],
+    "style": "bold",
+    "after": [
+      {
+        "type": "text",
+        "text": "bold words",
+        "styles": {}
+      }
+    ]
+  },
+  {
+    "name": "bold-over-half-bold",
+    "content": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {
+          "bold": true
+        }
+      },
+      {
+        "type": "text",
+        "text": "cd",
+        "styles": {}
+      }
+    ],
+    "range": [
+      0,
+      4
+    ],
+    "style": "bold",
+    "after": [
+      {
+        "type": "text",
+        "text": "abcd",
+        "styles": {
+          "bold": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "bold-over-bold-plain-italic",
+    "content": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {
+          "bold": true
+        }
+      },
+      {
+        "type": "text",
+        "text": "cd",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "ef",
+        "styles": {
+          "italic": true
+        }
+      }
+    ],
+    "range": [
+      0,
+      6
+    ],
+    "style": "bold",
+    "after": [
+      {
+        "type": "text",
+        "text": "abcd",
+        "styles": {
+          "bold": true
+        }
+      },
+      {
+        "type": "text",
+        "text": "ef",
+        "styles": {
+          "bold": true,
+          "italic": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "bold-over-italic-and-plain",
+    "content": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {
+          "italic": true
+        }
+      },
+      {
+        "type": "text",
+        "text": "cd",
+        "styles": {}
+      }
+    ],
+    "range": [
+      0,
+      4
+    ],
+    "style": "bold",
+    "after": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {
+          "bold": true,
+          "italic": true
+        }
+      },
+      {
+        "type": "text",
+        "text": "cd",
+        "styles": {
+          "bold": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "bold-over-bold-and-italic",
+    "content": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {
+          "bold": true
+        }
+      },
+      {
+        "type": "text",
+        "text": "cd",
+        "styles": {
+          "italic": true
+        }
+      }
+    ],
+    "range": [
+      0,
+      4
+    ],
+    "style": "bold",
+    "after": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {
+          "bold": true
+        }
+      },
+      {
+        "type": "text",
+        "text": "cd",
+        "styles": {
+          "bold": true,
+          "italic": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "bold-off-bold-beside-code",
+    "content": [
+      {
+        "type": "text",
+        "text": "a",
+        "styles": {
+          "bold": true
+        }
+      },
+      {
+        "type": "text",
+        "text": "b",
+        "styles": {
+          "code": true
+        }
+      }
+    ],
+    "range": [
+      0,
+      2
+    ],
+    "style": "bold",
+    "after": [
+      {
+        "type": "text",
+        "text": "a",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "b",
+        "styles": {
+          "code": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "bold-skips-code",
+    "content": [
+      {
+        "type": "text",
+        "text": "a",
+        "styles": {
+          "code": true
+        }
+      },
+      {
+        "type": "text",
+        "text": "b",
+        "styles": {}
+      }
+    ],
+    "range": [
+      0,
+      2
+    ],
+    "style": "bold",
+    "after": [
+      {
+        "type": "text",
+        "text": "a",
+        "styles": {
+          "code": true
+        }
+      },
+      {
+        "type": "text",
+        "text": "b",
+        "styles": {
+          "bold": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "code-clears-other-styles",
+    "content": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {
+          "strike": true,
+          "textColor": "red"
+        }
+      },
+      {
+        "type": "text",
+        "text": "cd",
+        "styles": {}
+      }
+    ],
+    "range": [
+      0,
+      4
+    ],
+    "style": "code",
+    "after": [
+      {
+        "type": "text",
+        "text": "abcd",
+        "styles": {
+          "code": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "code-off",
+    "content": [
+      {
+        "type": "text",
+        "text": "abcd",
+        "styles": {
+          "code": true
+        }
+      }
+    ],
+    "range": [
+      0,
+      4
+    ],
+    "style": "code",
+    "after": [
+      {
+        "type": "text",
+        "text": "abcd",
+        "styles": {}
+      }
+    ]
+  },
+  {
+    "name": "code-over-code-and-bold",
+    "content": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {
+          "code": true
+        }
+      },
+      {
+        "type": "text",
+        "text": "cd",
+        "styles": {
+          "bold": true
+        }
+      }
+    ],
+    "range": [
+      0,
+      4
+    ],
+    "style": "code",
+    "after": [
+      {
+        "type": "text",
+        "text": "abcd",
+        "styles": {
+          "code": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "code-drops-a-link",
+    "content": [
+      {
+        "type": "text",
+        "text": "go ",
+        "styles": {}
+      },
+      {
+        "type": "link",
+        "href": "https://example.com",
+        "content": [
+          {
+            "type": "text",
+            "text": "site",
+            "styles": {}
+          }
+        ]
+      }
+    ],
+    "range": [
+      0,
+      7
+    ],
+    "style": "code",
+    "after": [
+      {
+        "type": "text",
+        "text": "go site",
+        "styles": {
+          "code": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "strike-inside-a-link",
+    "content": [
+      {
+        "type": "link",
+        "href": "https://example.com",
+        "content": [
+          {
+            "type": "text",
+            "text": "site",
+            "styles": {}
+          }
+        ]
+      }
+    ],
+    "range": [
+      1,
+      3
+    ],
+    "style": "strike",
+    "after": [
+      {
+        "type": "link",
+        "href": "https://example.com",
+        "content": [
+          {
+            "type": "text",
+            "text": "s",
+            "styles": {}
+          },
+          {
+            "type": "text",
+            "text": "it",
+            "styles": {
+              "strike": true
+            }
+          },
+          {
+            "type": "text",
+            "text": "e",
+            "styles": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "italic-over-words-a-chip-and-a-link",
+    "content": [
+      {
+        "type": "text",
+        "text": "see ",
+        "styles": {}
+      },
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      },
+      {
+        "type": "text",
+        "text": " and ",
+        "styles": {}
+      },
+      {
+        "type": "link",
+        "href": "https://example.com",
+        "content": [
+          {
+            "type": "text",
+            "text": "site",
+            "styles": {}
+          }
+        ]
+      }
+    ],
+    "range": [
+      0,
+      14
+    ],
+    "style": "italic",
+    "after": [
+      {
+        "type": "text",
+        "text": "see ",
+        "styles": {
+          "italic": true
+        }
+      },
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      },
+      {
+        "type": "text",
+        "text": " and ",
+        "styles": {
+          "italic": true
+        }
+      },
+      {
+        "type": "link",
+        "href": "https://example.com",
+        "content": [
+          {
+            "type": "text",
+            "text": "site",
+            "styles": {
+              "italic": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bold-over-a-chip-alone",
+    "content": [
+      {
+        "type": "text",
+        "text": "a ",
+        "styles": {}
+      },
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      },
+      {
+        "type": "text",
+        "text": " b",
+        "styles": {}
+      }
+    ],
+    "range": [
+      2,
+      3
+    ],
+    "style": "bold",
+    "after": null
+  },
+  {
+    "name": "bold-off-bold-beside-a-chip",
+    "content": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {
+          "bold": true
+        }
+      },
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      }
+    ],
+    "range": [
+      0,
+      3
+    ],
+    "style": "bold",
+    "after": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {}
+      },
+      {
+        "type": "dateMention",
+        "props": {
+          "eventId": "e1",
+          "date": "2026-11-27",
+          "time": ""
+        }
+      }
+    ]
+  },
+  {
+    "name": "italic-keeps-a-colour",
+    "content": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {
+          "textColor": "red"
+        }
+      }
+    ],
+    "range": [
+      0,
+      2
+    ],
+    "style": "italic",
+    "after": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {
+          "italic": true,
+          "textColor": "red"
+        }
+      }
+    ]
+  },
+  {
+    "name": "underline-orders-the-styles",
+    "content": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {
+          "bold": true,
+          "italic": true
+        }
+      }
+    ],
+    "range": [
+      0,
+      2
+    ],
+    "style": "underline",
+    "after": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {
+          "bold": true,
+          "italic": true,
+          "underline": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "bold-on-unjoined-runs",
+    "content": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "cd",
+        "styles": {}
+      }
+    ],
+    "range": [
+      2,
+      4
+    ],
+    "style": "bold",
+    "after": [
+      {
+        "type": "text",
+        "text": "ab",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "cd",
+        "styles": {
+          "bold": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "empty-range",
+    "content": [
+      {
+        "type": "text",
+        "text": "plain words",
+        "styles": {}
+      }
+    ],
+    "range": [
+      2,
+      2
+    ],
+    "style": "bold",
+    "after": null
+  },
+  {
+    "name": "bold-over-an-emoji",
+    "content": [
+      {
+        "type": "text",
+        "text": "a😀b",
+        "styles": {}
+      }
+    ],
+    "range": [
+      1,
+      3
+    ],
+    "style": "bold",
+    "after": [
+      {
+        "type": "text",
+        "text": "a",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "😀",
+        "styles": {
+          "bold": true
+        }
+      },
+      {
+        "type": "text",
+        "text": "b",
+        "styles": {}
+      }
+    ]
+  },
+  {
+    "name": "italic-over-a-page-link",
+    "content": [
+      {
+        "type": "text",
+        "text": "see ",
+        "styles": {}
+      },
+      {
+        "type": "pageRef",
+        "props": {
+          "pageId": "doc-a",
+          "refId": "ref-1",
+          "newTitle": "",
+          "lineId": "",
+          "taskId": ""
+        }
+      },
+      {
+        "type": "text",
+        "text": " now",
+        "styles": {}
+      }
+    ],
+    "range": [
+      0,
+      9
+    ],
+    "style": "italic",
+    "after": [
+      {
+        "type": "text",
+        "text": "see ",
+        "styles": {
+          "italic": true
+        }
+      },
+      {
+        "type": "pageRef",
+        "props": {
+          "pageId": "doc-a",
+          "refId": "ref-1",
+          "newTitle": "",
+          "lineId": "",
+          "taskId": ""
+        }
+      },
+      {
+        "type": "text",
+        "text": " now",
+        "styles": {
+          "italic": true
+        }
+      }
+    ]
+  }
+]

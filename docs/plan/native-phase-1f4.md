@@ -994,6 +994,47 @@ Taken into this slice: 1f.3b's fix wave item 4, the highlight kept by title acro
 
 ### Task 2
 
+- **Step 1's premise holds: `toggleStyles` runs headless.** `BlockNoteEditor.create({ schema })` in node (no DOM, no
+  `document` global), `replaceBlocks` with one paragraph, `_tiptapEditor.commands.setTextSelection({ from: 3, to: 8 })`
+  and `toggleStyles({ bold: true })` gave `plain` bold and ` words` plain. All 22 cases are made by the script itself.
+- **Every case's output is what its name and the brief promise; nothing differed.** The section asserts per case only
+  whether `after` is `null` (as the brief asks); the table below is the real output, read from the generated file.
+- **The stand-in tokens' render throws** (`styles/toggle: a stand-in token is never drawn`): nothing headless draws them.
+- **A case's `content` is held to be exactly what BlockNote writes back for it** (an `expect` before the toggle), so a
+  case cannot quietly start from words BlockNote rewrites. Two cases are exempt: `bold-part-of-plain-words` (its
+  content is a string) and `bold-on-unjoined-runs` (`ab` and `cd` stored apart on purpose; BlockNote reads them joined).
+  This is why the page link is given with all five props of its schema (`newTitle`, `lineId`, `taskId` `""`).
+- **`after` is `null` when `editor.document` is the same JSON before and after** (block ids included, which do not
+  change); else it is `editor.document[0].content`.
+
+In short: `B` bold, `I` italic, `U` underline, `S` strike, `C` code, `red` textColor red; `@` the date chip
+(`e1`, 2026-11-27), `[[p]]` the page link, `link(…)` a link to `https://example.com`. Ranges are `[start, end)`.
+
+| Name | Content | Range | Style | `after` |
+|---|---|---|---|---|
+| `bold-part-of-plain-words` | `"plain words"` (a string) | 0..<5 | bold | B`plain`, ` words` |
+| `bold-off-a-bold-run` | B`bold`, ` words` | 0..<4 | bold | `bold words` (joined) |
+| `bold-over-half-bold` | B`ab`, `cd` | 0..<4 | bold | B`abcd` |
+| `bold-over-bold-plain-italic` | B`ab`, `cd`, I`ef` | 0..<6 | bold | B`abcd`, BI`ef` |
+| `bold-over-italic-and-plain` | I`ab`, `cd` | 0..<4 | bold | BI`ab`, B`cd` |
+| `bold-over-bold-and-italic` | B`ab`, I`cd` | 0..<4 | bold | B`ab`, BI`cd` |
+| `bold-off-bold-beside-code` | B`a`, C`b` | 0..<2 | bold | `a`, C`b` (code counted as covered) |
+| `bold-skips-code` | C`a`, `b` | 0..<2 | bold | C`a`, B`b` |
+| `code-clears-other-styles` | S+red`ab`, `cd` | 0..<4 | code | C`abcd` |
+| `code-off` | C`abcd` | 0..<4 | code | `abcd` |
+| `code-over-code-and-bold` | C`ab`, B`cd` | 0..<4 | code | C`abcd` |
+| `code-drops-a-link` | `go `, link(`site`) | 0..<7 | code | C`go site` (no link) |
+| `strike-inside-a-link` | link(`site`) | 1..<3 | strike | link(`s`, S`it`, `e`) |
+| `italic-over-words-a-chip-and-a-link` | `see `, @, ` and `, link(`site`) | 0..<14 | italic | I`see `, @, I` and `, link(I`site`) |
+| `bold-over-a-chip-alone` | `a `, @, ` b` | 2..<3 | bold | null |
+| `bold-off-bold-beside-a-chip` | B`ab`, @ | 0..<3 | bold | `ab`, @ |
+| `italic-keeps-a-colour` | red`ab` | 0..<2 | italic | `{"italic":true,"textColor":"red"}` `ab` |
+| `underline-orders-the-styles` | BI`ab` | 0..<2 | underline | `{"bold":true,"italic":true,"underline":true}` `ab` |
+| `bold-on-unjoined-runs` | `ab`, `cd` (apart) | 2..<4 | bold | `ab`, B`cd` |
+| `empty-range` | `plain words` | 2..<2 | bold | null |
+| `bold-over-an-emoji` | `a😀b` | 1..<3 | bold | `a`, B`😀`, `b` |
+| `italic-over-a-page-link` | `see `, [[p]], ` now` | 0..<9 | italic | I`see `, [[p]], I` now` |
+
 ### Task 3
 
 ### Task 4

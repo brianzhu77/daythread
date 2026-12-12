@@ -45,6 +45,7 @@ import { actionsLabel, emptySentences, listRowMenu, listRowThirdGroup, loadingWo
 import { calendarDays, cardTitle, DAYS_SHOWN, fullWeekday, historyWords, loadingWords as calendarLoadingWords, monthDay } from '../src/components/calendar-days.ts'
 import { dayScreenState } from '../src/components/day-state.ts'
 import { slashItems } from '../src/domain/slash-items.ts'
+import { BlockNoteEditor, BlockNoteSchema, createInlineContentSpec, defaultBlockSpecs, defaultInlineContentSpecs, type PartialBlock } from '@blocknote/core'
 import type { Action, Command, Page, Task, WeekStart, Workspace } from '../src/domain/types.ts'
 
 // dates.ts words a date in the device's zone; the cases are the same wherever the script runs only if it is fixed.
@@ -3923,6 +3924,64 @@ const idOf = (h: World, title: string) => h.task(title).id
   }
 }
 
+// ---- styles/toggle.json: a text style toggled over a selection, by BlockNote's own toggleStyles --------------------------
+// The web's toggle is BlockNote's (tiptap's toggleMark), so the cases are its output, run headless: no DOM is needed.
+{
+  // Stand-ins for the web's two tokens, with the type, props and content of page-editor.tsx:168 (pageRef) and :178
+  // (dateMention); the editor here only stores them, so their render is never called.
+  const neverDrawn = () => { throw new Error('styles/toggle: a stand-in token is never drawn') }
+  const dateMentionSpec = createInlineContentSpec({ type: 'dateMention', propSchema: { eventId: { default: '' }, date: { default: '' }, time: { default: '' } }, content: 'none' } as const, { render: neverDrawn })
+  const pageRefSpec = createInlineContentSpec({ type: 'pageRef', propSchema: { pageId: { default: '' }, refId: { default: '' }, newTitle: { default: '' }, lineId: { default: '' }, taskId: { default: '' } }, content: 'none' } as const, { render: neverDrawn })
+  const toggleSchema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs }, inlineContentSpecs: { ...defaultInlineContentSpecs, dateMention: dateMentionSpec, pageRef: pageRefSpec } })
+  type Style = 'bold' | 'italic' | 'underline' | 'strike' | 'code'
+  const b = { bold: true }, i = { italic: true }, c = { code: true }
+  const linked = (t: string) => link('https://example.com', t)
+  const date = chip('e1', '2026-11-27')
+  // As BlockNote writes a page link: every prop of its schema.
+  const page = { type: 'pageRef', props: { pageId: 'doc-a', refId: 'ref-1', newTitle: '', lineId: '', taskId: '' } }
+  // [name, content, range, style, after is null]
+  const rows: [name: string, content: string | unknown[], range: [number, number], style: Style, unchanged: boolean][] = [
+    ['bold-part-of-plain-words', 'plain words', [0, 5], 'bold', false],
+    ['bold-off-a-bold-run', [styled('bold', b), text(' words')], [0, 4], 'bold', false],
+    ['bold-over-half-bold', [styled('ab', b), text('cd')], [0, 4], 'bold', false],
+    ['bold-over-bold-plain-italic', [styled('ab', b), text('cd'), styled('ef', i)], [0, 6], 'bold', false],
+    ['bold-over-italic-and-plain', [styled('ab', i), text('cd')], [0, 4], 'bold', false],
+    ['bold-over-bold-and-italic', [styled('ab', b), styled('cd', i)], [0, 4], 'bold', false],
+    ['bold-off-bold-beside-code', [styled('a', b), styled('b', c)], [0, 2], 'bold', false],
+    ['bold-skips-code', [styled('a', c), text('b')], [0, 2], 'bold', false],
+    ['code-clears-other-styles', [styled('ab', { strike: true, textColor: 'red' }), text('cd')], [0, 4], 'code', false],
+    ['code-off', [styled('abcd', c)], [0, 4], 'code', false],
+    ['code-over-code-and-bold', [styled('ab', c), styled('cd', b)], [0, 4], 'code', false],
+    ['code-drops-a-link', [text('go '), linked('site')], [0, 7], 'code', false],
+    ['strike-inside-a-link', [linked('site')], [1, 3], 'strike', false],
+    ['italic-over-words-a-chip-and-a-link', [text('see '), date, text(' and '), linked('site')], [0, 14], 'italic', false],
+    ['bold-over-a-chip-alone', [text('a '), date, text(' b')], [2, 3], 'bold', true],
+    ['bold-off-bold-beside-a-chip', [styled('ab', b), date], [0, 3], 'bold', false],
+    ['italic-keeps-a-colour', [styled('ab', { textColor: 'red' })], [0, 2], 'italic', false],
+    ['underline-orders-the-styles', [styled('ab', { bold: true, italic: true })], [0, 2], 'underline', false],
+    ['bold-on-unjoined-runs', [text('ab'), text('cd')], [2, 4], 'bold', false],
+    ['empty-range', [text('plain words')], [2, 2], 'bold', true],
+    ['bold-over-an-emoji', [text('a\u{1F600}b')], [1, 3], 'bold', false],
+    ['italic-over-a-page-link', [text('see '), page, text(' now')], [0, 9], 'italic', false],
+  ]
+  // Stored apart on purpose: BlockNote would join them, which is what the case shows.
+  const notAsWritten = new Set(['bold-part-of-plain-words', 'bold-on-unjoined-runs'])
+  const cases = rows.map(([name, content, range, style]) => {
+    const editor = BlockNoteEditor.create({ schema: toggleSchema })
+    editor.replaceBlocks(editor.document, [{ type: 'paragraph', content } as PartialBlock<typeof toggleSchema.blockSchema, typeof toggleSchema.inlineContentSchema, typeof toggleSchema.styleSchema>])
+    const before = JSON.stringify(editor.document)
+    if (!notAsWritten.has(name)) expect(`styles/toggle: ${name}: the content as BlockNote writes it`, editor.document[0]!.content, content)
+    // A paragraph's words start at 3: inside the doc, its block group, the block's container and the paragraph.
+    editor._tiptapEditor.commands.setTextSelection({ from: 3 + range[0], to: 3 + range[1] })
+    editor.toggleStyles({ [style]: true })
+    const after = JSON.stringify(editor.document) === before ? null : editor.document[0]!.content
+    return { name, content, range, style, after }
+  })
+  expectRows('styles/toggle', cases.map((c, n) => [c.name, c.after === null, rows[n]![4]]))
+  expect('styles/toggle: the cases', cases.length, 22)
+  put('styles/toggle.json', cases)
+}
+
 // ---- README ------------------------------------------------------------------------------------------------------------
 files.set('README.md', `# Core cases
 
@@ -3950,6 +4009,7 @@ The to-do row. The script runs in a fixed time zone and never reads the clock; e
 - \`dates/reading.json\`: \`{ name, anchor, query, reading, mayRead }\`, what a \`@\` query reads as (\`readDate\`: \`{ date, time, used }\`, \`time\` \`null\` for none and \`used\` the UTF-16 units of the query it used, or \`null\`) and whether typing on could still reach a reading (\`mayRead\`), anchored on \`anchor\`, the page's date.
 - \`lists/at.json\`: \`{ name, query, today, pageDate, composing, items }\`, \`dateItems\`: the \`@\` list's rows, or \`null\` when it closes. A row is \`{ kind: "date", title, badge, reading }\` or the hint \`{ kind: "hint", title, subtext }\`; the list reads against \`pageDate\`, or \`today\` when the page has none (\`null\`), and its badges are worded from \`today\`.
 - \`chips/made.json\`: \`{ name, content, range, reading, eventId, pageDate, after, caret }\`, \`withDateChip\`: the line's stored words \`content\` with \`range\` (\`@query\`, \`[start, end]\` in UTF-16 units, a token one unit) made into the chip \`{ type: "dateMention", props: { eventId, date, time } }\` (\`time\` \`""\` for none) and the words after it, as the web's editor saves them; \`reading\` is \`readDate\` of the query on \`pageDate\`, \`caret\` the line offset after the chip and its added words.
+- \`styles/toggle.json\`: \`{ name, content, range, style, after }\`, BlockNote's \`toggleStyles\` over \`range\` (UTF-16 units, a token one unit) in a line holding \`content\`; \`after\` the line's content written after it, \`null\` when nothing changed.
 - \`rows/menus.json\`: \`{ name, status, role, planned, pageDate, today, menu }\`, what \`rowMenu\` offers (\`null\` for nothing).
 - \`rows/another-day.json\`: \`{ today, options }\`, \`anotherDayOptions\` for a week of days.
 - \`rows/marks.json\`: \`{ name, workspace, pageId, blockId, today, planned, marks }\`, what \`rowMarks\` says of one row (its role and plan day are the block's props); \`planned\` is the \`plannedOn\` of every to-do of the workspace.
