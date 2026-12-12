@@ -86,8 +86,10 @@ import Testing
       let entryTime = Date(timeIntervalSince1970: 1_798_194_615.125)
       do {
         let schema = Schema(versionedSchema: SchemaV1.self)
-        let container = try ModelContainer(
-          for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
+        let container = try SwiftDataWorkspaceStore.opening.withLock {
+          try ModelContainer(
+            for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
+        }
         let context = ModelContext(container)
         var rest = try required(workspace.json().objectValue)
         rest["pages"] = .array([])

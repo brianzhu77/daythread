@@ -32,6 +32,11 @@
     }
   }
 
+  /// How long, in the run loop's turns, a test waits for a released tint to go. Its end comes from a task off the main
+  /// actor, which CI's simulator once left unrun for the 5 seconds a wait gives by default. A wait ends as soon as the
+  /// tint has gone, so a green run takes no longer.
+  private let releasedTintGoes: TimeInterval = 30
+
   extension OnScreen {
     /// A jump to a row: the list puts it a third of the way down and keeps it there through the header's layouts, and a
     /// tint in the accent colour lies over it for a moment (Task 6 of 1d.3a).
@@ -390,7 +395,7 @@
 
         #expect(!screen.wait(0.2) { screen.controller.tintView == nil }, "gone before its time")
         sleep.release()
-        #expect(screen.wait { screen.controller.tintView == nil })
+        #expect(screen.wait(releasedTintGoes) { screen.controller.tintView == nil })
       }
 
       @Test func with_reduce_motion_the_tint_is_shown_and_then_gone() throws {
@@ -404,7 +409,7 @@
         #expect(tint.alpha == 1, "faded")
         #expect(tint.layer.animationKeys()?.isEmpty ?? true, "animated")
         sleep.release()
-        #expect(screen.wait { screen.controller.tintView == nil })
+        #expect(screen.wait(releasedTintGoes) { screen.controller.tintView == nil })
       }
 
       @Test func a_reconfigure_does_not_cut_the_tint_short() throws {
@@ -430,7 +435,7 @@
         #expect(tint.superview != nil)
         #expect(sleep.asked.count == 1, "restarted")
         sleep.release()
-        #expect(screen.wait { screen.controller.tintView == nil })
+        #expect(screen.wait(releasedTintGoes) { screen.controller.tintView == nil })
       }
 
       /// The tint goes with its row when a row above it changes height, and goes away when its row leaves the list.
@@ -464,7 +469,7 @@
         // and the tint then never goes (seen on CI, 2026-12-01).
         #expect(screen.wait { !sleep.asked.isEmpty })
         sleep.release()
-        #expect(screen.wait { screen.controller.tintView == nil })
+        #expect(screen.wait(releasedTintGoes) { screen.controller.tintView == nil })
       }
 
       @Test func a_second_tint_replaces_the_first() throws {
@@ -479,7 +484,7 @@
         #expect(screen.wait { sleep.asked.count == 2 })
         // The first's wait returning takes nothing away.
         sleep.release()
-        #expect(screen.wait { screen.controller.tintView == nil })
+        #expect(screen.wait(releasedTintGoes) { screen.controller.tintView == nil })
         #expect(second.superview == nil)
       }
 

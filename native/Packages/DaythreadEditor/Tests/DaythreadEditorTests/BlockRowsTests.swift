@@ -258,7 +258,9 @@ import Testing
     let workspace = try makeWorkspace()
     let clock = ContinuousClock()
     var rows: [BlockRow] = []
-    let elapsed = clock.measure { rows = BlockRows.rows(for: page, in: workspace) }
+    // The best of three: CI's simulator once held one walk for 2.4 seconds against its usual 0.06, a stall a single
+    // measure takes for slowness.
+    let elapsed = (0..<3).map { _ in clock.measure { rows = BlockRows.rows(for: page, in: workspace) } }.min()!
     print("rows for 2,000 blocks nested 50 deep: \(elapsed)")
     #expect(rows.count == 2000)
     #expect(rows.map(\.depth).max() == 49)
